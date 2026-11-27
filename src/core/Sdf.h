@@ -1,12 +1,12 @@
 #pragma once
 
-// SdfTrees: the shape of an Object as a DAG of SdfNodes (see ENGINE.md).
+// Shapes: what an Object looks like, as a DAG of SdfNodes.
 //
 // Shapes are built with the fluent SdfShape API (Sdf::Box(...).Move(...).Subtract(...)), which
-// makes an immutable graph of shared nodes, and then flattened into an SdfTree: a node array in
-// children-before-parent order, which the renderer generates Slang from (core/SdfCodegen.h) and
-// which evaluates the same distance on the CPU. The node kinds and their math follow the Slang
-// node types in shaders/sdf/, which must stay in step with this file.
+// makes an immutable graph of shared nodes. On first use a shape also flattens itself into a node
+// array in children-before-parent order, which the renderer generates Slang from
+// (core/SdfCodegen.h) and which evaluates the same distance on the CPU. The node kinds and their
+// math follow the Slang node types in shaders/sdf/, which must stay in step with this file.
 
 #include "core/Aabb.h"
 #include "core/MaterialSet.h"
@@ -57,13 +57,32 @@ using SdfNodeData = std::variant<SdfNodes::Sphere, SdfNodes::Box, SdfNodes::Caps
                                  SdfNodes::Bend, SdfNodes::Displace, SdfNodes::Round, SdfNodes::Onion, SdfNodes::Slot,
                                  SdfNodes::Union, SdfNodes::Subtract, SdfNodes::Intersect>;
 
-// --- Builder ------------------------------------------------------------------
+// The value a shape evaluates to when materials matter: distance plus MaterialSet (of slots).
+// Mirrors SdfSample in shaders/sdf/core.slang.
+struct SdfSample {
+    float distance = 0;
+    MaterialSet materials;
+};
+
+// One node of a flattened shape; children are indices of earlier nodes.
+struct SdfNode {
+    SdfNodeData data;
+    std::vector<uint32_t> children;
+};
+
+// --- Shape ------------------------------------------------------------------------
 
 class SdfShape;
+
+struct FlatShape {
+    std::vector<SdfNode> nodes;
+    std::vector<Aabb> bounds;  // per node
+};
 
 struct ShapeNode {
     SdfNodeData data;
     std::vector<SdfShape> children;
+    mutable std::unique_ptr<const FlatShape> flat;  // made on first use by SdfShape::Flat
 };
 
 // An immutable shape. Copies share nodes, so one part reused in several places is one node.
@@ -100,7 +119,27 @@ public:
     SdfShape Subtract(const SdfShape& cutter, float smoothness = 0) const;
     SdfShape Intersect(const SdfShape& other, float smoothness = 0) const;
 
+    // Evaluation, on the flattened shape. Signed distance, negative inside. It may underestimate
+    // the true distance but never overestimates it.
+    float Distance(float3 p) const;
+    SdfSample Sample(float3 p) const;
+    const Aabb& Bounds() const { return Flat().bounds.back(); }
+    std::vector<uint32_t> Slots() const;  // every material slot a surface of the shape can report
+
+    // The flattened nodes, shared parts once, the root last.
+    const std::vector<SdfNode>& Nodes() const { return Flat().nodes; }
+    uint32_t Root() const { return (uint32_t)Nodes().size() - 1; }
+    const Aabb& Bounds(uint32_t node) const { return Flat().bounds[node]; }
+    // Scale applied to the child's distance by distance-warping modifiers (twist, bend,
+    // displacement) to keep it a safe bound; 1 for every other node.
+    float DistanceFactor(uint32_t node) const;
+
 private:
+    // Not thread-safe on first use: build scenes on one thread.
+    const FlatShape& Flat() const;
+    template <class R>
+    R Eval(uint32_t node, float3 p, uint32_t slot) const;
+
     std::shared_ptr<const ShapeNode> m_node;
 };
 
@@ -122,50 +161,6 @@ SdfShape Union(std::vector<SdfShape> shapes);
 SdfShape SmoothUnion(float smoothness, std::vector<SdfShape> shapes);
 
 }  // namespace Sdf
-
-// --- Evaluation results -----------------------------------------------------------
-
-// The value an SdfTree evaluates to when materials matter: distance plus MaterialSet (of slots).
-// Mirrors SdfSample in shaders/sdf/core.slang.
-struct SdfSample {
-    float distance = 0;
-    MaterialSet materials;
-};
-
-// --- Flattened tree ----------------------------------------------------------------
-
-struct SdfNode {
-    SdfNodeData data;
-    std::vector<uint32_t> children;
-};
-
-class SdfTree {
-public:
-    static SdfTree FromShape(const SdfShape& root);
-
-    const std::vector<SdfNode>& Nodes() const { return m_nodes; }
-    uint32_t Root() const { return (uint32_t)m_nodes.size() - 1; }
-    const Aabb& Bounds(uint32_t node) const { return m_bounds[node]; }
-    const Aabb& Bounds() const { return m_bounds.back(); }
-
-    // Signed distance, negative inside. It may underestimate the true distance but never overestimates it.
-    float Distance(float3 p) const;
-    SdfSample Sample(float3 p) const;
-
-    // Every material slot a surface of the tree can report.
-    std::vector<uint32_t> Slots() const;
-
-    // Scale applied to the child's distance by distance-warping modifiers (twist, bend,
-    // displacement) to keep it a safe bound; 1 for every other node.
-    float DistanceFactor(uint32_t node) const;
-
-private:
-    template <class R>
-    R Eval(uint32_t node, float3 p, uint32_t slot) const;
-
-    std::vector<SdfNode> m_nodes;
-    std::vector<Aabb> m_bounds;
-};
 
 // Smooth minimum (Inigo Quilez's quadratic polynomial) and the weight of b in the blend; shared
 // with the Slang nodes.

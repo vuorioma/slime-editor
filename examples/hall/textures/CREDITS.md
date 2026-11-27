@@ -15,4 +15,4 @@ All CC0, base color maps copied from sdf-demo (`sdf-demo/sdf/materials/textures/
 | Marble_Albedo.jpg | ShareTextures, Marble 1 | - |
 | MetalPlates_Albedo.jpg | ambientCG, Metal Plates 001 | - |
 
-The build compresses each JPEG to a BC7 sRGB DDS with mips, 1024 x 1024, in `build/<preset>/assets/textures/` (see the textures target in `CMakeLists.txt`).
+The build compresses each JPEG to a BC7 sRGB DDS with mips, 1024 x 1024, in `build/<preset>/assets/hall/textures/` (see `add_example_textures` in `CMakeLists.txt`).

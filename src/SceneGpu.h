@@ -14,7 +14,7 @@
 
 #include <string>
 
-// A Scene's data on the GPU: its SdfTrees as the generated `scene` Slang module, buffers of
+// A Scene's data on the GPU: its shapes as the generated `scene` Slang module, buffers of
 // Objects, materials and point lights, with the base color textures the materials use, and the
 // Object BVH over the Objects' boxes, and the static Objects' sun visibility (cached in cacheDir).
 class SceneGpu {
@@ -37,7 +37,7 @@ public:
     void CheckBvh();
 
     uint32_t ObjectCount() const { return m_objectCount; }
-    uint32_t TreeCount() const { return m_treeCount; }
+    uint32_t ShapeCount() const { return m_shapeCount; }
     uint32_t TextureCount() const { return (uint32_t)m_textures.size(); }
     uint64_t SunVisibilityBytes() const { return m_sunVisibilityBytes; }
 
@@ -75,7 +75,7 @@ private:
     uint32_t m_skySrv = 0;
     uint32_t m_objectCount = 0;
     uint32_t m_lightCount = 0;
-    uint32_t m_treeCount = 0;
+    uint32_t m_shapeCount = 0;
 
     // The Object BVH, its build's scratch buffers, and the build's constants. Leaf boxes are kept
     // for checking the GPU's tree.

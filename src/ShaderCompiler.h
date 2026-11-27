@@ -12,7 +12,7 @@ class ShaderCompiler {
 public:
     void Init(const char* shaderDir);
 
-    // Adds a module whose source is generated at run time (e.g. the scene's SdfTrees); other
+    // Adds a module whose source is generated at run time (e.g. the scene's shapes); other
     // modules can then import it by name.
     void AddSourceModule(const char* moduleName, const std::string& source);
 

@@ -1,7 +1,7 @@
 #pragma once
 
 // The shared materials, ported from sdf-demo/sdf/materials/Materials.cs. Textures are the demo's
-// albedo JPGs (assets/textures/, see CREDITS.md there), BC7-compressed at build time; texture
+// albedo JPGs (examples/hall/textures/, see CREDITS.md there), BC7-compressed at build time; texture
 // scales are the real-world sizes from the texture library. The demo had color only, so metallic
 // and roughness values here are picked by eye.
 

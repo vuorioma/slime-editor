@@ -1,8 +1,8 @@
 #pragma once
 
-// Turns SdfTrees into Slang. Each tree becomes a type built from the generic node structs in
+// Turns shapes into Slang. Each shape becomes a type built from the generic node structs in
 // shaders/sdf/ (Translate<Union<Box, Cylinder>> ...) and a constant of that type holding the
-// tree's numbers. The node logic lives in those hand-written Slang files; this file only writes
+// shape's numbers. The node logic lives in those hand-written Slang files; this file only writes
 // types and initializers, and the Slang compiler type-checks and specializes them.
 
 #include "core/Sdf.h"
@@ -15,10 +15,10 @@ struct SdfSlang {
     std::string value;  // an initializer list for a constant of that type
 };
 
-SdfSlang GenerateSdfSlang(const SdfTree& tree);
+SdfSlang GenerateSdfSlang(const SdfShape& shape);
 
-// The scene module, `scene`: one type and constant per tree, and
-//   float mapDist(uint tree, float3 p);
-//   float mapMaterial(uint tree, float3 p, out MaterialSet m);  // m holds material slots
-// which pick the tree with a switch.
-std::string GenerateSceneModule(const std::vector<SdfTree>& trees);
+// The scene module, `scene`: one type and constant per shape, and
+//   float mapDist(uint shape, float3 p);
+//   float mapMaterial(uint shape, float3 p, out MaterialSet m);  // m holds material slots
+// which pick the shape with a switch.
+std::string GenerateSceneModule(const std::vector<SdfShape>& shapes);

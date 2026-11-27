@@ -1,15 +1,15 @@
 #include "ShaderCompiler.h"
 #include "ShapeCatalog.h"
-#include "content/Hall.h"
+#include "Hall.h"
 #include "core/SdfCodegen.h"
 
 #include <doctest/doctest.h>
 
 namespace {
 
-SdfSlang Generate(const SdfShape& shape) { return GenerateSdfSlang(SdfTree::FromShape(shape)); }
+SdfSlang Generate(const SdfShape& shape) { return GenerateSdfSlang(shape); }
 
-// A compute shader that calls both functions of the scene module, so every tree is specialized for
+// A compute shader that calls both functions of the scene module, so every shape is specialized for
 // both value types and compiled down to DXIL.
 const char* kSceneTestShader = R"(
 import scene;
@@ -27,10 +27,10 @@ void csMain(uint3 id : SV_DispatchThreadID) {
 }
 )";
 
-void CheckCompiles(const std::vector<SdfTree>& trees) {
+void CheckCompiles(const std::vector<SdfShape>& shapes) {
     ShaderCompiler compiler;
     compiler.Init(ENGINE_SHADER_DIR);
-    compiler.AddSourceModule("scene", GenerateSceneModule(trees));
+    compiler.AddSourceModule("scene", GenerateSceneModule(shapes));
     compiler.AddSourceModule("scene_test", kSceneTestShader);
     std::vector<uint8_t> dxil;
     CHECK_NOTHROW(dxil = compiler.Compile("scene_test", "csMain"));
@@ -75,26 +75,26 @@ TEST_CASE("unions of many parts get a bounding hierarchy") {
     CHECK(Generate(Sdf::Union({parts[0], parts[1], parts[2]})).type.starts_with("Union<"));
 }
 
-TEST_CASE("the scene module switches over its trees") {
-    std::vector<SdfTree> trees = {SdfTree::FromShape(Sdf::Sphere(1)), SdfTree::FromShape(Sdf::Box(1, 1, 1))};
-    std::string source = GenerateSceneModule(trees);
-    CHECK(source.find("typealias Tree1 = Box;") != std::string::npos);
-    CHECK(source.find("case 1: return kTree1.eval<float>(p);") != std::string::npos);
-    CHECK(source.find("case 0: s = kTree0.eval<SdfSample>(p); break;") != std::string::npos);
+TEST_CASE("the scene module switches over its shapes") {
+    std::vector<SdfShape> shapes = {Sdf::Sphere(1), Sdf::Box(1, 1, 1)};
+    std::string source = GenerateSceneModule(shapes);
+    CHECK(source.find("typealias Shape1 = Box;") != std::string::npos);
+    CHECK(source.find("case 1: return kShape1.eval<float>(p);") != std::string::npos);
+    CHECK(source.find("case 0: s = kShape0.eval<SdfSample>(p); break;") != std::string::npos);
 }
 
 TEST_CASE("every node kind compiles through Slang to DXIL") {
-    std::vector<SdfTree> trees;
-    for (const CatalogShape& entry : ShapeCatalog()) trees.push_back(SdfTree::FromShape(entry.shape));
-    CheckCompiles(trees);
+    std::vector<SdfShape> shapes;
+    for (const CatalogShape& entry : ShapeCatalog()) shapes.push_back(entry.shape);
+    CheckCompiles(shapes);
 }
 
-TEST_CASE("the hall's scene module compiles through Slang to DXIL") { CheckCompiles(BuildHall().trees); }
+TEST_CASE("the hall's scene module compiles through Slang to DXIL") { CheckCompiles(BuildHall().shapes); }
 
 TEST_CASE("the acceleration, bake and march passes compile through Slang to DXIL") {
     ShaderCompiler compiler;
     compiler.Init(ENGINE_SHADER_DIR);
-    compiler.AddSourceModule("scene", GenerateSceneModule(BuildHall().trees));
+    compiler.AddSourceModule("scene", GenerateSceneModule(BuildHall().shapes));
     for (std::string entry : {"csMortonCodes", "csSortStep", "csHierarchy", "csRefit"}) {
         CAPTURE(entry);
         CHECK(compiler.Compile("accel/bvh", entry.c_str()).size() > 0);

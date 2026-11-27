@@ -6,7 +6,7 @@
 
 namespace {
 
-float DistanceOf(const SdfShape& shape, float3 p) { return SdfTree::FromShape(shape).Distance(p); }
+float DistanceOf(const SdfShape& shape, float3 p) { return shape.Distance(p); }
 
 }  // namespace
 
@@ -51,31 +51,31 @@ TEST_CASE("operations combine their children") {
 }
 
 TEST_CASE("consecutive transforms merge into one node") {
-    SdfTree tree = SdfTree::FromShape(Sdf::Box(1, 1, 1).Move(1, 0, 0).RotateY(90).Move(0, 2, 0));
-    CHECK(tree.Nodes().size() == 2);
+    SdfShape shape = Sdf::Box(1, 1, 1).Move(1, 0, 0).RotateY(90).Move(0, 2, 0);
+    CHECK(shape.Nodes().size() == 2);
     // +X turned 90 degrees about Y points along -Z.
-    CHECK(tree.Distance({0, 2, -1}) == doctest::Approx(-0.5f));
+    CHECK(shape.Distance({0, 2, -1}) == doctest::Approx(-0.5f));
 }
 
 TEST_CASE("a shared part is one node") {
     SdfShape leg = Sdf::Cylinder(0.1f, 1);
-    SdfTree tree = SdfTree::FromShape(Sdf::Union({leg.Mirror(), leg.Round(0.1f)}));
-    CHECK(tree.Nodes().size() == 4);
-    CHECK(tree.Root() == 3);
+    SdfShape shape = Sdf::Union({leg.Mirror(), leg.Round(0.1f)});
+    CHECK(shape.Nodes().size() == 4);
+    CHECK(shape.Root() == 3);
 }
 
 TEST_CASE("the distance never changes faster than the point moves") {
     PointSampler sampler;
     for (const CatalogShape& entry : ShapeCatalog()) {
         CAPTURE(entry.name);
-        SdfTree tree = SdfTree::FromShape(entry.shape);
-        Aabb region = entry.lipschitzRegion.value_or(SampleRegion(tree));
+        SdfShape shape = entry.shape;
+        Aabb region = entry.lipschitzRegion.value_or(SampleRegion(shape));
         int failures = 0;
         for (int i = 0; i < 2000; ++i) {
             float3 p = sampler.In(region);
             float3 q = sampler.InBall(p, 0.05f);
             if (entry.lipschitzRegion && !region.Contains(q)) continue;
-            float change = std::fabs(tree.Distance(p) - tree.Distance(q));
+            float change = std::fabs(shape.Distance(p) - shape.Distance(q));
             if (change > Length(p - q) * 1.001f + 1e-5f) ++failures;
         }
         CHECK(failures == 0);
@@ -86,15 +86,15 @@ TEST_CASE("the distance never overestimates: no surface inside the empty ball it
     PointSampler sampler;
     for (const CatalogShape& entry : ShapeCatalog()) {
         CAPTURE(entry.name);
-        SdfTree tree = SdfTree::FromShape(entry.shape);
-        Aabb region = SampleRegion(tree);
+        SdfShape shape = entry.shape;
+        Aabb region = SampleRegion(shape);
         int failures = 0;
         for (int i = 0; i < 300; ++i) {
             float3 p = sampler.In(region);
-            float d = tree.Distance(p);
+            float d = shape.Distance(p);
             if (d <= 0.0f) continue;
             for (int j = 0; j < 20; ++j)
-                if (tree.Distance(sampler.InBall(p, d * 0.999f)) < -1e-4f) ++failures;
+                if (shape.Distance(sampler.InBall(p, d * 0.999f)) < -1e-4f) ++failures;
         }
         CHECK(failures == 0);
     }
@@ -104,15 +104,15 @@ TEST_CASE("bounds contain every point inside the shape") {
     PointSampler sampler;
     for (const CatalogShape& entry : ShapeCatalog()) {
         CAPTURE(entry.name);
-        SdfTree tree = SdfTree::FromShape(entry.shape);
-        if (!tree.Bounds().IsFinite()) continue;
-        Aabb region = SampleRegion(tree);
+        SdfShape shape = entry.shape;
+        if (!shape.Bounds().IsFinite()) continue;
+        Aabb region = SampleRegion(shape);
         int inside = 0, outsideBounds = 0;
         for (int i = 0; i < 20000; ++i) {
             float3 p = sampler.In(region);
-            if (tree.Distance(p) > 0.0f) continue;
+            if (shape.Distance(p) > 0.0f) continue;
             ++inside;
-            if (!tree.Bounds().Contains(p, 1e-4f)) ++outsideBounds;
+            if (!shape.Bounds().Contains(p, 1e-4f)) ++outsideBounds;
         }
         CHECK(inside > 0);
         CHECK(outsideBounds == 0);
@@ -120,30 +120,30 @@ TEST_CASE("bounds contain every point inside the shape") {
 }
 
 TEST_CASE("primitives report the slot set closest above them") {
-    SdfTree tree = SdfTree::FromShape(Sdf::Union({Sdf::Box(1, 1, 1), Sdf::Sphere(0.3f).Move(2, 0, 0).Slot(2).Slot(5)}));
-    CHECK(tree.Sample({0.5f, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
-    CHECK(tree.Sample({2.3f, 0, 0}).materials.WeightOf(2) == doctest::Approx(1));
-    CHECK(tree.Slots() == std::vector<uint32_t>{0, 2});
+    SdfShape shape = Sdf::Union({Sdf::Box(1, 1, 1), Sdf::Sphere(0.3f).Move(2, 0, 0).Slot(2).Slot(5)});
+    CHECK(shape.Sample({0.5f, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
+    CHECK(shape.Sample({2.3f, 0, 0}).materials.WeightOf(2) == doctest::Approx(1));
+    CHECK(shape.Slots() == std::vector<uint32_t>{0, 2});
 }
 
 TEST_CASE("smooth operations blend materials, hard ones pick one") {
     SdfShape a = Sdf::Sphere(1), b = Sdf::Sphere(1).Move(2, 0, 0).Slot(1);
-    SdfTree smooth = SdfTree::FromShape(a.SmoothUnion(b, 0.5f));
+    SdfShape smooth = a.SmoothUnion(b, 0.5f);
     MaterialSet middle = smooth.Sample({1, 0.5f, 0}).materials;
     CHECK(middle.WeightOf(0) == doctest::Approx(0.5f));
     CHECK(middle.WeightOf(1) == doctest::Approx(0.5f));
     CHECK(smooth.Sample({-1, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
 
-    SdfTree hard = SdfTree::FromShape(a.Union(b));
+    SdfShape hard = a.Union(b);
     CHECK(hard.Sample({0.9f, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
     CHECK(hard.Sample({1.1f, 0, 0}).materials.WeightOf(1) == doctest::Approx(1));
 
     // A subtraction's carved faces keep the first child's materials.
-    SdfTree carved = SdfTree::FromShape(a.Subtract(Sdf::Sphere(0.5f).Move(1, 0, 0).Slot(1)));
+    SdfShape carved = a.Subtract(Sdf::Sphere(0.5f).Move(1, 0, 0).Slot(1));
     CHECK(carved.Sample({0.5f, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
 
     // A hard intersection takes the child whose surface it is.
-    SdfTree intersect = SdfTree::FromShape(Sdf::Box(2, 2, 2).Intersect(Sdf::Sphere(1.2f).Slot(1)));
+    SdfShape intersect = Sdf::Box(2, 2, 2).Intersect(Sdf::Sphere(1.2f).Slot(1));
     CHECK(intersect.Sample({1, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
     CHECK(intersect.Sample({0.8f, 0.8f, 0.8f}).materials.WeightOf(1) == doctest::Approx(1));
 }

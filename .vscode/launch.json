@@ -2,34 +2,43 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "sdf_engine (release)",
+            "name": "example (release)",
             "type": "cppvsdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/build/release/bin/sdf_engine.exe",
+            "program": "${workspaceFolder}/build/release/bin/${input:example}.exe",
             "args": [],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "build release"
         },
         {
-            "name": "sdf_engine (release + D3D12 debug layer)",
+            "name": "example (release + D3D12 debug layer)",
             "type": "cppvsdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/build/release/bin/sdf_engine.exe",
+            "program": "${workspaceFolder}/build/release/bin/${input:example}.exe",
             "args": ["--debug"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "build release"
         },
         {
-            "name": "sdf_engine (debug, D3D12 debug layer always on)",
+            "name": "example (debug, D3D12 debug layer always on)",
             "type": "cppvsdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/build/debug/bin/sdf_engine.exe",
+            "program": "${workspaceFolder}/build/debug/bin/${input:example}.exe",
             "args": [],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "build debug"
+        }
+    ],
+    "inputs": [
+        {
+            // A folder name under examples/. The build tasks build every example, so any of them can be picked.
+            "id": "example",
+            "type": "promptString",
+            "description": "Example to run (a folder in examples/)",
+            "default": "hall"
         }
     ]
 }

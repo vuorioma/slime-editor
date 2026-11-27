@@ -1,4 +1,4 @@
-// Primitives: leaves of an SdfTree, each in its own local space, centered on the origin, and
+// Primitives: leaves of a shape, each in its own local space, centered on the origin, and
 // painted with one material slot. Mirrors SdfNodes in src/core/Sdf.h.
 
 import sdf.core;

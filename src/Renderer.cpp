@@ -11,6 +11,9 @@
 #include <filesystem>
 #include <fstream>
 
+// Defined by src/entry/TextureDir.cpp, compiled into each program.
+extern const char* const kTextureDir;
+
 namespace {
 
 // The march's images between the march and the end of the frame: read by the upscaler and the present pass.
@@ -51,7 +54,7 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
 }
 
 void Renderer::LoadScene(const Scene& scene) {
-    m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, ENGINE_ASSET_DIR "/textures",
+    m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, kTextureDir,
                  ENGINE_CACHE_DIR, m_debugLayer);
 }
 
@@ -307,6 +310,7 @@ void Renderer::Render(const FrameView& view) {
     constants.invRenderSize = {1.0f / m_width, 1.0f / m_height};
     constants.pixelSpreadAngle = 2.0f * std::tan(view.camera->fovY * 0.5f) / (float)m_height;
     m_scene.FillFrameConstants(constants);
+    constants.sunShadowStrength = settings.shadowStrength;
     D3D12_GPU_VIRTUAL_ADDRESS frameConstants = m_uploadRing.Push(constants);
     m_cmd->SetComputeRootConstantBufferView(PipelineCache::kFrameConstants, frameConstants);
     m_cmd->SetGraphicsRootConstantBufferView(PipelineCache::kFrameConstants, frameConstants);
@@ -362,6 +366,7 @@ void Renderer::Render(const FrameView& view) {
             pass.reactiveIndex = m_reactive.uav;
             pass.view = settings.view;
             pass.skip = settings.skip;
+            pass.aoStrength = settings.aoStrength;
             pass.tileListsIndex = m_tileListsSrv;
             pass.tilesPerRow = m_tilesX;
             // One thread group per tile.
@@ -516,8 +521,10 @@ void Renderer::DrawStatsWindow() {
     ImGui::SliderFloat("Hit epsilon", &settings.hitEpsilon, 0.0001f, 0.01f, "%.4f", ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Exposure", &settings.exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
     FeatureCheckbox("Sun shadows", settings.skip, kSkipSunShadow);
+    ImGui::SliderFloat("Shadow strength", &settings.shadowStrength, 0.0f, 1.0f, "%.2f");
     FeatureCheckbox("Point lights", settings.skip, kSkipPointLights);
     FeatureCheckbox("Ambient occlusion", settings.skip, kSkipAmbientOcclusion);
+    ImGui::SliderFloat("AO strength", &settings.aoStrength, 0.0f, 4.0f, "%.2f");
     FeatureCheckbox("Tile lists", settings.skip, kSkipTileLists);
     FeatureCheckbox("Tile depth", settings.skip, kSkipTileDepth);
     FeatureCheckbox("Bake sun shadows", settings.skip, kSkipBakedSun);
@@ -548,7 +555,7 @@ void Renderer::DrawStatsWindow() {
     ImGui::TextDisabled("Views: Depth, Motion vectors, Reactive mask");
 
     ImGui::SeparatorText("Scene");
-    ImGui::Text("%u objects, %u trees, %u textures", m_scene.ObjectCount(), m_scene.TreeCount(), m_scene.TextureCount());
+    ImGui::Text("%u objects, %u shapes, %u textures", m_scene.ObjectCount(), m_scene.ShapeCount(), m_scene.TextureCount());
     ImGui::Text("Sun visibility %.1f MB", m_scene.SunVisibilityBytes() / 1048576.0);
 
     ImGui::SeparatorText("Descriptors");

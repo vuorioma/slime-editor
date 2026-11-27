@@ -25,6 +25,8 @@ struct RenderSettings {
     float maxDistance = 200.0f;
     float hitEpsilon = 0.001f;  // relative to the distance travelled
     float exposure = 0.3f;  // the HDR sky is bright; 0.3 matches the reference look
+    float aoStrength = 1.0f;  // 0 turns ambient occlusion off
+    float shadowStrength = 1.0f;  // 0 to 1: how dark the sun's shadows are
     uint32_t skip = 0;  // kSkip* flags, for profiling
     bool jitter = false;  // sub-pixel projection jitter without an upscaler (one always jitters), to look at the inputs
     UpscalerChoice upscaler = UpscalerChoice::Dlss;

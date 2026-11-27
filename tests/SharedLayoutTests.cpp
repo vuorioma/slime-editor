@@ -55,7 +55,7 @@ TEST_CASE("FrameConstants scene members sit at their constant buffer offsets") {
     CHECK(offsetof(FrameConstants, bvhNodesIndex) == 516);
     CHECK(offsetof(FrameConstants, sunVisibilityOrigin) == 528);
     CHECK(offsetof(FrameConstants, sunVisibilityIndex) == 540);
-    CHECK(offsetof(FrameConstants, sunContactDistance) == 556);
+    CHECK(offsetof(FrameConstants, sunShadowStrength) == 556);
     CHECK(offsetof(FrameConstants, staticObjectsIndex) == 560);
     CHECK(offsetof(FrameConstants, movableObjectCount) == 572);
     CHECK(offsetof(FrameConstants, unjitteredViewProjection) == 576);
@@ -66,7 +66,7 @@ TEST_CASE("FrameConstants scene members sit at their constant buffer offsets") {
 
 TEST_CASE("scene buffer elements match their shader layout") {
     CHECK(offsetof(GpuObject, rotation) == 16);
-    CHECK(offsetof(GpuObject, tree) == 44);
+    CHECK(offsetof(GpuObject, shape) == 44);
     CHECK(offsetof(GpuObject, materialsOffset) == 60);
     CHECK(offsetof(GpuMaterial, emissive) == 16);
     CHECK(offsetof(GpuMaterial, roughness) == 36);

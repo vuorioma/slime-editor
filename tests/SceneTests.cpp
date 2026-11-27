@@ -1,5 +1,5 @@
-#include "content/Hall.h"
-#include "content/Shapes.h"
+#include "Hall.h"
+#include "shapes/Shapes.h"
 #include "core/Scene.h"
 
 #include <doctest/doctest.h>
@@ -38,10 +38,21 @@ TEST_CASE("world transforms apply the parent after the child") {
     CheckNear(world[2].Apply({0, 0, 0}), world[2].position);
 }
 
+TEST_CASE("placing the same shape again reuses its entry") {
+    Scene scene;
+    SdfShape box = Sdf::Box(1, 1, 1);
+    SdfShape copy = box;
+    scene.AddShape("A", box, {}, {0});
+    scene.AddShape("B", copy, {}, {0});
+    scene.AddShape("C", Sdf::Box(1, 1, 1), {}, {0});  // equal, but built separately: an entry of its own
+    CHECK(scene.shapes.size() == 2);
+    CHECK(scene.objects[0].shape->index == scene.objects[1].shape->index);
+    CHECK(scene.objects[2].shape->index == 1);
+}
+
 TEST_CASE("an object's world bounds follow its transform") {
     Scene scene;
-    uint32_t tree = scene.AddTree(Sdf::Box(2, 1, 1));
-    scene.AddShape("Box", tree, {{0, 5, 0}, AxisAngle({0, 1, 0}, Radians(90)), 1.0f}, {0});
+    scene.AddShape("Box", Sdf::Box(2, 1, 1), {{0, 5, 0}, AxisAngle({0, 1, 0}, Radians(90)), 1.0f}, {0});
     Aabb bounds = scene.WorldBounds(scene.objects[0], scene.WorldTransforms()[0]);
     CheckNear(bounds.min, {-0.5f, 4.5f, -1});
     CheckNear(bounds.max, {0.5f, 5.5f, 1});
@@ -50,9 +61,9 @@ TEST_CASE("an object's world bounds follow its transform") {
 TEST_CASE("validation finds missing materials and bad parents") {
     Scene scene;
     scene.AddMaterial({});
-    uint32_t tree = scene.AddTree(Sdf::Union({Sdf::Box(1, 1, 1), Sdf::Sphere(1).Slot(1)}));
-    scene.AddShape("Short", tree, {}, {0});
-    scene.AddShape("Missing", tree, {}, {0, 5});
+    SdfShape shape = Sdf::Union({Sdf::Box(1, 1, 1), Sdf::Sphere(1).Slot(1)});
+    scene.AddShape("Short", shape, {}, {0});
+    scene.AddShape("Missing", shape, {}, {0, 5});
     Object orphan;
     orphan.parent = 7;
     scene.AddObject(orphan);
@@ -68,7 +79,7 @@ TEST_CASE("the hall builds and is consistent") {
     for (const Object& object : hall.objects) {
         if (object.shape) {
             ++shapes;
-            ++uses[object.shape->tree];
+            ++uses[object.shape->index];
         }
         if (object.light) (object.light->type == LightComponent::Type::Point ? pointLights : suns)++;
         if (object.camera) ++cameras;
@@ -78,20 +89,20 @@ TEST_CASE("the hall builds and is consistent") {
     CHECK(suns == 0);  // the sun comes from the sky image
     CHECK(!hall.environment.sky.empty());
     CHECK(cameras == 1);
-    // Placement is in the Object, so repeated furniture shares one tree: eight chairs, one chair tree.
-    CHECK(hall.trees.size() < 30);
+    // Placement is in the Object, so repeated furniture shares one shape: eight chairs, one chair.
+    CHECK(hall.shapes.size() < 30);
     CHECK(std::any_of(uses.begin(), uses.end(), [](auto& use) { return use.second == 8; }));
 }
 
 TEST_CASE("library shapes stand where their comments say") {
-    CHECK(SdfTree::FromShape(Shapes::Table()).Distance({0, 0.78f, 0}) == doctest::Approx(0).epsilon(1e-5));
-    CHECK(SdfTree::FromShape(Shapes::Chair()).Distance({0, 0.49f, 0}) == doctest::Approx(0).epsilon(1e-5));
-    SdfTree post = SdfTree::FromShape(Shapes::LampPost());
+    CHECK(Shapes::Table().Distance({0, 0.78f, 0}) == doctest::Approx(0).epsilon(1e-5));
+    CHECK(Shapes::Chair().Distance({0, 0.49f, 0}) == doctest::Approx(0).epsilon(1e-5));
+    SdfShape post = Shapes::LampPost();
     CHECK(post.Sample({0, Shapes::kLampPostBulbHeight, 0}).materials.WeightOf(1) == doctest::Approx(1));
-    SdfTree lamp = SdfTree::FromShape(Shapes::HangingLamp(0.75f));
+    SdfShape lamp = Shapes::HangingLamp(0.75f);
     CHECK(lamp.Distance({}) == doctest::Approx(-Shapes::kHangingLampBulbRadius));
     // The doorway is open: the middle of it is outside the wall (a subtraction's distance is a lower bound there).
-    SdfTree wall = SdfTree::FromShape(Shapes::WallWithDoorway(24, 3.25f, 0.3f, 3, 2.5f));
+    SdfShape wall = Shapes::WallWithDoorway(24, 3.25f, 0.3f, 3, 2.5f);
     CHECK(wall.Distance({0, 1, 0}) > 0.0f);
     CHECK(wall.Distance({0, 1, 5}) < 0.0f);
 }

@@ -24,12 +24,12 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_heap = &heap;
     m_uploader = &uploader;
     m_environment = scene.environment;
-    m_treeCount = (uint32_t)scene.trees.size();
+    m_shapeCount = (uint32_t)scene.shapes.size();
 
     std::vector<std::string> problems = scene.Validate();
     if (!problems.empty()) Fatal("Invalid scene: %s", problems[0].c_str());
 
-    pipelines.Compiler().AddSourceModule("scene", GenerateSceneModule(scene.trees));
+    pipelines.Compiler().AddSourceModule("scene", GenerateSceneModule(scene.shapes));
 
     // The sky, whose sun a directional light in the scene replaces.
     LoadSky(textureDir + "/" + m_environment.sky + ".hdr");
@@ -74,7 +74,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             gpu.boundsHalfSize = bounds.HalfSize();
             // The box the BVH build makes of the Object, with the same arithmetic.
             m_leafBounds.push_back(Aabb::FromCenter(gpu.boundsCenter, gpu.boundsHalfSize));
-            gpu.tree = object.shape->tree;
+            gpu.shape = object.shape->index;
             gpu.materialsOffset = (uint32_t)objectMaterials.size();
             objectMaterials.insert(objectMaterials.end(), object.shape->materials.begin(), object.shape->materials.end());
             (object.movable ? movableObjects : staticObjects).push_back((uint32_t)objects.size());
@@ -110,7 +110,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     CreateBvhBuffers();
     InitSunVisibility(scene, pipelines, cacheDir);
 
-    printf("Scene: %u objects, %u trees, %zu materials, %u textures, %u point lights\n", m_objectCount, m_treeCount,
+    printf("Scene: %u objects, %u shapes, %zu materials, %u textures, %u point lights\n", m_objectCount, m_shapeCount,
            materials.size(), (uint32_t)m_textures.size(), m_lightCount);
 }
 
@@ -392,7 +392,6 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.sunVisibilityIndex = m_sunVisibilitySrv;
     constants.sunVisibilityOrigin = m_sunVisibilityOrigin;
     constants.sunVisibilityScale = m_sunVisibilityScale;
-    constants.sunContactDistance = kSunContactDistance;
     constants.sceneMin = m_bounds.min;
     constants.sceneMax = m_bounds.max;
 }

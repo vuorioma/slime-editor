@@ -22,9 +22,9 @@ uint64_t Hash(const T& value, uint64_t hash) {
     return Fnv1a(&value, sizeof(T), hash);
 }
 
-// A tree by its generated Slang: the same code, the same shape.
-uint64_t HashTree(const SdfTree& tree, uint64_t hash) {
-    SdfSlang slang = GenerateSdfSlang(tree);
+// A shape by its generated Slang: the same code, the same shape.
+uint64_t HashShape(const SdfShape& shape, uint64_t hash) {
+    SdfSlang slang = GenerateSdfSlang(shape);
     hash = Fnv1a(slang.type.data(), slang.type.size(), hash);
     return Fnv1a(slang.value.data(), slang.value.size(), hash);
 }
@@ -62,7 +62,7 @@ uint64_t SunVisibilityKey(const Scene& scene, float3 sunDirection, float voxelSi
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         if (!object.shape || object.movable) continue;
-        hash = HashTree(scene.trees[object.shape->tree], hash);
+        hash = HashShape(scene.shapes[object.shape->index], hash);
         hash = Hash(world[i].position, hash);
         hash = Hash(world[i].rotation, hash);
         hash = Hash(world[i].scale, hash);

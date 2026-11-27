@@ -1,6 +1,6 @@
 #pragma once
 
-// A Scene: Objects in a hierarchy, stored as a flat array with parent indices (see ENGINE.md).
+// A Scene: Objects in a hierarchy, stored as a flat array with parent indices.
 
 #include "core/Aabb.h"
 #include "core/Sdf.h"
@@ -34,8 +34,8 @@ struct Material {
 static constexpr uint32_t kMaxMaterials = 256;  // material IDs are 8-bit
 
 struct ShapeComponent {
-    uint32_t tree = 0;                // index into Scene::trees
-    std::vector<uint32_t> materials;  // material ID per material slot of the tree
+    uint32_t index = 0;               // index into Scene::shapes, set by Scene::AddShape
+    std::vector<uint32_t> materials;  // material ID per material slot of the shape
 };
 
 struct LightComponent {
@@ -75,19 +75,22 @@ struct Environment {
 
 class Scene {
 public:
-    std::vector<SdfTree> trees;
+    // The placed shapes: one per distinct SdfShape, however many Objects use it. Filled by AddShape.
+    std::vector<SdfShape> shapes;
     std::vector<Material> materials;
     std::vector<Object> objects;
     Environment environment;
 
-    uint32_t AddTree(const SdfShape& shape);
     uint32_t AddMaterial(Material material);
     uint32_t AddObject(Object object);
 
     // Shorthands for the common cases.
-    uint32_t AddShape(std::string name, uint32_t tree, Transform placement, std::vector<uint32_t> materials);
+    // An Object showing shape, with a material ID per material slot. Placing the same SdfShape (or a
+    // copy of it) again reuses its entry in shapes, so keep a shape in a variable to place it many times.
+    uint32_t AddShape(std::string name, const SdfShape& shape, Transform placement, std::vector<uint32_t> materials);
     uint32_t AddPointLight(float3 position, float3 color, float range, float bulbRadius);
     uint32_t AddSun(float3 towardSun, float3 color);
+    uint32_t AddCamera(float3 position, float3 target);  // looking at target
 
     // World transform of every Object, in Object order.
     std::vector<Transform> WorldTransforms() const;
@@ -97,4 +100,7 @@ public:
 
     // Empty when the Scene is consistent; otherwise one line per problem.
     std::vector<std::string> Validate() const;
+
+private:
+    uint32_t IndexOf(const SdfShape& shape);
 };

@@ -1,4 +1,4 @@
-#include "content/Hall.h"
+#include "Hall.h"
 #include "core/Bvh.h"
 #include "core/Scene.h"
 

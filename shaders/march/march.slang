@@ -1,6 +1,6 @@
 // Sphere traces the scene, one thread per pixel, and shades the hit.
 //
-// The scene is every Object in the objects buffer, each an SdfTree from the generated `scene`
+// The scene is every Object in the objects buffer, each a shape from the generated `scene`
 // module placed by its transform. A thread group is one tile: its primary rays step by the nearest
 // Object in the tile's list (shaders/accel/tiles.slang), held in group shared memory. Shadow rays
 // leave the tile's frustum: each walks the Object BVH once against its segment for a short list of
@@ -41,7 +41,7 @@ float3 toLocal(GpuObject o, float3 p) {
 }
 
 float objectDistance(GpuObject o, float3 p) {
-    return mapDist(o.tree, toLocal(o, p)) * o.scale;
+    return mapDist(o.shape, toLocal(o, p)) * o.scale;
 }
 
 float boxDistance(float3 p, float3 lo, float3 hi) {
@@ -316,8 +316,8 @@ Hit march(float3 origin, float3 direction, float tStart) {
 // Tetrahedral gradient of one Object's distance, taken in its local space and turned to world.
 float3 objectNormal(GpuObject o, float3 local, float h) {
     const float2 k = float2(1, -1);
-    float3 n = k.xyy * mapDist(o.tree, local + k.xyy * h) + k.yyx * mapDist(o.tree, local + k.yyx * h) +
-               k.yxy * mapDist(o.tree, local + k.yxy * h) + k.xxx * mapDist(o.tree, local + k.xxx * h);
+    float3 n = k.xyy * mapDist(o.shape, local + k.xyy * h) + k.yyx * mapDist(o.shape, local + k.yyx * h) +
+               k.yxy * mapDist(o.shape, local + k.yxy * h) + k.xxx * mapDist(o.shape, local + k.xxx * h);
     return normalize(rotate(o.rotation, n));
 }
 
@@ -381,7 +381,7 @@ float ambientOcclusion(float3 p, float3 n) {
         occlusion += (h - d) * w;
         w *= 0.6;
     }
-    return saturate(1.0 - 2.0 * occlusion);
+    return saturate(1.0 - 2.0 * g_pass.aoStrength * occlusion);
 }
 
 // The sky texture's radiance towards direction, blurred more at higher lod. The equirectangular
@@ -438,9 +438,8 @@ float bakedSunVisibility(float3 p) {
     return visibility.SampleLevel(samplerState, (p - g_frame.sunVisibilityOrigin) * g_frame.sunVisibilityScale, 0).x;
 }
 
-// The sun's shadow at a surface point: the first sunContactDistance of the ray live through every
-// Object, for contact shadows; then the baked visibility of the static Objects where that ray ends;
-// and the movable Objects live all the way. Without a bake, or with kSkipBakedSun, all of it live.
+// The sun's shadow at a surface point: the baked visibility of the static Objects there, and the
+// movable Objects live. Without a bake, or with kSkipBakedSun, every Object live.
 float sunShadow(float3 p, float3 n, float jitter) {
     float3 l = g_frame.sunDirection;
     float3 origin = p + n * 0.002;
@@ -448,12 +447,8 @@ float sunShadow(float3 p, float3 n, float jitter) {
     if (g_frame.sunVisibilityIndex == kInvalidIndex || (g_pass.skip & kSkipBakedSun) != 0)
         return softShadow(origin, l, tEnd, 10.0, 40, 0.4, jitter, kShadowAll);
 
-    // The baked part first: the result is the minimum of the parts, so where the static Objects
-    // shadow the far stretch completely, the live rays cannot change it and are skipped.
-    float contact = g_frame.sunContactDistance;
-    float baked = tEnd > contact ? bakedSunVisibility(origin + l * contact) : 1.0;
-    if (baked <= 0.001) return 0.0;
-    float shadow = min(baked, softShadow(origin, l, min(tEnd, contact), 10.0, 16, 0.4, jitter, kShadowAll));
+    // Where the static Objects shadow the point completely, the movable ones cannot change it.
+    float shadow = bakedSunVisibility(origin);
     if (g_frame.movableObjectCount > 0 && shadow > 0.001)
         shadow = min(shadow, softShadow(origin, l, tEnd, 10.0, 40, 0.4, jitter, kShadowMovable));
     return shadow;
@@ -464,7 +459,8 @@ float3 shade(float3 p, float3 n, float3 v, Surface s, float jitter) {
 
     float3 l = g_frame.sunDirection;
     float3 sun = evalBrdf(s, n, v, l) * g_frame.sunColor;
-    if (any(sun > 0.0) && (g_pass.skip & kSkipSunShadow) == 0) sun *= sunShadow(p, n, jitter);
+    if (any(sun > 0.0) && (g_pass.skip & kSkipSunShadow) == 0 && g_frame.sunShadowStrength > 0.0)
+        sun *= lerp(1.0, sunShadow(p, n, jitter), g_frame.sunShadowStrength);
     color += sun;
 
     if ((g_pass.skip & kSkipPointLights) == 0) {
@@ -484,7 +480,7 @@ float3 shade(float3 p, float3 n, float3 v, Surface s, float jitter) {
 // The hit's MaterialSet with slots mapped to the Object's material IDs.
 MaterialSet surfaceMaterials(GpuObject o, float3 local) {
     MaterialSet slots;
-    mapMaterial(o.tree, local, slots);
+    mapMaterial(o.shape, local, slots);
     StructuredBuffer<uint> table = ResourceDescriptorHeap[g_frame.objectMaterialsIndex];
     MaterialSet ids = MaterialSet.empty();
     for (uint i = 0; i < slots.count; ++i) ids.add(table[o.materialsOffset + slots.ids[i]], slots.weights[i]);
@@ -720,11 +716,18 @@ void csMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint threa
 
 // --- Sun visibility bake (core/SunVisibility.h) ---------------------------------------
 
+// Tetrahedral gradient of the static Objects' distance.
+float3 staticNormal(float3 p, float h) {
+    const float2 k = float2(1, -1);
+    return normalize(k.xyy * shadowDistance(p + k.xyy * h, kShadowStatic) + k.yyx * shadowDistance(p + k.yyx * h, kShadowStatic) +
+                     k.yxy * shadowDistance(p + k.yxy * h, kShadowStatic) + k.xxx * shadowDistance(p + k.xxx * h, kShadowStatic));
+}
+
 // One thread per voxel, from slice sunBakeFirstSlice on: the soft sun shadow through the static
-// Objects from the voxel's center, longer and finer than the live one. Its penumbra is measured as
-// from sunContactDistance further back along the ray, where shading starts the ray it ends with
-// this value. A voxel inside or touching an Object first moves out along the sun, so it sees what
-// that Object's sunward surface sees: shading reads voxels next to surfaces too.
+// Objects from the voxel's center, longer and finer than the live one. A voxel inside or touching an
+// Object first moves out of it along the surface normal, so it sees what the nearest surface sees:
+// shading reads the voxels at its surfaces. Moving out along the sun instead would carry a voxel
+// at an Object's shaded side through to its sunlit side, lighting the floor next to the Object.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void csBakeSunVisibility(uint3 id : SV_DispatchThreadID) {
@@ -738,15 +741,14 @@ void csBakeSunVisibility(uint3 id : SV_DispatchThreadID) {
     float3 p = g_frame.sunVisibilityOrigin + (float3(voxel) + 0.5) * cell;
     float3 l = g_frame.sunDirection;
     float voxelSize = cell.x;
-    float start = 0.0;
-    for (uint i = 0; i < 64; ++i) {
-        float d = shadowDistance(p + l * start, kShadowStatic);
+    float3 origin = p;
+    for (uint i = 0; i < 32; ++i) {
+        float d = shadowDistance(origin, kShadowStatic);
         if (d >= voxelSize) break;
-        start += max(voxelSize - d, 0.5 * voxelSize);
+        origin += staticNormal(origin, 0.25 * voxelSize) * max(voxelSize - d, 0.5 * voxelSize);
     }
-    float3 origin = p + l * start;
     float tEnd = min(sceneRange(origin, l).y, 20.0);
-    float sun = softShadow(origin, l, tEnd, 10.0, 96, 0.3, 0.5, kShadowStatic, g_frame.sunContactDistance + start);
+    float sun = softShadow(origin, l, tEnd, 10.0, 96, 0.3, 0.5, kShadowStatic);
     float aoDistance = shadowDistance(p, kShadowStatic);
     output[voxel] = float2(sun, saturate((aoDistance + kAoBakeBelow) / (kAoBakeAbove + kAoBakeBelow)));
 }

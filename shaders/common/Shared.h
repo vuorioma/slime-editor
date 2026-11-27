@@ -67,12 +67,11 @@ struct FrameConstants {
     uint pad1;
 
     // Baked sun visibility and ambient occlusion distance of the static Objects (core/SunVisibility.h):
-    // texture coordinates are (p - sunVisibilityOrigin) * sunVisibilityScale. Shading traces
-    // sunContactDistance live, then reads the visibility.
+    // texture coordinates are (p - sunVisibilityOrigin) * sunVisibilityScale.
     float3 sunVisibilityOrigin;
     uint sunVisibilityIndex;  // Texture3D<float2>: sun visibility, AO distance; kInvalidIndex when there is none
     float3 sunVisibilityScale;
-    float sunContactDistance;
+    float sunShadowStrength;  // 0 the sun casts no shadows, 1 full shadows
     // Static Objects (in the bake) and movable ones (traced live), as StructuredBuffer<uint> of Object indices.
     uint staticObjectsIndex;
     uint staticObjectCount;
@@ -94,7 +93,7 @@ struct GpuObject {
     float scale;
     float4 rotation;  // quaternion (x, y, z, w)
     float3 boundsCenter;  // world space
-    uint tree;
+    uint shape;
     float3 boundsHalfSize;
     uint materialsOffset;  // objectMaterials[materialsOffset + slot] is the material ID of a slot
 };
@@ -217,7 +216,7 @@ struct MarchConstants {
     uint sunBakeIndex;
     uint sunBakeFirstSlice;
     uint reactiveIndex;  // RWTexture2D<float>, reactive mask for upscalers: the emissive share of the color
-    uint pad0;
+    float aoStrength;    // scales ambient occlusion: 0 none, 1 the default
 };
 SHARED_CHECK_SIZE(MarchConstants, 64);
 

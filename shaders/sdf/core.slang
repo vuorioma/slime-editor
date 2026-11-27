@@ -1,7 +1,7 @@
 // The interfaces every SDF node implements, and the two values a node can evaluate to.
 //
 // A node is a struct implementing ISdf: primitives are plain structs, modifiers and operations
-// are generic over their children (Transform<Box>, Union<A, B>). An SdfTree becomes one nested
+// are generic over their children (Transform<Box>, Union<A, B>). A shape becomes one nested
 // type plus a constant of that type (see core/SdfCodegen.cpp), and the compiler specializes it.
 //
 // eval<R> is written once per node and serves both uses:
@@ -11,7 +11,7 @@
 
 public static const float kSdfFar = 1e9;
 
-// Up to four (id, weight) pairs, weights summing to 1. Ids are material slots inside a tree and
+// Up to four (id, weight) pairs, weights summing to 1. Ids are material slots inside a shape and
 // material IDs once mapped through an Object. Mirrors src/core/MaterialSet.h.
 public struct MaterialSet {
     public static const uint kMaxEntries = 4;

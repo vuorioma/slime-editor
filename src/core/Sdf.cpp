@@ -175,8 +175,9 @@ float SmoothMin(float a, float b, float k, float* weightOfB) {
     return std::min(a, b) - h * h * k * 0.25f;
 }
 
-SdfTree SdfTree::FromShape(const SdfShape& root) {
-    SdfTree tree;
+const FlatShape& SdfShape::Flat() const {
+    if (m_node->flat) return *m_node->flat;
+    auto flat = std::make_unique<FlatShape>();
     std::unordered_map<const ShapeNode*, uint32_t> indices;
 
     // Post-order: children first, so every node's children have smaller indices and the root is last.
@@ -187,41 +188,42 @@ SdfTree SdfTree::FromShape(const SdfShape& root) {
         for (const SdfShape& child : shape.Node().children) {
             uint32_t index = self(self, child);
             node.children.push_back(index);
-            childBounds.push_back(tree.m_bounds[index]);
+            childBounds.push_back(flat->bounds[index]);
         }
-        tree.m_bounds.push_back(NodeBounds(node.data, childBounds));
-        tree.m_nodes.push_back(std::move(node));
-        uint32_t index = (uint32_t)tree.m_nodes.size() - 1;
+        flat->bounds.push_back(NodeBounds(node.data, childBounds));
+        flat->nodes.push_back(std::move(node));
+        uint32_t index = (uint32_t)flat->nodes.size() - 1;
         indices[shape.Id()] = index;
         return index;
     };
-    visit(visit, root);
-    return tree;
+    visit(visit, *this);
+    m_node->flat = std::move(flat);
+    return *m_node->flat;
 }
 
-float SdfTree::DistanceFactor(uint32_t index) const {
-    const SdfNode& node = m_nodes[index];
-    if (auto n = std::get_if<Twist>(&node.data)) {
-        float r = n->rate * m_bounds[node.children[0]].RadiusAroundY();
+float SdfShape::DistanceFactor(uint32_t index) const {
+    const SdfNode& node = Nodes()[index];
+    if (auto n = std::get_if<SdfNodes::Twist>(&node.data)) {
+        float r = n->rate * Bounds(node.children[0]).RadiusAroundY();
         return 1.0f / std::sqrt(1.0f + r * r);
     }
     // Bending turns each slice by an angle growing along X, which stretches space by up to
     // 1 + rate * r. (sdf-demo used sqrt(1 + (rate * r)^2), which is exact for twist, where the
     // stretch is perpendicular to the axis, but slightly too large a step for bend.)
-    if (auto n = std::get_if<Bend>(&node.data)) return 1.0f / (1.0f + std::fabs(n->rate) * m_bounds[node.children[0]].Radius());
-    if (auto n = std::get_if<Displace>(&node.data)) return 1.0f / (1.0f + std::fabs(n->amplitude * n->frequency) * kSqrt3);
+    if (auto n = std::get_if<SdfNodes::Bend>(&node.data)) return 1.0f / (1.0f + std::fabs(n->rate) * Bounds(node.children[0]).Radius());
+    if (auto n = std::get_if<SdfNodes::Displace>(&node.data)) return 1.0f / (1.0f + std::fabs(n->amplitude * n->frequency) * kSqrt3);
     return 1.0f;
 }
 
-float SdfTree::Distance(float3 p) const { return Eval<float>(Root(), p, 0); }
+float SdfShape::Distance(float3 p) const { return Eval<float>(Root(), p, 0); }
 
-SdfSample SdfTree::Sample(float3 p) const { return Eval<SdfSample>(Root(), p, 0); }
+SdfSample SdfShape::Sample(float3 p) const { return Eval<SdfSample>(Root(), p, 0); }
 
-std::vector<uint32_t> SdfTree::Slots() const {
+std::vector<uint32_t> SdfShape::Slots() const {
     std::set<uint32_t> slots;
     auto visit = [&](auto& self, uint32_t index, uint32_t slot) -> void {
-        const SdfNode& node = m_nodes[index];
-        if (auto s = std::get_if<Slot>(&node.data)) slot = s->index;
+        const SdfNode& node = Nodes()[index];
+        if (auto s = std::get_if<SdfNodes::Slot>(&node.data)) slot = s->index;
         if (node.children.empty()) slots.insert(slot);
         for (uint32_t child : node.children) self(self, child, slot);
     };
@@ -230,30 +232,30 @@ std::vector<uint32_t> SdfTree::Slots() const {
 }
 
 template <class R>
-R SdfTree::Eval(uint32_t index, float3 p, uint32_t slot) const {
+R SdfShape::Eval(uint32_t index, float3 p, uint32_t slot) const {
     using Ops = SdfOps<R>;
-    const SdfNode& node = m_nodes[index];
+    const SdfNode& node = Nodes()[index];
     auto child = [&](size_t i, float3 q) { return Eval<R>(node.children[i], q, slot); };
     auto scaled = [&](R r, float s) { return Ops::WithDist(r, Ops::Dist(r) * s); };
 
     return std::visit(
         [&](const auto& n) -> R {
             using T = std::decay_t<decltype(n)>;
-            if constexpr (std::is_same_v<T, Sphere>) {
+            if constexpr (std::is_same_v<T, SdfNodes::Sphere>) {
                 return Ops::Leaf(Length(p) - n.radius, slot);
-            } else if constexpr (std::is_same_v<T, Box>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Box>) {
                 float3 q = Abs(p) - (n.halfSize - float3{n.rounding, n.rounding, n.rounding});
                 return Ops::Leaf(Length(Max(q, {})) + std::min(MaxComponent(q), 0.0f) - n.rounding, slot);
-            } else if constexpr (std::is_same_v<T, Capsule>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Capsule>) {
                 float3 q = {p.x, p.y - std::clamp(p.y, -n.halfLength, n.halfLength), p.z};
                 return Ops::Leaf(Length(q) - n.radius, slot);
-            } else if constexpr (std::is_same_v<T, Cylinder>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Cylinder>) {
                 float dx = Length(float2{p.x, p.z}) - n.radius + n.rounding;
                 float dy = std::fabs(p.y) - n.halfHeight + n.rounding;
                 return Ops::Leaf(std::min(std::max(dx, dy), 0.0f) + Length(float2{std::max(dx, 0.0f), std::max(dy, 0.0f)}) - n.rounding, slot);
-            } else if constexpr (std::is_same_v<T, Torus>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Torus>) {
                 return Ops::Leaf(Length(float2{Length(float2{p.x, p.z}) - n.majorRadius, p.y}) - n.minorRadius, slot);
-            } else if constexpr (std::is_same_v<T, Cone>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Cone>) {
                 float2 q = {Length(float2{p.x, p.z}), p.y};
                 float2 k1 = {n.topRadius, n.halfHeight};
                 float2 k2 = {n.topRadius - n.bottomRadius, 2.0f * n.halfHeight};
@@ -261,54 +263,54 @@ R SdfTree::Eval(uint32_t index, float3 p, uint32_t slot) const {
                 float2 cb = q - k1 + k2 * std::clamp(Dot(k1 - q, k2) / Dot(k2, k2), 0.0f, 1.0f);
                 float s = cb.x < 0 && ca.y < 0 ? -1.0f : 1.0f;
                 return Ops::Leaf(s * std::sqrt(std::min(Dot(ca, ca), Dot(cb, cb))), slot);
-            } else if constexpr (std::is_same_v<T, Ellipsoid>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Ellipsoid>) {
                 float k0 = Length(p / n.radii);
                 if (k0 < 1.0f) return Ops::Leaf((k0 - 1.0f) * std::min(n.radii.x, std::min(n.radii.y, n.radii.z)), slot);
                 float k1 = Length(p / (n.radii * n.radii));
                 return Ops::Leaf(k0 * (k0 - 1.0f) / k1 * kEllipsoidSafety, slot);
-            } else if constexpr (std::is_same_v<T, Plane>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Plane>) {
                 return Ops::Leaf(Dot(p, n.normal) - n.height, slot);
-            } else if constexpr (std::is_same_v<T, Transform>) {
-                return scaled(child(0, Rotate(Conjugate(n.rotation), p - n.position) / n.scale), n.scale);
-            } else if constexpr (std::is_same_v<T, Repeat>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Transform>) {
+                return scaled(child(0, ::Rotate(Conjugate(n.rotation), p - n.position) / n.scale), n.scale);
+            } else if constexpr (std::is_same_v<T, SdfNodes::Repeat>) {
                 auto cell = [](float x, float spacing, float count) {
                     return spacing > 0 ? x - spacing * std::clamp(std::floor(x / spacing + 0.5f), -count, count) : x;
                 };
                 return child(0, {cell(p.x, n.spacing.x, n.count.x), cell(p.y, n.spacing.y, n.count.y), cell(p.z, n.spacing.z, n.count.z)});
-            } else if constexpr (std::is_same_v<T, RepeatPolar>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::RepeatPolar>) {
                 float sector = 2.0f * kPi / (float)n.count;
                 float a = std::atan2(p.z, p.x) + sector * 0.5f;
                 a = a - sector * std::floor(a / sector) - sector * 0.5f;
                 float r = Length(float2{p.x, p.z});
                 return child(0, {std::cos(a) * r, p.y, std::sin(a) * r});
-            } else if constexpr (std::is_same_v<T, Mirror>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Mirror>) {
                 return child(0, {n.x ? std::fabs(p.x) : p.x, n.y ? std::fabs(p.y) : p.y, n.z ? std::fabs(p.z) : p.z});
-            } else if constexpr (std::is_same_v<T, Twist>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Twist>) {
                 float s = std::sin(-n.rate * p.y), c = std::cos(-n.rate * p.y);
                 return scaled(child(0, {c * p.x - s * p.z, p.y, s * p.x + c * p.z}), DistanceFactor(index));
-            } else if constexpr (std::is_same_v<T, Bend>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Bend>) {
                 float s = std::sin(-n.rate * p.x), c = std::cos(-n.rate * p.x);
                 return scaled(child(0, {c * p.x - s * p.y, s * p.x + c * p.y, p.z}), DistanceFactor(index));
-            } else if constexpr (std::is_same_v<T, Displace>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Displace>) {
                 R r = child(0, p);
                 float f = n.frequency;
                 float ripple = std::sin(f * p.x) * std::sin(f * p.y) * std::sin(f * p.z);
                 return Ops::WithDist(r, (Ops::Dist(r) + n.amplitude * ripple) * DistanceFactor(index));
-            } else if constexpr (std::is_same_v<T, Round>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Round>) {
                 R r = child(0, p);
                 return Ops::WithDist(r, Ops::Dist(r) - n.radius);
-            } else if constexpr (std::is_same_v<T, Onion>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Onion>) {
                 R r = child(0, p);
                 return Ops::WithDist(r, std::fabs(Ops::Dist(r)) - n.thickness);
-            } else if constexpr (std::is_same_v<T, Slot>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Slot>) {
                 return Eval<R>(node.children[0], p, n.index);
-            } else if constexpr (std::is_same_v<T, Union>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Union>) {
                 R r = child(0, p);
                 for (size_t i = 1; i < node.children.size(); ++i) r = Ops::Union(r, child(i, p), n.smoothness);
                 return r;
-            } else if constexpr (std::is_same_v<T, Subtract>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Subtract>) {
                 return Ops::Subtract(child(0, p), child(1, p), n.smoothness);
-            } else if constexpr (std::is_same_v<T, Intersect>) {
+            } else if constexpr (std::is_same_v<T, SdfNodes::Intersect>) {
                 return Ops::Intersect(child(0, p), child(1, p), n.smoothness);
             }
         },

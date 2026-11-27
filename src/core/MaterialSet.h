@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// The material at a point: up to four (id, weight) pairs, weights summing to 1. Inside an SdfTree
+// The material at a point: up to four (id, weight) pairs, weights summing to 1. Inside a shape
 // the ids are material slots; an Object maps them to material IDs (see ShapeComponent).
 // Mirrors MaterialSet in shaders/sdf/core.slang.
 struct MaterialSet {

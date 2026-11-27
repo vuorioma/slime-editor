@@ -2,7 +2,7 @@
 
 // Shapes covering every SdfNode kind, and the shape library, for the SDF and codegen tests.
 
-#include "content/Shapes.h"
+#include "shapes/Shapes.h"
 #include "core/Sdf.h"
 
 #include <optional>
@@ -84,9 +84,9 @@ struct PointSampler {
     }
 };
 
-// Where to sample a tree: its bounds with a margin, or a fixed box for infinite shapes.
-inline Aabb SampleRegion(const SdfTree& tree) {
-    const Aabb& bounds = tree.Bounds();
+// Where to sample a shape: its bounds with a margin, or a fixed box for infinite shapes.
+inline Aabb SampleRegion(const SdfShape& shape) {
+    const Aabb& bounds = shape.Bounds();
     if (!bounds.IsFinite()) return Aabb::FromCenter({}, {3, 3, 3});
     return bounds.Expand(0.5f);
 }

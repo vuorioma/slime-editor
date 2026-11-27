@@ -1,4 +1,4 @@
-#include "content/Hall.h"
+#include "Hall.h"
 #include "core/SunVisibility.h"
 
 #include <doctest/doctest.h>
@@ -10,7 +10,7 @@ namespace {
 Scene TwoBoxes() {
     Scene scene;
     scene.AddMaterial({});
-    uint32_t box = scene.AddTree(Sdf::Box(1, 1, 1));
+    SdfShape box = Sdf::Box(1, 1, 1);
     scene.AddShape("A", box, {{0, 0.5f, 0}}, {0});
     scene.AddShape("B", box, {{4, 0.5f, 0}}, {0});
     return scene;

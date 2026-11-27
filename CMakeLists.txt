@@ -88,7 +88,7 @@ target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_link_libraries(imgui PUBLIC d3d12 dxgi)
 
 # --- Textures -------------------------------------------------------------------
-# texconv (DirectXTex) compresses assets/textures/*.jpg to BC7 sRGB DDS files with mips.
+# texconv (DirectXTex) compresses examples/*/textures/*.jpg to BC7 sRGB DDS files with mips.
 set(TEXCONV_VERSION oct2025)
 set(TEXCONV "${CMAKE_BINARY_DIR}/_tools/texconv-${TEXCONV_VERSION}.exe")
 if(NOT EXISTS "${TEXCONV}")
@@ -103,33 +103,37 @@ if(NOT EXISTS "${TEXCONV}")
     file(RENAME "${TEXCONV}.part" "${TEXCONV}")
 endif()
 
-set(ENGINE_ASSET_DIR "${CMAKE_BINARY_DIR}/assets")
-file(GLOB TEXTURE_SOURCES CONFIGURE_DEPENDS assets/textures/*.jpg)
-set(TEXTURE_OUTPUTS)
-foreach(source ${TEXTURE_SOURCES})
-    get_filename_component(stem "${source}" NAME_WE)
-    set(output "${ENGINE_ASSET_DIR}/textures/${stem}.dds")
-    add_custom_command(OUTPUT "${output}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${ENGINE_ASSET_DIR}/textures"
-        COMMAND "${TEXCONV}" -nologo -y -dx10 -f BC7_UNORM_SRGB -srgb -m 0 -w 1024 -h 1024 -o "${ENGINE_ASSET_DIR}/textures" "${source}"
-        DEPENDS "${source}"
-        COMMENT "Compressing ${stem}"
-        VERBATIM)
-    list(APPEND TEXTURE_OUTPUTS "${output}")
-endforeach()
-# HDR skies are loaded as they are.
-file(GLOB SKY_SOURCES CONFIGURE_DEPENDS assets/textures/*.hdr)
-foreach(source ${SKY_SOURCES})
-    get_filename_component(name "${source}" NAME)
-    set(output "${ENGINE_ASSET_DIR}/textures/${name}")
-    add_custom_command(OUTPUT "${output}"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${source}" "${output}"
-        DEPENDS "${source}"
-        COMMENT "Copying ${name}"
-        VERBATIM)
-    list(APPEND TEXTURE_OUTPUTS "${output}")
-endforeach()
-add_custom_target(textures ALL DEPENDS ${TEXTURE_OUTPUTS})
+# add_example_textures(name): examples/<name>/textures/ to assets/<name>/textures/ in the build
+# folder, as the target <name>_textures. JPGs become DDS files; HDR skies are copied as they are.
+function(add_example_textures name)
+    set(source_dir "${CMAKE_SOURCE_DIR}/examples/${name}/textures")
+    set(output_dir "${CMAKE_BINARY_DIR}/assets/${name}/textures")
+    file(GLOB jpgs CONFIGURE_DEPENDS "${source_dir}/*.jpg")
+    file(GLOB skies CONFIGURE_DEPENDS "${source_dir}/*.hdr")
+    set(outputs)
+    foreach(source ${jpgs})
+        get_filename_component(stem "${source}" NAME_WE)
+        set(output "${output_dir}/${stem}.dds")
+        add_custom_command(OUTPUT "${output}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${output_dir}"
+            COMMAND "${TEXCONV}" -nologo -y -dx10 -f BC7_UNORM_SRGB -srgb -m 0 -w 1024 -h 1024 -o "${output_dir}" "${source}"
+            DEPENDS "${source}"
+            COMMENT "Compressing ${name}/${stem}"
+            VERBATIM)
+        list(APPEND outputs "${output}")
+    endforeach()
+    foreach(source ${skies})
+        get_filename_component(file_name "${source}" NAME)
+        set(output "${output_dir}/${file_name}")
+        add_custom_command(OUTPUT "${output}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${source}" "${output}"
+            DEPENDS "${source}"
+            COMMENT "Copying ${name}/${file_name}"
+            VERBATIM)
+        list(APPEND outputs "${output}")
+    endforeach()
+    add_custom_target(${name}_textures ALL DEPENDS ${outputs})
+endfunction()
 
 # --- Runtime DLLs ------------------------------------------------------------------
 # Layout: bin/D3D12/D3D12Core.dll (Agility SDK), bin/slang*.dll, bin/dxcompiler.dll (Slang's DXIL backend).
@@ -150,19 +154,21 @@ add_custom_target(runtime_dlls ALL
     VERBATIM)
 
 # --- Engine core (no D3D12; shared by the engine and the tests) ------------------
-# core/: math, SdfTrees, scenes, Slang generation. content/: shapes, materials and maps.
-file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h src/content/*.cpp src/content/*.h)
+# core/: math, SdfTrees, scenes, Slang generation. shapes/, materials/: the shape and material libraries.
+file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h src/shapes/*.cpp src/shapes/*.h src/materials/*.cpp src/materials/*.h)
 add_library(engine_core STATIC ${CORE_SOURCES})
 target_include_directories(engine_core PUBLIC src shaders)
 target_compile_options(engine_core PUBLIC /W4 /permissive- /utf-8 /Zc:__cplusplus)
 
 # --- Engine -------------------------------------------------------------------
+# The renderer and the window and game loop behind RunApp (src/Engine.h), as a library that the
+# programs in examples/ link.
 file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
 file(GLOB_RECURSE ENGINE_SHADERS CONFIGURE_DEPENDS shaders/*.slang shaders/*.h)
 set_source_files_properties(${ENGINE_SHADERS} PROPERTIES HEADER_FILE_ONLY ON)
 
-add_executable(sdf_engine ${ENGINE_SOURCES} ${ENGINE_SHADERS})
-add_dependencies(sdf_engine textures runtime_dlls)
+add_library(sdf_engine STATIC ${ENGINE_SOURCES} ${ENGINE_SHADERS})
+add_dependencies(sdf_engine runtime_dlls)
 
 # Agility SDK headers must come before the Windows SDK's d3d12.h.
 target_include_directories(sdf_engine BEFORE PRIVATE "${AGILITY_SDK_DIR}/build/native/include")
@@ -174,21 +180,36 @@ set(ENGINE_DEFINITIONS
     WIN32_LEAN_AND_MEAN
     UNICODE _UNICODE
     ENGINE_SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders"
-    ENGINE_ASSET_DIR="${ENGINE_ASSET_DIR}"
     ENGINE_CACHE_DIR="${CMAKE_BINARY_DIR}/cache")
-target_compile_definitions(sdf_engine PRIVATE ${ENGINE_DEFINITIONS} AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION})
+target_compile_definitions(sdf_engine PRIVATE ${ENGINE_DEFINITIONS})
 
-target_link_libraries(sdf_engine PRIVATE engine_core imgui d3d12 dxgi dxguid "${slang_SOURCE_DIR}/lib/slang.lib"
+target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid "${slang_SOURCE_DIR}/lib/slang.lib"
     "${DLSS_DIR}/lib/Windows_x86_64/x64/nvsdk_ngx_d$<$<CONFIG:Debug>:_dbg>.lib")
 
+# add_example(name): a program built on the engine from examples/<name>/*.cpp, written to bin/<name>.exe,
+# with its own textures from examples/<name>/textures/.
+function(add_example name)
+    file(GLOB sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/examples/${name}/*.cpp" "${CMAKE_SOURCE_DIR}/examples/${name}/*.h")
+    add_executable(${name} ${sources} "${CMAKE_SOURCE_DIR}/src/entry/AgilitySdk.cpp" "${CMAKE_SOURCE_DIR}/src/entry/TextureDir.cpp")
+    target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/examples/${name}")
+    target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION}
+        EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures")
+    target_link_libraries(${name} PRIVATE sdf_engine)
+    add_example_textures(${name})
+    add_dependencies(${name} ${name}_textures)
+endfunction()
+
+add_subdirectory(examples)
+
 # --- Tests ----------------------------------------------------------------------
-# CPU only. The shader compiler is included so the tests can check generated Slang compiles.
+# CPU only. The shader compiler is included so the tests can check generated Slang compiles, and the
+# hall example's scene so they can build it.
 enable_testing()
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
-add_executable(sdf_engine_tests ${TEST_SOURCES} src/ShaderCompiler.cpp)
+add_executable(sdf_engine_tests ${TEST_SOURCES} src/ShaderCompiler.cpp examples/hall/Hall.cpp)
 add_dependencies(sdf_engine_tests runtime_dlls)
 target_include_directories(sdf_engine_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}")
-target_include_directories(sdf_engine_tests PRIVATE "${slang_SOURCE_DIR}/include")
+target_include_directories(sdf_engine_tests PRIVATE "${slang_SOURCE_DIR}/include" examples/hall)
 # Include the standard headers instead of doctest's forward declarations, which newer MSVC rejects (C5285).
 target_compile_definitions(sdf_engine_tests PRIVATE ${ENGINE_DEFINITIONS} DOCTEST_CONFIG_USE_STD_HEADERS)
 target_link_libraries(sdf_engine_tests PRIVATE engine_core "${slang_SOURCE_DIR}/lib/slang.lib")

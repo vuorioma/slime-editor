@@ -1,5 +1,5 @@
+#include "Engine.h"
 #include "Renderer.h"
-#include "content/Hall.h"
 
 #include <imgui.h>
 
@@ -7,12 +7,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-
-// Agility SDK: tells the D3D12 loader to use bin/D3D12/D3D12Core.dll instead of the OS runtime.
-extern "C" {
-__declspec(dllexport) extern const UINT D3D12SDKVersion = AGILITY_SDK_VERSION;
-__declspec(dllexport) extern const char* D3D12SDKPath = ".\\D3D12\\";
-}
 
 void Fatal(const char* fmt, ...) {
     char message[2048];
@@ -115,7 +109,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     return DefWindowProcW(hwnd, msg, wparam, lparam);
 }
 
-HWND CreateAppWindow(uint32_t width, uint32_t height, WindowState* state) {
+HWND CreateAppWindow(const std::string& title, uint32_t width, uint32_t height, WindowState* state) {
     WNDCLASSEXW wc = {sizeof(wc)};
     wc.style = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc = WndProc;
@@ -124,9 +118,12 @@ HWND CreateAppWindow(uint32_t width, uint32_t height, WindowState* state) {
     wc.lpszClassName = L"SdfEngineWindow";
     RegisterClassExW(&wc);
 
+    std::wstring wideTitle(MultiByteToWideChar(CP_UTF8, 0, title.c_str(), (int)title.size(), nullptr, 0), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, title.c_str(), (int)title.size(), wideTitle.data(), (int)wideTitle.size());
+
     RECT rect = {0, 0, (LONG)width, (LONG)height};
     AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"SDF Engine", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, wideTitle.c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                                 rect.right - rect.left, rect.bottom - rect.top, nullptr, nullptr, wc.hInstance, nullptr);
     if (!hwnd) Fatal("CreateWindowEx failed");
 
@@ -157,8 +154,6 @@ void DrawCameraWindow(const Camera& camera, const FreeFlyController& controller)
     ImGui::End();
 }
 
-}  // namespace
-
 // A comma-separated list of numbers, such as "0,16,32".
 std::vector<uint32_t> ParseList(char* text) {
     std::vector<uint32_t> values;
@@ -170,13 +165,32 @@ std::vector<uint32_t> ParseList(char* text) {
     return values;
 }
 
-int main(int argc, char** argv) {
+// Starts at the scene's camera Object, if it has one.
+Camera SceneCamera(const Scene& scene) {
+    Camera camera;
+    std::vector<Transform> world = scene.WorldTransforms();
+    for (size_t i = 0; i < scene.objects.size(); ++i) {
+        if (!scene.objects[i].camera) continue;
+        float3 forward = Rotate(world[i].rotation, {0, 0, -1});
+        camera.position = world[i].position;
+        camera.yaw = std::atan2(-forward.x, -forward.z);
+        camera.pitch = std::asin(forward.y);
+        camera.fovY = scene.objects[i].camera->fovY;
+        camera.nearZ = scene.objects[i].camera->nearZ;
+        break;
+    }
+    return camera;
+}
+
+}  // namespace
+
+int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSettings, const UpdateFunction& update) {
     bool debugLayer = false;
 #ifdef _DEBUG
     debugLayer = true;
 #endif
-    bool vsync = false;
-    uint32_t width = 1280, height = 720;
+    bool vsync = appSettings.vsync;
+    uint32_t width = appSettings.width, height = appSettings.height;
     uint32_t frameLimit = 0;  // 0: run until closed
     // With --frames, every upscaler with every skip setting (kSkip* flags) and every view in turn, each for that many
     // frames; with --capture, the last frame of each is saved there.
@@ -215,7 +229,7 @@ int main(int argc, char** argv) {
     }
 
     WindowState window;
-    HWND hwnd = CreateAppWindow(width, height, &window);
+    HWND hwnd = CreateAppWindow(appSettings.title, width, height, &window);
 
     Renderer renderer;
     renderer.Init(hwnd, window.width, window.height, debugLayer);
@@ -235,28 +249,17 @@ int main(int argc, char** argv) {
     apply(0);
     renderer.settings.quality = quality;
 
-    Scene scene = BuildHall();
     renderer.LoadScene(scene);
 
     // Start at the scene's camera, or where --camera x,y,z,yaw,pitch (degrees) says.
-    Camera camera;
-    std::vector<Transform> world = scene.WorldTransforms();
-    for (size_t i = 0; i < scene.objects.size(); ++i) {
-        if (!scene.objects[i].camera) continue;
-        float3 forward = Rotate(world[i].rotation, {0, 0, -1});
-        camera.position = world[i].position;
-        camera.yaw = std::atan2(-forward.x, -forward.z);
-        camera.pitch = std::asin(forward.y);
-        camera.fovY = scene.objects[i].camera->fovY;
-        camera.nearZ = scene.objects[i].camera->nearZ;
-        break;
-    }
+    Camera camera = SceneCamera(scene);
     if (cameraOverride) {
         camera.position = {cameraArgs[0], cameraArgs[1], cameraArgs[2]};
         camera.yaw = Radians(cameraArgs[3]);
         camera.pitch = Radians(cameraArgs[4]);
     }
     FreeFlyController controller;
+    InputState previousInput;
     uint32_t frameCount = 0;
 
     LARGE_INTEGER frequency, start, previous;
@@ -286,22 +289,29 @@ int main(int argc, char** argv) {
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
         float dt = (float)(now.QuadPart - previous.QuadPart) / (float)frequency.QuadPart;
+        float time = (float)(now.QuadPart - start.QuadPart) / (float)frequency.QuadPart;
         previous = now;
 
         renderer.BeginFrame();
 
         InputState input = window.input;
         if (ImGui::GetIO().WantCaptureKeyboard) memset(input.keyDown, 0, sizeof(input.keyDown));
-        controller.Update(camera, input, dt);
+        if (appSettings.freeFly) {
+            controller.Update(camera, input, dt);
+            DrawCameraWindow(camera, controller);
+        }
+        if (update) {
+            Frame frame{dt, time, camera, input, previousInput};
+            update(frame);
+        }
         camera.yaw += Radians(turn);
+        previousInput = input;
         window.input.mouseDelta = {};
         window.input.wheel = 0.0f;
 
-        DrawCameraWindow(camera, controller);
-
         FrameView view;
         view.camera = &camera;
-        view.time = (float)(now.QuadPart - start.QuadPart) / (float)frequency.QuadPart;
+        view.time = time;
         // With --frames and --capture, the last frame of each skip setting is saved.
         if (frameLimit && !captureDir.empty() && frameCount + 1 == frameLimit)
             renderer.CaptureNextFrame(captureDir + "/upscaler" + std::to_string((int)renderer.settings.upscaler) + "_skip" +

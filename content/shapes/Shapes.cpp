@@ -1,5 +1,6 @@
 #include "shapes/Shapes.h"
 
+#include <algorithm>
 #include <random>
 
 namespace Shapes {
@@ -111,6 +112,50 @@ Shape WallLight() {
         Sdf::Box(0.18f, 0.05f, 0.05f, 0.005f).Move(0.09f, 0, 0),
         Sdf::Sphere(kWallLightBulbRadius).Move(kWallLightBulbOffset, 0, 0).Slot(1),
     });
+}
+
+Shape Prism(float width, float height, float length) {
+    // The two sloping sides, as one plane through the ridge mirrored across X.
+    float3 normal = Normalize(float3{height, width / 2, 0});
+    Shape sides = Sdf::Plane(normal, normal.y * height / 2).Mirror(true);
+    return Sdf::Box(width, height, length).Intersect(sides);
+}
+
+Shape PointedArch(float width, float springHeight, float depth) {
+    float rise = width * std::sqrt(3.0f) / 2;
+    // Each arc is centered on the opposite side's springing point. The point reaches down into the
+    // straight part: parts that only meet along a face leave a false surface there when cut out.
+    Shape arc = Sdf::Cylinder(width, depth).RotateX(90);
+    float pointBottom = std::max(0.0f, springHeight - rise);
+    float pointHeight = springHeight + rise - pointBottom;
+    Shape point = arc.Move(width / 2, springHeight, 0)
+                      .Intersect(arc.Move(-width / 2, springHeight, 0))
+                      .Intersect(Sdf::Box(width, pointHeight, depth).Move(0, pointBottom + pointHeight / 2, 0));
+    return Sdf::Box(width, springHeight, depth).Move(0, springHeight / 2, 0).Union(point);
+}
+
+Shape Urn(uint32_t firstSlot) {
+    Shape stone = Sdf::Union({
+        Sdf::Cylinder(0.22f, 0.08f, 0.01f).Move(0, 0.04f, 0),
+        Sdf::Cone(0.22f, 0.12f, 0.07f).Move(0, 0.19f, 0),
+        // The bowl: an ellipsoid with its top cut off, hollowed out, under a rim.
+        Sdf::Ellipsoid(0.38f, 0.34f, 0.38f).Move(0, 0.55f, 0)
+            .Subtract(Sdf::Box(1, 0.5f, 1).Move(0, 0.95f, 0))
+            .Subtract(Sdf::Cylinder(0.27f, 0.4f).Move(0, 0.8f, 0)),
+        Sdf::Torus(0.3f, 0.045f).Move(0, 0.7f, 0),
+    });
+    Shape bush = Sdf::SmoothUnion(0.15f, {
+                                             Sdf::Sphere(0.32f).Move(0, 0.85f, 0),
+                                             Sdf::Sphere(0.22f).Move(0.12f, 1.0f, 0.08f),
+                                             Sdf::Sphere(0.2f).Move(-0.1f, 1.02f, -0.1f),
+                                         })
+                     .Displace(0.025f, 18);
+    Shape flowers = Sdf::Union({
+        Sdf::Sphere(0.05f).Move(0.3f, 0.9f, 0).RepeatPolar(9),
+        Sdf::Sphere(0.05f).Move(0.16f, 1.15f, 0).RepeatPolar(5),
+        Sdf::Sphere(0.05f).Move(0, 1.2f, 0),
+    });
+    return Sdf::Union({stone.Slot(firstSlot), bush.Slot(firstSlot + 1), flowers.Slot(firstSlot + 2)});
 }
 
 }  // namespace Shapes

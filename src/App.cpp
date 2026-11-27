@@ -249,7 +249,27 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     apply(0);
     renderer.settings.quality = quality;
 
-    renderer.LoadScene(scene);
+    // The loading screen, redrawn at each step as the scene loads, with the window kept responsive
+    // between steps; closing it quits.
+    auto showStep = [&](const std::string& step) {
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) {
+                renderer.Shutdown();
+                exit(0);
+            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        if (IsIconic(hwnd)) return;
+        if (window.resized) {
+            window.resized = false;
+            renderer.Resize(window.width, window.height);
+        }
+        renderer.RenderLoadingScreen(step);
+    };
+    showStep("Loading...");
+    renderer.LoadScene(scene, showStep);
 
     // Start at the scene's camera, or where --camera x,y,z,yaw,pitch (degrees) says.
     Camera camera = SceneCamera(scene);

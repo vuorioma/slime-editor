@@ -5,6 +5,7 @@
 #include "GpuProfiler.h"
 #include "GpuResources.h"
 #include "Gui.h"
+#include "LoadingScreen.h"
 #include "PipelineCache.h"
 #include "SceneGpu.h"
 #include "Upscaler.h"
@@ -14,6 +15,7 @@
 #include <d3d12.h>
 #include <dxgi1_6.h>
 
+#include <functional>
 #include <memory>
 
 // DLSS falls back to FSR 3.1 when it is unavailable; Off renders at the display size.
@@ -50,8 +52,14 @@ public:
 
     // width and height are the display (back buffer) size.
     void Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer);
+    // Called as a scene loads, before each step, with what it is, such as "Compiling shaders... (1/2)".
+    using LoadProgress = std::function<void(const std::string& step)>;
+
     // Once, after Init and before the first frame: the scene's shapes become part of the march shader.
-    void LoadScene(const Scene& scene);
+    // Also compiles the frame's shaders for them, which the first frame would otherwise wait for.
+    void LoadScene(const Scene& scene, const LoadProgress& progress = {});
+    // Draws and presents the loading screen (LoadingScreen.h), until LoadScene returns.
+    void RenderLoadingScreen(const std::string& step);
     void Shutdown();
     void Resize(uint32_t width, uint32_t height);
 
@@ -90,6 +98,8 @@ private:
     void CreateTileLists();
     void DrawStatsWindow();
     void WriteCapture();
+    // Submits the frame's command list, presents, and moves on to the next frame slot.
+    void SubmitAndPresent();
     void WaitForFence(uint64_t value);
     void WaitForGpu();
 
@@ -116,6 +126,7 @@ private:
     PipelineCache m_pipelines;
     GpuProfiler m_profiler;
     Gui m_gui;
+    LoadingScreen m_loadingScreen;
     SceneGpu m_scene;
 
     // Written by the march pass and read by the present pass, at render size; the upscaled image at display size.

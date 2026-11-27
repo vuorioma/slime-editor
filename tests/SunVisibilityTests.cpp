@@ -55,6 +55,20 @@ TEST_CASE("the sun visibility key follows static Objects and the sun, not movabl
     CHECK(movableKey == SunVisibilityKey(withMovable, sun, 0.025f));
 }
 
+TEST_CASE("a sun visibility grid over its budget gets coarser voxels until it fits") {
+    Aabb bounds = {{0, 0, 0}, {10, 4, 10}};
+    SunVisibilityGrid fine = SunVisibilityGridWithin(bounds, 0.1f, 1ull << 30);
+    CHECK(fine.voxelSize == 0.1f);  // within budget: unchanged
+
+    uint64_t budget = fine.Bytes() / 8;
+    SunVisibilityGrid coarse = SunVisibilityGridWithin(bounds, 0.1f, budget);
+    CHECK(coarse.Bytes() <= budget);
+    // About twice the size for an eighth of the voxels, and not much more.
+    CHECK(coarse.voxelSize > 0.19f);
+    CHECK(coarse.voxelSize < 0.22f);
+    CHECK(coarse.origin.x + coarse.size.x * coarse.voxelSize >= bounds.max.x + coarse.voxelSize - 1e-4f);
+}
+
 TEST_CASE("sun visibility files round-trip and reject other bakes") {
     SunVisibility visibility;
     visibility.grid = SunVisibilityGridFor({{0, 0, 0}, {1, 0.5f, 0.3f}}, 0.1f);

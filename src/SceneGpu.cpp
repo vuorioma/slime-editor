@@ -13,11 +13,15 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <format>
 #include <unordered_map>
 
 void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& samplerHeap, Uploader& uploader,
                     PipelineCache& pipelines, const Scene& scene, const std::string& textureDir, const std::string& cacheDir,
-                    bool validateBvh) {
+                    bool validateBvh, const std::function<void(const std::string&)>& progress) {
+    auto report = [&](const std::string& step) {
+        if (progress) progress(step);
+    };
     m_device = device;
     m_samplerHeap = &samplerHeap;
     m_validateBvh = validateBvh;
@@ -32,12 +36,14 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     pipelines.Compiler().AddSourceModule("scene", GenerateSceneModule(scene.shapes));
 
     // The sky, whose sun a directional light in the scene replaces.
+    report("Loading the sky...");
     LoadSky(textureDir + "/" + m_environment.sky + ".hdr");
 
     // Materials, loading each texture once.
     std::unordered_map<std::string, uint32_t> textures;
     std::vector<GpuMaterial> materials;
     for (const Material& material : scene.materials) {
+        report(std::format("Loading materials... ({}/{})", materials.size() + 1, scene.materials.size()));
         GpuMaterial gpu = {};
         gpu.baseColor = material.baseColor;
         gpu.baseColorTexture = kInvalidIndex;
@@ -108,7 +114,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_staticObjectCount = (uint32_t)staticObjects.size();
     m_movableObjectCount = (uint32_t)movableObjects.size();
     CreateBvhBuffers();
-    InitSunVisibility(scene, pipelines, cacheDir);
+    InitSunVisibility(scene, pipelines, cacheDir, progress);
 
     printf("Scene: %u objects, %u shapes, %zu materials, %u textures, %u point lights\n", m_objectCount, m_shapeCount,
            materials.size(), (uint32_t)m_textures.size(), m_lightCount);
@@ -218,10 +224,31 @@ void SceneGpu::CheckBvh() {
     printf("BVH: %zu nodes over %u objects, checked\n", nodes.size(), m_objectCount);
 }
 
-void SceneGpu::InitSunVisibility(const Scene& scene, PipelineCache& pipelines, const std::string& cacheDir) {
+void SceneGpu::InitSunVisibility(const Scene& scene, PipelineCache& pipelines, const std::string& cacheDir,
+                                 const std::function<void(const std::string&)>& progress) {
+    auto report = [&](const std::string& step) {
+        if (progress) progress(step);
+    };
     // Ambient occlusion reads the bake as well, so it is made without a sun too.
     if (m_staticObjectCount == 0) return;
-    SunVisibilityGrid grid = SunVisibilityGridFor(StaticBounds(scene), kSunVisibilityVoxelSize);
+    // The GPU pads the texture beyond its voxels' bytes: aim the grid lower by as much until the
+    // allocation itself fits.
+    SunVisibilityGrid grid;
+    for (uint64_t budget = kSunVisibilityMaxBytes;;) {
+        grid = SunVisibilityGridWithin(StaticBounds(scene), kSunVisibilityVoxelSize, budget);
+        D3D12_RESOURCE_DESC desc = {};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+        desc.Width = grid.size.x;
+        desc.Height = grid.size.y;
+        desc.DepthOrArraySize = (UINT16)std::min(grid.size.z, 65535u);
+        desc.MipLevels = 1;
+        desc.Format = DXGI_FORMAT_R8G8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        uint64_t bytes = m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
+        if (bytes <= kSunVisibilityMaxBytes) break;
+        budget = budget * kSunVisibilityMaxBytes / bytes - 1;
+    }
     if (std::max({grid.size.x, grid.size.y, grid.size.z}) > D3D12_REQ_TEXTURE3D_U_V_OR_W_DIMENSION)
         Fatal("Sun visibility grid %ux%ux%u is too large for a 3D texture", grid.size.x, grid.size.y, grid.size.z);
     m_sunVisibilityOrigin = grid.origin;
@@ -235,6 +262,7 @@ void SceneGpu::InitSunVisibility(const Scene& scene, PipelineCache& pipelines, c
 
     SunVisibility visibility;
     std::string error;
+    report("Reading baked sun visibility...");
     if (ReadSunVisibility(path, key, visibility, error)) {
         m_sunVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8_UNORM, D3D12_RESOURCE_STATE_COPY_DEST);
         m_uploader->UploadTexture(m_sunVisibility.Get(), {{visibility.voxels.data(), grid.size.x * kSunVisibilityChannels, grid.size.y, grid.size.z}},
@@ -258,8 +286,12 @@ void SceneGpu::InitSunVisibility(const Scene& scene, PipelineCache& pipelines, c
         frameBuffer->Unmap(0, nullptr);
 
         // A few slices per submission, so no single one runs long enough to trip the GPU timeout.
+        report("Compiling the sun bake shader...");
+        pipelines.Compute("march/march", "csBakeSunVisibility");
         constexpr uint32_t kSlicesPerDispatch = 8;
+        uint32_t dispatches = (grid.size.z + kSlicesPerDispatch - 1) / kSlicesPerDispatch;
         for (uint32_t first = 0; first < grid.size.z; first += kSlicesPerDispatch) {
+            report(std::format("Baking sun visibility... ({}/{})", first / kSlicesPerDispatch + 1, dispatches));
             m_uploader->Run([&](ID3D12GraphicsCommandList* cmd) {
                 ID3D12DescriptorHeap* heaps[] = {m_heap->Get(), m_samplerHeap->Get()};
                 cmd->SetDescriptorHeaps(2, heaps);
@@ -275,6 +307,7 @@ void SceneGpu::InitSunVisibility(const Scene& scene, PipelineCache& pipelines, c
         }
 
         // Read it back for the cache.
+        report("Saving baked sun visibility...");
         D3D12_RESOURCE_DESC desc = m_sunVisibility->GetDesc();
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint;
         UINT rows = 0;

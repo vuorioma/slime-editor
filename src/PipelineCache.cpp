@@ -2,9 +2,9 @@
 
 #include "common/Shared.h"
 
-void PipelineCache::Init(ID3D12Device* device, const char* shaderDir) {
+void PipelineCache::Init(ID3D12Device* device, const char* shaderDir, const std::string& cacheDir) {
     m_device = device;
-    m_compiler.Init(shaderDir);
+    m_compiler.Init(shaderDir, cacheDir);
 
     D3D12_ROOT_PARAMETER1 params[2] = {};
     params[kRootConstants].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;

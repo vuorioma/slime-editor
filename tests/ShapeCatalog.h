@@ -61,6 +61,9 @@ inline std::vector<CatalogShape> ShapeCatalog() {
         {"hanging lamp", Shapes::HangingLamp(0.75f)},
         {"lamp post", Shapes::LampPost()},
         {"wall light", Shapes::WallLight()},
+        {"prism", Shapes::Prism(2, 1, 3)},
+        {"pointed arch", Shapes::PointedArch(1.2f, 1.5f, 0.4f)},
+        {"urn", Shapes::Urn()},
     };
 }
 

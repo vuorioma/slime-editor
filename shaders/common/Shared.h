@@ -181,7 +181,8 @@ static const uint kViewTileObjects = 5;  // Objects in each tile's list, 0 to kM
 static const uint kViewDepth = 6;           // upscaler input: device depth (reversed Z)
 static const uint kViewMotionVectors = 7;   // upscaler input: hue is direction, brightness is length
 static const uint kViewReactive = 8;        // upscaler input: reactive mask
-static const uint kViewCount = 9;
+static const uint kViewObjects = 9;         // a color per Object (its index among the Objects with shapes)
+static const uint kViewCount = 10;
 
 // Stages the march pass can skip, for profiling.
 static const uint kSkipSunShadow = 1;

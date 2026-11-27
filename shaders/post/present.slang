@@ -86,7 +86,7 @@ float4 psMain(VsOut input) : SV_Target {
 
     Texture2D<float4> color = ResourceDescriptorHeap[g_pass.colorIndex];
     // The march pass wrote these views as display colors.
-    if (g_pass.view == kViewNormals || g_pass.view == kViewMaterials) return float4(color.Load(pixel).rgb, 1.0);
+    if (g_pass.view == kViewNormals || g_pass.view == kViewMaterials || g_pass.view == kViewObjects) return float4(color.Load(pixel).rgb, 1.0);
 
     float3 hdr;
     if (g_pass.upscaledIndex != kInvalidIndex) {

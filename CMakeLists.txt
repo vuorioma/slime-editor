@@ -58,7 +58,7 @@ include(FetchContent)
 set(SLANG_VERSION 2026.21)
 FetchContent_Declare(slang
     URL "https://github.com/shader-slang/slang/releases/download/v${SLANG_VERSION}/slang-${SLANG_VERSION}-windows-x86_64.zip"
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
 FetchContent_MakeAvailable(slang)
 
 # --- Dear ImGui and doctest -----------------------------------------------------
@@ -66,12 +66,12 @@ FetchContent_MakeAvailable(slang)
 set(IMGUI_VERSION 1.92.1)
 FetchContent_Declare(imgui
     URL "https://github.com/ocornut/imgui/archive/refs/tags/v${IMGUI_VERSION}.tar.gz"
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
     SOURCE_SUBDIR _none)
 set(DOCTEST_VERSION 2.4.12)
 FetchContent_Declare(doctest
     URL "https://github.com/doctest/doctest/archive/refs/tags/v${DOCTEST_VERSION}.tar.gz"
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
     SOURCE_SUBDIR _none)
 FetchContent_MakeAvailable(imgui doctest)
 
@@ -154,10 +154,10 @@ add_custom_target(runtime_dlls ALL
     VERBATIM)
 
 # --- Engine core (no D3D12; shared by the engine and the tests) ------------------
-# core/: math, SdfTrees, scenes, Slang generation. shapes/, materials/: the shape and material libraries.
-file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h src/shapes/*.cpp src/shapes/*.h src/materials/*.cpp src/materials/*.h)
+# core/: math, SdfTrees, scenes, Slang generation. content/: predefined objects, materials and shapes.
+file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h content/*.cpp content/*.h)
 add_library(engine_core STATIC ${CORE_SOURCES})
-target_include_directories(engine_core PUBLIC src shaders)
+target_include_directories(engine_core PUBLIC src content shaders)
 target_compile_options(engine_core PUBLIC /W4 /permissive- /utf-8 /Zc:__cplusplus)
 
 # --- Engine -------------------------------------------------------------------
@@ -180,10 +180,11 @@ set(ENGINE_DEFINITIONS
     WIN32_LEAN_AND_MEAN
     UNICODE _UNICODE
     ENGINE_SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders"
+    ENGINE_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources"
     ENGINE_CACHE_DIR="${CMAKE_BINARY_DIR}/cache")
 target_compile_definitions(sdf_engine PRIVATE ${ENGINE_DEFINITIONS})
 
-target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid "${slang_SOURCE_DIR}/lib/slang.lib"
+target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid windowscodecs "${slang_SOURCE_DIR}/lib/slang.lib"
     "${DLSS_DIR}/lib/Windows_x86_64/x64/nvsdk_ngx_d$<$<CONFIG:Debug>:_dbg>.lib")
 
 # add_example(name): a program built on the engine from examples/<name>/*.cpp, written to bin/<name>.exe,

@@ -51,4 +51,17 @@ constexpr float kWallLightBulbRadius = 0.08f;
 constexpr float kWallLightBulbOffset = 0.26f;
 Shape WallLight();
 
+// A triangular prism, for gable roofs: width across its base along X, height to the ridge, and
+// length along Z, the ridge's direction. Origin at the center of its bounding box.
+Shape Prism(float width, float height, float length);
+
+// A gothic pointed arch, for cutting doorways and windows: width wide along X, straight sides up to
+// springHeight, then two arcs of radius width meeting in a point width * sqrt(3) / 2 higher, and
+// depth thick along Z. Origin at the middle of its bottom edge.
+Shape PointedArch(float width, float springHeight, float depth);
+
+// A stone urn 0.75 m tall with a bush of flowers rising out of it, 1.25 m tall in all. Origin on the
+// floor under its center. Slot firstSlot is the stone, the next one the bush, the one after the flowers.
+Shape Urn(uint32_t firstSlot = 0);
+
 }  // namespace Shapes

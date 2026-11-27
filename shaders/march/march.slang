@@ -458,10 +458,12 @@ float3 shade(float3 p, float3 n, float3 v, Surface s, float jitter) {
     float3 color = s.emissive;
 
     float3 l = g_frame.sunDirection;
-    float3 sun = evalBrdf(s, n, v, l) * g_frame.sunColor;
-    if (any(sun > 0.0) && (g_pass.skip & kSkipSunShadow) == 0 && g_frame.sunShadowStrength > 0.0)
-        sun *= lerp(1.0, sunShadow(p, n, jitter), g_frame.sunShadowStrength);
-    color += sun;
+    // How much of the sun reaches the point: none on faces turned away from it.
+    float sunVisibility = dot(n, l) > 0.0 ? 1.0 : 0.0;
+    if (sunVisibility > 0.0 && (g_pass.skip & kSkipSunShadow) == 0 && g_frame.sunShadowStrength > 0.0)
+        sunVisibility = sunShadow(p, n, jitter);
+    sunVisibility = lerp(1.0, sunVisibility, g_frame.sunShadowStrength);
+    color += evalBrdf(s, n, v, l) * g_frame.sunColor * sunVisibility;
 
     if ((g_pass.skip & kSkipPointLights) == 0) {
         StructuredBuffer<GpuLight> lights = ResourceDescriptorHeap[g_frame.lightsIndex];
@@ -471,7 +473,13 @@ float3 shade(float3 p, float3 n, float3 v, Surface s, float jitter) {
     float ao = (g_pass.skip & kSkipAmbientOcclusion) == 0 ? ambientOcclusion(p, n) : 1.0;
     float ndv = saturate(dot(n, v));
     color += s.diffuseColor() * skyIrradiance(n) * ao;
-    color += skyReflection(reflect(-v, n), s.roughness) * envBrdf(s, ndv) * ao;
+    // The sky keeps a bright glow around the sun (ExtractSun only takes the sun itself out of it),
+    // which ambient occlusion alone lets through walls: reflections towards the sun are shadowed like
+    // the sun, over a wider cone the rougher the surface (its blurrier mip spreads the glow wider).
+    float3 r = reflect(-v, n);
+    float towardSun = pow(saturate(dot(r, l)), lerp(32.0, 2.0, s.roughness));
+    float reflectionVisibility = lerp(1.0, sunVisibility, towardSun);
+    color += skyReflection(r, s.roughness) * envBrdf(s, ndv) * ao * reflectionVisibility;
     return color;
 }
 
@@ -538,12 +546,15 @@ Surface blendedSurface(MaterialSet set, float3 localMeters, float3 localNormal, 
     return s;
 }
 
+// A color for an ID, scattered so neighbouring IDs differ.
+float3 idColor(uint id) {
+    uint h = (id + 1) * 2654435761u;  // + 1 so ID 0 isn't black
+    return float3((h >> 8) & 255, (h >> 16) & 255, (h >> 24) & 255) / 255.0;
+}
+
 float3 materialColor(MaterialSet set) {
     float3 color = 0;
-    for (uint i = 0; i < set.count; ++i) {
-        uint h = (set.ids[i] + 1) * 2654435761u;  // + 1 so material 0 isn't black
-        color += set.weights[i] * float3((h >> 8) & 255, (h >> 16) & 255, (h >> 24) & 255) / 255.0;
-    }
+    for (uint i = 0; i < set.count; ++i) color += set.weights[i] * idColor(set.ids[i]);
     return color;
 }
 
@@ -671,6 +682,8 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
             color = n * 0.5 + 0.5;
         } else if (g_pass.view == kViewMaterials) {
             color = materialColor(materials);
+        } else if (g_pass.view == kViewObjects) {
+            color = idColor(nearest);
         } else {
             float3 v = -direction;
             // The pixel's footprint grows with distance and with how obliquely the ray meets the surface.
@@ -679,8 +692,10 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
             // Interleaved gradient noise: a cheap per-pixel value in 0..1 for shadow jitter.
             float jitter = frac(52.9829189 * frac(dot(float2(pixel), float2(0.06711056, 0.00583715))));
             color = shade(p, n, v, s, jitter);
+            // Fog takes on the sky's average light around the view direction, not the sky right
+            // behind the surface: that would wash the sun's glow over everything seen near the sun.
             float fog = 1.0 - exp(-g_frame.fogDensity * t * t);
-            color = lerp(color, sky(direction), fog);
+            color = lerp(color, skyIrradiance(direction) * 0.31830989, fog);
             // Emissive light has no stable shading to accumulate (the bulbs): tell the upscaler.
             reactive = saturate(luminance(s.emissive) * (1.0 - fog) / max(luminance(color), 1e-4));
         }

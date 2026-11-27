@@ -42,6 +42,18 @@ SunVisibilityGrid SunVisibilityGridFor(const Aabb& bounds, float voxelSize) {
     return grid;
 }
 
+SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, uint64_t maxBytes) {
+    SunVisibilityGrid grid = SunVisibilityGridFor(bounds, voxelSize);
+    // The voxel count goes with the inverse cube of their size: grow it by the cube root of the
+    // excess, then by a little more until the padded, rounded-up grid fits.
+    while (grid.Bytes() > maxBytes) {
+        double excess = (double)grid.Bytes() / maxBytes;
+        voxelSize *= std::max(1.001f, (float)std::cbrt(excess));
+        grid = SunVisibilityGridFor(bounds, voxelSize);
+    }
+    return grid;
+}
+
 Aabb StaticBounds(const Scene& scene) {
     std::vector<Transform> world = scene.WorldTransforms();
     Aabb bounds = {{Aabb::kHuge, Aabb::kHuge, Aabb::kHuge}, {-Aabb::kHuge, -Aabb::kHuge, -Aabb::kHuge}};

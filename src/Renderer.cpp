@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <fstream>
 
 // Defined by src/entry/TextureDir.cpp, compiled into each program.
@@ -41,9 +42,10 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
 
     m_uploadRing.Init(m_device.Get(), kUploadBytesPerFrame, kFramesInFlight);
     m_uploader.Init(m_device.Get(), m_queue.Get());
-    m_pipelines.Init(m_device.Get(), ENGINE_SHADER_DIR);
+    m_pipelines.Init(m_device.Get(), ENGINE_SHADER_DIR, ENGINE_CACHE_DIR);
     m_profiler.Init(m_device.Get(), m_queue.Get(), kFramesInFlight);
     m_gui.Init(hwnd, m_device.Get(), m_queue.Get(), &m_srvHeap, kFramesInFlight, kBackBufferFormat);
+    m_loadingScreen.Init(m_device.Get(), m_uploader, m_srvHeap, ENGINE_RESOURCE_DIR "/splash.png");
 
     // NGX writes its logs to the cache folder, so it must exist.
     std::error_code ignored;
@@ -53,9 +55,43 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
     ConfigureUpscaler();
 }
 
-void Renderer::LoadScene(const Scene& scene) {
-    m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, kTextureDir,
-                 ENGINE_CACHE_DIR, m_debugLayer);
+void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress) {
+    m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, kTextureDir, ENGINE_CACHE_DIR,
+                 m_debugLayer, progress);
+    // The frame's passes that march the scene.
+    const char* marchPasses[] = {"csTileDepth", "csMain"};
+    for (size_t i = 0; i < std::size(marchPasses); ++i) {
+        if (progress) progress(std::format("Compiling shaders... ({}/{})", i + 1, std::size(marchPasses)));
+        m_pipelines.Compute("march/march", marchPasses[i]);
+    }
+    WaitForGpu();
+    m_loadingScreen.Release();
+}
+
+void Renderer::RenderLoadingScreen(const std::string& step) {
+    WaitForFence(m_frames[m_frameIndex].fenceValue);
+    m_srvHeap.BeginFrame(m_fenceValue + 1, m_fence->GetCompletedValue());
+    m_gui.NewFrame();
+    m_loadingScreen.Draw(step);
+
+    Frame& frame = m_frames[m_frameIndex];
+    CHECK_HR(frame.allocator->Reset());
+    CHECK_HR(m_cmd->Reset(frame.allocator.Get(), nullptr));
+    BindCommon(0);
+    uint32_t backBufferIndex = m_swapChain->GetCurrentBackBufferIndex();
+    ID3D12Resource* backBuffer = m_backBuffers[backBufferIndex].Get();
+    D3D12_CPU_DESCRIPTOR_HANDLE rtv = m_rtvHeap->GetCPUDescriptorHandleForHeapStart();
+    rtv.ptr += backBufferIndex * m_rtvStride;
+    Barriers().Transition(backBuffer, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET).Flush(m_cmd.Get());
+    m_cmd->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+    D3D12_VIEWPORT viewport = {0.0f, 0.0f, (float)m_displayWidth, (float)m_displayHeight, 0.0f, 1.0f};
+    D3D12_RECT scissor = {0, 0, (LONG)m_displayWidth, (LONG)m_displayHeight};
+    m_cmd->RSSetViewports(1, &viewport);
+    m_cmd->RSSetScissorRects(1, &scissor);
+    m_gui.Render(m_cmd.Get());
+    Barriers().Transition(backBuffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT).Flush(m_cmd.Get());
+    CHECK_HR(m_cmd->Close());
+    SubmitAndPresent();
 }
 
 void Renderer::Shutdown() {
@@ -472,21 +508,12 @@ void Renderer::Render(const FrameView& view) {
     end.Flush(m_cmd.Get());
     m_profiler.EndFrame(m_cmd.Get());
     CHECK_HR(m_cmd->Close());
-
-    ID3D12CommandList* lists[] = {m_cmd.Get()};
-    m_queue->ExecuteCommandLists(1, lists);
-
-    bool tearing = !vsync && m_tearingSupported;
-    CHECK_HR(m_swapChain->Present(vsync ? 1 : 0, tearing ? DXGI_PRESENT_ALLOW_TEARING : 0));
+    SubmitAndPresent();
 
     m_previousViewProjection = constants.unjitteredViewProjection;
     m_previousTime = view.time;
     m_resetHistory = false;
     ++m_frameNumber;
-
-    frame.fenceValue = ++m_fenceValue;
-    CHECK_HR(m_queue->Signal(m_fence.Get(), frame.fenceValue));
-    m_frameIndex = (m_frameIndex + 1) % kFramesInFlight;
 
     if (m_scene.BvhCheckPending()) {
         WaitForGpu();
@@ -513,7 +540,7 @@ void Renderer::DrawStatsWindow() {
 
     ImGui::SeparatorText("Render");
     const char* views[kViewCount] = {"Lit",    "Step count", "Hit distance", "Normals",        "Material IDs",
-                                     "Tile objects", "Depth",  "Motion vectors", "Reactive mask"};
+                                     "Tile objects", "Depth",  "Motion vectors", "Reactive mask", "Object IDs"};
     int view = (int)settings.view;
     if (ImGui::Combo("View", &view, views, kViewCount)) settings.view = (uint32_t)view;
     ImGui::SliderInt("Max steps", &settings.maxSteps, 16, 256);
@@ -602,6 +629,18 @@ void Renderer::WriteCapture() {
     printf("Captured %s\n", m_capturePath.c_str());
     m_capturePath.clear();
     m_captureReadback.Reset();
+}
+
+void Renderer::SubmitAndPresent() {
+    ID3D12CommandList* lists[] = {m_cmd.Get()};
+    m_queue->ExecuteCommandLists(1, lists);
+
+    bool tearing = !vsync && m_tearingSupported;
+    CHECK_HR(m_swapChain->Present(vsync ? 1 : 0, tearing ? DXGI_PRESENT_ALLOW_TEARING : 0));
+
+    m_frames[m_frameIndex].fenceValue = ++m_fenceValue;
+    CHECK_HR(m_queue->Signal(m_fence.Get(), m_fenceValue));
+    m_frameIndex = (m_frameIndex + 1) % kFramesInFlight;
 }
 
 void Renderer::WaitForFence(uint64_t value) {

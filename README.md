@@ -24,6 +24,7 @@ Programs built on the engine live in [`examples/`](examples/README.md), one fold
 
 - `hello`: a few shapes and a lamp, with a game loop that orbits the camera.
 - `hall`: the reference scene, a furnished 24 x 24 m hall.
+- `courtyard`: a castle courtyard in the sun, 40 x 40 m inside four wings with corner towers.
 
 A program builds a `Scene` and hands it to `RunApp`:
 
@@ -59,7 +60,7 @@ int main(int argc, char** argv) {
 
 ```
 src/core/      scene, shapes, math, codegen; no D3D12, shared with the tests
-src/content/   shape library, shared materials, the Hall scene
+content/       predefined content: objects/, materials/ (shared materials), shapes/ (shape library)
 src/           renderer, GPU resources, upscalers, app (the sdf_engine library)
 shaders/       Slang: sdf/ nodes, march/, accel/, shade/, post/; common/Shared.h is shared with C++
 examples/      programs built on the engine

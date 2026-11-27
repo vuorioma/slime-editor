@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
     Object ring("Ring", Sdf::Torus(0.6f, 0.15f).RotateX(90).Move(0, 0.75f, 0), {gold});
     scene.Add(ring.At({1.5f, 0, 0}));
 
-    // Shapes from the library in src/shapes/Shapes.h.
+    // Shapes from the library in content/shapes/Shapes.h.
     Object column("Column", Shapes::FlutedColumn(0.3f, 3), {stone});
     Object lampPost("LampPost", Shapes::LampPost(), {darkMetal, bulb});
     scene.Add(column.At({0, 0, -2.5f}));

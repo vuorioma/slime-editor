@@ -16,6 +16,8 @@ static constexpr uint32_t kSunVisibilityVersion = 4;
 static constexpr float kSunVisibilityVoxelSize = 0.05f;
 // Bytes per voxel: sun visibility, then AO distance (kAoBakeBelow and kAoBakeAbove in Shared.h).
 static constexpr uint32_t kSunVisibilityChannels = 2;
+// The most a bake may take on the GPU (its cache file is a little smaller); larger scenes get coarser voxels.
+static constexpr uint64_t kSunVisibilityMaxBytes = 512ull << 20;
 
 struct SunVisibilityGrid {
     float3 origin;  // world-space corner
@@ -23,10 +25,13 @@ struct SunVisibilityGrid {
     uint3 size;     // voxels per axis
 
     uint64_t VoxelCount() const { return (uint64_t)size.x * size.y * size.z; }
+    uint64_t Bytes() const { return VoxelCount() * kSunVisibilityChannels; }
 };
 
 // The grid around bounds with a voxel to spare on every side.
 SunVisibilityGrid SunVisibilityGridFor(const Aabb& bounds, float voxelSize);
+// The same with voxelSize, or with the finest larger voxels whose grid takes at most maxBytes.
+SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, uint64_t maxBytes);
 
 // The box around the static Objects' shapes, those with finite bounds; empty (min > max) for none.
 Aabb StaticBounds(const Scene& scene);

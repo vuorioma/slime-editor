@@ -12,6 +12,7 @@
 
 #include <d3d12.h>
 
+#include <functional>
 #include <string>
 
 // A Scene's data on the GPU: its shapes as the generated `scene` Slang module, buffers of
@@ -19,9 +20,11 @@
 // Object BVH over the Objects' boxes, and the static Objects' sun visibility (cached in cacheDir).
 class SceneGpu {
 public:
-    // With validateBvh, each BVH build is copied back and checked on the CPU (CheckBvh).
+    // With validateBvh, each BVH build is copied back and checked on the CPU (CheckBvh). progress is
+    // called before each step with what it is, for the loading screen.
     void Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& samplerHeap, Uploader& uploader, PipelineCache& pipelines,
-              const Scene& scene, const std::string& textureDir, const std::string& cacheDir, bool validateBvh);
+              const Scene& scene, const std::string& textureDir, const std::string& cacheDir, bool validateBvh,
+              const std::function<void(const std::string&)>& progress);
 
     // Fills the environment and scene fields of the frame constants.
     void FillFrameConstants(FrameConstants& constants) const;
@@ -52,7 +55,9 @@ private:
 
     // Reads the static Objects' sun visibility from the cache, or bakes it (csBakeSunVisibility in
     // shaders/march/march.slang) and caches it. Needs everything else in place: it marches the scene.
-    void InitSunVisibility(const Scene& scene, PipelineCache& pipelines, const std::string& cacheDir);
+    // progress is called before each of its steps.
+    void InitSunVisibility(const Scene& scene, PipelineCache& pipelines, const std::string& cacheDir,
+                           const std::function<void(const std::string&)>& progress);
 
     uint32_t LoadTexture(const std::string& path);
     // Loads the sky texture with mips, and sets the sun and sky irradiance from it.

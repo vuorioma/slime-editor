@@ -6,7 +6,7 @@ Transform Transform::operator*(const Transform& child) const {
     return {Apply(child.position), Normalize(rotation * child.rotation), scale * child.scale};
 }
 
-uint32_t Scene::IndexOf(const SdfShape& shape) {
+uint32_t Scene::IndexOf(const Shape& shape) {
     for (uint32_t i = 0; i < shapes.size(); ++i)
         if (shapes[i].Id() == shape.Id()) return i;
     shapes.push_back(shape);
@@ -18,17 +18,19 @@ uint32_t Scene::AddMaterial(Material material) {
     return (uint32_t)materials.size() - 1;
 }
 
-uint32_t Scene::AddObject(Object object) {
-    objects.push_back(std::move(object));
-    return (uint32_t)objects.size() - 1;
+Object::Object(std::string name, Shape shape, std::vector<uint32_t> materials)
+    : name(std::move(name)), shape(ShapeComponent{std::move(shape), std::move(materials)}) {}
+
+Object Object::At(float3 position, float yawDegrees) const {
+    Object placed = *this;
+    placed.local = {position, AxisAngle({0, 1, 0}, Radians(yawDegrees)), 1.0f};
+    return placed;
 }
 
-uint32_t Scene::AddShape(std::string name, const SdfShape& shape, Transform placement, std::vector<uint32_t> materialIds) {
-    Object object;
-    object.name = std::move(name);
-    object.local = placement;
-    object.shape = ShapeComponent{IndexOf(shape), std::move(materialIds)};
-    return AddObject(std::move(object));
+uint32_t Scene::Add(Object object) {
+    if (object.shape) object.shape->index = IndexOf(object.shape->shape);
+    objects.push_back(std::move(object));
+    return (uint32_t)objects.size() - 1;
 }
 
 uint32_t Scene::AddPointLight(float3 position, float3 color, float range, float bulbRadius) {
@@ -36,7 +38,7 @@ uint32_t Scene::AddPointLight(float3 position, float3 color, float range, float 
     object.name = "Light";
     object.local.position = position;
     object.light = LightComponent{LightComponent::Type::Point, color, range, bulbRadius, true};
-    return AddObject(std::move(object));
+    return Add(std::move(object));
 }
 
 uint32_t Scene::AddSun(float3 towardSun, float3 color) {
@@ -45,7 +47,7 @@ uint32_t Scene::AddSun(float3 towardSun, float3 color) {
     // The light shines along -Z, so +Z points at the sun.
     object.local.rotation = RotationBetween({0, 0, 1}, Normalize(towardSun));
     object.light = LightComponent{LightComponent::Type::Directional, color, 0.0f, 0.0f, true};
-    return AddObject(std::move(object));
+    return Add(std::move(object));
 }
 
 uint32_t Scene::AddCamera(float3 position, float3 target) {
@@ -57,7 +59,7 @@ uint32_t Scene::AddCamera(float3 position, float3 target) {
     float yaw = std::atan2(-forward.x, -forward.z);
     object.local.rotation = AxisAngle({0, 1, 0}, yaw) * AxisAngle({1, 0, 0}, std::asin(forward.y));
     object.camera = CameraComponent{};
-    return AddObject(std::move(object));
+    return Add(std::move(object));
 }
 
 std::vector<Transform> Scene::WorldTransforms() const {
@@ -71,7 +73,7 @@ std::vector<Transform> Scene::WorldTransforms() const {
 
 Aabb Scene::WorldBounds(const Object& object, const Transform& world) const {
     if (!object.shape) return {world.position, world.position};
-    return shapes[object.shape->index].Bounds().Scale(world.scale).Rotate(world.rotation).Translate(world.position);
+    return object.shape->shape.Bounds().Scale(world.scale).Rotate(world.rotation).Translate(world.position);
 }
 
 std::vector<std::string> Scene::Validate() const {
@@ -85,7 +87,7 @@ std::vector<std::string> Scene::Validate() const {
             problems.push_back(std::format("object {} ({}) uses missing shape {}", i, object.name, object.shape->index));
             continue;
         }
-        for (uint32_t slot : shapes[object.shape->index].Slots()) {
+        for (uint32_t slot : object.shape->shape.Slots()) {
             if (slot >= object.shape->materials.size())
                 problems.push_back(std::format("object {} ({}) has no material for slot {}", i, object.name, slot));
             else if (object.shape->materials[slot] >= materials.size())

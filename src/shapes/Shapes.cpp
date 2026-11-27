@@ -4,7 +4,7 @@
 
 namespace Shapes {
 
-SdfShape Table() {
+Shape Table() {
     return Sdf::Union({
         Sdf::Box(1.6f, 0.08f, 1.0f, 0.02f).Move(0, 0.74f, 0),
         // One leg, mirrored into all four corners.
@@ -12,7 +12,7 @@ SdfShape Table() {
     });
 }
 
-SdfShape Chair() {
+Shape Chair() {
     return Sdf::Union({
         Sdf::Box(0.44f, 0.08f, 0.44f, 0.01f).Move(0, 0.45f, 0),
         Sdf::Box(0.44f, 0.56f, 0.06f, 0.01f).Move(0, 0.75f, 0.19f),
@@ -20,8 +20,8 @@ SdfShape Chair() {
     });
 }
 
-SdfShape Bookshelf(uint32_t seed) {
-    SdfShape frame = Sdf::Union({
+Shape Bookshelf(uint32_t seed) {
+    Shape frame = Sdf::Union({
         Sdf::Box(0.05f, 2, 1.6f).Move(-0.15f, 1, 0),
         Sdf::Box(0.35f, 2, 0.04f, 0.005f).Move(0, 1, 0.78f).Mirror(false, false, true),
         // Five shelves, 0.49 m apart, from 0.02 to 1.98 m.
@@ -31,7 +31,7 @@ SdfShape Bookshelf(uint32_t seed) {
     std::mt19937 random(seed);
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
     std::uniform_int_distribution<uint32_t> cover(1, kBookSlots);
-    std::vector<SdfShape> books;
+    std::vector<Shape> books;
     for (float shelfTop : {0.04f, 0.53f, 1.02f, 1.51f}) {
         float z = -0.74f + unit(random) * 0.2f;
         for (int i = 0; i < 6; ++i) {
@@ -45,12 +45,12 @@ SdfShape Bookshelf(uint32_t seed) {
     return frame.Union(Sdf::Union(books));
 }
 
-SdfShape FlutedColumn(float radius, float height, uint32_t flutes) {
+Shape FlutedColumn(float radius, float height, uint32_t flutes) {
     const float plinth = 0.12f;
     float shaftHeight = height - 2 * plinth;
-    SdfShape groove = Sdf::Cylinder(radius * 0.12f, shaftHeight - 0.1f).Move(radius * 1.02f, 0, 0);
-    SdfShape shaft = Sdf::Cylinder(radius, shaftHeight).Subtract(groove.RepeatPolar(flutes), 0.01f).Move(0, plinth + shaftHeight / 2, 0);
-    SdfShape block = Sdf::Box(radius * 2.6f, plinth, radius * 2.6f, 0.015f);
+    Shape groove = Sdf::Cylinder(radius * 0.12f, shaftHeight - 0.1f).Move(radius * 1.02f, 0, 0);
+    Shape shaft = Sdf::Cylinder(radius, shaftHeight).Subtract(groove.RepeatPolar(flutes), 0.01f).Move(0, plinth + shaftHeight / 2, 0);
+    Shape block = Sdf::Box(radius * 2.6f, plinth, radius * 2.6f, 0.015f);
     return Sdf::Union({
         shaft,
         block.Move(0, plinth / 2, 0),
@@ -60,10 +60,10 @@ SdfShape FlutedColumn(float radius, float height, uint32_t flutes) {
     });
 }
 
-SdfShape WallWithDoorway(float length, float height, float thickness, float doorWidth, float doorHeight, bool arched) {
-    SdfShape wall = Sdf::Box(thickness, height, length).Move(0, height / 2, 0);
+Shape WallWithDoorway(float length, float height, float thickness, float doorWidth, float doorHeight, bool arched) {
+    Shape wall = Sdf::Box(thickness, height, length).Move(0, height / 2, 0);
     // The cutter is a little thicker than the wall so it cuts cleanly through both faces.
-    SdfShape opening = arched ? Sdf::Union({
+    Shape opening = arched ? Sdf::Union({
                                     Sdf::Box(thickness + 0.1f, doorHeight - doorWidth / 2, doorWidth).Move(0, (doorHeight - doorWidth / 2) / 2 - 0.01f, 0),
                                     Sdf::Cylinder(doorWidth / 2, thickness + 0.1f).RotateZ(90).Move(0, doorHeight - doorWidth / 2, 0),
                                 })
@@ -71,33 +71,33 @@ SdfShape WallWithDoorway(float length, float height, float thickness, float door
     return wall.Subtract(opening);
 }
 
-SdfShape Crate(float size) {
+Shape Crate(float size) {
     float half = size / 2;
     // Thin slabs a little bigger than the crate, repeated every quarter of its size, carve the seams.
-    SdfShape seamsAlongY = Sdf::Box(size + 0.02f, 0.012f, size + 0.02f).Repeat({0, size / 4, 0}, {0, 1, 0});
-    SdfShape seamsAlongX = Sdf::Box(0.012f, size + 0.02f, size + 0.02f).Repeat({size / 4, 0, 0}, {1, 0, 0});
-    SdfShape inner = Sdf::Box(size - 0.016f, size - 0.016f, size - 0.016f);
+    Shape seamsAlongY = Sdf::Box(size + 0.02f, 0.012f, size + 0.02f).Repeat({0, size / 4, 0}, {0, 1, 0});
+    Shape seamsAlongX = Sdf::Box(0.012f, size + 0.02f, size + 0.02f).Repeat({size / 4, 0, 0}, {1, 0, 0});
+    Shape inner = Sdf::Box(size - 0.016f, size - 0.016f, size - 0.016f);
     return Sdf::Box(size, size, size, 0.02f)
         .Subtract(seamsAlongY.Subtract(inner))
         .Subtract(seamsAlongX.Intersect(Sdf::Box(size + 0.02f, 0.02f, size + 0.02f).Move(0, half, 0)).Subtract(inner));
 }
 
-SdfShape Barrel() {
-    SdfShape body = Sdf::Cylinder(0.36f, 0.9f).Intersect(Sdf::Ellipsoid(0.42f, 0.62f, 0.42f), 0.02f);
+Shape Barrel() {
+    Shape body = Sdf::Cylinder(0.36f, 0.9f).Intersect(Sdf::Ellipsoid(0.42f, 0.62f, 0.42f), 0.02f);
     // Hoops sit on the surface: the body is 0.36 m in radius from y = -0.3 to 0.3.
-    SdfShape hoop = Sdf::Torus(0.355f, 0.018f).Move(0, 0.3f, 0).Mirror(false, true, false);
-    SdfShape middleHoop = Sdf::Torus(0.362f, 0.018f);
+    Shape hoop = Sdf::Torus(0.355f, 0.018f).Move(0, 0.3f, 0).Mirror(false, true, false);
+    Shape middleHoop = Sdf::Torus(0.362f, 0.018f);
     return Sdf::Union({body, Sdf::Union({hoop, middleHoop}).Slot(1)}).Move(0, 0.45f, 0);
 }
 
-SdfShape HangingLamp(float cordLength) {
+Shape HangingLamp(float cordLength) {
     return Sdf::Union({
         Sdf::Cylinder(0.012f, cordLength).Move(0, kHangingLampBulbRadius + cordLength / 2 - 0.02f, 0),
         Sdf::Sphere(kHangingLampBulbRadius).Slot(1),
     });
 }
 
-SdfShape LampPost() {
+Shape LampPost() {
     return Sdf::Union({
         Sdf::Box(0.4f, 0.1f, 0.4f, 0.01f).Move(0, 0.05f, 0),
         Sdf::Cylinder(0.05f, 2.4f).Move(0, 1.25f, 0),
@@ -106,7 +106,7 @@ SdfShape LampPost() {
     });
 }
 
-SdfShape WallLight() {
+Shape WallLight() {
     return Sdf::Union({
         Sdf::Box(0.18f, 0.05f, 0.05f, 0.005f).Move(0.09f, 0, 0),
         Sdf::Sphere(kWallLightBulbRadius).Move(kWallLightBulbOffset, 0, 0).Slot(1),

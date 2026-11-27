@@ -17,19 +17,24 @@ int main(int argc, char** argv) {
     uint32_t darkMetal = scene.AddMaterial({.name = "Dark metal", .baseColor = {0.1f, 0.1f, 0.11f}, .metallic = 1, .roughness = 0.5f});
     uint32_t bulb = scene.AddMaterial({.name = "Bulb", .baseColor = {1, 1, 1}, .emissive = {8, 6.5f, 4.5f}});
 
-    // Shapes are built from primitives, then placed. Keep one in a variable to place it many times.
-    scene.AddShape("Floor", Sdf::Box(20, 1, 20), {.position = {0, -0.5f, 0}}, {stone});
+    // Objects: a shape built from primitives, with its materials. Declare one, then add it to the
+    // scene where it goes; add the same Object again to place it many times.
+    Object floor("Floor", Sdf::Box(20, 1, 20), {stone});
+    scene.Add(floor.At({0, -0.5f, 0}));
 
     // A stone sphere melted into a red rounded box. Slot numbers pick from the materials list when it is placed.
-    SdfShape blob = Sdf::Box(1, 1, 1, 0.1f).SmoothUnion(Sdf::Sphere(0.6f).Move(0, 0.6f, 0).Slot(1), 0.2f).Move(0, 0.5f, 0);
-    scene.AddShape("Blob", blob, {.position = {-1.5f, 0, 0}}, {red, stone});
+    Object blob("Blob", Sdf::Box(1, 1, 1, 0.1f).SmoothUnion(Sdf::Sphere(0.6f).Move(0, 0.6f, 0).Slot(1), 0.2f).Move(0, 0.5f, 0), {red, stone});
+    scene.Add(blob.At({-1.5f, 0, 0}));
 
     // A torus standing on its edge.
-    scene.AddShape("Ring", Sdf::Torus(0.6f, 0.15f).RotateX(90).Move(0, 0.75f, 0), {.position = {1.5f, 0, 0}}, {gold});
+    Object ring("Ring", Sdf::Torus(0.6f, 0.15f).RotateX(90).Move(0, 0.75f, 0), {gold});
+    scene.Add(ring.At({1.5f, 0, 0}));
 
     // Shapes from the library in src/shapes/Shapes.h.
-    scene.AddShape("Column", Shapes::FlutedColumn(0.3f, 3), {.position = {0, 0, -2.5f}}, {stone});
-    scene.AddShape("LampPost", Shapes::LampPost(), {.position = {2.5f, 0, -2}}, {darkMetal, bulb});
+    Object column("Column", Shapes::FlutedColumn(0.3f, 3), {stone});
+    Object lampPost("LampPost", Shapes::LampPost(), {darkMetal, bulb});
+    scene.Add(column.At({0, 0, -2.5f}));
+    scene.Add(lampPost.At({2.5f, 0, -2}));
     scene.AddPointLight({2.5f, Shapes::kLampPostBulbHeight, -2}, {2.2f, 1.6f, 1.0f}, 6, Shapes::kLampPostBulbRadius);
 
     scene.AddCamera({0, 1.6f, 6}, {0, 0.8f, 0});

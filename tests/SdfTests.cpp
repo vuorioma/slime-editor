@@ -6,7 +6,7 @@
 
 namespace {
 
-float DistanceOf(const SdfShape& shape, float3 p) { return shape.Distance(p); }
+float DistanceOf(const Shape& shape, float3 p) { return shape.Distance(p); }
 
 }  // namespace
 
@@ -41,7 +41,7 @@ TEST_CASE("modifiers move and reshape their child") {
 }
 
 TEST_CASE("operations combine their children") {
-    SdfShape a = Sdf::Sphere(1), b = Sdf::Sphere(1).Move(1.5f, 0, 0);
+    Shape a = Sdf::Sphere(1), b = Sdf::Sphere(1).Move(1.5f, 0, 0);
     CHECK(DistanceOf(a.Union(b), {3, 0, 0}) == doctest::Approx(0.5f));
     CHECK(DistanceOf(a.Subtract(b), {0.75f, 0, 0}) == doctest::Approx(0.25f));
     CHECK(DistanceOf(a.Intersect(b), {0.75f, 0, 0}) == doctest::Approx(-0.25f));
@@ -51,15 +51,15 @@ TEST_CASE("operations combine their children") {
 }
 
 TEST_CASE("consecutive transforms merge into one node") {
-    SdfShape shape = Sdf::Box(1, 1, 1).Move(1, 0, 0).RotateY(90).Move(0, 2, 0);
+    Shape shape = Sdf::Box(1, 1, 1).Move(1, 0, 0).RotateY(90).Move(0, 2, 0);
     CHECK(shape.Nodes().size() == 2);
     // +X turned 90 degrees about Y points along -Z.
     CHECK(shape.Distance({0, 2, -1}) == doctest::Approx(-0.5f));
 }
 
 TEST_CASE("a shared part is one node") {
-    SdfShape leg = Sdf::Cylinder(0.1f, 1);
-    SdfShape shape = Sdf::Union({leg.Mirror(), leg.Round(0.1f)});
+    Shape leg = Sdf::Cylinder(0.1f, 1);
+    Shape shape = Sdf::Union({leg.Mirror(), leg.Round(0.1f)});
     CHECK(shape.Nodes().size() == 4);
     CHECK(shape.Root() == 3);
 }
@@ -68,7 +68,7 @@ TEST_CASE("the distance never changes faster than the point moves") {
     PointSampler sampler;
     for (const CatalogShape& entry : ShapeCatalog()) {
         CAPTURE(entry.name);
-        SdfShape shape = entry.shape;
+        Shape shape = entry.shape;
         Aabb region = entry.lipschitzRegion.value_or(SampleRegion(shape));
         int failures = 0;
         for (int i = 0; i < 2000; ++i) {
@@ -86,7 +86,7 @@ TEST_CASE("the distance never overestimates: no surface inside the empty ball it
     PointSampler sampler;
     for (const CatalogShape& entry : ShapeCatalog()) {
         CAPTURE(entry.name);
-        SdfShape shape = entry.shape;
+        Shape shape = entry.shape;
         Aabb region = SampleRegion(shape);
         int failures = 0;
         for (int i = 0; i < 300; ++i) {
@@ -104,7 +104,7 @@ TEST_CASE("bounds contain every point inside the shape") {
     PointSampler sampler;
     for (const CatalogShape& entry : ShapeCatalog()) {
         CAPTURE(entry.name);
-        SdfShape shape = entry.shape;
+        Shape shape = entry.shape;
         if (!shape.Bounds().IsFinite()) continue;
         Aabb region = SampleRegion(shape);
         int inside = 0, outsideBounds = 0;
@@ -120,30 +120,30 @@ TEST_CASE("bounds contain every point inside the shape") {
 }
 
 TEST_CASE("primitives report the slot set closest above them") {
-    SdfShape shape = Sdf::Union({Sdf::Box(1, 1, 1), Sdf::Sphere(0.3f).Move(2, 0, 0).Slot(2).Slot(5)});
+    Shape shape = Sdf::Union({Sdf::Box(1, 1, 1), Sdf::Sphere(0.3f).Move(2, 0, 0).Slot(2).Slot(5)});
     CHECK(shape.Sample({0.5f, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
     CHECK(shape.Sample({2.3f, 0, 0}).materials.WeightOf(2) == doctest::Approx(1));
     CHECK(shape.Slots() == std::vector<uint32_t>{0, 2});
 }
 
 TEST_CASE("smooth operations blend materials, hard ones pick one") {
-    SdfShape a = Sdf::Sphere(1), b = Sdf::Sphere(1).Move(2, 0, 0).Slot(1);
-    SdfShape smooth = a.SmoothUnion(b, 0.5f);
+    Shape a = Sdf::Sphere(1), b = Sdf::Sphere(1).Move(2, 0, 0).Slot(1);
+    Shape smooth = a.SmoothUnion(b, 0.5f);
     MaterialSet middle = smooth.Sample({1, 0.5f, 0}).materials;
     CHECK(middle.WeightOf(0) == doctest::Approx(0.5f));
     CHECK(middle.WeightOf(1) == doctest::Approx(0.5f));
     CHECK(smooth.Sample({-1, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
 
-    SdfShape hard = a.Union(b);
+    Shape hard = a.Union(b);
     CHECK(hard.Sample({0.9f, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
     CHECK(hard.Sample({1.1f, 0, 0}).materials.WeightOf(1) == doctest::Approx(1));
 
     // A subtraction's carved faces keep the first child's materials.
-    SdfShape carved = a.Subtract(Sdf::Sphere(0.5f).Move(1, 0, 0).Slot(1));
+    Shape carved = a.Subtract(Sdf::Sphere(0.5f).Move(1, 0, 0).Slot(1));
     CHECK(carved.Sample({0.5f, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
 
     // A hard intersection takes the child whose surface it is.
-    SdfShape intersect = Sdf::Box(2, 2, 2).Intersect(Sdf::Sphere(1.2f).Slot(1));
+    Shape intersect = Sdf::Box(2, 2, 2).Intersect(Sdf::Sphere(1.2f).Slot(1));
     CHECK(intersect.Sample({1, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));
     CHECK(intersect.Sample({0.8f, 0.8f, 0.8f}).materials.WeightOf(1) == doctest::Approx(1));
 }

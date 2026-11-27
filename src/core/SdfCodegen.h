@@ -15,10 +15,10 @@ struct SdfSlang {
     std::string value;  // an initializer list for a constant of that type
 };
 
-SdfSlang GenerateSdfSlang(const SdfShape& shape);
+SdfSlang GenerateSdfSlang(const Shape& shape);
 
 // The scene module, `scene`: one type and constant per shape, and
 //   float mapDist(uint shape, float3 p);
 //   float mapMaterial(uint shape, float3 p, out MaterialSet m);  // m holds material slots
 // which pick the shape with a switch.
-std::string GenerateSceneModule(const std::vector<SdfShape>& shapes);
+std::string GenerateSceneModule(const std::vector<Shape>& shapes);

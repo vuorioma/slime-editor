@@ -2,7 +2,7 @@
 
 // Shapes: what an Object looks like, as a DAG of SdfNodes.
 //
-// Shapes are built with the fluent SdfShape API (Sdf::Box(...).Move(...).Subtract(...)), which
+// Shapes are built with the fluent Shape API (Sdf::Box(...).Move(...).Subtract(...)), which
 // makes an immutable graph of shared nodes. On first use a shape also flattens itself into a node
 // array in children-before-parent order, which the renderer generates Slang from
 // (core/SdfCodegen.h) and which evaluates the same distance on the CPU. The node kinds and their
@@ -72,7 +72,7 @@ struct SdfNode {
 
 // --- Shape ------------------------------------------------------------------------
 
-class SdfShape;
+class Shape;
 
 struct FlatShape {
     std::vector<SdfNode> nodes;
@@ -81,43 +81,43 @@ struct FlatShape {
 
 struct ShapeNode {
     SdfNodeData data;
-    std::vector<SdfShape> children;
-    mutable std::unique_ptr<const FlatShape> flat;  // made on first use by SdfShape::Flat
+    std::vector<Shape> children;
+    mutable std::unique_ptr<const FlatShape> flat;  // made on first use by Shape::Flat
 };
 
 // An immutable shape. Copies share nodes, so one part reused in several places is one node.
-class SdfShape {
+class Shape {
 public:
-    SdfShape(SdfNodeData data, std::vector<SdfShape> children = {});
+    Shape(SdfNodeData data, std::vector<Shape> children = {});
 
     const ShapeNode& Node() const { return *m_node; }
     const ShapeNode* Id() const { return m_node.get(); }
 
     // Placement. Consecutive transforms merge into one node.
-    SdfShape Move(float3 offset) const;
-    SdfShape Move(float x, float y, float z) const { return Move(float3{x, y, z}); }
-    SdfShape Rotate(float3 axis, float degrees) const;
-    SdfShape RotateX(float degrees) const { return Rotate({1, 0, 0}, degrees); }
-    SdfShape RotateY(float degrees) const { return Rotate({0, 1, 0}, degrees); }
-    SdfShape RotateZ(float degrees) const { return Rotate({0, 0, 1}, degrees); }
-    SdfShape Scale(float scale) const;
-    SdfShape Place(float3 position, float yawDegrees = 0) const;  // turned about Y, then moved
-    SdfShape Transformed(float3 position, quat rotation, float scale) const;
+    Shape Move(float3 offset) const;
+    Shape Move(float x, float y, float z) const { return Move(float3{x, y, z}); }
+    Shape Rotate(float3 axis, float degrees) const;
+    Shape RotateX(float degrees) const { return Rotate({1, 0, 0}, degrees); }
+    Shape RotateY(float degrees) const { return Rotate({0, 1, 0}, degrees); }
+    Shape RotateZ(float degrees) const { return Rotate({0, 0, 1}, degrees); }
+    Shape Scale(float scale) const;
+    Shape Place(float3 position, float yawDegrees = 0) const;  // turned about Y, then moved
+    Shape Transformed(float3 position, quat rotation, float scale) const;
 
-    SdfShape Repeat(float3 spacing, float3 count) const;
-    SdfShape RepeatPolar(uint32_t count) const;
-    SdfShape Mirror(bool x = true, bool y = false, bool z = false) const;
-    SdfShape Twist(float degreesPerMeter) const;
-    SdfShape Bend(float degreesPerMeter) const;
-    SdfShape Displace(float amplitude, float frequency) const;
-    SdfShape Round(float radius) const;
-    SdfShape Onion(float thickness) const;
-    SdfShape Slot(uint32_t index) const;  // paints this shape with material slot index of its Object
+    Shape Repeat(float3 spacing, float3 count) const;
+    Shape RepeatPolar(uint32_t count) const;
+    Shape Mirror(bool x = true, bool y = false, bool z = false) const;
+    Shape Twist(float degreesPerMeter) const;
+    Shape Bend(float degreesPerMeter) const;
+    Shape Displace(float amplitude, float frequency) const;
+    Shape Round(float radius) const;
+    Shape Onion(float thickness) const;
+    Shape Slot(uint32_t index) const;  // paints this shape with material slot index of its Object
 
-    SdfShape Union(const SdfShape& other) const;
-    SdfShape SmoothUnion(const SdfShape& other, float smoothness) const;
-    SdfShape Subtract(const SdfShape& cutter, float smoothness = 0) const;
-    SdfShape Intersect(const SdfShape& other, float smoothness = 0) const;
+    Shape Union(const Shape& other) const;
+    Shape SmoothUnion(const Shape& other, float smoothness) const;
+    Shape Subtract(const Shape& cutter, float smoothness = 0) const;
+    Shape Intersect(const Shape& other, float smoothness = 0) const;
 
     // Evaluation, on the flattened shape. Signed distance, negative inside. It may underestimate
     // the true distance but never overestimates it.
@@ -146,19 +146,19 @@ private:
 // Factories. Sizes are full sizes (not half sizes), as in the sdf-demo shape library.
 namespace Sdf {
 
-SdfShape Sphere(float radius);
-SdfShape Box(float3 size, float rounding = 0);
-inline SdfShape Box(float x, float y, float z, float rounding = 0) { return Box(float3{x, y, z}, rounding); }
-SdfShape Capsule(float radius, float height);  // total height along Y, caps included
-SdfShape Cylinder(float radius, float height, float rounding = 0);
-SdfShape Torus(float majorRadius, float minorRadius);
-SdfShape Cone(float height, float bottomRadius, float topRadius = 0);
-SdfShape Ellipsoid(float3 radii);
-inline SdfShape Ellipsoid(float x, float y, float z) { return Ellipsoid(float3{x, y, z}); }
-SdfShape Plane(float3 normal, float height = 0);
+Shape Sphere(float radius);
+Shape Box(float3 size, float rounding = 0);
+inline Shape Box(float x, float y, float z, float rounding = 0) { return Box(float3{x, y, z}, rounding); }
+Shape Capsule(float radius, float height);  // total height along Y, caps included
+Shape Cylinder(float radius, float height, float rounding = 0);
+Shape Torus(float majorRadius, float minorRadius);
+Shape Cone(float height, float bottomRadius, float topRadius = 0);
+Shape Ellipsoid(float3 radii);
+inline Shape Ellipsoid(float x, float y, float z) { return Ellipsoid(float3{x, y, z}); }
+Shape Plane(float3 normal, float height = 0);
 
-SdfShape Union(std::vector<SdfShape> shapes);
-SdfShape SmoothUnion(float smoothness, std::vector<SdfShape> shapes);
+Shape Union(std::vector<Shape> shapes);
+Shape SmoothUnion(float smoothness, std::vector<Shape> shapes);
 
 }  // namespace Sdf
 

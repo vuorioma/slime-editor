@@ -10,9 +10,9 @@ namespace {
 Scene TwoBoxes() {
     Scene scene;
     scene.AddMaterial({});
-    SdfShape box = Sdf::Box(1, 1, 1);
-    scene.AddShape("A", box, {{0, 0.5f, 0}}, {0});
-    scene.AddShape("B", box, {{4, 0.5f, 0}}, {0});
+    Object box("Box", Sdf::Box(1, 1, 1), {0});
+    scene.Add(box.At({0, 0.5f, 0}));
+    scene.Add(box.At({4, 0.5f, 0}));
     return scene;
 }
 

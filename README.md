@@ -33,7 +33,8 @@ A program builds a `Scene` and hands it to `RunApp`:
 int main(int argc, char** argv) {
     Scene scene;
     uint32_t red = scene.AddMaterial({.name = "Red", .baseColor = {0.8f, 0.1f, 0.1f}});
-    scene.AddShape("Blob", Sdf::Box(1, 1, 1, 0.1f).SmoothUnion(Sdf::Sphere(0.6f).Move(0, 0.6f, 0), 0.2f), {}, {red});
+    Object blob("Blob", Sdf::Box(1, 1, 1, 0.1f).SmoothUnion(Sdf::Sphere(0.6f).Move(0, 0.6f, 0), 0.2f), {red});
+    scene.Add(blob);
     scene.AddCamera({0, 1.5f, 4}, {0, 0.5f, 0});
     return RunApp(argc, argv, scene, {.title = "Blob"}, [](Frame&) { /* once per frame */ });
 }
@@ -43,7 +44,7 @@ int main(int argc, char** argv) {
 
 - **Scene** (`src/core/Scene.h`): Objects in a hierarchy. An Object has a transform and optional
   components: a **Shape** with a material per slot, a **Light** or a **Camera**.
-- **Shapes** (`src/core/Sdf.h`): `SdfShape` values built with a fluent API. A shape flattens
+- **Shapes** (`src/core/Sdf.h`): `Shape` values built with a fluent API. A shape flattens
   itself into a node array on first use; the scene keeps each distinct shape once, however many
   Objects use it.
 - **Code generation** (`src/core/SdfCodegen.cpp`): every shape in the scene becomes a nested Slang type

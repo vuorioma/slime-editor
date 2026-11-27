@@ -10,73 +10,73 @@ using namespace SdfNodes;
 
 // --- Builder ------------------------------------------------------------------
 
-SdfShape::SdfShape(SdfNodeData data, std::vector<SdfShape> children)
+Shape::Shape(SdfNodeData data, std::vector<Shape> children)
     : m_node(std::make_shared<ShapeNode>(ShapeNode{std::move(data), std::move(children)})) {}
 
-SdfShape SdfShape::Transformed(float3 position, quat rotation, float scale) const {
+Shape Shape::Transformed(float3 position, quat rotation, float scale) const {
     rotation = Normalize(rotation);
     // Merge with a transform directly below: outer(inner(x)) is one scale, rotation and offset.
     if (auto inner = std::get_if<Transform>(&m_node->data)) {
         Transform merged = {position + ::Rotate(rotation, inner->position) * scale, Normalize(rotation * inner->rotation),
                             scale * inner->scale};
-        return SdfShape(merged, m_node->children);
+        return Shape(merged, m_node->children);
     }
-    return SdfShape(Transform{position, rotation, scale}, {*this});
+    return Shape(Transform{position, rotation, scale}, {*this});
 }
 
-SdfShape SdfShape::Move(float3 offset) const { return Transformed(offset, {}, 1.0f); }
-SdfShape SdfShape::Rotate(float3 axis, float degrees) const { return Transformed({}, AxisAngle(axis, Radians(degrees)), 1.0f); }
-SdfShape SdfShape::Scale(float scale) const { return Transformed({}, {}, scale); }
-SdfShape SdfShape::Place(float3 position, float yawDegrees) const {
+Shape Shape::Move(float3 offset) const { return Transformed(offset, {}, 1.0f); }
+Shape Shape::Rotate(float3 axis, float degrees) const { return Transformed({}, AxisAngle(axis, Radians(degrees)), 1.0f); }
+Shape Shape::Scale(float scale) const { return Transformed({}, {}, scale); }
+Shape Shape::Place(float3 position, float yawDegrees) const {
     return Transformed(position, AxisAngle({0, 1, 0}, Radians(yawDegrees)), 1.0f);
 }
 
-SdfShape SdfShape::Repeat(float3 spacing, float3 count) const { return SdfShape(SdfNodes::Repeat{spacing, count}, {*this}); }
-SdfShape SdfShape::RepeatPolar(uint32_t count) const { return SdfShape(SdfNodes::RepeatPolar{count}, {*this}); }
-SdfShape SdfShape::Mirror(bool x, bool y, bool z) const { return SdfShape(SdfNodes::Mirror{x, y, z}, {*this}); }
-SdfShape SdfShape::Twist(float degreesPerMeter) const { return SdfShape(SdfNodes::Twist{Radians(degreesPerMeter)}, {*this}); }
-SdfShape SdfShape::Bend(float degreesPerMeter) const { return SdfShape(SdfNodes::Bend{Radians(degreesPerMeter)}, {*this}); }
-SdfShape SdfShape::Displace(float amplitude, float frequency) const {
-    return SdfShape(SdfNodes::Displace{amplitude, frequency}, {*this});
+Shape Shape::Repeat(float3 spacing, float3 count) const { return Shape(SdfNodes::Repeat{spacing, count}, {*this}); }
+Shape Shape::RepeatPolar(uint32_t count) const { return Shape(SdfNodes::RepeatPolar{count}, {*this}); }
+Shape Shape::Mirror(bool x, bool y, bool z) const { return Shape(SdfNodes::Mirror{x, y, z}, {*this}); }
+Shape Shape::Twist(float degreesPerMeter) const { return Shape(SdfNodes::Twist{Radians(degreesPerMeter)}, {*this}); }
+Shape Shape::Bend(float degreesPerMeter) const { return Shape(SdfNodes::Bend{Radians(degreesPerMeter)}, {*this}); }
+Shape Shape::Displace(float amplitude, float frequency) const {
+    return Shape(SdfNodes::Displace{amplitude, frequency}, {*this});
 }
-SdfShape SdfShape::Round(float radius) const { return SdfShape(SdfNodes::Round{radius}, {*this}); }
-SdfShape SdfShape::Onion(float thickness) const { return SdfShape(SdfNodes::Onion{thickness}, {*this}); }
-SdfShape SdfShape::Slot(uint32_t index) const { return SdfShape(SdfNodes::Slot{index}, {*this}); }
+Shape Shape::Round(float radius) const { return Shape(SdfNodes::Round{radius}, {*this}); }
+Shape Shape::Onion(float thickness) const { return Shape(SdfNodes::Onion{thickness}, {*this}); }
+Shape Shape::Slot(uint32_t index) const { return Shape(SdfNodes::Slot{index}, {*this}); }
 
-SdfShape SdfShape::Union(const SdfShape& other) const { return SdfShape(SdfNodes::Union{}, {*this, other}); }
-SdfShape SdfShape::SmoothUnion(const SdfShape& other, float smoothness) const {
-    return SdfShape(SdfNodes::Union{smoothness}, {*this, other});
+Shape Shape::Union(const Shape& other) const { return Shape(SdfNodes::Union{}, {*this, other}); }
+Shape Shape::SmoothUnion(const Shape& other, float smoothness) const {
+    return Shape(SdfNodes::Union{smoothness}, {*this, other});
 }
-SdfShape SdfShape::Subtract(const SdfShape& cutter, float smoothness) const {
-    return SdfShape(SdfNodes::Subtract{smoothness}, {*this, cutter});
+Shape Shape::Subtract(const Shape& cutter, float smoothness) const {
+    return Shape(SdfNodes::Subtract{smoothness}, {*this, cutter});
 }
-SdfShape SdfShape::Intersect(const SdfShape& other, float smoothness) const {
-    return SdfShape(SdfNodes::Intersect{smoothness}, {*this, other});
+Shape Shape::Intersect(const Shape& other, float smoothness) const {
+    return Shape(SdfNodes::Intersect{smoothness}, {*this, other});
 }
 
 namespace Sdf {
 
-SdfShape Sphere(float radius) { return SdfShape(SdfNodes::Sphere{radius}); }
-SdfShape Box(float3 size, float rounding) { return SdfShape(SdfNodes::Box{size * 0.5f, rounding}); }
-SdfShape Capsule(float radius, float height) { return SdfShape(SdfNodes::Capsule{radius, std::max(height * 0.5f - radius, 0.0f)}); }
-SdfShape Cylinder(float radius, float height, float rounding) { return SdfShape(SdfNodes::Cylinder{radius, height * 0.5f, rounding}); }
-SdfShape Torus(float majorRadius, float minorRadius) { return SdfShape(SdfNodes::Torus{majorRadius, minorRadius}); }
-SdfShape Cone(float height, float bottomRadius, float topRadius) {
-    return SdfShape(SdfNodes::Cone{height * 0.5f, bottomRadius, topRadius});
+Shape Sphere(float radius) { return Shape(SdfNodes::Sphere{radius}); }
+Shape Box(float3 size, float rounding) { return Shape(SdfNodes::Box{size * 0.5f, rounding}); }
+Shape Capsule(float radius, float height) { return Shape(SdfNodes::Capsule{radius, std::max(height * 0.5f - radius, 0.0f)}); }
+Shape Cylinder(float radius, float height, float rounding) { return Shape(SdfNodes::Cylinder{radius, height * 0.5f, rounding}); }
+Shape Torus(float majorRadius, float minorRadius) { return Shape(SdfNodes::Torus{majorRadius, minorRadius}); }
+Shape Cone(float height, float bottomRadius, float topRadius) {
+    return Shape(SdfNodes::Cone{height * 0.5f, bottomRadius, topRadius});
 }
-SdfShape Ellipsoid(float3 radii) { return SdfShape(SdfNodes::Ellipsoid{radii}); }
-SdfShape Plane(float3 normal, float height) { return SdfShape(SdfNodes::Plane{Normalize(normal), height}); }
+Shape Ellipsoid(float3 radii) { return Shape(SdfNodes::Ellipsoid{radii}); }
+Shape Plane(float3 normal, float height) { return Shape(SdfNodes::Plane{Normalize(normal), height}); }
 
-SdfShape Union(std::vector<SdfShape> shapes) {
+Shape Union(std::vector<Shape> shapes) {
     assert(!shapes.empty());
     if (shapes.size() == 1) return shapes[0];
-    return SdfShape(SdfNodes::Union{}, std::move(shapes));
+    return Shape(SdfNodes::Union{}, std::move(shapes));
 }
 
-SdfShape SmoothUnion(float smoothness, std::vector<SdfShape> shapes) {
+Shape SmoothUnion(float smoothness, std::vector<Shape> shapes) {
     assert(!shapes.empty());
     if (shapes.size() == 1) return shapes[0];
-    return SdfShape(SdfNodes::Union{smoothness}, std::move(shapes));
+    return Shape(SdfNodes::Union{smoothness}, std::move(shapes));
 }
 
 }  // namespace Sdf
@@ -175,17 +175,17 @@ float SmoothMin(float a, float b, float k, float* weightOfB) {
     return std::min(a, b) - h * h * k * 0.25f;
 }
 
-const FlatShape& SdfShape::Flat() const {
+const FlatShape& Shape::Flat() const {
     if (m_node->flat) return *m_node->flat;
     auto flat = std::make_unique<FlatShape>();
     std::unordered_map<const ShapeNode*, uint32_t> indices;
 
     // Post-order: children first, so every node's children have smaller indices and the root is last.
-    auto visit = [&](auto& self, const SdfShape& shape) -> uint32_t {
+    auto visit = [&](auto& self, const Shape& shape) -> uint32_t {
         if (auto it = indices.find(shape.Id()); it != indices.end()) return it->second;
         SdfNode node = {shape.Node().data, {}};
         std::vector<Aabb> childBounds;
-        for (const SdfShape& child : shape.Node().children) {
+        for (const Shape& child : shape.Node().children) {
             uint32_t index = self(self, child);
             node.children.push_back(index);
             childBounds.push_back(flat->bounds[index]);
@@ -201,7 +201,7 @@ const FlatShape& SdfShape::Flat() const {
     return *m_node->flat;
 }
 
-float SdfShape::DistanceFactor(uint32_t index) const {
+float Shape::DistanceFactor(uint32_t index) const {
     const SdfNode& node = Nodes()[index];
     if (auto n = std::get_if<SdfNodes::Twist>(&node.data)) {
         float r = n->rate * Bounds(node.children[0]).RadiusAroundY();
@@ -215,11 +215,11 @@ float SdfShape::DistanceFactor(uint32_t index) const {
     return 1.0f;
 }
 
-float SdfShape::Distance(float3 p) const { return Eval<float>(Root(), p, 0); }
+float Shape::Distance(float3 p) const { return Eval<float>(Root(), p, 0); }
 
-SdfSample SdfShape::Sample(float3 p) const { return Eval<SdfSample>(Root(), p, 0); }
+SdfSample Shape::Sample(float3 p) const { return Eval<SdfSample>(Root(), p, 0); }
 
-std::vector<uint32_t> SdfShape::Slots() const {
+std::vector<uint32_t> Shape::Slots() const {
     std::set<uint32_t> slots;
     auto visit = [&](auto& self, uint32_t index, uint32_t slot) -> void {
         const SdfNode& node = Nodes()[index];
@@ -232,7 +232,7 @@ std::vector<uint32_t> SdfShape::Slots() const {
 }
 
 template <class R>
-R SdfShape::Eval(uint32_t index, float3 p, uint32_t slot) const {
+R Shape::Eval(uint32_t index, float3 p, uint32_t slot) const {
     using Ops = SdfOps<R>;
     const SdfNode& node = Nodes()[index];
     auto child = [&](size_t i, float3 q) { return Eval<R>(node.children[i], q, slot); };

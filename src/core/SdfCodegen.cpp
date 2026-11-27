@@ -20,7 +20,7 @@ constexpr size_t kFlatUnionLimit = 4;
 
 class Generator {
 public:
-    explicit Generator(const SdfShape& shape) : m_shape(shape) {}
+    explicit Generator(const Shape& shape) : m_shape(shape) {}
 
     SdfSlang Node(uint32_t index, uint32_t slot) {
         const SdfNode& node = m_shape.Nodes()[index];
@@ -150,14 +150,14 @@ private:
         return {Pair("CulledUnion", params, first.slang, second.slang), bounds};
     }
 
-    const SdfShape& m_shape;
+    const Shape& m_shape;
 };
 
 }  // namespace
 
-SdfSlang GenerateSdfSlang(const SdfShape& shape) { return Generator(shape).Node(shape.Root(), 0); }
+SdfSlang GenerateSdfSlang(const Shape& shape) { return Generator(shape).Node(shape.Root(), 0); }
 
-std::string GenerateSceneModule(const std::vector<SdfShape>& shapes) {
+std::string GenerateSceneModule(const std::vector<Shape>& shapes) {
     std::string source =
         "// Generated from the scene's shapes by src/core/SdfCodegen.cpp.\n"
         "\n"

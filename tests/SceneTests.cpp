@@ -20,15 +20,15 @@ TEST_CASE("world transforms apply the parent after the child") {
     Scene scene;
     Object parent;
     parent.local = {{1, 0, 0}, AxisAngle({0, 1, 0}, Radians(90)), 2.0f};
-    scene.AddObject(parent);
+    scene.Add(parent);
     Object child;
     child.parent = 0;
     child.local = {{1, 0, 0}, {}, 0.5f};
-    scene.AddObject(child);
+    scene.Add(child);
     Object grandchild;
     grandchild.parent = 1;
     grandchild.local.position = {0, 0, 1};
-    scene.AddObject(grandchild);
+    scene.Add(grandchild);
 
     std::vector<Transform> world = scene.WorldTransforms();
     CheckNear(world[1].position, {1, 0, -2});
@@ -40,11 +40,14 @@ TEST_CASE("world transforms apply the parent after the child") {
 
 TEST_CASE("placing the same shape again reuses its entry") {
     Scene scene;
-    SdfShape box = Sdf::Box(1, 1, 1);
-    SdfShape copy = box;
-    scene.AddShape("A", box, {}, {0});
-    scene.AddShape("B", copy, {}, {0});
-    scene.AddShape("C", Sdf::Box(1, 1, 1), {}, {0});  // equal, but built separately: an entry of its own
+    Shape box = Sdf::Box(1, 1, 1);
+    Shape copy = box;
+    Object a("A", box, {0});
+    Object b("B", copy, {0});
+    Object c("C", Sdf::Box(1, 1, 1), {0});  // equal, but built separately: an entry of its own
+    scene.Add(a);
+    scene.Add(b);
+    scene.Add(c);
     CHECK(scene.shapes.size() == 2);
     CHECK(scene.objects[0].shape->index == scene.objects[1].shape->index);
     CHECK(scene.objects[2].shape->index == 1);
@@ -52,7 +55,8 @@ TEST_CASE("placing the same shape again reuses its entry") {
 
 TEST_CASE("an object's world bounds follow its transform") {
     Scene scene;
-    scene.AddShape("Box", Sdf::Box(2, 1, 1), {{0, 5, 0}, AxisAngle({0, 1, 0}, Radians(90)), 1.0f}, {0});
+    Object box("Box", Sdf::Box(2, 1, 1), {0});
+    scene.Add(box.At({0, 5, 0}, 90));
     Aabb bounds = scene.WorldBounds(scene.objects[0], scene.WorldTransforms()[0]);
     CheckNear(bounds.min, {-0.5f, 4.5f, -1});
     CheckNear(bounds.max, {0.5f, 5.5f, 1});
@@ -61,12 +65,14 @@ TEST_CASE("an object's world bounds follow its transform") {
 TEST_CASE("validation finds missing materials and bad parents") {
     Scene scene;
     scene.AddMaterial({});
-    SdfShape shape = Sdf::Union({Sdf::Box(1, 1, 1), Sdf::Sphere(1).Slot(1)});
-    scene.AddShape("Short", shape, {}, {0});
-    scene.AddShape("Missing", shape, {}, {0, 5});
+    Shape shape = Sdf::Union({Sdf::Box(1, 1, 1), Sdf::Sphere(1).Slot(1)});
+    Object tooFewMaterials("Short", shape, {0});
+    Object missingMaterial("Missing", shape, {0, 5});
+    scene.Add(tooFewMaterials);
+    scene.Add(missingMaterial);
     Object orphan;
     orphan.parent = 7;
-    scene.AddObject(orphan);
+    scene.Add(orphan);
     CHECK(scene.Validate().size() == 3);
 }
 
@@ -97,12 +103,12 @@ TEST_CASE("the hall builds and is consistent") {
 TEST_CASE("library shapes stand where their comments say") {
     CHECK(Shapes::Table().Distance({0, 0.78f, 0}) == doctest::Approx(0).epsilon(1e-5));
     CHECK(Shapes::Chair().Distance({0, 0.49f, 0}) == doctest::Approx(0).epsilon(1e-5));
-    SdfShape post = Shapes::LampPost();
+    Shape post = Shapes::LampPost();
     CHECK(post.Sample({0, Shapes::kLampPostBulbHeight, 0}).materials.WeightOf(1) == doctest::Approx(1));
-    SdfShape lamp = Shapes::HangingLamp(0.75f);
+    Shape lamp = Shapes::HangingLamp(0.75f);
     CHECK(lamp.Distance({}) == doctest::Approx(-Shapes::kHangingLampBulbRadius));
     // The doorway is open: the middle of it is outside the wall (a subtraction's distance is a lower bound there).
-    SdfShape wall = Shapes::WallWithDoorway(24, 3.25f, 0.3f, 3, 2.5f);
+    Shape wall = Shapes::WallWithDoorway(24, 3.25f, 0.3f, 3, 2.5f);
     CHECK(wall.Distance({0, 1, 0}) > 0.0f);
     CHECK(wall.Distance({0, 1, 5}) < 0.0f);
 }

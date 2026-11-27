@@ -34,8 +34,9 @@ struct Material {
 static constexpr uint32_t kMaxMaterials = 256;  // material IDs are 8-bit
 
 struct ShapeComponent {
-    uint32_t index = 0;               // index into Scene::shapes, set by Scene::AddShape
+    Shape shape;
     std::vector<uint32_t> materials;  // material ID per material slot of the shape
+    uint32_t index = 0;               // index into Scene::shapes, set by Scene::Add
 };
 
 struct LightComponent {
@@ -53,6 +54,14 @@ struct CameraComponent {
 };
 
 struct Object {
+    Object() = default;
+    // An Object showing shape, with a material ID per material slot of the shape. Place it with At.
+    Object(std::string name, Shape shape, std::vector<uint32_t> materials = {});
+
+    // A copy at position, turned yawDegrees about +Y. Copies share the shape, so build an Object
+    // once and place it many times.
+    Object At(float3 position, float yawDegrees = 0) const;
+
     std::string name;
     int32_t parent = -1;  // always lower than the Object's own index
     Transform local;
@@ -75,19 +84,18 @@ struct Environment {
 
 class Scene {
 public:
-    // The placed shapes: one per distinct SdfShape, however many Objects use it. Filled by AddShape.
-    std::vector<SdfShape> shapes;
+    // The placed shapes: one per distinct Shape, however many Objects use it. Filled by Add.
+    std::vector<Shape> shapes;
     std::vector<Material> materials;
     std::vector<Object> objects;
     Environment environment;
 
     uint32_t AddMaterial(Material material);
-    uint32_t AddObject(Object object);
+    // Placing the same Shape (or a copy of it) again reuses its entry in shapes, so keep a shape in
+    // a variable to place it many times.
+    uint32_t Add(Object object);
 
     // Shorthands for the common cases.
-    // An Object showing shape, with a material ID per material slot. Placing the same SdfShape (or a
-    // copy of it) again reuses its entry in shapes, so keep a shape in a variable to place it many times.
-    uint32_t AddShape(std::string name, const SdfShape& shape, Transform placement, std::vector<uint32_t> materials);
     uint32_t AddPointLight(float3 position, float3 color, float range, float bulbRadius);
     uint32_t AddSun(float3 towardSun, float3 color);
     uint32_t AddCamera(float3 position, float3 target);  // looking at target
@@ -102,5 +110,5 @@ public:
     std::vector<std::string> Validate() const;
 
 private:
-    uint32_t IndexOf(const SdfShape& shape);
+    uint32_t IndexOf(const Shape& shape);
 };

@@ -7,7 +7,7 @@
 
 namespace {
 
-SdfSlang Generate(const SdfShape& shape) { return GenerateSdfSlang(shape); }
+SdfSlang Generate(const Shape& shape) { return GenerateSdfSlang(shape); }
 
 // A compute shader that calls both functions of the scene module, so every shape is specialized for
 // both value types and compiled down to DXIL.
@@ -27,7 +27,7 @@ void csMain(uint3 id : SV_DispatchThreadID) {
 }
 )";
 
-void CheckCompiles(const std::vector<SdfShape>& shapes) {
+void CheckCompiles(const std::vector<Shape>& shapes) {
     ShaderCompiler compiler;
     compiler.Init(ENGINE_SHADER_DIR);
     compiler.AddSourceModule("scene", GenerateSceneModule(shapes));
@@ -59,7 +59,7 @@ TEST_CASE("slots are set on the primitives below them") {
 }
 
 TEST_CASE("smooth and hard operations are different node types") {
-    SdfShape a = Sdf::Sphere(1), b = Sdf::Sphere(1).Move(1, 0, 0);
+    Shape a = Sdf::Sphere(1), b = Sdf::Sphere(1).Move(1, 0, 0);
     CHECK(Generate(a.SmoothUnion(b, 0.25f)).type == "SmoothUnion<Sphere, Translate<Sphere>>");
     CHECK(Generate(a.SmoothUnion(b, 0.25f)).value.starts_with("{ 0.25, "));
     CHECK(Generate(a.Subtract(b)).type == "Subtract<Sphere, Translate<Sphere>>");
@@ -67,7 +67,7 @@ TEST_CASE("smooth and hard operations are different node types") {
 }
 
 TEST_CASE("unions of many parts get a bounding hierarchy") {
-    std::vector<SdfShape> parts;
+    std::vector<Shape> parts;
     for (int i = 0; i < 8; ++i) parts.push_back(Sdf::Sphere(0.1f).Move((float)i, 0, 0));
     SdfSlang slang = Generate(Sdf::Union(parts));
     CHECK(slang.type.starts_with("CulledUnion<CulledUnion<"));
@@ -76,7 +76,7 @@ TEST_CASE("unions of many parts get a bounding hierarchy") {
 }
 
 TEST_CASE("the scene module switches over its shapes") {
-    std::vector<SdfShape> shapes = {Sdf::Sphere(1), Sdf::Box(1, 1, 1)};
+    std::vector<Shape> shapes = {Sdf::Sphere(1), Sdf::Box(1, 1, 1)};
     std::string source = GenerateSceneModule(shapes);
     CHECK(source.find("typealias Shape1 = Box;") != std::string::npos);
     CHECK(source.find("case 1: return kShape1.eval<float>(p);") != std::string::npos);
@@ -84,7 +84,7 @@ TEST_CASE("the scene module switches over its shapes") {
 }
 
 TEST_CASE("every node kind compiles through Slang to DXIL") {
-    std::vector<SdfShape> shapes;
+    std::vector<Shape> shapes;
     for (const CatalogShape& entry : ShapeCatalog()) shapes.push_back(entry.shape);
     CheckCompiles(shapes);
 }

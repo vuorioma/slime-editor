@@ -12,7 +12,7 @@
 
 struct CatalogShape {
     std::string name;
-    SdfShape shape;
+    Shape shape;
     // Where the distance's gradient is at most 1. Twist and bend scale their distance by a factor
     // derived from the child's bounding radius, so the bound holds within that radius; farther out
     // the distance can change faster, though it still never overestimates. Empty: everywhere.
@@ -20,7 +20,7 @@ struct CatalogShape {
 };
 
 inline std::vector<CatalogShape> ShapeCatalog() {
-    SdfShape box = Sdf::Box(1, 0.6f, 0.8f, 0.05f);
+    Shape box = Sdf::Box(1, 0.6f, 0.8f, 0.05f);
     return {
         {"sphere", Sdf::Sphere(0.7f)},
         {"box", box},
@@ -85,7 +85,7 @@ struct PointSampler {
 };
 
 // Where to sample a shape: its bounds with a margin, or a fixed box for infinite shapes.
-inline Aabb SampleRegion(const SdfShape& shape) {
+inline Aabb SampleRegion(const Shape& shape) {
     const Aabb& bounds = shape.Bounds();
     if (!bounds.IsFinite()) return Aabb::FromCenter({}, {3, 3, 3});
     return bounds.Expand(0.5f);

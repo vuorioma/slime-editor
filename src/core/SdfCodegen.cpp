@@ -1,0 +1,185 @@
+#include "core/SdfCodegen.h"
+
+#include <algorithm>
+#include <format>
+#include <type_traits>
+
+namespace {
+
+// Shortest text that reads back as the same float, always with a decimal point or exponent.
+std::string Float(float v) {
+    std::string s = std::format("{}", v);
+    if (s.find_first_of(".en") == std::string::npos) s += ".0";
+    return s;
+}
+
+std::string Float3(float3 v) { return std::format("float3({}, {}, {})", Float(v.x), Float(v.y), Float(v.z)); }
+
+// Unions with more hard-edged children than this get a bounding hierarchy (CulledUnion).
+constexpr size_t kFlatUnionLimit = 4;
+
+class Generator {
+public:
+    explicit Generator(const SdfTree& tree) : m_tree(tree) {}
+
+    SdfSlang Node(uint32_t index, uint32_t slot) {
+        const SdfNode& node = m_tree.Nodes()[index];
+        return std::visit([&](const auto& n) { return Emit(n, node, index, slot); }, node.data);
+    }
+
+private:
+    SdfSlang Leaf(const char* type, std::string params, uint32_t slot) {
+        return {type, std::format("{{ {}, {} }}", params, slot)};
+    }
+
+    // A generic node with one child: Type<child> { params, child }.
+    SdfSlang Wrap(const char* type, const std::string& params, const SdfSlang& child) {
+        return {std::format("{}<{}>", type, child.type), std::format("{{ {}, {} }}", params, child.value)};
+    }
+
+    SdfSlang Pair(const char* type, const std::string& params, const SdfSlang& a, const SdfSlang& b) {
+        std::string prefix = params.empty() ? "" : params + ", ";
+        return {std::format("{}<{}, {}>", type, a.type, b.type), std::format("{{ {}{}, {} }}", prefix, a.value, b.value)};
+    }
+
+    SdfSlang Emit(const SdfNodes::Sphere& n, const SdfNode&, uint32_t, uint32_t slot) { return Leaf("Sphere", Float(n.radius), slot); }
+    SdfSlang Emit(const SdfNodes::Box& n, const SdfNode&, uint32_t, uint32_t slot) {
+        return Leaf("Box", std::format("{}, {}", Float3(n.halfSize), Float(n.rounding)), slot);
+    }
+    SdfSlang Emit(const SdfNodes::Capsule& n, const SdfNode&, uint32_t, uint32_t slot) {
+        return Leaf("Capsule", std::format("{}, {}", Float(n.radius), Float(n.halfLength)), slot);
+    }
+    SdfSlang Emit(const SdfNodes::Cylinder& n, const SdfNode&, uint32_t, uint32_t slot) {
+        return Leaf("Cylinder", std::format("{}, {}, {}", Float(n.radius), Float(n.halfHeight), Float(n.rounding)), slot);
+    }
+    SdfSlang Emit(const SdfNodes::Torus& n, const SdfNode&, uint32_t, uint32_t slot) {
+        return Leaf("Torus", std::format("{}, {}", Float(n.majorRadius), Float(n.minorRadius)), slot);
+    }
+    SdfSlang Emit(const SdfNodes::Cone& n, const SdfNode&, uint32_t, uint32_t slot) {
+        return Leaf("Cone", std::format("{}, {}, {}", Float(n.halfHeight), Float(n.bottomRadius), Float(n.topRadius)), slot);
+    }
+    SdfSlang Emit(const SdfNodes::Ellipsoid& n, const SdfNode&, uint32_t, uint32_t slot) { return Leaf("Ellipsoid", Float3(n.radii), slot); }
+    SdfSlang Emit(const SdfNodes::Plane& n, const SdfNode&, uint32_t, uint32_t slot) {
+        return Leaf("Plane", std::format("{}, {}", Float3(n.normal), Float(n.height)), slot);
+    }
+
+    SdfSlang Emit(const SdfNodes::Transform& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        SdfSlang child = Node(node.children[0], slot);
+        if (n.rotation == quat{} && n.scale == 1.0f) return Wrap("Translate", Float3(n.position), child);
+        // Rows of the inverse rotation are the rotated axes.
+        float3 x = Rotate(n.rotation, {1, 0, 0}), y = Rotate(n.rotation, {0, 1, 0}), z = Rotate(n.rotation, {0, 0, 1});
+        std::string matrix = std::format("float3x3({}, {}, {}, {}, {}, {}, {}, {}, {})", Float(x.x), Float(x.y), Float(x.z),
+                                         Float(y.x), Float(y.y), Float(y.z), Float(z.x), Float(z.y), Float(z.z));
+        return Wrap("Transform", std::format("{}, {}, {}", Float3(n.position), matrix, Float(n.scale)), child);
+    }
+    SdfSlang Emit(const SdfNodes::Repeat& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        // Axes without repetition get spacing 1 and count 0, which leaves them unchanged.
+        float3 spacing = {n.spacing.x > 0 ? n.spacing.x : 1, n.spacing.y > 0 ? n.spacing.y : 1, n.spacing.z > 0 ? n.spacing.z : 1};
+        float3 count = {n.spacing.x > 0 ? n.count.x : 0, n.spacing.y > 0 ? n.count.y : 0, n.spacing.z > 0 ? n.count.z : 0};
+        return Wrap("Repeat", std::format("{}, {}", Float3(spacing), Float3(count)), Node(node.children[0], slot));
+    }
+    SdfSlang Emit(const SdfNodes::RepeatPolar& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        return Wrap("RepeatPolar", Float((float)n.count), Node(node.children[0], slot));
+    }
+    SdfSlang Emit(const SdfNodes::Mirror& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        return Wrap("Mirror", std::format("uint3({}, {}, {})", n.x ? 1 : 0, n.y ? 1 : 0, n.z ? 1 : 0), Node(node.children[0], slot));
+    }
+    SdfSlang Emit(const SdfNodes::Twist& n, const SdfNode& node, uint32_t index, uint32_t slot) {
+        return Wrap("Twist", std::format("{}, {}", Float(n.rate), Float(m_tree.DistanceFactor(index))), Node(node.children[0], slot));
+    }
+    SdfSlang Emit(const SdfNodes::Bend& n, const SdfNode& node, uint32_t index, uint32_t slot) {
+        return Wrap("Bend", std::format("{}, {}", Float(n.rate), Float(m_tree.DistanceFactor(index))), Node(node.children[0], slot));
+    }
+    SdfSlang Emit(const SdfNodes::Displace& n, const SdfNode& node, uint32_t index, uint32_t slot) {
+        return Wrap("Displace", std::format("{}, {}, {}", Float(n.amplitude), Float(n.frequency), Float(m_tree.DistanceFactor(index))),
+                    Node(node.children[0], slot));
+    }
+    SdfSlang Emit(const SdfNodes::Round& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        return Wrap("Round", Float(n.radius), Node(node.children[0], slot));
+    }
+    SdfSlang Emit(const SdfNodes::Onion& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        return Wrap("Onion", Float(n.thickness), Node(node.children[0], slot));
+    }
+    // A slot has no Slang node: it sets the slot of the primitives below it.
+    SdfSlang Emit(const SdfNodes::Slot& n, const SdfNode& node, uint32_t, uint32_t) { return Node(node.children[0], n.index); }
+
+    SdfSlang Emit(const SdfNodes::Union& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        if (n.smoothness <= 0 && node.children.size() > kFlatUnionLimit) return Group(node.children, slot).slang;
+        SdfSlang result = Node(node.children[0], slot);
+        for (size_t i = 1; i < node.children.size(); ++i) {
+            SdfSlang next = Node(node.children[i], slot);
+            result = n.smoothness > 0 ? Pair("SmoothUnion", Float(n.smoothness), result, next) : Pair("Union", "", result, next);
+        }
+        return result;
+    }
+    SdfSlang Emit(const SdfNodes::Subtract& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        SdfSlang a = Node(node.children[0], slot), b = Node(node.children[1], slot);
+        return n.smoothness > 0 ? Pair("SmoothSubtract", Float(n.smoothness), a, b) : Pair("Subtract", "", a, b);
+    }
+    SdfSlang Emit(const SdfNodes::Intersect& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        SdfSlang a = Node(node.children[0], slot), b = Node(node.children[1], slot);
+        return n.smoothness > 0 ? Pair("SmoothIntersect", Float(n.smoothness), a, b) : Pair("Intersect", "", a, b);
+    }
+
+    // A bounding hierarchy over many union children: split along the longest axis of their
+    // bounds, and test the second half's box against the first half's distance.
+    struct GroupResult {
+        SdfSlang slang;
+        Aabb bounds;
+    };
+
+    GroupResult Group(std::vector<uint32_t> children, uint32_t slot) {
+        Aabb bounds = m_tree.Bounds(children[0]);
+        for (uint32_t child : children) bounds = bounds.Union(m_tree.Bounds(child));
+        if (children.size() <= 2) {
+            SdfSlang result = Node(children[0], slot);
+            if (children.size() == 2) result = Pair("Union", "", result, Node(children[1], slot));
+            return {result, bounds};
+        }
+        float3 size = bounds.HalfSize();
+        int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+        auto center = [&](uint32_t child) {
+            float3 c = m_tree.Bounds(child).Center();
+            return axis == 0 ? c.x : axis == 1 ? c.y : c.z;
+        };
+        std::stable_sort(children.begin(), children.end(), [&](uint32_t a, uint32_t b) { return center(a) < center(b); });
+        size_t half = children.size() / 2;
+        GroupResult first = Group({children.begin(), children.begin() + half}, slot);
+        GroupResult second = Group({children.begin() + half, children.end()}, slot);
+        std::string params = std::format("{}, {}", Float3(second.bounds.Center()), Float3(second.bounds.HalfSize()));
+        return {Pair("CulledUnion", params, first.slang, second.slang), bounds};
+    }
+
+    const SdfTree& m_tree;
+};
+
+}  // namespace
+
+SdfSlang GenerateSdfSlang(const SdfTree& tree) { return Generator(tree).Node(tree.Root(), 0); }
+
+std::string GenerateSceneModule(const std::vector<SdfTree>& trees) {
+    std::string source =
+        "// Generated from the scene's SdfTrees by src/core/SdfCodegen.cpp.\n"
+        "\n"
+        "import sdf.core;\n"
+        "import sdf.primitives;\n"
+        "import sdf.modifiers;\n"
+        "import sdf.operations;\n";
+
+    for (size_t i = 0; i < trees.size(); ++i) {
+        SdfSlang slang = GenerateSdfSlang(trees[i]);
+        source += std::format("\ntypealias Tree{} = {};\nstatic const Tree{} kTree{} = {};\n", i, slang.type, i, i, slang.value);
+    }
+
+    source += "\npublic float mapDist(uint tree, float3 p) {\n    switch (tree) {\n";
+    for (size_t i = 0; i < trees.size(); ++i) source += std::format("    case {}: return kTree{}.eval<float>(p);\n", i, i);
+    source += "    }\n    return kSdfFar;\n}\n";
+
+    source +=
+        "\npublic float mapMaterial(uint tree, float3 p, out MaterialSet m) {\n"
+        "    SdfSample s = SdfSample.leaf(kSdfFar, 0);\n"
+        "    switch (tree) {\n";
+    for (size_t i = 0; i < trees.size(); ++i) source += std::format("    case {}: s = kTree{}.eval<SdfSample>(p); break;\n", i, i);
+    source += "    }\n    m = s.m;\n    return s.d;\n}\n";
+    return source;
+}

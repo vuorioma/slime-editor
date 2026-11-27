@@ -1,0 +1,168 @@
+﻿#pragma once
+
+#include "Common.h"
+#include "DescriptorHeap.h"
+#include "GpuProfiler.h"
+#include "GpuResources.h"
+#include "Gui.h"
+#include "PipelineCache.h"
+#include "SceneGpu.h"
+#include "Upscaler.h"
+#include "common/Shared.h"
+#include "core/Camera.h"
+
+#include <d3d12.h>
+#include <dxgi1_6.h>
+
+#include <memory>
+
+// DLSS falls back to FSR 3.1 when it is unavailable; Off renders at the display size.
+enum class UpscalerChoice { Off, Dlss, Fsr, Count };
+
+struct RenderSettings {
+    uint32_t view = kViewLit;
+    int maxSteps = 256;
+    float maxDistance = 200.0f;
+    float hitEpsilon = 0.001f;  // relative to the distance travelled
+    float exposure = 0.3f;  // the HDR sky is bright; 0.3 matches the reference look
+    uint32_t skip = 0;  // kSkip* flags, for profiling
+    bool jitter = false;  // sub-pixel projection jitter without an upscaler (one always jitters), to look at the inputs
+    UpscalerChoice upscaler = UpscalerChoice::Dlss;
+    UpscalerQuality quality = UpscalerQuality::Quality;
+    float sharpness = 0.5f;  // 0 to 1, FSR only
+};
+
+struct FrameView {
+    const Camera* camera = nullptr;
+    float time = 0.0f;  // seconds since startup
+    bool cut = false;   // the camera jumped: an upscaler's history no longer applies
+};
+
+class Renderer {
+public:
+    static constexpr uint32_t kBackBufferCount = 3;
+    static constexpr uint32_t kFramesInFlight = 2;
+    static constexpr DXGI_FORMAT kBackBufferFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+    static constexpr uint32_t kSrvHeapCapacity = 65536;
+    static constexpr uint64_t kUploadBytesPerFrame = 4 << 20;
+
+    // width and height are the display (back buffer) size.
+    void Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer);
+    // Once, after Init and before the first frame: the scene's shapes become part of the march shader.
+    void LoadScene(const Scene& scene);
+    void Shutdown();
+    void Resize(uint32_t width, uint32_t height);
+
+    // Waits until this frame's slot is free on the GPU and starts the ImGui frame. UI for the
+    // frame can be built between BeginFrame and Render.
+    void BeginFrame();
+    void Render(const FrameView& view);
+
+    const std::vector<GpuProfiler::Timing>& GpuTimings() const { return m_profiler.Timings(); }
+    // The last rendered frame's inputs for a temporal upscaler.
+    const UpscalerInputs& LastUpscalerInputs() const { return m_upscalerInputs; }
+
+    void ResetGpuTimings() { m_profiler.ResetAverages(); }
+
+    // Saves the next frame, before the UI is drawn, as a 24-bit BMP.
+    void CaptureNextFrame(std::string path) { m_capturePath = std::move(path); }
+
+    bool vsync = false;
+    RenderSettings settings;
+
+private:
+    struct Frame {
+        ComPtr<ID3D12CommandAllocator> allocator;
+        uint64_t fenceValue = 0;
+    };
+
+    void CreateDevice(bool debugLayer);
+    void CreateSwapChain(HWND hwnd);
+    void CreateBackBufferViews();
+    void CreateSamplers();
+    // Picks the upscaler for the settings (DLSS, else FSR 3.1, else none), sets the render size
+    // from the display size and quality, and recreates the render targets. Waits for the GPU.
+    void ConfigureUpscaler();
+    void CreateRenderTargets();
+    void BindCommon(D3D12_GPU_VIRTUAL_ADDRESS frameConstants);
+    void CreateTileLists();
+    void DrawStatsWindow();
+    void WriteCapture();
+    void WaitForFence(uint64_t value);
+    void WaitForGpu();
+
+    ComPtr<IDXGIFactory6> m_factory;
+    ComPtr<ID3D12Device> m_device;
+    ComPtr<ID3D12CommandQueue> m_queue;
+    ComPtr<IDXGISwapChain3> m_swapChain;
+    ComPtr<ID3D12Resource> m_backBuffers[kBackBufferCount];
+    ComPtr<ID3D12DescriptorHeap> m_rtvHeap;
+    uint32_t m_rtvStride = 0;
+    bool m_tearingSupported = false;
+
+    Frame m_frames[kFramesInFlight];
+    uint32_t m_frameIndex = 0;
+    ComPtr<ID3D12GraphicsCommandList> m_cmd;
+    ComPtr<ID3D12Fence> m_fence;
+    uint64_t m_fenceValue = 0;
+    HANDLE m_fenceEvent = nullptr;
+
+    DescriptorHeap m_srvHeap;
+    DescriptorHeap m_samplerHeap;
+    UploadRing m_uploadRing;
+    Uploader m_uploader;
+    PipelineCache m_pipelines;
+    GpuProfiler m_profiler;
+    Gui m_gui;
+    SceneGpu m_scene;
+
+    // Written by the march pass and read by the present pass, at render size; the upscaled image at display size.
+    struct RenderTarget {
+        ComPtr<ID3D12Resource> resource;
+        uint32_t srv = IndexAllocator::kInvalid;
+        uint32_t uav = IndexAllocator::kInvalid;
+    };
+    void CreateRenderTarget(RenderTarget& target, DXGI_FORMAT format, uint32_t width, uint32_t height);
+
+    RenderTarget m_sceneColor;  // linear HDR
+    RenderTarget m_hitDistance;
+    RenderTarget m_stepCount;
+    RenderTarget m_depth;
+    RenderTarget m_motionVectors;
+    RenderTarget m_reactive;
+    RenderTarget m_upscaled;  // display size, only with an upscaler
+
+    // Upscalers, each null when unavailable, and the one in use.
+    std::unique_ptr<Upscaler> m_dlss;
+    std::unique_ptr<Upscaler> m_fsr;
+    Upscaler* m_upscaler = nullptr;
+    UpscalerChoice m_appliedUpscaler = UpscalerChoice::Count;
+    UpscalerQuality m_appliedQuality = UpscalerQuality::Count;
+    uint32_t m_jitterPhases = 8;  // DLSS and FSR want 8 * (display / render size)^2
+
+    // Temporal state for the upscaler inputs.
+    uint64_t m_frameNumber = 0;
+    float4x4 m_previousViewProjection;  // unjittered
+    float m_previousTime = 0.0f;
+    bool m_resetHistory = true;
+    bool m_previousJitter = false;
+    UpscalerInputs m_upscalerInputs;
+
+    // Per-tile Object lists: written by the tile pass, read by the march pass. Sized for the render
+    // targets, kTileListStride uints per tile.
+    ComPtr<ID3D12Resource> m_tileLists;
+    uint32_t m_tileListsSrv = IndexAllocator::kInvalid;
+    uint32_t m_tileListsUav = IndexAllocator::kInvalid;
+    uint32_t m_tilesX = 0;
+    uint32_t m_tilesY = 0;
+    bool m_debugLayer = false;
+
+    std::string m_capturePath;
+    ComPtr<ID3D12Resource> m_captureReadback;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT m_captureFootprint = {};
+
+    uint32_t m_width = 0;  // render size
+    uint32_t m_height = 0;
+    uint32_t m_displayWidth = 0;  // back buffer size
+    uint32_t m_displayHeight = 0;
+};

@@ -1,0 +1,245 @@
+// Struct layouts and constants shared by C++ and Slang.
+// Layouts follow D3D constant buffer packing: a float3 is followed by a scalar, a member never
+// straddles a 16-byte boundary, and every struct is a multiple of 16 bytes. C++ checks the sizes.
+
+#ifndef SHARED_H
+#define SHARED_H
+
+#ifdef __cplusplus
+#include "core/Math.h"
+using uint = uint32_t;
+struct uint2 {
+    uint x = 0, y = 0;
+};
+struct uint3 {
+    uint x = 0, y = 0, z = 0;
+};
+#define SHARED_CHECK_SIZE(type, bytes) static_assert(sizeof(type) == (bytes), #type " does not match its shader layout")
+#else
+#define SHARED_CHECK_SIZE(type, bytes)
+#endif
+
+static const uint kInvalidIndex = 0xFFFFFFFF;
+
+// --- Root signature ---------------------------------------------------------
+// One root signature for every pass:
+//   b0: root constants (up to kRootConstantCount dwords), the pass's own struct
+//   b1: FrameConstants, a root CBV
+// Every other resource is reached through ResourceDescriptorHeap / SamplerDescriptorHeap.
+static const uint kRootConstantCount = 16;
+
+// Fixed slots in the sampler heap.
+static const uint kSamplerLinearWrap = 0;
+static const uint kSamplerLinearClamp = 1;
+static const uint kSamplerPointClamp = 2;
+static const uint kSamplerAnisoWrap = 3;
+static const uint kSamplerCount = 4;
+
+struct FrameConstants {
+    float4x4 view;
+    float4x4 projection;
+    float4x4 viewProjection;
+    float4x4 inverseViewProjection;
+    float3 cameraPosition;
+    float time;
+    float2 renderSize;
+    float2 invRenderSize;
+
+    // Environment.
+    float3 sunDirection;  // towards the sun
+    float fogDensity;
+    float3 sunColor;      // zero when the scene has no sun
+    float pixelSpreadAngle;  // radians covered by one pixel, for texture filtering
+    uint lightCount;
+    uint objectCount;
+    uint objectsIndex;  // StructuredBuffer<GpuObject>
+    uint skyIndex;      // Texture2D<float4>, equirectangular sky radiance with mips (core/SkyMap.h)
+    float4 skyIrradiance[9];  // diffuse sky light as spherical harmonics (SkyIrradiance), rgb
+
+    // The scene: bounds of every Object, and its buffers.
+    float3 sceneMin;
+    uint objectMaterialsIndex;  // StructuredBuffer<uint>
+    float3 sceneMax;
+    uint materialsIndex;  // StructuredBuffer<GpuMaterial>
+    uint lightsIndex;     // StructuredBuffer<GpuLight>
+    uint bvhNodesIndex;   // StructuredBuffer<GpuBvhNode>, the Object BVH over objectCount leaves
+    uint pad0;
+    uint pad1;
+
+    // Baked sun visibility and ambient occlusion distance of the static Objects (core/SunVisibility.h):
+    // texture coordinates are (p - sunVisibilityOrigin) * sunVisibilityScale. Shading traces
+    // sunContactDistance live, then reads the visibility.
+    float3 sunVisibilityOrigin;
+    uint sunVisibilityIndex;  // Texture3D<float2>: sun visibility, AO distance; kInvalidIndex when there is none
+    float3 sunVisibilityScale;
+    float sunContactDistance;
+    // Static Objects (in the bake) and movable ones (traced live), as StructuredBuffer<uint> of Object indices.
+    uint staticObjectsIndex;
+    uint staticObjectCount;
+    uint movableObjectsIndex;
+    uint movableObjectCount;
+
+    // Temporal upscaler inputs. viewProjection above includes the jitter; motion vectors use these.
+    float4x4 unjitteredViewProjection;
+    float4x4 previousViewProjection;  // last frame's, unjittered
+    float2 jitter;                    // this frame's projection offset in pixels, (0, 0) when off
+    uint previousObjectsIndex;        // StructuredBuffer<GpuObject>, last frame's placements
+    uint pad3;
+};
+SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 19 * 16);
+
+// An Object with a shape. local -> world: position + rotate(rotation, p * scale).
+struct GpuObject {
+    float3 position;
+    float scale;
+    float4 rotation;  // quaternion (x, y, z, w)
+    float3 boundsCenter;  // world space
+    uint tree;
+    float3 boundsHalfSize;
+    uint materialsOffset;  // objectMaterials[materialsOffset + slot] is the material ID of a slot
+};
+SHARED_CHECK_SIZE(GpuObject, 64);
+
+struct GpuMaterial {
+    float3 baseColor;
+    uint baseColorTexture;  // descriptor heap index of a Texture2D, kInvalidIndex for none
+    float3 emissive;
+    float textureScale;  // meters per texture repeat
+    float metallic;
+    float roughness;
+    float pad0;
+    float pad1;
+};
+SHARED_CHECK_SIZE(GpuMaterial, 48);
+
+struct GpuLight {
+    float3 position;
+    float range;  // fades to nothing here
+    float3 color;
+    float bulbRadius;  // shadow rays stop this short of the light; negative: no shadows
+};
+SHARED_CHECK_SIZE(GpuLight, 32);
+
+// --- Acceleration (shaders/accel/) -------------------------------------------
+
+// The Object BVH (TLAS): objectCount - 1 internal nodes, then objectCount leaves. Node 0 is the
+// root (a leaf when there is one Object). An internal node's left and right are node indices; a
+// leaf's left is its Object and its right is kInvalidIndex.
+struct GpuBvhNode {
+    float3 min;
+    uint left;
+    float3 max;
+    uint right;
+};
+SHARED_CHECK_SIZE(GpuBvhNode, 32);
+
+// Every key is 30 Morton bits plus the leaf position as a tie-break, and each node's children share
+// a longer key prefix than it does, so no path from the root is longer than this.
+static const uint kBvhMaxDepth = 64;
+
+// The build's passes (shaders/accel/bvh.slang). The sort steps change only sortBlock and sortStride.
+struct BvhBuildConstants {
+    float3 centerMin;   // Morton codes quantize Object box centers within this box
+    uint count;         // Objects, the leaves
+    float3 centerScale; // 1 / the box's size per axis, 0 on a flat axis
+    uint paddedCount;   // count rounded up to a power of two: the sort's size
+    uint keysIndex;     // RWStructuredBuffer<uint>, paddedCount Morton codes
+    uint valuesIndex;   // RWStructuredBuffer<uint>, paddedCount Object indices sorted with the codes
+    uint nodesIndex;    // RWStructuredBuffer<GpuBvhNode>, 2 * count - 1
+    uint parentsIndex;  // RWStructuredBuffer<uint>, a parent per node, kInvalidIndex for the root
+    uint countersIndex; // RWStructuredBuffer<uint>, children refitted per internal node
+    uint sortBlock;     // bitonic sort step: the size of the blocks sorted in alternating directions
+    uint sortStride;    // and the distance between the elements compared
+    uint nodesRawIndex; // RWByteAddressBuffer over the nodes, for the refit's atomic box reads and writes
+};
+SHARED_CHECK_SIZE(BvhBuildConstants, 64);
+
+// Per-tile Object lists (shaders/accel/tiles.slang). A tile is one 8x8 thread group of the march
+// pass. Its list is kTileListStride uints: the count, the depth its rays start at (asuint, 0 until
+// csTileDepth in shaders/march/march.slang sets it), then that many Object indices, nearest first.
+static const uint kTileSize = 8;
+static const uint kTileListHeader = 2;
+static const uint kMaxTileObjects = 63;
+static const uint kTileListStride = kTileListHeader + kMaxTileObjects;
+static const uint kTileOverflow = 0xFFFFFFFF;  // the count of a tile with too many Objects: march searches the BVH
+
+struct TileConstants {
+    uint listsIndex;  // RWStructuredBuffer<uint>
+    uint2 tileCount;
+    float maxDistance;  // the far plane of every tile's frustum
+};
+SHARED_CHECK_SIZE(TileConstants, 16);
+
+// --- Sphere tracing (shaders/march/march.slang) ---------------------------
+
+// What the frame shows. The march pass writes display colors for the normal and material views.
+static const uint kViewLit = 0;
+static const uint kViewSteps = 1;      // step-count heatmap, 0 to maxSteps
+static const uint kViewDistance = 2;   // hit distance, 0 to maxDistance
+static const uint kViewNormals = 3;
+static const uint kViewMaterials = 4;  // a color per material ID, blended like the materials
+static const uint kViewTileObjects = 5;  // Objects in each tile's list, 0 to kMaxTileObjects
+static const uint kViewDepth = 6;           // upscaler input: device depth (reversed Z)
+static const uint kViewMotionVectors = 7;   // upscaler input: hue is direction, brightness is length
+static const uint kViewReactive = 8;        // upscaler input: reactive mask
+static const uint kViewCount = 9;
+
+// Stages the march pass can skip, for profiling.
+static const uint kSkipSunShadow = 1;
+static const uint kSkipPointLights = 2;
+static const uint kSkipAmbientOcclusion = 4;
+static const uint kSkipTileLists = 8;  // primary rays search the BVH instead of their tile's list
+static const uint kSkipBakedSun = 32;  // the sun shadow is traced live all the way
+static const uint kSkipRayLists = 64;  // shadow rays search the BVH (or the static or movable list) every step
+static const uint kSkipBakedAo = 128;  // ambient occlusion measures every Object live
+static const uint kSkipTileDepth = 256;  // primary rays start at the camera, not at their tile's cone-marched depth
+
+// The baked AO distance channel holds the static Objects' distance from -kAoBakeBelow to
+// kAoBakeAbove meters, as 0 to 1: only the range ambientOcclusion measures (up to 0.18 m), with
+// room below zero so the interpolation still reaches inside thin shapes.
+static const float kAoBakeBelow = 0.025f;
+static const float kAoBakeAbove = 0.2f;
+
+struct MarchConstants {
+    uint colorIndex;     // RWTexture2D<float4>, linear HDR
+    uint distanceIndex;  // RWTexture2D<float>, hit distance along the ray, +inf on a miss
+    uint stepsIndex;     // RWTexture2D<uint>, march steps taken
+    uint maxSteps;
+    float maxDistance;
+    float hitEpsilon;  // a hit is a distance below hitEpsilon * t (about one pixel's footprint)
+    uint depthIndex;          // RWTexture2D<float>, device depth for upscalers, 0 on a miss
+    uint motionVectorsIndex;  // RWTexture2D<float2>, previous minus current pixel position, unjittered
+    uint view;
+    uint skip;  // kSkip* flags
+    uint tileListsIndex;  // StructuredBuffer<uint>, written by the tile pass
+    uint tilesPerRow;
+    // csBakeSunVisibility only: the RWTexture3D<float> it writes, and the first slice of this dispatch.
+    uint sunBakeIndex;
+    uint sunBakeFirstSlice;
+    uint reactiveIndex;  // RWTexture2D<float>, reactive mask for upscalers: the emissive share of the color
+    uint pad0;
+};
+SHARED_CHECK_SIZE(MarchConstants, 64);
+
+// --- Present (shaders/post/present.slang) -----------------------------------
+
+struct PresentConstants {
+    uint colorIndex;  // Texture2D<float4>
+    uint distanceIndex;  // Texture2D<float>
+    uint stepsIndex;  // Texture2D<uint>
+    uint view;
+    float exposure;
+    uint maxSteps;
+    float maxDistance;
+    float nearZ;
+    uint depthIndex;          // Texture2D<float>
+    uint motionVectorsIndex;  // Texture2D<float2>
+    uint reactiveIndex;       // Texture2D<float>
+    uint upscaledIndex;       // Texture2D<float4> at display size, the lit image; kInvalidIndex without an upscaler
+    float2 renderScale;       // render size / display size: the render-resolution images are read scaled
+    uint pad0;
+    uint pad1;
+};
+SHARED_CHECK_SIZE(PresentConstants, 64);
+
+#endif

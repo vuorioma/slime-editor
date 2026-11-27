@@ -1,0 +1,100 @@
+// Draws the frame into the back buffer: tonemaps the HDR color (upscaled to the display, when an
+// upscaler runs), or shows a debug view of a render-resolution image, scaled to the display.
+
+#include "common/Shared.h"
+
+ConstantBuffer<PresentConstants> g_pass : register(b0);
+
+struct VsOut {
+    float4 position : SV_Position;
+};
+
+// One triangle covering the screen.
+[shader("vertex")]
+VsOut vsMain(uint vertexId : SV_VertexID) {
+    float2 uv = float2((vertexId << 1) & 2, vertexId & 2);
+    VsOut output;
+    output.position = float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    return output;
+}
+
+// Krzysztof Narkowicz's fit of the ACES filmic curve. Placeholder until Phase 8.
+float3 tonemapAces(float3 x) {
+    return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+}
+
+float3 linearToSrgb(float3 c) {
+    return select(c <= 0.0031308, c * 12.92, 1.055 * pow(c, 1.0 / 2.4) - 0.055);
+}
+
+// Polynomial fit of the Turbo colormap (Anton Mikhailov, Google). Output is display-referred.
+float3 turbo(float x) {
+    const float4 kRed4 = float4(0.13572138, 4.61539260, -42.66032258, 132.13108234);
+    const float4 kGreen4 = float4(0.09140261, 2.19418839, 4.84296658, -14.18503333);
+    const float4 kBlue4 = float4(0.10667330, 12.64194608, -60.58204836, 110.36276771);
+    const float2 kRed2 = float2(-152.94239396, 59.28637943);
+    const float2 kGreen2 = float2(4.27729857, 2.82956604);
+    const float2 kBlue2 = float2(-89.90310912, 27.34824973);
+    x = saturate(x);
+    float4 v4 = float4(1.0, x, x * x, x * x * x);
+    float2 v2 = v4.zw * v4.z;
+    return float3(dot(v4, kRed4) + dot(v2, kRed2), dot(v4, kGreen4) + dot(v2, kGreen2), dot(v4, kBlue4) + dot(v2, kBlue2));
+}
+
+[shader("fragment")]
+float4 psMain(VsOut input) : SV_Target {
+    // The render-resolution pixel under this display pixel.
+    int3 pixel = int3(int2(input.position.xy * g_pass.renderScale), 0);
+
+    if (g_pass.view == kViewSteps) {
+        Texture2D<uint> steps = ResourceDescriptorHeap[g_pass.stepsIndex];
+        return float4(turbo(float(steps.Load(pixel)) / float(g_pass.maxSteps)), 1.0);
+    }
+    if (g_pass.view == kViewTileObjects) {
+        // The march pass wrote each tile's Object count; magenta for tiles that overflowed to the BVH.
+        Texture2D<uint> counts = ResourceDescriptorHeap[g_pass.stepsIndex];
+        uint count = counts.Load(pixel);
+        if (count > kMaxTileObjects) return float4(1.0, 0.0, 1.0, 1.0);
+        return float4(turbo(float(count) / float(kMaxTileObjects)), 1.0);
+    }
+    if (g_pass.view == kViewDistance) {
+        Texture2D<float> distance = ResourceDescriptorHeap[g_pass.distanceIndex];
+        float t = distance.Load(pixel);
+        if (isinf(t)) return float4(0.05, 0.05, 0.15, 1.0);
+        return float4(float3(1.0 - sqrt(saturate(t / g_pass.maxDistance))), 1.0);
+    }
+
+    if (g_pass.view == kViewDepth) {
+        // Reversed Z with an infinite far plane: view depth is nearZ / depth.
+        Texture2D<float> depthTexture = ResourceDescriptorHeap[g_pass.depthIndex];
+        float depth = depthTexture.Load(pixel);
+        if (depth <= 0.0) return float4(0.05, 0.05, 0.15, 1.0);
+        return float4(float3(1.0 - sqrt(saturate(g_pass.nearZ / depth / g_pass.maxDistance))), 1.0);
+    }
+    if (g_pass.view == kViewMotionVectors) {
+        // Hue is the direction, brightness the length (full at 16 pixels).
+        Texture2D<float2> motion = ResourceDescriptorHeap[g_pass.motionVectorsIndex];
+        float2 m = motion.Load(pixel);
+        float hue = atan2(m.y, m.x) * 0.15915494 + 0.5;
+        float3 rgb = saturate(abs(frac(hue + float3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0);
+        return float4(rgb * saturate(length(m) / 16.0), 1.0);
+    }
+    if (g_pass.view == kViewReactive) {
+        Texture2D<float> reactive = ResourceDescriptorHeap[g_pass.reactiveIndex];
+        return float4(float3(reactive.Load(pixel)), 1.0);
+    }
+
+    Texture2D<float4> color = ResourceDescriptorHeap[g_pass.colorIndex];
+    // The march pass wrote these views as display colors.
+    if (g_pass.view == kViewNormals || g_pass.view == kViewMaterials) return float4(color.Load(pixel).rgb, 1.0);
+
+    float3 hdr;
+    if (g_pass.upscaledIndex != kInvalidIndex) {
+        Texture2D<float4> upscaled = ResourceDescriptorHeap[g_pass.upscaledIndex];
+        hdr = upscaled.Load(int3(int2(input.position.xy), 0)).rgb;
+    } else {
+        hdr = color.Load(pixel).rgb;
+    }
+    hdr *= g_pass.exposure;
+    return float4(linearToSrgb(tonemapAces(hdr)), 1.0);
+}

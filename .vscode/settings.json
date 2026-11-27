@@ -1,0 +1,9 @@
+{
+    // Builds go through scripts/build.cmd (sets up MSVC, which vswhere can't find), so keep CMake Tools passive.
+    "cmake.configureOnOpen": false,
+    "cmake.automaticReconfigure": false,
+    "cmake.useCMakePresets": "always",
+
+    // IntelliSense from the release build's compile database.
+    "C_Cpp.default.compileCommands": "${workspaceFolder}/build/release/compile_commands.json"
+}

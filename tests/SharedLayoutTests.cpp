@@ -1,0 +1,74 @@
+// Shared.h's static_asserts check struct sizes at compile time; these check member offsets, which
+// a size check alone would miss (e.g. two members swapped).
+#include "common/Shared.h"
+
+#include <doctest/doctest.h>
+
+#include <cstddef>
+
+TEST_CASE("FrameConstants members sit at their constant buffer offsets") {
+    CHECK(offsetof(FrameConstants, viewProjection) == 128);
+    CHECK(offsetof(FrameConstants, cameraPosition) == 256);
+    CHECK(offsetof(FrameConstants, time) == 268);
+    CHECK(offsetof(FrameConstants, renderSize) == 272);
+    CHECK(offsetof(FrameConstants, invRenderSize) == 280);
+}
+
+TEST_CASE("root constant structs fit in the root signature") {
+    CHECK(sizeof(MarchConstants) <= kRootConstantCount * 4);
+    CHECK(sizeof(PresentConstants) <= kRootConstantCount * 4);
+    CHECK(sizeof(BvhBuildConstants) <= kRootConstantCount * 4);
+    CHECK(sizeof(TileConstants) <= kRootConstantCount * 4);
+}
+
+TEST_CASE("MarchConstants members sit at their constant buffer offsets") {
+    CHECK(offsetof(MarchConstants, maxDistance) == 16);
+    CHECK(offsetof(MarchConstants, depthIndex) == 24);
+    CHECK(offsetof(MarchConstants, motionVectorsIndex) == 28);
+    CHECK(offsetof(MarchConstants, reactiveIndex) == 56);
+    CHECK(offsetof(MarchConstants, view) == 32);
+    CHECK(offsetof(MarchConstants, skip) == 36);
+    CHECK(offsetof(MarchConstants, tilesPerRow) == 44);
+    CHECK(offsetof(MarchConstants, sunBakeIndex) == 48);
+    CHECK(offsetof(MarchConstants, sunBakeFirstSlice) == 52);
+}
+
+TEST_CASE("acceleration structs match their shader layout") {
+    CHECK(offsetof(GpuBvhNode, left) == 12);
+    CHECK(offsetof(GpuBvhNode, max) == 16);
+    CHECK(offsetof(BvhBuildConstants, centerScale) == 16);
+    CHECK(offsetof(BvhBuildConstants, keysIndex) == 32);
+    CHECK(offsetof(BvhBuildConstants, sortBlock) == 52);
+    CHECK(offsetof(TileConstants, tileCount) == 4);
+    CHECK(offsetof(TileConstants, maxDistance) == 12);
+}
+
+TEST_CASE("FrameConstants scene members sit at their constant buffer offsets") {
+    CHECK(offsetof(FrameConstants, sunDirection) == 288);
+    CHECK(offsetof(FrameConstants, pixelSpreadAngle) == 316);
+    CHECK(offsetof(FrameConstants, objectsIndex) == 328);
+    CHECK(offsetof(FrameConstants, skyIndex) == 332);
+    CHECK(offsetof(FrameConstants, skyIrradiance) == 336);
+    CHECK(offsetof(FrameConstants, sceneMin) == 480);
+    CHECK(offsetof(FrameConstants, sceneMax) == 496);
+    CHECK(offsetof(FrameConstants, lightsIndex) == 512);
+    CHECK(offsetof(FrameConstants, bvhNodesIndex) == 516);
+    CHECK(offsetof(FrameConstants, sunVisibilityOrigin) == 528);
+    CHECK(offsetof(FrameConstants, sunVisibilityIndex) == 540);
+    CHECK(offsetof(FrameConstants, sunContactDistance) == 556);
+    CHECK(offsetof(FrameConstants, staticObjectsIndex) == 560);
+    CHECK(offsetof(FrameConstants, movableObjectCount) == 572);
+    CHECK(offsetof(FrameConstants, unjitteredViewProjection) == 576);
+    CHECK(offsetof(FrameConstants, previousViewProjection) == 640);
+    CHECK(offsetof(FrameConstants, jitter) == 704);
+    CHECK(offsetof(FrameConstants, previousObjectsIndex) == 712);
+}
+
+TEST_CASE("scene buffer elements match their shader layout") {
+    CHECK(offsetof(GpuObject, rotation) == 16);
+    CHECK(offsetof(GpuObject, tree) == 44);
+    CHECK(offsetof(GpuObject, materialsOffset) == 60);
+    CHECK(offsetof(GpuMaterial, emissive) == 16);
+    CHECK(offsetof(GpuMaterial, roughness) == 36);
+    CHECK(offsetof(GpuLight, bulbRadius) == 28);
+}

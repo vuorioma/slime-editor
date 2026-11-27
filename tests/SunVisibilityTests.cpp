@@ -1,0 +1,85 @@
+#include "content/Hall.h"
+#include "core/SunVisibility.h"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+
+namespace {
+
+Scene TwoBoxes() {
+    Scene scene;
+    scene.AddMaterial({});
+    uint32_t box = scene.AddTree(Sdf::Box(1, 1, 1));
+    scene.AddShape("A", box, {{0, 0.5f, 0}}, {0});
+    scene.AddShape("B", box, {{4, 0.5f, 0}}, {0});
+    return scene;
+}
+
+}  // namespace
+
+TEST_CASE("the sun visibility grid covers the static Objects with a voxel to spare") {
+    Scene scene = TwoBoxes();
+    Aabb bounds = StaticBounds(scene);
+    CHECK(bounds.min.x == doctest::Approx(-0.5f));
+    CHECK(bounds.max.x == doctest::Approx(4.5f));
+
+    SunVisibilityGrid grid = SunVisibilityGridFor(bounds, 0.1f);
+    CHECK(grid.origin.x == doctest::Approx(-0.6f));
+    CHECK(grid.size.x == 52);  // 5.2 m
+    CHECK(grid.size.y == 12);
+    CHECK(grid.origin.x + grid.size.x * grid.voxelSize >= bounds.max.x + 0.1f - 1e-5f);
+
+    // A movable Object is not in the bake.
+    scene.objects[1].movable = true;
+    CHECK(StaticBounds(scene).max.x == doctest::Approx(0.5f));
+}
+
+TEST_CASE("the sun visibility key follows static Objects and the sun, not movable ones") {
+    Scene scene = TwoBoxes();
+    float3 sun = Normalize(float3{0.3f, 1, 0.2f});
+    uint64_t key = SunVisibilityKey(scene, sun, 0.025f);
+    CHECK(key == SunVisibilityKey(TwoBoxes(), sun, 0.025f));
+    CHECK(key != SunVisibilityKey(scene, Normalize(float3{0.3f, 1, 0.25f}), 0.025f));
+    CHECK(key != SunVisibilityKey(scene, sun, 0.05f));
+
+    Scene moved = TwoBoxes();
+    moved.objects[1].local.position.x += 0.01f;
+    CHECK(key != SunVisibilityKey(moved, sun, 0.025f));
+
+    // Moving a movable Object does not invalidate the bake.
+    Scene withMovable = TwoBoxes();
+    withMovable.objects[1].movable = true;
+    uint64_t movableKey = SunVisibilityKey(withMovable, sun, 0.025f);
+    withMovable.objects[1].local.position.x += 1.0f;
+    CHECK(movableKey == SunVisibilityKey(withMovable, sun, 0.025f));
+}
+
+TEST_CASE("sun visibility files round-trip and reject other bakes") {
+    SunVisibility visibility;
+    visibility.grid = SunVisibilityGridFor({{0, 0, 0}, {1, 0.5f, 0.3f}}, 0.1f);
+    for (uint64_t i = 0; i < visibility.grid.VoxelCount() * kSunVisibilityChannels; ++i) visibility.voxels.push_back((uint8_t)(i * 7));
+    std::string path = (std::filesystem::temp_directory_path() / "sdf_engine_test.vis").string();
+    REQUIRE(WriteSunVisibility(path, visibility, 42));
+
+    SunVisibility read;
+    std::string error;
+    REQUIRE(ReadSunVisibility(path, 42, read, error));
+    CHECK(read.grid.size.x == visibility.grid.size.x);
+    CHECK(read.grid.origin == visibility.grid.origin);
+    CHECK(read.voxels == visibility.voxels);
+    CHECK(!ReadSunVisibility(path, 43, read, error));
+
+    std::filesystem::resize_file(path, std::filesystem::file_size(path) - 1);
+    CHECK(!ReadSunVisibility(path, 42, read, error));
+    CHECK(error == "truncated");
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("the hall's sun visibility grid fits a 3D texture") {
+    SunVisibilityGrid grid = SunVisibilityGridFor(StaticBounds(BuildHall()), kSunVisibilityVoxelSize);
+    CHECK(grid.size.x <= 2048);
+    CHECK(grid.size.y <= 2048);
+    CHECK(grid.size.z <= 2048);
+    MESSAGE("hall sun visibility grid: " << grid.size.x << " x " << grid.size.y << " x " << grid.size.z);
+}

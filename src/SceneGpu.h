@@ -1,0 +1,114 @@
+#pragma once
+
+#include "Common.h"
+#include "DescriptorHeap.h"
+#include "GpuProfiler.h"
+#include "GpuResources.h"
+#include "PipelineCache.h"
+#include "ShaderCompiler.h"
+#include "common/Shared.h"
+#include "core/Scene.h"
+#include "core/SkyMap.h"
+
+#include <d3d12.h>
+
+#include <string>
+
+// A Scene's data on the GPU: its SdfTrees as the generated `scene` Slang module, buffers of
+// Objects, materials and point lights, with the base color textures the materials use, and the
+// Object BVH over the Objects' boxes, and the static Objects' sun visibility (cached in cacheDir).
+class SceneGpu {
+public:
+    // With validateBvh, each BVH build is copied back and checked on the CPU (CheckBvh).
+    void Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& samplerHeap, Uploader& uploader, PipelineCache& pipelines,
+              const Scene& scene, const std::string& textureDir, const std::string& cacheDir, bool validateBvh);
+
+    // Fills the environment and scene fields of the frame constants.
+    void FillFrameConstants(FrameConstants& constants) const;
+
+    // Records the Object BVH build (shaders/accel/bvh.slang) if the Objects changed since the last
+    // one; the first frame always builds. The frame constants must be bound. Leaves the BVH nodes
+    // ready to read as a non-pixel shader resource.
+    void BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler);
+
+    // A validated build was recorded: once its frame has finished on the GPU, call CheckBvh, which
+    // checks the GPU's tree against the Object boxes and stops with an error if it is wrong.
+    bool BvhCheckPending() const { return m_bvhCheckPending; }
+    void CheckBvh();
+
+    uint32_t ObjectCount() const { return m_objectCount; }
+    uint32_t TreeCount() const { return m_treeCount; }
+    uint32_t TextureCount() const { return (uint32_t)m_textures.size(); }
+    uint64_t SunVisibilityBytes() const { return m_sunVisibilityBytes; }
+
+private:
+    // A structured buffer with an SRV; an empty array gets one zeroed element so the view is valid.
+    template <class T>
+    uint32_t CreateStructuredBuffer(const std::vector<T>& elements, ComPtr<ID3D12Resource>& buffer);
+
+    // A default-heap buffer with a structured UAV, for buffers the GPU writes.
+    uint32_t CreateUavBuffer(uint32_t elementCount, uint32_t stride, ComPtr<ID3D12Resource>& buffer);
+    void CreateBvhBuffers();
+
+    // Reads the static Objects' sun visibility from the cache, or bakes it (csBakeSunVisibility in
+    // shaders/march/march.slang) and caches it. Needs everything else in place: it marches the scene.
+    void InitSunVisibility(const Scene& scene, PipelineCache& pipelines, const std::string& cacheDir);
+
+    uint32_t LoadTexture(const std::string& path);
+    // Loads the sky texture with mips, and sets the sun and sky irradiance from it.
+    void LoadSky(const std::string& path);
+
+    ID3D12Device* m_device = nullptr;
+    DescriptorHeap* m_heap = nullptr;
+    Uploader* m_uploader = nullptr;
+
+    ComPtr<ID3D12Resource> m_objects;
+    ComPtr<ID3D12Resource> m_objectMaterials;
+    ComPtr<ID3D12Resource> m_materials;
+    ComPtr<ID3D12Resource> m_lights;
+    std::vector<ComPtr<ID3D12Resource>> m_textures;
+
+    uint32_t m_objectsSrv = 0;
+    uint32_t m_objectMaterialsSrv = 0;
+    uint32_t m_materialsSrv = 0;
+    uint32_t m_lightsSrv = 0;
+    uint32_t m_skySrv = 0;
+    uint32_t m_objectCount = 0;
+    uint32_t m_lightCount = 0;
+    uint32_t m_treeCount = 0;
+
+    // The Object BVH, its build's scratch buffers, and the build's constants. Leaf boxes are kept
+    // for checking the GPU's tree.
+    ComPtr<ID3D12Resource> m_bvhNodes;
+    ComPtr<ID3D12Resource> m_bvhKeys;
+    ComPtr<ID3D12Resource> m_bvhValues;
+    ComPtr<ID3D12Resource> m_bvhParents;
+    ComPtr<ID3D12Resource> m_bvhCounters;
+    ComPtr<ID3D12Resource> m_bvhReadback;
+    uint32_t m_bvhNodesSrv = 0;
+    BvhBuildConstants m_bvhBuild = {};
+    std::vector<Aabb> m_leafBounds;
+    bool m_bvhDirty = true;
+    bool m_validateBvh = false;
+    bool m_bvhCheckPending = false;
+
+    DescriptorHeap* m_samplerHeap = nullptr;
+    ComPtr<ID3D12Resource> m_staticObjects;
+    ComPtr<ID3D12Resource> m_movableObjects;
+    uint32_t m_staticObjectsSrv = 0;
+    uint32_t m_movableObjectsSrv = 0;
+    uint32_t m_staticObjectCount = 0;
+    uint32_t m_movableObjectCount = 0;
+
+    ComPtr<ID3D12Resource> m_sunVisibility;
+    uint32_t m_sunVisibilitySrv = kInvalidIndex;
+    float3 m_sunVisibilityOrigin;
+    float3 m_sunVisibilityScale;
+    uint64_t m_sunVisibilityBytes = 0;
+
+    Aabb m_bounds;
+    float3 m_sunDirection = {0, 1, 0};
+    float3 m_sunColor;
+    std::array<float3, 9> m_skyIrradiance = {};
+    Environment m_environment;
+};

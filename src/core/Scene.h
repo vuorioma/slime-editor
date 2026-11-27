@@ -1,0 +1,100 @@
+#pragma once
+
+// A Scene: Objects in a hierarchy, stored as a flat array with parent indices (see ENGINE.md).
+
+#include "core/Aabb.h"
+#include "core/Sdf.h"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+// Scale, then rotate, then translate.
+struct Transform {
+    float3 position;
+    quat rotation;
+    float scale = 1.0f;
+
+    float3 Apply(float3 p) const { return position + Rotate(rotation, p * scale); }
+    Transform operator*(const Transform& child) const;  // this applied after child
+};
+
+// How a surface looks: glTF-style metallic-roughness. A base color texture, when set, is
+// multiplied by baseColor and projected triplanar, one repeat every textureScale meters.
+struct Material {
+    std::string name;
+    float3 baseColor = {1, 1, 1};
+    std::string baseColorTexture;  // file stem in the texture directory, empty for none
+    float textureScale = 1.0f;
+    float metallic = 0.0f;
+    float roughness = 0.6f;
+    float3 emissive;
+};
+
+static constexpr uint32_t kMaxMaterials = 256;  // material IDs are 8-bit
+
+struct ShapeComponent {
+    uint32_t tree = 0;                // index into Scene::trees
+    std::vector<uint32_t> materials;  // material ID per material slot of the tree
+};
+
+struct LightComponent {
+    enum class Type { Directional, Point };
+    Type type = Type::Point;
+    float3 color = {1, 1, 1};  // color times intensity
+    float range = 10.0f;       // point lights fade to nothing here
+    float bulbRadius = 0.0f;   // shadow rays stop this far short of a point light, so its bulb doesn't shadow it
+    bool castsShadows = true;
+};
+
+struct CameraComponent {
+    float fovY = Radians(60.0f);
+    float nearZ = 0.05f;
+};
+
+struct Object {
+    std::string name;
+    int32_t parent = -1;  // always lower than the Object's own index
+    Transform local;
+    std::optional<ShapeComponent> shape;
+    std::optional<LightComponent> light;  // directional lights shine along the Object's -Z
+    std::optional<CameraComponent> camera;  // looks along the Object's -Z
+    // Moves at run time: left out of baked data (sun visibility), so its shadow is traced live.
+    bool movable = false;
+};
+
+// Sky and fog.
+struct Environment {
+    // Equirectangular Radiance .hdr file stem in the texture directory. Texels brighter than
+    // sunThreshold become the sun, unless the scene has its own directional light.
+    std::string sky = "sky";
+    float skyIntensity = 1.0f;
+    float sunThreshold = 20.0f;
+    float fogDensity = 0.0002f;
+};
+
+class Scene {
+public:
+    std::vector<SdfTree> trees;
+    std::vector<Material> materials;
+    std::vector<Object> objects;
+    Environment environment;
+
+    uint32_t AddTree(const SdfShape& shape);
+    uint32_t AddMaterial(Material material);
+    uint32_t AddObject(Object object);
+
+    // Shorthands for the common cases.
+    uint32_t AddShape(std::string name, uint32_t tree, Transform placement, std::vector<uint32_t> materials);
+    uint32_t AddPointLight(float3 position, float3 color, float range, float bulbRadius);
+    uint32_t AddSun(float3 towardSun, float3 color);
+
+    // World transform of every Object, in Object order.
+    std::vector<Transform> WorldTransforms() const;
+
+    // World-space box around an Object's shape, given its world transform.
+    Aabb WorldBounds(const Object& object, const Transform& world) const;
+
+    // Empty when the Scene is consistent; otherwise one line per problem.
+    std::vector<std::string> Validate() const;
+};

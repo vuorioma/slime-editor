@@ -1,0 +1,34 @@
+#pragma once
+
+#include "Common.h"
+#include "ShaderCompiler.h"
+
+#include <d3d12.h>
+
+#include <string>
+#include <unordered_map>
+
+// Owns the one root signature every pass uses (layout in shaders/common/Shared.h) and the pipeline
+// states, created on first use and keyed by module and entry points.
+class PipelineCache {
+public:
+    // Root parameter indices.
+    static constexpr UINT kRootConstants = 0;  // b0
+    static constexpr UINT kFrameConstants = 1;  // b1, root CBV
+
+    void Init(ID3D12Device* device, const char* shaderDir);
+
+    ID3D12RootSignature* RootSignature() const { return m_rootSignature.Get(); }
+    ShaderCompiler& Compiler() { return m_compiler; }
+
+    ID3D12PipelineState* Compute(const char* module, const char* entryPoint);
+
+    // A pipeline without depth or blending that draws into one render target.
+    ID3D12PipelineState* Graphics(const char* module, const char* vsEntry, const char* psEntry, DXGI_FORMAT rtvFormat);
+
+private:
+    ID3D12Device* m_device = nullptr;
+    ShaderCompiler m_compiler;
+    ComPtr<ID3D12RootSignature> m_rootSignature;
+    std::unordered_map<std::string, ComPtr<ID3D12PipelineState>> m_pipelines;
+};

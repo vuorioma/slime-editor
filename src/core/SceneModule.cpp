@@ -66,9 +66,20 @@ std::string GenerateSceneModule(const std::vector<ShapeLayout>& shapes) {
     source += cases("s = ", "eval<SdfSample>(p, ", "; break;");
     source += "    }\n    m = s.m;\n    uv = s.uv;\n    motion = s.motion;\n    return s.d;\n}\n";
 
-    source += "\npublic SdfGrad mapGradient(uint shape, float3 p, Pose pose) {\n    switch (shape) {\n";
-    source += cases("return ", "eval<SdfGrad>(p, ", ";");
-    source += "    }\n    return SdfGrad.leafGrad(kSdfFar, float3(0, 1, 0), 0, SurfaceUv.none());\n}\n";
+    // The gradient is the derivative of the distance with respect to p, by forward differentiation along one axis per
+    // pass of a loop, so the shape code is compiled once. It measured as fast as one backward pass (bwd_diff), which
+    // took twice as long to compile.
+    source +=
+        "\npublic float3 mapGradient(uint shape, float3 p, Pose pose) {\n"
+        "    float3 g = 0;\n"
+        "    [loop]\n"
+        "    for (uint axis = 0; axis < 3; ++axis) {\n"
+        "        DifferentialPair<float3> dp = diffPair(p, float3(axis == 0 ? 1.0 : 0.0, axis == 1 ? 1.0 : 0.0, axis == 2 ? 1.0 : 0.0));\n"
+        "        float d = 0;\n"
+        "        switch (shape) {\n";
+    for (size_t i = 0; i < shapes.size(); ++i)
+        source += std::format("        case {}: bindPose(pose); d = fwd_diff({}.eval<float>)(dp, loadParams{}()).d; break;\n", i, shapes[i].type, i);
+    source += "        }\n        g[axis] = d;\n    }\n    return g;\n}\n";
 
     source += "\npublic Aabb mapBounds(uint shape, Pose pose) {\n    switch (shape) {\n";
     source += cases("return ", "bounds(", ";");

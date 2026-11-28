@@ -5,6 +5,7 @@ import sdf;
 
 public Aabb urnBounds() { return Aabb(float3(-0.45, 0, -0.45), float3(0.45, 1.3, 0.45)); }
 
+[Differentiable]
 public R urn<R : ISdfValue>(float3 p, uint firstSlot) {
     uint stone = firstSlot, leaves = firstSlot + 1, petals = firstSlot + 2;
     R r = sdfCylinder<R>(p - float3(0, 0.04, 0), 0.22, 0.04, 0.01, stone);
@@ -34,5 +35,6 @@ public struct Urn : IShape {
 
     public static Aabb bounds(Params prm) { return urnBounds(); }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) { return urn<R>(p, 0); }
 }

@@ -33,6 +33,7 @@ public struct Wing : IShape {
 
     // Eight bays 5 m apart across the courtyard face, 2.5 m off the middle, so none is half hidden: the point in
     // the nearest bay's own frame, where the bay is at x = 0.
+    [Differentiable]
     static Frame bay(float3 p) {
         Frame half = mirrored(p, true, false, false);
         float x = half.p.x - 2.5;
@@ -41,6 +42,7 @@ public struct Wing : IShape {
     }
 
     // What is carved out of the body: the rooms, the arcade, the windows and, with gallery, the corridor.
+    [Differentiable]
     static R cuts<R : ISdfValue>(float3 p, bool gallery) {
         R r = sdfBox<R>(p - float3(0, kCeiling * 0.5, 0), float3(kRoomsEnd, kCeiling * 0.5, kDepth * 0.5 - kWall), 0, 0);
         Frame b = bay(p);
@@ -58,6 +60,7 @@ public struct Wing : IShape {
     }
 
     // Above the eaves: the cornice, the roof, the chimneys and the dormers.
+    [Differentiable]
     static R top<R : ISdfValue>(float3 p) {
         R r = sdfBox<R>(p - float3(0, kEaves - 0.2, 0), float3(kLength * 0.5, 0.225, kDepth * 0.5 + 0.3), 0, 0);
         Frame ridge = rotatedY(p - float3(0, kEaves + 2.5, 0), 90);
@@ -75,6 +78,7 @@ public struct Wing : IShape {
         return r;
     }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         bool gallery = prm.gallery != 0;
         R body = sdfBox<R>(p - float3(0, (kEaves - 0.5) * 0.5, 0), float3(kLength * 0.5, (kEaves + 0.5) * 0.5, kDepth * 0.5), 0, 0);

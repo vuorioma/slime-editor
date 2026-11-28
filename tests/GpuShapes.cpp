@@ -35,7 +35,7 @@ ConstantBuffer<ProbeConstants> g_pass : register(b0);
 
 struct ProbeValue {
     float4 distanceAndGradient;
-    float4 slotWeightUnknownUv;
+    float4 slotWeightUv;
     float4 motion;
 };
 
@@ -58,7 +58,7 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     if (g_pass.bounds != 0) {
         Aabb box = mapBounds(g_pass.shape, pose);
         value.distanceAndGradient = float4(box.lo, 0);
-        value.slotWeightUnknownUv = float4(box.hi, 0);
+        value.slotWeightUv = float4(box.hi, 0);
         value.motion = 0;
         output[id.x] = value;
         return;
@@ -66,7 +66,7 @@ void csMain(uint3 id : SV_DispatchThreadID) {
 
     StructuredBuffer<float4> points = ResourceDescriptorHeap[g_pass.pointsIndex];
     float3 p = points[id.x].xyz;
-    SdfGrad gradient = mapGradient(g_pass.shape, p, pose);
+    float3 gradient = mapGradient(g_pass.shape, p, pose);
     MaterialSet slots;
     SurfaceUv uv;
     float3 motion;
@@ -74,8 +74,8 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     uint best = 0;
     for (uint i = 1; i < slots.count; ++i)
         if (slots.weights[i] > slots.weights[best]) best = i;
-    value.distanceAndGradient = float4(mapDist(g_pass.shape, p, pose), gradient.g);
-    value.slotWeightUnknownUv = float4(float(slots.ids[best]), slots.weights[best], gradient.unknown ? 1.0 : 0.0, float(uv.mapped));
+    value.distanceAndGradient = float4(mapDist(g_pass.shape, p, pose), gradient);
+    value.slotWeightUv = float4(float(slots.ids[best]), slots.weights[best], 0, float(uv.mapped));
     value.motion = float4(motion, 0);
     output[id.x] = value;
 }
@@ -86,7 +86,7 @@ struct ProbeConstants {
 };
 
 struct ProbeValue {
-    float4 distanceAndGradient, slotWeightUnknownUv, motion;
+    float4 distanceAndGradient, slotWeightUv, motion;
 };
 
 GpuBoneMatrix BoneMatrix(const Transform& transform) {
@@ -219,10 +219,9 @@ std::vector<ShapeValue> GpuShapes::Eval(uint32_t index, const std::vector<float3
         ShapeValue value;
         value.distance = v.distanceAndGradient.x;
         value.gradient = {v.distanceAndGradient.y, v.distanceAndGradient.z, v.distanceAndGradient.w};
-        value.slot = (uint32_t)v.slotWeightUnknownUv.x;
-        value.slotWeight = v.slotWeightUnknownUv.y;
-        value.gradientUnknown = v.slotWeightUnknownUv.z != 0;
-        value.hasUv = v.slotWeightUnknownUv.w != 0;
+        value.slot = (uint32_t)v.slotWeightUv.x;
+        value.slotWeight = v.slotWeightUv.y;
+        value.hasUv = v.slotWeightUv.w != 0;
         value.motion = {v.motion.x, v.motion.y, v.motion.z};
         values.push_back(value);
     }
@@ -231,7 +230,7 @@ std::vector<ShapeValue> GpuShapes::Eval(uint32_t index, const std::vector<float3
 
 Aabb GpuShapes::Bounds(uint32_t index, Pose pose) {
     ProbeValue v = m_impl->Run(index, {}, true, pose, pose)[0];
-    return {{v.distanceAndGradient.x, v.distanceAndGradient.y, v.distanceAndGradient.z}, {v.slotWeightUnknownUv.x, v.slotWeightUnknownUv.y, v.slotWeightUnknownUv.z}};
+    return {{v.distanceAndGradient.x, v.distanceAndGradient.y, v.distanceAndGradient.z}, {v.slotWeightUv.x, v.slotWeightUv.y, v.slotWeightUv.z}};
 }
 
 void GpuShapes::SetParams(uint32_t index, ShapeParams params) {

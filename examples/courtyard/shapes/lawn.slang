@@ -16,6 +16,7 @@ public struct Lawn : IShape {
         return Aabb.centered(float3(prm.side * kCenter, 0, kCenter), float3(kSize * 0.5, 0.05, kSize * 0.5)).moved(-prm.origin);
     }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 local, Params prm) {
         float3 p = local + prm.origin;
         R grass = sdfBox<R>(p - float3(prm.side * kCenter, 0, kCenter), float3(kSize * 0.5, 0.05, kSize * 0.5), 0, 0);

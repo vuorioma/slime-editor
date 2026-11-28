@@ -53,6 +53,7 @@ public struct Stations : IShape {
     }
 
     // The profile of a goblet: a base, a stem and a hollow bowl.
+    [Differentiable]
     static R goblet<R : ISdfValue>(float3 p) {
         R r = sdfRectangle<R>(p - float3(0.3, -0.37, 0), float2(0.3, 0.03), 0, 0);
         r = R.opUnion(r, sdfRectangle<R>(p - float3(0.04, -0.15, 0), float2(0.04, 0.25), 0, 0));
@@ -60,6 +61,7 @@ public struct Stations : IShape {
         return R.opUnion(r, bowl);
     }
 
+    [Differentiable]
     static R station<R : ISdfValue>(uint station, float3 p) {
         switch (station) {
         // Primitives: sphere, box, capsule, cylinder, torus, cone, ellipsoid and plane. Each is centered on its origin.
@@ -173,5 +175,6 @@ public struct Stations : IShape {
 
     public static Aabb bounds(Params prm) { return modeled(prm.station); }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) { return station<R>(prm.station, p); }
 }

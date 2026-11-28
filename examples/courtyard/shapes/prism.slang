@@ -2,6 +2,7 @@
 // ridge, and length along Z, the ridge's direction. Origin at the center of its bounding box.
 import sdf;
 
+[Differentiable]
 public R prism<R : ISdfValue>(float3 p, float width, float height, float length, uint slot) {
     // The two sloping sides, as one plane through the ridge mirrored across X.
     float3 normal = normalize(float3(height, width * 0.5, 0));

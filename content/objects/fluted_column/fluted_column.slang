@@ -8,6 +8,7 @@ public Aabb flutedColumnBounds(float radius, float height) {
     return Aabb(float3(-1.3 * radius, 0, -1.3 * radius), float3(1.3 * radius, height, 1.3 * radius));
 }
 
+[Differentiable]
 public R flutedColumn<R : ISdfValue>(float3 p, float radius, float height, float flutes, uint slot) {
     float shaftHeight = height - 2.0 * kPlinth;
     float3 q = p - float3(0, kPlinth + shaftHeight * 0.5, 0);
@@ -32,5 +33,6 @@ public struct FlutedColumn : IShape {
 
     public static Aabb bounds(Params prm) { return flutedColumnBounds(prm.radius, prm.height); }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) { return flutedColumn<R>(p, prm.radius, prm.height, prm.flutes, 0); }
 }

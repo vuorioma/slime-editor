@@ -7,6 +7,7 @@ public struct LampPost : IShape {
 
     public static Aabb bounds(Params prm) { return Aabb(float3(-0.2, 0, -0.2), float3(0.2, 2.67, 0.2)); }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         R r = sdfBox<R>(p - float3(0, 0.05, 0), float3(0.2, 0.05, 0.2), 0.01, 0);
         r = R.opUnion(r, sdfCylinder<R>(p - float3(0, 1.25, 0), 0.05, 1.2, 0, 0));

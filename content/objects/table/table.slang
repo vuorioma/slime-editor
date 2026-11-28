@@ -6,6 +6,7 @@ public struct Table : IShape {
 
     public static Aabb bounds(Params prm) { return Aabb(float3(-0.6, 0, -0.35), float3(0.6, 0.75, 0.35)); }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         R top = sdfBox<R>(p - float3(0, 0.73, 0), float3(0.6, 0.02, 0.35), 0.01, 0);
         // One leg, mirrored into all four corners.

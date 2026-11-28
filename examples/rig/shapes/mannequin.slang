@@ -56,15 +56,18 @@ public struct Mannequin : IShape {
     }
 
     // A capsule from one joint to another, following the first, joined to r.
+    [Differentiable]
     static R limb<R : ISdfValue>(R r, float3 p, Bone from, Bone to, float radius, uint slot) {
         BonePoint b = bonePoint(from, p);
         return R.opSmoothUnion(r, b.apply(sdfCapsule<R>(b.p, from.rest(), to.rest(), radius, slot)), kBlend);
     }
     // A ball between two joints, following the first, joined to r.
+    [Differentiable]
     static R ball<R : ISdfValue>(R r, float3 p, Bone from, Bone to, float radius, uint slot) {
         BonePoint b = bonePoint(from, p);
         return R.opSmoothUnion(r, b.apply(sdfSphere<R>(b.p - (from.rest() + to.rest()) * 0.5, radius, slot)), kBlend);
     }
+    [Differentiable]
     static R side<R : ISdfValue>(R r, float3 p, Side s) {
         r = limb(r, p, s.shoulder, s.arm, 0.06, 0);
         r = limb(r, p, s.arm, s.foreArm, 0.05, 0);
@@ -76,6 +79,7 @@ public struct Mannequin : IShape {
         return limb(r, p, s.toeBase, s.toeEnd, 0.04, 0);
     }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         BonePoint pelvis = bonePoint(prm.hips, p);
         R r = pelvis.apply(sdfEllipsoid<R>(pelvis.p - prm.hips.rest(), float3(0.17, 0.13, 0.12), 0));

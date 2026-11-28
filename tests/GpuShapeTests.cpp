@@ -58,9 +58,36 @@ public struct BoneBox : IShape {
         float3 a = prm.bone.apply(prm.bone.rest()), b = prm.bone.apply(prm.bone.rest() + float3(0.4, 0, 0));
         return Aabb.around(a, b, 0.15);
     }
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         BonePoint b = bonePoint(prm.bone, p);
         return b.apply(sdfBox<R>(b.p - prm.bone.rest() - float3(0.2, 0, 0), float3(0.2, 0.1, 0.1), 0, 0));
+    }
+}
+)";
+
+// The blob of the object library (content/objects/blob), from the file's own math: a rounded box and a ball, melted.
+const char* kOwnBlob = R"(
+import sdf;
+
+[Differentiable]
+float roundedBox(float3 p, float3 halfSize, float rounding) {
+    float3 q = abs(p) - (halfSize - rounding);
+    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - rounding;
+}
+
+public struct OwnBlob : IShape {
+    public struct Params {
+        public float radius;
+        public float blend;
+    }
+    public static Aabb bounds(Params prm) { return Aabb(float3(-1, 0, -1), float3(1, 2, 1)); }
+    [Differentiable]
+    public static R eval<R : ISdfValue>(float3 p, Params prm) {
+        float3 q = p - float3(0, 0.5, 0);
+        R box = R.leaf(roundedBox(q, 0.5, 0.1), 0);
+        R ball = R.leaf(length(q - float3(0, 0.6, 0)) - prm.radius, 1);
+        return R.opSmoothUnion(box, ball, prm.blend);
     }
 }
 )";
@@ -85,7 +112,10 @@ TEST_CASE("library shapes stand where their comments say") {
     CHECK(beside.distance == doctest::Approx(0.5f));
     CHECK(Near(beside.gradient, {1, 0, 0}, 1e-5f));
     CHECK(beside.hasUv);
-    CHECK_FALSE(beside.gradientUnknown);
+    // Just outside a face, nearer than the core module's length keeps its derivative exact for, the gradient is
+    // still the face's normal, and inside too.
+    CHECK(Near(gpu.Eval(5, {1.00002f, 0.1f, 0.2f}).gradient, {1, 0, 0}, 1e-4f));
+    CHECK(Near(gpu.Eval(5, {0.99998f, 0.1f, 0.2f}).gradient, {1, 0, 0}, 1e-4f));
     // The small table's legs are its second slot.
     CHECK(gpu.Eval(6, {0.52f, 0.2f, 0.27f}).slot == 1);
     CHECK(gpu.Eval(6, {0, 0.73f, 0}).slot == 0);
@@ -180,18 +210,14 @@ TEST_CASE("the library's gradients are the slopes of its distances") {
     }
 }
 
-TEST_CASE("a distance from a file's own math has no gradient, unless automatic differentiation gives it") {
-    ShapeParams values = {{"radius", 0.6f}, {"blend", 0.2f}};
-    GpuShapes gpu({ExampleShape("rawmath", "lib_blob", values), ExampleShape("rawmath", "raw_blob", values), ExampleShape("rawmath", "ad_blob", values)});
+TEST_CASE("a distance from a file's own math has the gradient of the library's same shape") {
+    Scene library;
+    GpuShapes gpu({Objects::Blob(library, 0.6f, 0.2f).shape.value(), {Shape::FromSource("own_blob.slang", kOwnBlob), {{"radius", 0.6f}, {"blend", 0.2f}}}});
     for (float3 p : {float3{0.9f, 0.4f, 0.2f}, float3{0.3f, 1.9f, -0.2f}, float3{0.55f, 1.05f, 0.1f}}) {
-        ShapeValue library = gpu.Eval(0, p), raw = gpu.Eval(1, p), autodiff = gpu.Eval(2, p);
-        CHECK(raw.distance == doctest::Approx(library.distance).epsilon(1e-4));
-        CHECK(autodiff.distance == doctest::Approx(library.distance).epsilon(1e-4));
-        CHECK_FALSE(library.gradientUnknown);
-        CHECK(raw.gradientUnknown);
-        CHECK_FALSE(autodiff.gradientUnknown);
-        CHECK(Near(autodiff.gradient, library.gradient, 1e-3f));
-        CHECK(raw.slot == library.slot);
+        ShapeValue blob = gpu.Eval(0, p), own = gpu.Eval(1, p);
+        CHECK(own.distance == doctest::Approx(blob.distance).epsilon(1e-4));
+        CHECK(Near(own.gradient, blob.gradient, 1e-4f));
+        CHECK(own.slot == blob.slot);
     }
 }
 

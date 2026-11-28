@@ -8,6 +8,7 @@ public struct Crate : IShape {
 
     public static Aabb bounds(Params prm) { return Aabb.centered(float3(0.0), float3(prm.size * 0.5)); }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         float size = prm.size;
         float half = size * 0.5;

@@ -15,6 +15,7 @@ public struct Water : IShape {
         return Aabb.centered(float3(0, prm.height, 0), float3(prm.radius, prm.thickness * 0.5, prm.radius)).grown(prm.ripple);
     }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         R disc = sdfCylinder<R>(p - float3(0, prm.height, 0), prm.radius, prm.thickness * 0.5, 0, 0);
         return displaced(disc, p, prm.ripple, prm.frequency);

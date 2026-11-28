@@ -25,7 +25,7 @@ draws the same frames every time.
 
 The examples, in [`examples/`](examples/README.md): `hello` (a few objects and a lamp), `hall` (the reference
 scene, a furnished hall), `courtyard` (a castle courtyard), `city`, `gallery` (every primitive, modifier and
-operation), `rig` (a mannequin following a glTF skeleton), `materials` and `rawmath`.
+operation), `rig` (a mannequin following a glTF skeleton) and `materials`.
 
 ## A scene
 
@@ -89,6 +89,7 @@ public struct Blob : IShape {
         return Aabb(float3(-r, 0, -r), float3(r, max(1.0, 1.1 + prm.radius), r)).grown(0.25 * prm.blend);
     }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         float3 q = p - float3(0, 0.5, 0);
         R box = sdfBox<R>(q, 0.5, 0.1, 0);
@@ -98,8 +99,15 @@ public struct Blob : IShape {
 }
 ```
 
-- `eval<R>` runs as `float` for marching, `SdfSample` for materials, UVs and motion, and `SdfGrad` for normals.
-  The distance must be exact or an underestimate.
+- `eval<R>` runs as `float` for marching and `SdfSample` for materials, UVs and motion. The distance must be exact
+  or an underestimate.
+- **Normals** are the gradient of the distance, which Slang's automatic differentiation works out from `eval<float>`
+  (`fwd_diff`, in the generated `mapGradient`). So `eval` is `[Differentiable]`, and so is every function of the
+  file that it passes the point or a value derived from it to, or whose result it adds to one: Slang reports one
+  that is not ("derivative cannot be propagated through non-differentiable call"), with its line, and so does the
+  running program. A call whose derivative should be dropped goes in `no_diff(...)`. The library's `length`,
+  `floor`, `ceil`, `round`, `trunc`, `sign` and `step` replace the core module's, so that they can be called on the
+  point: `length` has an exact derivative where the core module's shrinks near zero, and the others a zero one.
 - **Fields** of `Params` are `float`, `int`, `uint`, `float2` to `float4` and `Bone`, set by name from C++ (a
   missing or unknown name is an error). A constant that should fold goes in the code.
 - **The library** (`import sdf;`): leaves `sdfBox<R>`, `sdfSphere<R>` and the rest (half sizes, then the material
@@ -108,9 +116,9 @@ public struct Blob : IShape {
   point give a `Frame` (`rotatedY`, `mirrored`, `repeatedPolar`, `twisted`, `bent`...): evaluate the part at `f.p`,
   then `f.apply(r)`. `displaced`, `rounded` and `onion` change a value. `reaches(p, box, r)` lets a union skip a part
   that cannot be nearer than what it has, which keeps many-part shapes cheap.
-- **Own math**: `sdfRaw<R>(d, slot)` takes a distance the file works out itself. Its normal is taken by finite
-  differences, which measured as fast as Slang's automatic differentiation; a file that wants exact gradients can
-  call `bwd_diff` itself and give the result to `R.leafGrad` (see `examples/rawmath`).
+- **Own math**: `R.leaf(d, slot)` takes a distance the file works out itself, painted with a slot, and
+  `R.leafUv(d, slot, uv)` gives it a `SurfaceUv` as well. Its normal comes from automatic differentiation like any
+  other part's, so the math need only be `[Differentiable]`.
 - **Imports**: a file can import a file beside it, or an object's shape file by name (`import fluted_column;`).
 - **Live editing**: a saved file compiles in the background while the program runs, and the frames draw the
   shapes from before until it is done. An error shows on screen with Slang's file, line and column, and leaves the

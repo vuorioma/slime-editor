@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -28,6 +29,7 @@ public struct Thing : IShape {
         public Bone hips;
     }
     public static Aabb bounds(Params prm) { return Aabb.centered(prm.hips.rest(), prm.size); }
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         BonePoint b = bonePoint(prm.hips, p);
         return b.apply(sdfSphere<R>(b.p, prm.radius + float(prm.count) + float(prm.steps.y), 0));
@@ -60,7 +62,7 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     pose.buffer = id.z;
     pose.params = id.z + 1;
     float d = mapMaterial(id.y, p, pose, m, uv, motion);
-    g_output[id.x] = float4(mapDist(id.y, p, pose) + mapGradient(id.y, p, pose).g.x, d + motion.x, float(m.ids.x), m.weights.x + mapBounds(id.y, pose).hi.x);
+    g_output[id.x] = float4(mapDist(id.y, p, pose) + mapGradient(id.y, p, pose).x, d + motion.x, float(m.ids.x), m.weights.x + mapBounds(id.y, pose).hi.x);
 }
 )";
 
@@ -145,12 +147,12 @@ TEST_CASE("an Object's values are packed in the order of the Params, floats as t
 TEST_CASE("a shape file's modules include the files it imports from its folder, each before what imports it") {
     std::filesystem::path folder = std::filesystem::temp_directory_path() / "engine_shape_modules_test";
     std::filesystem::create_directories(folder);
-    std::ofstream(folder / "peg.slang") << "import sdf;\npublic R peg<R : ISdfValue>(float3 p) { return sdfSphere<R>(p, 0.1, 0); }\n";
+    std::ofstream(folder / "peg.slang") << "import sdf;\n[Differentiable]\npublic R peg<R : ISdfValue>(float3 p) { return sdfSphere<R>(p, 0.1, 0); }\n";
     std::ofstream(folder / "board.slang") << "import sdf;\nimport peg;\n"
                                              "public struct Board : IShape {\n"
                                              "    public struct Params {}\n"
                                              "    public static Aabb bounds(Params prm) { return Aabb(float3(-1), float3(1)); }\n"
-                                             "    public static R eval<R : ISdfValue>(float3 p, Params prm) { return peg<R>(p); }\n"
+                                             "    [Differentiable]\n    public static R eval<R : ISdfValue>(float3 p, Params prm) { return peg<R>(p); }\n"
                                              "}\n";
     Shape board = Shape::Load((folder / "board.slang").string());
     std::vector<ShapeModule> modules = CollectShapeModules({board});
@@ -181,7 +183,7 @@ TEST_CASE("the scene module reads each file's Params and calls its shape") {
     CHECK(source.find("    prm.blend = asfloat(values[at + 1]);") != std::string::npos);
     CHECK(source.find("case 0: bindPose(pose); return Blob.eval<float>(p, loadParams0());") != std::string::npos);
     CHECK(source.find("case 1: bindPose(pose); s = Table.eval<SdfSample>(p, loadParams1()); break;") != std::string::npos);
-    CHECK(source.find("case 2: bindPose(pose); return Thing.eval<SdfGrad>(p, loadParams2());") != std::string::npos);
+    CHECK(source.find("case 2: bindPose(pose); d = fwd_diff(Thing.eval<float>)(dp, loadParams2()).d; break;") != std::string::npos);
     CHECK(source.find("case 0: bindPose(pose); return Blob.bounds(loadParams0());") != std::string::npos);
     CHECK(source.find("    prm.size = float3(asfloat(values[at + 1]), asfloat(values[at + 2]), asfloat(values[at + 3]));") != std::string::npos);
     CHECK(source.find("    prm.steps = int2(asint(values[at + 5]), asint(values[at + 6]));") != std::string::npos);
@@ -192,13 +194,40 @@ TEST_CASE("the scene module reads each file's Params and calls its shape") {
     CHECK(compiler.Compile("scene_test", "csMain").size() > 0);
 }
 
-TEST_CASE("shapes written with their own math compile, with unknown gradients or automatic differentiation's") {
-    std::string folder = std::string(ENGINE_ROOT_DIR) + "/examples/rawmath/shapes/";
+// A shape from its own math, through a helper of its own.
+const char* kOwnMath = R"(
+import sdf;
+
+[Differentiable]
+float roundedBox(float3 p, float3 halfSize, float rounding) {
+    float3 q = abs(p) - (halfSize - rounding);
+    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - rounding;
+}
+
+public struct Own : IShape {
+    public struct Params {
+        public float radius;
+    }
+    public static Aabb bounds(Params prm) { return Aabb.centered(float3(0.0), float3(1.0)); }
+    [Differentiable]
+    public static R eval<R : ISdfValue>(float3 p, Params prm) {
+        return R.opSmoothUnion(R.leaf(roundedBox(p, 0.5, 0.1), 0), R.leaf(length(p - float3(0, 0.6, 0)) - prm.radius, 1), 0.2);
+    }
+}
+)";
+
+TEST_CASE("a shape written with its own math compiles, and a helper that is not differentiable is an error that says where") {
     ShaderCompiler compiler;
-    AddFiles(compiler, {Shape::Load(folder + "raw_blob.slang"), Shape::Load(folder + "ad_blob.slang")});
-    compiler.AddSourceModule("scene", GenerateSceneModule({compiler.ReflectShape("raw_blob"), compiler.ReflectShape("ad_blob")}));
+    AddFiles(compiler, {Shape::FromSource("own.slang", kOwnMath)});
+    compiler.AddSourceModule("scene", GenerateSceneModule({compiler.ReflectShape("own")}));
     compiler.AddSourceModule("scene_test", kSceneTestShader);
     CHECK(compiler.Compile("scene_test", "csMain").size() > 0);
+
+    std::string missing = kOwnMath;
+    missing.erase(missing.find("[Differentiable]\nfloat roundedBox"), strlen("[Differentiable]\n"));
+    ShaderCompiler other;
+    other.Init(ENGINE_SHADER_DIR);
+    CHECK_THROWS_WITH_AS(other.AddSourceModule("own", missing, "shapes/own.slang"), doctest::Contains("shapes/own.slang:16"), ShaderError);
 }
 
 TEST_CASE("a shape file can import the shape of an object of the library") {
@@ -214,7 +243,7 @@ TEST_CASE("a shape file can import the shape of an object of the library") {
 TEST_CASE("every shape file in the repository compiles for its bounds and every evaluation") {
     std::vector<Shape> files;
     std::vector<std::string> folders = ObjectLibraryFolders();
-    for (const char* example : {"courtyard", "city", "gallery", "rig", "rawmath"}) folders.push_back(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes");
+    for (const char* example : {"courtyard", "city", "gallery", "rig"}) folders.push_back(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes");
     for (const std::string& folder : folders)
         for (const auto& entry : std::filesystem::directory_iterator(folder))
             if (entry.path().extension() == ".slang") files.push_back(Shape::Load(entry.path().string()));
@@ -231,7 +260,7 @@ TEST_CASE("every shape file in the repository compiles for its bounds and every 
         } catch (const ShaderError&) {
         }
     }
-    CHECK(layouts.size() >= 34);
+    CHECK(layouts.size() >= 31);
     compiler.AddSourceModule("scene", GenerateSceneModule(layouts));
     compiler.AddSourceModule("scene_test", kSceneTestShader);
     CHECK(compiler.Compile("scene_test", "csMain").size() > 0);

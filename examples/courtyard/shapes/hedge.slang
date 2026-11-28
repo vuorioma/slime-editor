@@ -21,6 +21,7 @@ public struct Hedge : IShape {
 
     // A side runs from (x0, z0) to (x1, z1), x on the +X side. The plaza cuts the near sides from about 6.4 m out,
     // the stairs the west and south ones at 12.4 and 5.6 m. The sides overlap at the corners.
+    [Differentiable]
     static float4 sideSpan(uint part) {
         static const float kNear = kLawnFrom + kThickness;
         static const float kFar = kLawnTo - kThickness;
@@ -33,6 +34,7 @@ public struct Hedge : IShape {
     }
 
     // Every point of the curve has x or z under 5.6 m, so these two boxes take it all between them.
+    [Differentiable]
     static float3 curveBoxCenter(uint part, float side) { return part == 4 ? float3(side * 3.8, 0, 6.2) : float3(side * 6.2, 0, 3.8); }
 
     public static Aabb bounds(Params prm) {
@@ -47,6 +49,7 @@ public struct Hedge : IShape {
         return box.grown(kBumps).moved(-prm.origin);
     }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 local, Params prm) {
         float3 p = local + prm.origin;
         R r;

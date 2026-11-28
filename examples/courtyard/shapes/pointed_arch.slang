@@ -4,11 +4,13 @@
 import sdf;
 
 // A cylinder of the given radius along Z, depth long, centered on the origin.
+[Differentiable]
 R cylinderAlongZ<R : ISdfValue>(float3 p, float radius, float depth, uint slot) {
     Frame f = rotatedX(p, 90);
     return f.apply(sdfCylinder<R>(f.p, radius, depth * 0.5, 0, slot));
 }
 
+[Differentiable]
 public R pointedArch<R : ISdfValue>(float3 p, float width, float springHeight, float depth, uint slot) {
     float rise = width * 0.8660254;
     // Each arc is centered on the opposite side's springing point. The point reaches down into the straight part:

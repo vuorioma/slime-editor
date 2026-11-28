@@ -1,9 +1,10 @@
 // What a shape is (IShape, at the end) and the values it can evaluate to.
 //
 // A shape's eval<R> is written once and serves every use:
-//   eval<float>      the distance alone, for marching and shadows (mapDist)
+//   eval<float>      the distance alone, for marching and shadows (mapDist), and its gradient, for normals: Slang's
+//                    automatic differentiation of eval<float> with respect to the point (mapGradient)
 //   eval<SdfSample>  the distance, the MaterialSet, the SurfaceUv and the surface's motion, once per hit (mapMaterial)
-//   eval<SdfGrad>    the distance and its gradient, for normals (mapGradient)
+// So eval and every function whose result the distance depends on are [Differentiable]; Slang reports one that is not.
 // The bone parts of a rigged shape (bonePoint in modifiers.slang) and a shape's Params are read from the Pose of the
 // Object being evaluated, which the generated scene module binds before it calls the shape (bindPose).
 
@@ -16,9 +17,9 @@ public struct BoneMatrix {
     public float4 row1;
     public float4 row2;
 
-    public float3x3 linear() { return float3x3(row0.xyz, row1.xyz, row2.xyz); }
-    public float3 translation() { return float3(row0.w, row1.w, row2.w); }
-    public float3 apply(float3 p) { return mul(linear(), p) + translation(); }
+    [Differentiable, NoDiffThis] public float3x3 linear() { return float3x3(row0.xyz, row1.xyz, row2.xyz); }
+    [Differentiable, NoDiffThis] public float3 translation() { return float3(row0.w, row1.w, row2.w); }
+    [Differentiable, NoDiffThis] public float3 apply(float3 p) { return mul(linear(), p) + translation(); }
 }
 
 // What a shape needs of the Object being evaluated. Its bones: a span of the poses buffer for this frame, and one
@@ -85,6 +86,7 @@ public struct Bone {
     public BoneMatrix matrix() { return Pose.bound().bone(index); }
     public BoneMatrix previousMatrix() { return Pose.bound().previousBone(index); }
     // Where a point of the rest pose is now.
+    [Differentiable]
     public float3 apply(float3 restPoint) {
         Pose pose = Pose.bound();
         if (!pose.posed()) return restPoint;
@@ -158,6 +160,51 @@ public struct MaterialSet {
     }
 }
 
+// The length of v. Its derivative is v / |v| (zero at zero), where the core module's keeps |v| from going below
+// about 3e-4 and so shortens the gradient of a shorter vector: the outside part of a box, say, just outside its face.
+// A shape file that imports sdf calls these rather than the core module's.
+[Differentiable]
+[ForwardDerivative(lengthForward)]
+[BackwardDerivative(lengthBackward)]
+public float length(float2 v) { return sqrt(dot(v, v)); }
+[Differentiable]
+[ForwardDerivative(lengthForward)]
+[BackwardDerivative(lengthBackward)]
+public float length(float3 v) { return sqrt(dot(v, v)); }
+
+DifferentialPair<float> lengthForward(DifferentialPair<float2> v) {
+    float l = sqrt(dot(v.p, v.p));
+    return diffPair(l, l > 0.0 ? dot(v.p, v.d) / l : 0.0);
+}
+DifferentialPair<float> lengthForward(DifferentialPair<float3> v) {
+    float l = sqrt(dot(v.p, v.p));
+    return diffPair(l, l > 0.0 ? dot(v.p, v.d) / l : 0.0);
+}
+void lengthBackward(inout DifferentialPair<float2> v, float dOut) {
+    float l = sqrt(dot(v.p, v.p));
+    v = diffPair(v.p, l > 0.0 ? v.p * (dOut / l) : float2(0.0));
+}
+void lengthBackward(inout DifferentialPair<float3> v, float dOut) {
+    float l = sqrt(dot(v.p, v.p));
+    v = diffPair(v.p, l > 0.0 ? v.p * (dOut / l) : float3(0.0));
+}
+
+// The functions that round or take a sign, which the core module gives no derivative, so that a shape can call them
+// with a value that depends on the point. Their derivative is zero, as they are flat where they do not jump. floor
+// is x - frac(x), which is exact.
+[Differentiable] public float floor(float x) { return x - frac(x); }
+[Differentiable] public float2 floor(float2 x) { return x - frac(x); }
+[Differentiable] public float3 floor(float3 x) { return x - frac(x); }
+[Differentiable] public float ceil(float x) { return -floor(-x); }
+[Differentiable] public float2 ceil(float2 x) { return -floor(-x); }
+[Differentiable] public float3 ceil(float3 x) { return -floor(-x); }
+[Differentiable] public float round(float x) { return floor(x + 0.5); }
+[Differentiable] public float2 round(float2 x) { return floor(x + 0.5); }
+[Differentiable] public float3 round(float3 x) { return floor(x + 0.5); }
+[Differentiable] public float trunc(float x) { return x < 0.0 ? ceil(x) : floor(x); }
+[Differentiable] public float sign(float x) { return x < 0.0 ? -1.0 : (x > 0.0 ? 1.0 : 0.0); }
+[Differentiable] public float step(float edge, float x) { return x >= edge ? 1.0 : 0.0; }
+
 // Smooth minimum (Inigo Quilez's quadratic polynomial), and the weight of b in the blend.
 public float smoothMin(float a, float b, float k, out float weightOfB) {
     float h = max(k - abs(a - b), 0.0) / k;
@@ -166,9 +213,10 @@ public float smoothMin(float a, float b, float k, out float weightOfB) {
     return min(a, b) - h * h * k * 0.25;
 }
 
+[Differentiable]
 public float smoothMin(float a, float b, float k) {
-    float unused;
-    return smoothMin(a, b, k, unused);
+    float h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - h * h * k * 0.25;
 }
 
 // A surface's UV in its primitive's own frame, in meters, for the primitives that have one. Where mapped is 0 the surface is projected triplanar instead. wrap holds,
@@ -204,43 +252,44 @@ public struct SurfaceUv {
     }
 }
 
-// What a shape evaluates to. The operations combine two parts' values. A leaf gives its distance and its
-// gradient (SdfGrad ignores the UV, the other two ignore the gradient). A modifier that moves the point maps the
-// child's value back with remap: the new distance, and the child's gradient transformed by m, plus offset.
-// A bone part sets the surface's motion (withMotion): where it was last frame, relative to the point. Only
-// SdfSample keeps it, and the modifiers that turn or scale their child turn it with them (turnMotion).
-public interface ISdfValue {
-    static This leafGrad(float d, float3 g, uint slot, SurfaceUv uv);
-    static This leafRaw(float d, uint slot);  // a distance whose gradient is not known (sdfRaw)
-    float distance();
-    This withDistance(float d);
-    This remap(float d, float3x3 m, float3 offset);
-    This withMotion(float3 motion);
-    This turnMotion(float3x3 m);
+// What a shape evaluates to. The operations combine two parts' values. A leaf gives its distance, painted with a
+// material slot, and optionally the UV of its surface (float ignores both). A modifier changes a part's distance
+// with withDistance. A bone part sets the surface's motion (withMotion): where it was last frame, relative to the
+// point. Only SdfSample keeps it, and the modifiers that turn or scale their child turn it with them (turnMotion).
+//
+// A value is IDifferentiable and the requirements are [Differentiable], so that the derivative of eval<float> goes
+// through R: float's are differentiated, and SdfSample's are [TreatAsDifferentiable], as nothing takes the gradient of
+// a sample. Without IDifferentiable, Slang would take a generic R as no_diff and drop the derivative.
+public interface ISdfValue : IDifferentiable {
+    [Differentiable] static This leaf(float d, uint slot);
+    [Differentiable] static This leafUv(float d, uint slot, SurfaceUv uv);
+    [Differentiable] float distance();
+    [Differentiable] This withDistance(float d);
+    [Differentiable] This withMotion(no_diff float3 motion);
+    [Differentiable] This turnMotion(no_diff float3x3 m);
 
-    static This opUnion(This a, This b);
-    static This opSmoothUnion(This a, This b, float k);
-    static This opIntersect(This a, This b);
-    static This opSmoothIntersect(This a, This b, float k);
-    static This opSubtract(This a, This b);  // a minus b
-    static This opSmoothSubtract(This a, This b, float k);
+    [Differentiable] static This opUnion(This a, This b);
+    [Differentiable] static This opSmoothUnion(This a, This b, float k);
+    [Differentiable] static This opIntersect(This a, This b);
+    [Differentiable] static This opSmoothIntersect(This a, This b, float k);
+    [Differentiable] static This opSubtract(This a, This b);  // a minus b
+    [Differentiable] static This opSmoothSubtract(This a, This b, float k);
 }
 
 public extension float : ISdfValue {
-    public static float leafGrad(float d, float3 g, uint slot, SurfaceUv uv) { return d; }
-    public static float leafRaw(float d, uint slot) { return d; }
-    public float distance() { return this; }
-    public float withDistance(float d) { return d; }
-    public float remap(float d, float3x3 m, float3 offset) { return d; }
-    public float withMotion(float3 motion) { return this; }
-    public float turnMotion(float3x3 m) { return this; }
+    [Differentiable] public static float leaf(float d, uint slot) { return d; }
+    [Differentiable] public static float leafUv(float d, uint slot, SurfaceUv uv) { return d; }
+    [Differentiable] public float distance() { return this; }
+    [Differentiable] public float withDistance(float d) { return d; }
+    [Differentiable] public float withMotion(no_diff float3 motion) { return this; }
+    [Differentiable] public float turnMotion(no_diff float3x3 m) { return this; }
 
-    public static float opUnion(float a, float b) { return min(a, b); }
-    public static float opSmoothUnion(float a, float b, float k) { return smoothMin(a, b, k); }
-    public static float opIntersect(float a, float b) { return max(a, b); }
-    public static float opSmoothIntersect(float a, float b, float k) { return -smoothMin(-a, -b, k); }
-    public static float opSubtract(float a, float b) { return max(a, -b); }
-    public static float opSmoothSubtract(float a, float b, float k) { return -smoothMin(-a, b, k); }
+    [Differentiable] public static float opUnion(float a, float b) { return min(a, b); }
+    [Differentiable] public static float opSmoothUnion(float a, float b, float k) { return smoothMin(a, b, k); }
+    [Differentiable] public static float opIntersect(float a, float b) { return max(a, b); }
+    [Differentiable] public static float opSmoothIntersect(float a, float b, float k) { return -smoothMin(-a, -b, k); }
+    [Differentiable] public static float opSubtract(float a, float b) { return max(a, -b); }
+    [Differentiable] public static float opSmoothSubtract(float a, float b, float k) { return -smoothMin(-a, b, k); }
 }
 
 public struct SdfSample : ISdfValue {
@@ -249,6 +298,7 @@ public struct SdfSample : ISdfValue {
     public SurfaceUv uv;
     public float3 motion;  // where the surface was last frame, relative to the point; zero unless a bone moves it
 
+    [TreatAsDifferentiable]
     public static SdfSample leaf(float d, uint slot) {
         SdfSample s;
         s.d = d;
@@ -257,21 +307,23 @@ public struct SdfSample : ISdfValue {
         s.motion = 0.0;
         return s;
     }
+    [TreatAsDifferentiable]
     public static SdfSample leafUv(float d, uint slot, SurfaceUv uv) {
         SdfSample s = leaf(d, slot);
         s.uv = uv;
         return s;
     }
-    public static SdfSample leafGrad(float d, float3 g, uint slot, SurfaceUv uv) { return leafUv(d, slot, uv); }
-    public static SdfSample leafRaw(float d, uint slot) { return leaf(d, slot); }
-    public SdfSample remap(float distance, float3x3 m, float3 offset) { return withDistance(distance); }
-    public SdfSample withMotion(float3 motion) {
+    [TreatAsDifferentiable]
+    public SdfSample withMotion(no_diff float3 motion) {
         SdfSample s = this;
         s.motion = motion;
         return s;
     }
-    public SdfSample turnMotion(float3x3 m) { return withMotion(mul(m, motion)); }
+    [TreatAsDifferentiable]
+    public SdfSample turnMotion(no_diff float3x3 m) { return withMotion(mul(m, motion)); }
+    [TreatAsDifferentiable]
     public float distance() { return d; }
+    [TreatAsDifferentiable]
     public SdfSample withDistance(float distance) {
         SdfSample s = this;
         s.d = distance;
@@ -279,7 +331,9 @@ public struct SdfSample : ISdfValue {
     }
 
     // The UV goes with the surface the distance comes from.
+    [TreatAsDifferentiable]
     public static SdfSample opUnion(SdfSample a, SdfSample b) { return a.d < b.d ? a : b; }
+    [TreatAsDifferentiable]
     public static SdfSample opSmoothUnion(SdfSample a, SdfSample b, float k) {
         float t;
         SdfSample s;
@@ -290,7 +344,9 @@ public struct SdfSample : ISdfValue {
         s.motion = lerp(a.motion, b.motion, t);
         return s;
     }
+    [TreatAsDifferentiable]
     public static SdfSample opIntersect(SdfSample a, SdfSample b) { return a.d > b.d ? a : b; }
+    [TreatAsDifferentiable]
     public static SdfSample opSmoothIntersect(SdfSample a, SdfSample b, float k) {
         float t;
         SdfSample s;
@@ -302,11 +358,13 @@ public struct SdfSample : ISdfValue {
     }
     // The carved faces keep the first child's materials. Its walls are the cutter's own surface, so
     // they take the cutter's UV.
+    [TreatAsDifferentiable]
     public static SdfSample opSubtract(SdfSample a, SdfSample b) {
         SdfSample s = a.withDistance(max(a.d, -b.d));
         if (-b.d > a.d) s.uv = b.uv;
         return s;
     }
+    [TreatAsDifferentiable]
     public static SdfSample opSmoothSubtract(SdfSample a, SdfSample b, float k) {
         float t;
         SdfSample s = a.withDistance(-smoothMin(-a.d, b.d, k, t));
@@ -315,108 +373,23 @@ public struct SdfSample : ISdfValue {
     }
 }
 
-// The weight of b in the gradient of smoothMin(a, b, k): its derivative with respect to b, which is h / 2 where a
-// is the smaller and 1 - h / 2 where b is.
-public float smoothMinGradientWeight(float a, float b, float k) {
-    float h = max(k - abs(a - b), 0.0) / k;
-    return a < b ? h * 0.5 : 1.0 - h * 0.5;
-}
-
-// The distance and its gradient: the partial derivatives of the distance with respect to the point. Hard operations take the gradient of the child they pick, and smooth ones blend
-// the children's gradients by the derivative of the distance (the weights of smoothMinGradientWeight).
-// A distance from a file's own math has no gradient to give (sdfRaw): it marks the value as unknown, the mark
-// follows the value through everything that keeps a part of it, and whoever wanted the gradient takes it by
-// finite differences of the distance instead (objectNormal in march/march.slang).
-public struct SdfGrad : ISdfValue {
-    public float d;
-    public float3 g;
-    public bool unknown;
-
-    public static SdfGrad leafGrad(float d, float3 g, uint slot, SurfaceUv uv) {
-        SdfGrad s;
-        s.d = d;
-        s.g = g;
-        s.unknown = false;
-        return s;
-    }
-    public static SdfGrad leafRaw(float d, uint slot) {
-        SdfGrad s;
-        s.d = d;
-        s.g = 0.0;
-        s.unknown = true;
-        return s;
-    }
-    public float distance() { return d; }
-    public SdfGrad withDistance(float distance) {
-        SdfGrad s = this;
-        s.d = distance;
-        return s;
-    }
-    public SdfGrad remap(float distance, float3x3 m, float3 offset) {
-        SdfGrad s;
-        s.d = distance;
-        s.g = mul(m, g) + offset;
-        s.unknown = unknown;
-        return s;
-    }
-    public SdfGrad withMotion(float3 motion) { return this; }
-    public SdfGrad turnMotion(float3x3 m) { return this; }
-
-    // a weighted by 1 - wb plus b by wb, at the distance given.
-    static SdfGrad blendGrad(SdfGrad a, SdfGrad b, float wb, float distance) {
-        SdfGrad s;
-        s.d = distance;
-        s.g = a.g * (1.0 - wb) + b.g * wb;
-        s.unknown = (a.unknown && wb < 1.0) || (b.unknown && wb > 0.0);
-        return s;
-    }
-    static SdfGrad negated(SdfGrad a) {
-        SdfGrad s;
-        s.d = -a.d;
-        s.g = -a.g;
-        s.unknown = a.unknown;
-        return s;
-    }
-
-    public static SdfGrad opUnion(SdfGrad a, SdfGrad b) { return a.d < b.d ? a : b; }
-    public static SdfGrad opSmoothUnion(SdfGrad a, SdfGrad b, float k) {
-        return blendGrad(a, b, smoothMinGradientWeight(a.d, b.d, k), smoothMin(a.d, b.d, k));
-    }
-    public static SdfGrad opIntersect(SdfGrad a, SdfGrad b) { return a.d > b.d ? a : b; }
-    public static SdfGrad opSmoothIntersect(SdfGrad a, SdfGrad b, float k) {
-        return blendGrad(a, b, smoothMinGradientWeight(-a.d, -b.d, k), -smoothMin(-a.d, -b.d, k));
-    }
-    public static SdfGrad opSubtract(SdfGrad a, SdfGrad b) { return a.d > -b.d ? a : negated(b); }
-    public static SdfGrad opSmoothSubtract(SdfGrad a, SdfGrad b, float k) {
-        return blendGrad(a, negated(b), smoothMinGradientWeight(-a.d, b.d, k), -smoothMin(-a.d, b.d, k));
-    }
-}
-
-// The sign of a coordinate, with +1 at zero: the derivative of |x| on the side it is taken.
+// The sign of a coordinate, with +1 at zero. Its derivative is zero.
+[Differentiable]
 public float signOf(float v) { return v < 0.0 ? -1.0 : 1.0; }
 
-// v normalized, or fallback where v is zero.
-public float3 unitOr(float3 v, float3 fallback) {
-    float l = length(v);
-    return l > 1e-9 ? v / l : fallback;
-}
-
+[Differentiable]
 public float3x3 diagonal(float3 s) { return float3x3(s.x, 0, 0, 0, s.y, 0, 0, 0, s.z); }
 
 // Distance to a box centered on the origin; also used for bounds tests.
+[Differentiable]
 public float sdBox(float3 p, float3 halfSize) {
     float3 q = abs(p) - halfSize;
     return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
 }
 
-// The value of a distance d that a shape file works out with its own math, painted with a material slot. Its
-// surface has no UV (it is textured triplanar), and its normal is taken by finite differences of the distance,
-// which costs four more evaluations of the shape per pixel it covers. A file that knows the gradient of its math
-// gives it with R.leafGrad instead, and Slang can work it out (bwd_diff of a [Differentiable] function of p).
-public R sdfRaw<R : ISdfValue>(float d, uint slot) { return R.leafRaw(d, slot); }
-
 // The value of no surface at all: what a union of parts starts from.
-public R sdfNone<R : ISdfValue>() { return R.leafGrad(kSdfFar, float3(0, 1, 0), 0, SurfaceUv.none()); }
+[Differentiable]
+public R sdfNone<R : ISdfValue>() { return R.leaf(kSdfFar, 0); }
 
 // --- Shapes ---------------------------------------------------------------------------------------------------
 
@@ -472,10 +445,11 @@ public struct Aabb {
 //           read from the Object's span of the params buffer, so changing one never compiles; a constant that should
 //           fold goes in the code or in a static const.
 //   bounds  the local box that contains the surface at these parameters. It need not be tight.
-//   eval    the value at a local point: the distance alone (float), with the material slots, UV and motion
-//           (SdfSample), or with the gradient (SdfGrad). It must be exact or an underestimate of the distance.
+//   eval    the value at a local point: the distance alone (float), or with the material slots, UV and motion
+//           (SdfSample). It must be exact or an underestimate of the distance. It is [Differentiable]: the normal
+//           is its gradient with respect to p.
 public interface IShape {
     associatedtype Params;
     static Aabb bounds(Params prm);
-    static R eval<R : ISdfValue>(float3 p, Params prm);
+    [Differentiable] static R eval<R : ISdfValue>(float3 p, Params prm);
 }

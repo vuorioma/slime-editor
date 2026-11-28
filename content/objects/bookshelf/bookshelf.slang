@@ -14,6 +14,7 @@ public struct Bookshelf : IShape {
     public static Aabb bounds(Params prm) { return Aabb(float3(-0.175, 0, -0.8), float3(0.175, 2, 0.8)); }
 
     // A number in 0..1 for the nth draw of a shelf.
+    [Differentiable]
     static float draw(uint seed, uint shelf, uint n) {
         uint h = seed * 747796405u + shelf * 2891336453u + n * 1181783497u + 12345u;
         h = (h ^ (h >> 16u)) * 2246822519u;
@@ -24,6 +25,7 @@ public struct Bookshelf : IShape {
 
     // The books standing on the shelf whose top is at shelfTop: up to six, of random widths and heights, with a
     // gap after the third.
+    [Differentiable]
     static R books<R : ISdfValue>(float3 p, uint seed, uint shelf, float shelfTop) {
         R r = sdfNone<R>();
         float z = -0.74 + draw(seed, shelf, 0) * 0.2;
@@ -39,6 +41,7 @@ public struct Bookshelf : IShape {
         return r;
     }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         R r = sdfBox<R>(p - float3(-0.15, 1, 0), float3(0.025, 1, 0.8), 0, 0);
         Frame ends = mirrored(p, false, false, true);

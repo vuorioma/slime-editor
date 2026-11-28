@@ -28,9 +28,11 @@ public struct Gatehouse : IShape {
     public static Aabb bounds(Params prm) { return Aabb(float3(-5.5, 0, kBottom), float3(5.5, 22, 0)); }
 
     // How wide the ith step down from the doorway is (1 the top one): they fan out.
+    [Differentiable]
     static float stepWidth(int i) { return 6.0 + 0.3 * float(i); }
 
     // Outside, each step runs back under the ones above it; inside, a landing and seven steps down.
+    [Differentiable]
     static R stairs<R : ISdfValue>(float3 p) {
         R r = sdfBox<R>(p - float3(0, kThreshold * 0.5, kFront + 1), float3(3.8, kThreshold * 0.5, 1), 0, 0);
         for (int i = 1; i <= kSteps; ++i) {
@@ -43,6 +45,7 @@ public struct Gatehouse : IShape {
         return r;
     }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         R body = sdfBox<R>(p - float3(0, kHeight * 0.5, kFront + 2), float3(5, kHeight * 0.5, 2), 0, 0);
         body = R.opUnion(body, sdfBox<R>(p - float3(0, (kHeight + kCeiling) * 0.5, kFace + 2), float3(5, (kHeight - kCeiling) * 0.5, 2), 0, 0));

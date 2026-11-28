@@ -17,13 +17,16 @@ public struct Tree : IShape {
     }
 
     // A capped cone standing at base (its middle), turned by rotation.
+    [Differentiable]
     static R limb<R : ISdfValue>(float3 p, float3 middle, float3x3 rotation, float height, float bottomRadius, float topRadius) {
         Frame f = rotated(p - middle, rotation);
         return f.apply(sdfCone<R>(f.p, height * 0.5, bottomRadius, topRadius, 0));
     }
 
+    [Differentiable]
     static R ball<R : ISdfValue>(float3 p, float3 center, float radius) { return sdfSphere<R>(p - center, radius, 1); }
 
+    [Differentiable]
     static R smallTree<R : ISdfValue>(float3 p) {
         R trunk = sdfCone<R>(p - float3(0, 1.4, 0), 1.4, 0.24, 0.13, 0);
         trunk = R.opUnion(trunk, sdfCone<R>(p - float3(0, 0.2, 0), 0.2, 0.4, 0.22, 0));
@@ -41,6 +44,7 @@ public struct Tree : IShape {
         return R.opUnion(trunk, displaced(leaves, p, 0.07, 7));
     }
 
+    [Differentiable]
     static R bigTree<R : ISdfValue>(float3 p) {
         // The limbs are cones turned off the vertical, their bases on the trunk; each ends in a clump.
         R trunk = sdfCone<R>(p - float3(0, 1.7, 0), 1.7, 0.34, 0.2, 0);
@@ -63,6 +67,7 @@ public struct Tree : IShape {
         return R.opUnion(trunk, displaced(leaves, p, 0.08, 6));
     }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         if (prm.kind == 0) return smallTree<R>(p);
         return bigTree<R>(p);

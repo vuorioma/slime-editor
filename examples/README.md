@@ -7,7 +7,6 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 - `hall`: the reference scene built in `Hall.cpp`.
 - `courtyard`: a castle courtyard in the sun, built in `Courtyard.cpp`.
 - `rig`: a mannequin whose parts follow the bones of a glTF rig (`Armature.glb`), playing its clip on two Objects.
-- `rawmath`: a wall of blobs written with their own math, to compare the ways of getting their normals (`--kind library|raw|autodiff`).
 - `gallery`: every primitive, modifier, operation and profile (extrusions and revolutions), each on its own station on a concrete floor.
 - `city`: a downtown of box buildings, all one shape with a side, a height and a kind.
 - `materials`: a grid of cubes, one per texture set and variant.

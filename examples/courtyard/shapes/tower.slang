@@ -12,6 +12,7 @@ public struct Tower : IShape {
 
     public static Aabb bounds(Params prm) { return Aabb(float3(-5.7, 0, -5.7), float3(5.7, kTip + 3.7, 5.7)); }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         // Six slits around, on two levels: the nearer level's.
         Frame around = repeatedPolar(p, 6);

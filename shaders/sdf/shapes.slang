@@ -11,6 +11,7 @@ public struct BoxShape : IShape {
         public float rounding;  // of the edges, inside the size
     }
     public static Aabb bounds(Params prm) { return Aabb.centered(float3(0.0), prm.size * 0.5); }
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) { return sdfBox<R>(p, prm.size * 0.5, prm.rounding, 0); }
 }
 
@@ -19,6 +20,7 @@ public struct SphereShape : IShape {
         public float radius;
     }
     public static Aabb bounds(Params prm) { return Aabb.centered(float3(0.0), float3(prm.radius)); }
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) { return sdfSphere<R>(p, prm.radius, 0); }
 }
 
@@ -29,6 +31,7 @@ public struct CapsuleShape : IShape {
         public float height;
     }
     public static Aabb bounds(Params prm) { return Aabb.centered(float3(0.0), float3(prm.radius, max(prm.height * 0.5, prm.radius), prm.radius)); }
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) { return sdfCapsule<R>(p, prm.radius, max(prm.height * 0.5 - prm.radius, 0.0), 0); }
 }
 
@@ -40,6 +43,7 @@ public struct CylinderShape : IShape {
         public float rounding;
     }
     public static Aabb bounds(Params prm) { return Aabb.centered(float3(0.0), float3(prm.radius, prm.height * 0.5, prm.radius)); }
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) { return sdfCylinder<R>(p, prm.radius, prm.height * 0.5, prm.rounding, 0); }
 }
 
@@ -53,6 +57,7 @@ public struct TorusShape : IShape {
         float r = prm.majorRadius + prm.minorRadius;
         return Aabb.centered(float3(0.0), float3(r, prm.minorRadius, r));
     }
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) { return sdfTorus<R>(p, prm.majorRadius, prm.minorRadius, 0); }
 }
 
@@ -67,6 +72,7 @@ public struct ConeShape : IShape {
         float r = max(prm.bottomRadius, prm.topRadius);
         return Aabb.centered(float3(0.0), float3(r, prm.height * 0.5, r));
     }
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) { return sdfCone<R>(p, prm.height * 0.5, prm.bottomRadius, prm.topRadius, 0); }
 }
 
@@ -75,5 +81,6 @@ public struct EllipsoidShape : IShape {
         public float3 radii;
     }
     public static Aabb bounds(Params prm) { return Aabb.centered(float3(0.0), prm.radii); }
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) { return sdfEllipsoid<R>(p, prm.radii, 0); }
 }

@@ -26,12 +26,14 @@ public struct Building : IShape {
     }
 
     // The four faces are one face, facing +Z, turned a quarter at a time: the point in the nearest face's frame.
-    struct Face {
+    struct Face : IDifferentiable {
         float3 p;
         Frame quarter;
         Frame turn;
+        [Differentiable]
         R apply<R : ISdfValue>(R r) { return quarter.apply(turn.apply(r)); }
     }
+    [Differentiable]
     static Face nearestFace(float3 p) {
         Face face;
         face.quarter = repeatedPolar(p, 4);
@@ -41,10 +43,12 @@ public struct Building : IShape {
     }
 
     // Floors with windows, counted from the first floor up and clear of the roof.
+    [Differentiable]
     static float windowRows(float height) { return floor((height - kGroundFloor - 1) / kFloor); }
 
     // The windows of the face at +Z are copies centered on it: an odd number of columns and of rows. The point in
     // the nearest window's frame, the window's center on the face being the origin.
+    [Differentiable]
     static float3 windowPoint(float3 p, float side, float height) {
         float halfColumns = max(0.0, floor(((side - 1) / kWindowPitch - 1) * 0.5));
         float halfRows = max(0.0, floor((windowRows(height) - 1) * 0.5));
@@ -53,12 +57,14 @@ public struct Building : IShape {
     }
 
     // What is cut out of the face at +Z: the windows and the doorway.
+    [Differentiable]
     static R faceCuts<R : ISdfValue>(float3 p, float side, float height) {
         R windows = sdfBox<R>(windowPoint(p, side, height), float3(kWindowWidth, kWindowHeight, 2 * kRecess) * 0.5, 0, 0);
         return R.opUnion(windows, sdfBox<R>(p - float3(0, 1.3, side * 0.5), float3(1.6, 2.6, 2 * kRecess) * 0.5, 0, 0));
     }
 
     // What is set in them: the panes, the door and the frames.
+    [Differentiable]
     static R faceFills<R : ISdfValue>(float3 p, float side, float height) {
         float3 w = windowPoint(p, side, height);
         R r = sdfBox<R>(w - float3(0, 0, -kRecess + 0.05), float3(kWindowWidth * 0.9, kWindowHeight * 0.9, 0.1) * 0.5, 0, 1);
@@ -73,12 +79,14 @@ public struct Building : IShape {
     }
 
     // The mullions of a glass curtain wall on the face at +Z: vertical metal bars across it, at the window spacing.
+    [Differentiable]
     static R mullions<R : ISdfValue>(float3 p, float side, float height) {
         float halfBars = floor(side * 0.5 / kWindowPitch);
         float3 q = repeated(p - float3(0, height * 0.5, side * 0.5), float3(kWindowPitch, 0, 0), float3(halfBars, 0, 0));
         return sdfBox<R>(q, float3(0.12, height, 0.3) * 0.5, 0, 3);
     }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         float side = prm.side, height = prm.height;
         bool curtainWall = prm.curtainWall != 0;

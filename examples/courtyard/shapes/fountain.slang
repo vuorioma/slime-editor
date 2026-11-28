@@ -10,6 +10,7 @@ public struct Fountain : IShape {
 
     public static Aabb bounds(Params prm) { return Aabb(float3(-3.6, 0, -3.6), float3(3.6, kPlinthTop, 3.6)); }
 
+    [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         // Around the edge: the step, the basin and its rim.
         R r = sdfCylinder<R>(p - float3(0, 0.075, 0), 3.6, 0.075, 0.04, 0);

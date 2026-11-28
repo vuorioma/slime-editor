@@ -14,8 +14,7 @@
 // What a shape is at a point.
 struct ShapeValue {
     float distance = 0;
-    float3 gradient;               // of the distance; meaningless where gradientUnknown
-    bool gradientUnknown = false;  // the shape gave none there (sdfRaw): normals come from finite differences
+    float3 gradient;               // of the distance
     uint32_t slot = 0;             // the material slot with the most weight
     float slotWeight = 0;
     float3 motion;                 // where the surface was last frame, relative to the point

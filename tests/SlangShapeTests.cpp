@@ -1,53 +1,236 @@
 #include "ShaderCompiler.h"
+#include "core/Rig.h"
+#include "core/Scene.h"
+#include "core/SdfCodegen.h"
 
 #include <doctest/doctest.h>
 
+#include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <string>
 
 namespace {
 
-std::string ReadShape(const std::string& name) {
-    std::ifstream in(std::string(ENGINE_ROOT_DIR) + "/content/shapes/" + name + ".slang", std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+SlangShape ContentShape(const std::string& name) { return SlangShape::Load(std::string(ENGINE_ROOT_DIR) + "/content/shapes/" + name + ".slang"); }
+
+// A shape with a field of every kind.
+const char* kEveryField = R"(
+import sdf;
+
+public struct Thing : IShape {
+    public struct Params {
+        public float radius;
+        public float3 size;
+        public uint count;
+        public int2 steps;
+        public Bone hips;
+    }
+    public static Aabb bounds(Params prm) { return Aabb.centered(prm.hips.rest(), prm.size); }
+    public static R eval<R : ISdfValue>(float3 p, Params prm) {
+        BonePoint b = bonePoint(prm.hips, p);
+        return b.apply(sdfSphere<R>(b.p, prm.radius + float(prm.count) + float(prm.steps.y), 0));
+    }
+}
+)";
+
+// A compiler holding files and the modules they import, as the renderer adds them.
+void AddFiles(ShaderCompiler& compiler, const std::vector<SlangShape>& files) {
+    compiler.Init(ENGINE_SHADER_DIR);
+    for (const ShapeModule& module : CollectShapeModules(files)) compiler.AddSourceModule(module.name, module.source, module.path);
 }
 
-// Calls a shape for its bounds and each kind of evaluation, so all of them are specialized and compiled to DXIL.
-const char* kShapeTestShader = R"(
+// Calls every function of the scene module, so each shape is specialized for every evaluation and compiled to DXIL.
+const char* kSceneTestShader = R"(
+import scene;
 import sdf;
-import table;
-import blob;
 
 RWStructuredBuffer<float4> g_output : register(u0);
-
-float4 probe<S : IShape>(float3 p, S.Params prm) {
-    Aabb box = S.bounds(prm);
-    SdfSample s = S.eval<SdfSample>(p, prm);
-    return float4(S.eval<float>(p, prm) + box.lo.x + box.hi.y, s.d + s.motion.x, float(s.m.ids.x), S.eval<SdfGrad>(p, prm).g.x);
-}
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void csMain(uint3 id : SV_DispatchThreadID) {
     float3 p = float3(id) * 0.01;
-    Table.Params none;
-    Blob.Params blob;
-    blob.radius = 0.6;
-    blob.blend = 0.2 + p.x;
-    g_output[id.x] = probe<Table>(p, none) + probe<Blob>(p, blob);
+    MaterialSet m;
+    SurfaceUv uv;
+    float3 motion;
+    Pose pose = Pose.rest();
+    pose.buffer = id.z;
+    pose.params = id.z + 1;
+    float d = mapMaterial(id.y, p, pose, m, uv, motion);
+    g_output[id.x] = float4(mapDist(id.y, p, pose) + mapGradient(id.y, p, pose).g.x, d + motion.x, float(m.ids.x), m.weights.x);
 }
 )";
 
 }  // namespace
 
-TEST_CASE("the ported shape files compile for their bounds and every evaluation") {
+TEST_CASE("reflection finds a shape file's struct and the fields of its Params") {
+    ShaderCompiler compiler;
+    AddFiles(compiler, {ContentShape("blob"), ContentShape("table"), SlangShape::FromSource("thing.slang", kEveryField)});
+
+    ShapeLayout blob = compiler.ReflectShape("blob");
+    CHECK(blob.type == "Blob");
+    REQUIRE(blob.fields.size() == 2);
+    CHECK(blob.fields[0].name == "radius");
+    CHECK(blob.fields[1].name == "blend");
+    CHECK(blob.fields[1].offset == 1);
+    CHECK(blob.Size() == 2);
+    CHECK_FALSE(blob.Rigged());
+
+    ShapeLayout table = compiler.ReflectShape("table");
+    CHECK(table.type == "Table");
+    CHECK(table.Size() == 0);
+
+    ShapeLayout thing = compiler.ReflectShape("thing");
+    REQUIRE(thing.fields.size() == 5);
+    CHECK(thing.fields[1].type == ParamField::Type::Float);
+    CHECK(thing.fields[1].components == 3);
+    CHECK(thing.fields[2].type == ParamField::Type::Uint);
+    CHECK(thing.fields[2].offset == 4);
+    CHECK(thing.fields[3].type == ParamField::Type::Int);
+    CHECK(thing.fields[3].components == 2);
+    CHECK(thing.fields[4].type == ParamField::Type::Bone);
+    CHECK(thing.fields[4].offset == 7);
+    CHECK(thing.Size() == 8);
+    CHECK(thing.Rigged());
+}
+
+TEST_CASE("a file that holds no shape, or a field that cannot be set, is refused") {
+    ShaderCompiler compiler;
+    AddFiles(compiler, {SlangShape::FromSource("empty.slang", "import sdf;\nfloat helper(float x) { return x; }\n"),
+                        SlangShape::FromSource("matrix.slang", "import sdf;\npublic struct M {\n    public struct Params { public float3x3 turn; };\n}\n")});
+    CHECK_THROWS_WITH_AS(compiler.ReflectShape("empty"), doctest::Contains("no shape in the file"), ShaderError);
+    CHECK_THROWS_WITH_AS(compiler.ReflectShape("matrix"), doctest::Contains("'turn' of M.Params"), ShaderError);
+}
+
+TEST_CASE("a shape file that does not compile says where") {
     ShaderCompiler compiler;
     compiler.Init(ENGINE_SHADER_DIR);
-    compiler.AddSourceModule("table", ReadShape("table"));
-    compiler.AddSourceModule("blob", ReadShape("blob"));
-    compiler.AddSourceModule("shape_test", kShapeTestShader);
-    std::vector<uint8_t> dxil;
-    CHECK_NOTHROW(dxil = compiler.Compile("shape_test", "csMain"));
-    CHECK(dxil.size() > 0);
+    CHECK_THROWS_WITH_AS(compiler.AddSourceModule("broken", "import sdf;\npublic struct Broken : IShape {\n    float oops(\n}\n", "shapes/broken.slang"),
+                         doctest::Contains("shapes/broken.slang:4:1"), ShaderError);
+}
+
+TEST_CASE("an Object's values are packed in the order of the Params, floats as their bits") {
+    ShaderCompiler compiler;
+    AddFiles(compiler, {SlangShape::FromSource("thing.slang", kEveryField)});
+    ShapeLayout layout = compiler.ReflectShape("thing");
+
+    Skeleton skeleton;
+    skeleton.joints.resize(3);
+    skeleton.joints[2].name = "Hips";
+    ShapeParams params = {{"radius", 0.5f}, {"size", float3{1, 2, 3}}, {"count", 7}, {"steps", float2{-2, 4}}};
+    BoneBindings bones = {{"hips", "Hips"}};
+    std::vector<uint32_t> packed = PackParams(layout, params, bones, &skeleton);
+    CHECK(packed == std::vector<uint32_t>{0x3F000000u, 0x3F800000u, 0x40000000u, 0x40400000u, 7u, (uint32_t)-2, 4u, 2u});
+
+    auto without = [&](const char* name) {
+        ShapeParams fewer = params;
+        fewer.erase(name);
+        return fewer;
+    };
+    CHECK_THROWS_WITH_AS(PackParams(layout, without("radius"), bones, &skeleton), "no value for 'radius' of Thing.Params", ShapeError);
+    ShapeParams extra = params;
+    extra["height"] = 1.0f;
+    CHECK_THROWS_WITH_AS(PackParams(layout, extra, bones, &skeleton), "Thing.Params has no field 'height'", ShapeError);
+    ShapeParams wrong = params;
+    wrong["size"] = 1.0f;
+    CHECK_THROWS_WITH_AS(PackParams(layout, wrong, bones, &skeleton), "'size' of Thing.Params is a float3, but its value has 1 number", ShapeError);
+    CHECK_THROWS_WITH_AS(PackParams(layout, params, {}, &skeleton), "the Bone 'hips' of Thing.Params is not bound to a joint", ShapeError);
+    CHECK_THROWS_WITH_AS(PackParams(layout, params, {{"hips", "Head"}}, &skeleton), doctest::Contains("the rig has no joint 'Head'"), ShapeError);
+    CHECK_THROWS_WITH_AS(PackParams(layout, params, bones, nullptr), "Thing has bones, but the Object has no rig", ShapeError);
+}
+
+TEST_CASE("a shape file's modules include the files it imports from its folder, each before what imports it") {
+    std::filesystem::path folder = std::filesystem::temp_directory_path() / "engine_shape_modules_test";
+    std::filesystem::create_directories(folder);
+    std::ofstream(folder / "peg.slang") << "import sdf;\npublic R peg<R : ISdfValue>(float3 p) { return sdfSphere<R>(p, 0.1, 0); }\n";
+    std::ofstream(folder / "board.slang") << "import sdf;\nimport peg;\n"
+                                             "public struct Board : IShape {\n"
+                                             "    public struct Params {}\n"
+                                             "    public static Aabb bounds(Params prm) { return Aabb(float3(-1), float3(1)); }\n"
+                                             "    public static R eval<R : ISdfValue>(float3 p, Params prm) { return peg<R>(p); }\n"
+                                             "}\n";
+    SlangShape board = SlangShape::Load((folder / "board.slang").string());
+    std::vector<ShapeModule> modules = CollectShapeModules({board});
+    REQUIRE(modules.size() == 2);
+    CHECK(modules[0].name == "peg");
+    CHECK(modules[1].name == "board");
+
+    // The import finds the module the program gave, and the scene module compiles with it.
+    ShaderCompiler compiler;
+    AddFiles(compiler, {board});
+    compiler.AddSourceModule("scene", GenerateSceneModule({}, {compiler.ReflectShape("board")}));
+    compiler.AddSourceModule("scene_test", kSceneTestShader);
+    CHECK(compiler.Compile("scene_test", "csMain").size() > 0);
+
+    // Two files of one name cannot both be modules.
+    std::filesystem::create_directories(folder / "other");
+    std::ofstream(folder / "other" / "peg.slang") << "import sdf;\n";
+    CHECK_THROWS_AS(CollectShapeModules({board, SlangShape::Load((folder / "other" / "peg.slang").string())}), ShapeError);
+    std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("the scene module reads each file's Params and calls its shape after the shapes built in C++") {
+    ShaderCompiler compiler;
+    AddFiles(compiler, {ContentShape("blob"), ContentShape("table"), SlangShape::FromSource("thing.slang", kEveryField)});
+    std::vector<ShapeLayout> layouts = {compiler.ReflectShape("blob"), compiler.ReflectShape("table"), compiler.ReflectShape("thing")};
+    std::string source = GenerateSceneModule({Sdf::Sphere(1)}, layouts);
+    CHECK(source.find("import blob;") != std::string::npos);
+    CHECK(source.find("case 0: return kShape0.eval<float>(p);") != std::string::npos);
+    CHECK(source.find("    prm.blend = asfloat(values[at + 1]);") != std::string::npos);
+    CHECK(source.find("case 1: bindPose(pose); return Blob.eval<float>(p, loadParams1());") != std::string::npos);
+    CHECK(source.find("case 2: bindPose(pose); s = Table.eval<SdfSample>(p, loadParams2()); break;") != std::string::npos);
+    CHECK(source.find("    prm.size = float3(asfloat(values[at + 1]), asfloat(values[at + 2]), asfloat(values[at + 3]));") != std::string::npos);
+    CHECK(source.find("    prm.steps = int2(asint(values[at + 5]), asint(values[at + 6]));") != std::string::npos);
+    CHECK(source.find("    prm.hips.index = values[at + 7];") != std::string::npos);
+
+    compiler.AddSourceModule("scene", source);
+    compiler.AddSourceModule("scene_test", kSceneTestShader);
+    CHECK(compiler.Compile("scene_test", "csMain").size() > 0);
+}
+
+TEST_CASE("Objects of one shape file share its entry, whatever their values") {
+    Scene scene;
+    uint32_t material = scene.AddMaterial({});
+    SlangShape blob = ContentShape("blob");
+    Aabb box = {{-1, 0, -1}, {1, 2, 1}};
+    uint32_t a = scene.Add(Object("A", blob, {material, material}, {{"radius", 0.6f}, {"blend", 0.2f}}, box));
+    uint32_t b = scene.Add(Object("B", ContentShape("blob"), {material, material}, {{"radius", 0.3f}, {"blend", 0.1f}}, box));
+    uint32_t sphere = scene.Add(Object("Sphere", Sdf::Sphere(1), {material}));
+    uint32_t table = scene.Add(Object("Table", ContentShape("table"), {material, material}, {}, box));
+    CHECK(scene.files.size() == 2);
+    CHECK(scene.shapes.size() == 1);
+    CHECK(scene.objects[a].shape->index == scene.objects[b].shape->index);
+    // The files follow the shapes built in C++.
+    CHECK(scene.ShapeIndex(*scene.objects[sphere].shape) == 0);
+    CHECK(scene.ShapeIndex(*scene.objects[a].shape) == 1);
+    CHECK(scene.ShapeIndex(*scene.objects[table].shape) == 2);
+    CHECK(scene.Validate().empty());
+    CHECK(scene.ShapeModules().size() == 2);
+}
+
+TEST_CASE("a rebuild compiles other source modules and leaves the compiler as it was, or says why it cannot") {
+    ShaderCompiler compiler;
+    AddFiles(compiler, {ContentShape("blob")});
+    compiler.AddSourceModule("scene", GenerateSceneModule({}, {compiler.ReflectShape("blob")}));
+
+    auto rebuild = [&](const std::string& tableSource) {
+        ShaderCompiler::Modules files = {{"table", tableSource, "table.slang"}};
+        auto generate = [](slang::ISession* session) {
+            return ShaderCompiler::Modules{{"scene", GenerateSceneModule({}, {ShaderCompiler::ReflectShape(session, "table")}), {}}};
+        };
+        return compiler.StartRebuild(files, generate, {{"march/march", "csTileDepth"}}).get();
+    };
+    ShaderCompiler::Rebuilt rebuilt = rebuild(ContentShape("table").Source());
+    CHECK(rebuilt.error.empty());
+    REQUIRE(rebuilt.codes.size() == 1);
+    CHECK(rebuilt.codes[0].size() > 0);
+    CHECK(compiler.ReflectShape("blob").type == "Blob");  // still the compiler's
+
+    ShaderCompiler::Rebuilt broken = rebuild("import sdf;\npublic struct Table : IShape {\n    oops\n}\n");
+    CAPTURE(broken.error);
+    CHECK(broken.error.find("table.slang:4:1") != std::string::npos);
+    CHECK(broken.codes.empty());
+
+    compiler.Adopt(std::move(rebuilt));
+    CHECK(compiler.ReflectShape("table").type == "Table");
 }

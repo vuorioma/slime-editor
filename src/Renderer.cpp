@@ -21,6 +21,31 @@ namespace {
 // The march's images between the march and the end of the frame: read by the upscaler and the present pass.
 constexpr D3D12_RESOURCE_STATES kImageRead = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
+// The shape files of a scene as source modules, each after the ones it imports.
+ShaderCompiler::Modules FileModules(const Scene& scene) {
+    ShaderCompiler::Modules modules;
+    for (ShapeModule& module : scene.ShapeModules()) modules.push_back({std::move(module.name), std::move(module.source), std::move(module.path)});
+    return modules;
+}
+
+// What reflection finds in each shape file of a scene, in a session that holds their modules. Throws ShaderError
+// when a file holds no shape, or the values an Object gives do not fit its shape's Params.
+std::vector<ShapeLayout> ReflectLayouts(slang::ISession* session, const Scene& scene) {
+    std::vector<ShapeLayout> layouts;
+    for (const SlangShape& file : scene.files) layouts.push_back(ShaderCompiler::ReflectShape(session, file.Module()));
+    for (size_t i = 0; i < scene.objects.size(); ++i) {
+        const Object& object = scene.objects[i];
+        if (!object.shape || !object.shape->file) continue;
+        try {
+            PackParams(layouts[object.shape->index], object.shape->params, object.shape->bones,
+                       object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
+        } catch (const ShapeError& error) {
+            throw ShaderError(std::format("{}: object {} ({}): {}", object.shape->file->Path(), i, object.name, error.what()));
+        }
+    }
+    return layouts;
+}
+
 // A checkbox that is on while the kSkip* flag is off.
 void FeatureCheckbox(const char* label, uint32_t& skip, uint32_t flag) {
     bool on = (skip & flag) == 0;
@@ -57,7 +82,18 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
 }
 
 void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress) {
-    m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, kTextureDir, ENGINE_CACHE_DIR,
+    // The shape files, what reflection finds in them, and the scene module generated from that.
+    std::vector<ShapeLayout> layouts;
+    try {
+        ShaderCompiler& compiler = m_pipelines.Compiler();
+        ShaderCompiler::Modules files = FileModules(scene);
+        for (const ShaderCompiler::Module& file : files) compiler.AddSourceModule(file.name, file.source, file.path);
+        layouts = compiler.ReflectScene([&](slang::ISession* session) { return ReflectLayouts(session, scene); });
+        compiler.AddSourceModule("scene", GenerateSceneModule(scene.shapes, layouts));
+    } catch (const std::exception& error) {
+        Fatal("%s", error.what());
+    }
+    m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, layouts, kTextureDir, ENGINE_CACHE_DIR,
                  m_debugLayer, progress);
     // The passes that march the scene, which its shapes are compiled into, all at once.
     std::vector<const char*> marchPasses = {"csTileDepth", "csMain"};
@@ -73,22 +109,36 @@ void Renderer::ReloadShapes(const Scene& scene) {
         m_nextReload = scene;
         return;
     }
-    m_reloading = scene;
-    m_pipelines.StartRebuild("scene", GenerateSceneModule(scene.shapes, scene.live), "march/march");
+    Reload reload = {scene, std::make_shared<std::vector<ShapeLayout>>()};
+    // Runs on the compile's thread, with a session that holds the files' modules.
+    auto generate = [scene, layouts = reload.layouts](slang::ISession* session) {
+        *layouts = ReflectLayouts(session, scene);
+        return ShaderCompiler::Modules{{"scene", GenerateSceneModule(scene.shapes, *layouts), {}}};
+    };
+    m_pipelines.StartRebuild(FileModules(scene), generate, "march/march");
+    m_reloading = std::move(reload);
 }
 
-std::optional<Scene> Renderer::FinishReload() {
-    if (!m_pipelines.RebuildReady()) return std::nullopt;
+std::optional<Scene> Renderer::FinishReload(std::string& error) {
+    error.clear();
+    if (!m_reloading || !m_pipelines.RebuildReady()) return std::nullopt;
     // The frames in flight still use the old pipelines.
     WaitForGpu();
-    m_pipelines.FinishRebuild();
-    m_scene.UpdateShapes(*m_reloading);
-    std::optional<Scene> done = std::move(m_reloading);
+    error = m_pipelines.FinishRebuild();
+    std::optional<Scene> done;
+    if (error.empty()) {
+        m_scene.UpdateShapes(m_reloading->scene, *m_reloading->layouts);
+        done = std::move(m_reloading->scene);
+    }
     m_reloading.reset();
     if (m_nextReload) {
         Scene next = std::move(*m_nextReload);
         m_nextReload.reset();
-        ReloadShapes(next);
+        try {
+            ReloadShapes(next);
+        } catch (const ShapeError& failed) {
+            if (error.empty()) error = failed.what();
+        }
     }
     return done;
 }

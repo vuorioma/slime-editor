@@ -32,10 +32,10 @@ void csMain(uint3 id : SV_DispatchThreadID) {
 }
 )";
 
-void CheckCompiles(const std::vector<Shape>& shapes, const std::vector<LiveLayout>& live = {}) {
+void CheckCompiles(const std::vector<Shape>& shapes) {
     ShaderCompiler compiler;
     compiler.Init(ENGINE_SHADER_DIR);
-    compiler.AddSourceModule("scene", GenerateSceneModule(shapes, live));
+    compiler.AddSourceModule("scene", GenerateSceneModule(shapes));
     compiler.AddSourceModule("scene_test", kSceneTestShader);
     std::vector<uint8_t> dxil;
     CHECK_NOTHROW(dxil = compiler.Compile("scene_test", "csMain"));
@@ -43,22 +43,6 @@ void CheckCompiles(const std::vector<Shape>& shapes, const std::vector<LiveLayou
 }
 
 }  // namespace
-
-TEST_CASE("live numbers read the Object's parameters, and the rest stay written in") {
-    ShapeFile file = ShapeFile::Parse("(smooth-union $blend (box $w 1 1 0.1) (move 0 $lift 0 (sphere 0.4)))");
-    ShapeParams values = {{"blend", 0.2f}, {"w", 2.0f}, {"lift", 0.6f}};
-    Shape shape = file.Build(values);
-    LiveLayout live = AnalyzeParams(file, values);
-    SdfSlang slang = GenerateSdfSlang(shape, {}, &live);
-    CHECK(slang.value.find("(0.0 + 0.5 * sdfParam(1))") != std::string::npos);  // the box's half width
-    CHECK(slang.value.find("(0.0 + 1.0 * sdfParam(2))") != std::string::npos);  // the lift
-    CHECK(slang.value.find("{ 0.4, 0 }") != std::string::npos);                 // the sphere, written in
-
-    std::string module = GenerateSceneModule({shape}, {live});
-    CHECK(module.find("Shape0 makeShape0()") != std::string::npos);
-    CHECK(module.find("case 0: bindPose(pose); return makeShape0().eval<float>(p);") != std::string::npos);
-    CheckCompiles({shape, Sdf::Sphere(1)}, {live});
-}
 
 TEST_CASE("a moved sphere becomes a Translate of a Sphere") {
     SdfSlang slang = Generate(Sdf::Sphere(1).Move(0, 1.5f, 0));

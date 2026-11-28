@@ -514,23 +514,30 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         (object.rig ? rigged : moving).push_back(i);
     }
     uint32_t frameCount = 0;
+    uint32_t scriptedFrame = 0;  // frames drawn by a scripted run (--frames), across its settings
 
-    // Object files are watched while the program runs. A changed one is read again into shapesScene, the scene with
-    // the latest shapes asked for, and its shapes compile in the background while the frames draw the old ones.
+    // The shape files, and the files they import, are watched while the program runs. When one changes they are
+    // read again into shapesScene, the scene with the latest files asked for, and compile in the background while
+    // the frames draw the shapes from before.
+    auto watched = [](const Scene& of) {
+        std::vector<std::string> paths;
+        for (const ShapeModule& module : of.ShapeModules()) paths.push_back(module.path);
+        return paths;
+    };
     FileWatcher watcher;
-    watcher.Watch(world.ShapeFiles());
+    watcher.Watch(watched(world));
     Scene shapesScene = world;
     float nextFileCheck = 0.0f;
     float reloadStart = 0.0f;
     std::string reloadError;
-    // Per Object, the parameters its shape and live values were last made from.
+    // Per Object, the values of its shape's Params that the renderer has.
     std::vector<ShapeParams> appliedParams(world.objects.size());
     for (uint32_t i = 0; i < world.objects.size(); ++i)
         if (world.objects[i].shape) appliedParams[i] = world.objects[i].shape->params;
 
     // The mouse starts captured, until Escape releases it.
     window.focused = GetForegroundWindow() == hwnd;
-    window.captured = true;
+    window.captured = frameLimit == 0;
     ApplyCursor(hwnd, &window);
 
     LARGE_INTEGER frequency, start, previous;
@@ -562,44 +569,45 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         float dt = (float)(now.QuadPart - previous.QuadPart) / (float)frequency.QuadPart;
         float time = (float)(now.QuadPart - start.QuadPart) / (float)frequency.QuadPart;
         previous = now;
+        // A scripted run steps a sixtieth of a second per frame, so every run of it draws the same frames.
+        if (frameLimit) {
+            dt = 1.0f / 60.0f;
+            time = (float)scriptedFrame++ * dt;
+        }
 
         if (time >= nextFileCheck) {
             nextFileCheck = time + 0.25f;
-            for (const std::string& file : watcher.Changed()) {
+            if (!watcher.Changed().empty()) {
                 try {
-                    shapesScene = shapesScene.Reloaded(file, ShapeFile::Load(file));
+                    shapesScene.ReloadFiles();
+                    watcher.Watch(watched(shapesScene));
                     if (!renderer.Reloading()) reloadStart = time;
                     renderer.ReloadShapes(shapesScene);
-                    reloadError.clear();
-                    printf("Reloading %s\n", file.c_str());
-                } catch (const ShapeFileError& error) {
+                    printf("Compiling the shapes again\n");
+                } catch (const ShapeError& error) {
                     // The shapes from before stay, until the file is fixed.
                     reloadError = error.what();
                     fprintf(stderr, "%s\n", reloadError.c_str());
                 }
             }
         }
-        if (std::optional<Scene> reloaded = renderer.FinishReload()) {
-            world.shapes = reloaded->shapes;
-            world.live = reloaded->live;
+        std::string compileError;
+        if (std::optional<Scene> reloaded = renderer.FinishReload(compileError)) {
+            reloadError.clear();
+            world.files = reloaded->files;
             for (uint32_t i = 0; i < world.objects.size(); ++i) {
                 Object& object = world.objects[i];
-                if (!object.shape) continue;
-                bool changed = object.shape->shape.Id() != reloaded->objects[i].shape->shape.Id();
-                // The parameters as update has them now, which may have moved on while the shapes compiled.
-                ShapeParams params = std::move(object.shape->params);
-                object.shape = reloaded->objects[i].shape;
-                if (object.rig) object.rig->clipBounds = reloaded->objects[i].rig->clipBounds;
-                if (object.shape->params != params) {
-                    object.shape->params = std::move(params);
-                    world.RebuildLive(i);
-                    changed = true;
-                }
-                if (changed && object.collision) physics.RebuildBody(world, i);
+                if (!object.shape || !object.shape->file) continue;
+                object.shape->file = world.files[object.shape->index];
+                // The values as update has them now, which may have moved on while the shapes compiled.
+                appliedParams[i] = reloaded->objects[i].shape->params;
             }
-            renderer.UpdateShapes(world);
-            printf("Shapes reloaded in %.1f s\n", time - reloadStart);
+            printf("Shapes compiled in %.1f s\n", time - reloadStart);
             if (renderer.Reloading()) reloadStart = time;
+        } else if (!compileError.empty()) {
+            // The shapes from before stay, until the file is fixed.
+            reloadError = compileError;
+            fprintf(stderr, "%s\n", reloadError.c_str());
         }
 
         renderer.BeginFrame();
@@ -612,7 +620,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             ImGui::End();
         }
 
-        InputState input = window.input;
+        InputState input = frameLimit ? InputState{} : window.input;  // a scripted run takes no input
         if (ImGui::GetIO().WantCaptureKeyboard) memset(input.keyDown, 0, sizeof(input.keyDown));
         player.Control(camera, input, previousInput, dt);
         if (player.Mode() == PlayerMode::FreeFly) controller.Update(camera, input, dt);
@@ -623,35 +631,17 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             Frame frame{dt, time, camera, input, previousInput, world};
             update(frame);
         }
-        // Parameters update changed: live ones reach the next frame, and any other compiles its shape again.
-        std::vector<uint32_t> recompile;
-        bool liveChanged = false;
+        // The values of Params that update changed reach the next frame.
         for (uint32_t i = 0; i < world.objects.size(); ++i) {
             Object& object = world.objects[i];
-            if (!object.shape || !object.shape->source || object.shape->params == appliedParams[i]) continue;
+            if (!object.shape || !object.shape->file || object.shape->params == appliedParams[i]) continue;
             try {
-                if (world.ChangesCode(i, appliedParams[i])) {
-                    recompile.push_back(i);
-                } else {
-                    world.RebuildLive(i);
-                    liveChanged = true;
-                    if (object.collision) physics.RebuildBody(world, i);
-                }
-            } catch (const ShapeFileError& error) {
+                renderer.SetParams(i, object);
+            } catch (const ShapeError& error) {
                 reloadError = error.what();
             }
             appliedParams[i] = object.shape->params;
             shapesScene.objects[i].shape->params = object.shape->params;
-        }
-        if (liveChanged) renderer.UpdateShapes(world);
-        if (!recompile.empty()) {
-            try {
-                shapesScene = shapesScene.Rebuilt(recompile);
-                if (!renderer.Reloading()) reloadStart = time;
-                renderer.ReloadShapes(shapesScene);
-            } catch (const ShapeFileError& error) {
-                reloadError = error.what();
-            }
         }
         // The movable Objects, where update left them, with boxes around their shapes as they are now; the rigged
         // ones with each clip sampled at its time.

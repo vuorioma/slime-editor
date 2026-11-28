@@ -1,0 +1,145 @@
+#include "core/SlangShape.h"
+
+#include "core/Rig.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <regex>
+#include <unordered_map>
+
+namespace {
+
+std::string ReadText(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw ShapeError(std::format("{}: cannot read the shape file", path));
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// One spelling per file, so the same file named two ways is one module.
+std::string Canonical(const std::string& path) {
+    std::error_code error;
+    std::filesystem::path canonical = std::filesystem::weakly_canonical(path, error);
+    return error ? path : canonical.generic_string();
+}
+
+std::string Stem(const std::string& path) { return std::filesystem::path(path).stem().string(); }
+
+// The modules a file imports by a plain name, such as `import pointed_arch;`.
+std::vector<std::string> Imports(const std::string& source) {
+    static const std::regex pattern(R"((?:^|\n)[ \t]*(?:__exported[ \t]+)?import[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*;)");
+    std::vector<std::string> names;
+    for (std::sregex_iterator it(source.begin(), source.end(), pattern), end; it != end; ++it) names.push_back((*it)[1]);
+    return names;
+}
+
+const char* TypeName(ParamField::Type type) {
+    switch (type) {
+        case ParamField::Type::Float: return "float";
+        case ParamField::Type::Int: return "int";
+        case ParamField::Type::Uint: return "uint";
+        case ParamField::Type::Bone: return "Bone";
+    }
+    return "";
+}
+
+uint32_t Bits(float v) {
+    uint32_t bits;
+    memcpy(&bits, &v, sizeof(bits));
+    return bits;
+}
+
+}  // namespace
+
+SlangShape SlangShape::Load(const std::string& path) { return FromSource(path, ReadText(path)); }
+
+SlangShape SlangShape::FromSource(std::string path, std::string source) {
+    SlangShape shape;
+    shape.m_file = std::make_shared<const File>(File{Canonical(path), std::move(source)});
+    return shape;
+}
+
+std::string SlangShape::Module() const { return Stem(m_file->path); }
+
+std::vector<ShapeModule> CollectShapeModules(const std::vector<SlangShape>& files) {
+    enum class State { Visiting, Done };
+    std::vector<ShapeModule> modules;
+    std::unordered_map<std::string, std::pair<std::string, State>> seen;  // module name to its file and state
+
+    auto visit = [&](auto& self, const std::string& path, const std::string& source) -> void {
+        std::string name = Stem(path);
+        auto [it, inserted] = seen.try_emplace(name, path, State::Visiting);
+        if (!inserted) {
+            if (it->second.first != path)
+                throw ShapeError(std::format("{} and {} are both the module {}: shape files need names of their own", it->second.first, path, name));
+            if (it->second.second == State::Visiting) throw ShapeError(std::format("{}: the file imports itself", path));
+            return;
+        }
+        std::filesystem::path folder = std::filesystem::path(path).parent_path();
+        for (const std::string& import : Imports(source)) {
+            std::filesystem::path sibling = folder / (import + ".slang");
+            std::error_code error;
+            if (!std::filesystem::is_regular_file(sibling, error)) continue;  // one of the engine's
+            std::string siblingPath = Canonical(sibling.string());
+            self(self, siblingPath, ReadText(siblingPath));
+        }
+        seen[name].second = State::Done;
+        modules.push_back({name, path, source});
+    };
+    for (const SlangShape& file : files) visit(visit, file.Path(), file.Source());
+    return modules;
+}
+
+bool ShapeLayout::Rigged() const {
+    return std::any_of(fields.begin(), fields.end(), [](const ParamField& field) { return field.type == ParamField::Type::Bone; });
+}
+
+const ParamField* ShapeLayout::Find(std::string_view name) const {
+    for (const ParamField& field : fields)
+        if (field.name == name) return &field;
+    return nullptr;
+}
+
+std::vector<uint32_t> PackParams(const ShapeLayout& layout, const ShapeParams& params, const BoneBindings& bones, const Skeleton* skeleton) {
+    for (const auto& [name, value] : params) {
+        const ParamField* field = layout.Find(name);
+        if (!field) throw ShapeError(std::format("{}.Params has no field '{}'", layout.type, name));
+        if (field->type == ParamField::Type::Bone)
+            throw ShapeError(std::format("'{}' of {}.Params is a Bone: bind it to a joint instead of giving it a value", name, layout.type));
+    }
+    for (const auto& [name, joint] : bones) {
+        const ParamField* field = layout.Find(name);
+        if (!field || field->type != ParamField::Type::Bone) throw ShapeError(std::format("{}.Params has no Bone '{}'", layout.type, name));
+    }
+
+    std::vector<uint32_t> values(layout.Size(), 0);
+    for (const ParamField& field : layout.fields) {
+        if (field.type == ParamField::Type::Bone) {
+            auto bound = bones.find(field.name);
+            if (bound == bones.end()) throw ShapeError(std::format("the Bone '{}' of {}.Params is not bound to a joint", field.name, layout.type));
+            if (!skeleton) throw ShapeError(std::format("{} has bones, but the Object has no rig", layout.type));
+            std::optional<uint32_t> joint = skeleton->Find(bound->second);
+            if (!joint) throw ShapeError(std::format("the rig has no joint '{}', which '{}' of {}.Params is bound to", bound->second, field.name, layout.type));
+            values[field.offset] = *joint;
+            continue;
+        }
+        auto given = params.find(field.name);
+        if (given == params.end()) throw ShapeError(std::format("no value for '{}' of {}.Params", field.name, layout.type));
+        const ParamValue& value = given->second;
+        if (value.count != field.components)
+            throw ShapeError(std::format("'{}' of {}.Params is a {}{}, but its value has {} number{}", field.name, layout.type, TypeName(field.type),
+                                         field.components > 1 ? std::to_string(field.components) : "", value.count, value.count == 1 ? "" : "s"));
+        for (uint32_t i = 0; i < field.components; ++i) {
+            float v = value.v[i];
+            values[field.offset + i] = field.type == ParamField::Type::Float  ? Bits(v)
+                                       : field.type == ParamField::Type::Int ? (uint32_t)(int32_t)std::lround(v)
+                                                                             : (uint32_t)std::max(std::lround(v), 0l);
+        }
+    }
+    return values;
+}

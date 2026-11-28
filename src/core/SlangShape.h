@@ -1,0 +1,111 @@
+#pragma once
+
+// Shapes written in Slang (see Slang.md). A shape is one .slang file that declares a struct with Params, bounds
+// and eval (IShape in shaders/sdf/core.slang). C++ names the file, places Objects that show it, gives each slot its
+// material and sets the values of Params per Object. Nothing here evaluates a shape: that only happens on the GPU.
+//
+// The parts shared with the tests, which need no compiler: the file and the files it imports (ShapeModule), the
+// values of an Object's Params and how they are packed for the params buffer (ShapeLayout, which Slang reflection
+// fills in: ShaderCompiler::ReflectShape).
+
+#include "core/Math.h"
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+struct Skeleton;
+
+// A problem with a shape file or with the values an Object gives its Params.
+class ShapeError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+// The value of one field of a shape's Params: up to four numbers.
+struct ParamValue {
+    float v[4] = {};
+    uint32_t count = 1;
+
+    ParamValue() = default;
+    ParamValue(float x) : v{x} {}
+    ParamValue(double x) : v{(float)x} {}
+    ParamValue(int x) : v{(float)x} {}
+    ParamValue(uint32_t x) : v{(float)x} {}
+    ParamValue(float2 a) : v{a.x, a.y}, count(2) {}
+    ParamValue(float3 a) : v{a.x, a.y, a.z}, count(3) {}
+    ParamValue(float4 a) : v{a.x, a.y, a.z, a.w}, count(4) {}
+
+    bool operator==(const ParamValue& o) const {
+        return count == o.count && v[0] == o.v[0] && v[1] == o.v[1] && v[2] == o.v[2] && v[3] == o.v[3];
+    }
+};
+
+// The values of a shape's Params for one Object, by field name.
+using ShapeParams = std::map<std::string, ParamValue, std::less<>>;
+// The joints an Object's Bone fields follow: field name to joint name in its rig's skeleton.
+using BoneBindings = std::map<std::string, std::string, std::less<>>;
+
+// A shape's file, with its text as it was read. Copies share it.
+class SlangShape {
+public:
+    // Throws ShapeError when the file cannot be read.
+    static SlangShape Load(const std::string& path);
+    // A shape from text; path is what errors call it and where its imports are looked for.
+    static SlangShape FromSource(std::string path, std::string source);
+
+    const std::string& Path() const { return m_file->path; }
+    const std::string& Source() const { return m_file->source; }
+    // The Slang module the file is: its name without the folder and the extension.
+    std::string Module() const;
+
+private:
+    struct File {
+        std::string path;
+        std::string source;
+    };
+    std::shared_ptr<const File> m_file;
+};
+
+// One Slang module of a scene's shapes: a shape file, or a file one of them imports from its own folder.
+struct ShapeModule {
+    std::string name;
+    std::string path;
+    std::string source;
+};
+
+// The modules files need, each after the ones it imports: the files themselves and, read from disk, the files they
+// import from their own folders (import pointed_arch; beside the importing file is pointed_arch.slang). Imports
+// found nowhere there are the engine's (import sdf;). Throws ShapeError when two files share a module name or a
+// file imports itself through others.
+std::vector<ShapeModule> CollectShapeModules(const std::vector<SlangShape>& files);
+
+// One field of a shape's Params.
+struct ParamField {
+    enum class Type { Float, Int, Uint, Bone };
+    std::string name;
+    Type type = Type::Float;
+    uint32_t components = 1;  // 1 for a scalar or a Bone, 2 to 4 for a vector
+    uint32_t offset = 0;      // of its first value in the Object's span of the params buffer
+};
+
+// What reflection finds in a shape file: its struct and the fields of its Params, in the order they are declared,
+// which is the order of an Object's values in the params buffer (one 32-bit value per component).
+struct ShapeLayout {
+    std::string module;
+    std::string type;
+    std::vector<ParamField> fields;
+
+    uint32_t Size() const { return fields.empty() ? 0 : fields.back().offset + fields.back().components; }
+    bool Rigged() const;  // has a Bone field
+    const ParamField* Find(std::string_view name) const;
+};
+
+// An Object's values as they go into the params buffer: floats as their bits, a Bone as its joint's index in
+// skeleton. Throws ShapeError for a field without a value, a value for a field Params does not have, a value with
+// the wrong number of components, a Bone field that is not bound, or a joint the skeleton does not have.
+std::vector<uint32_t> PackParams(const ShapeLayout& layout, const ShapeParams& params, const BoneBindings& bones, const Skeleton* skeleton);

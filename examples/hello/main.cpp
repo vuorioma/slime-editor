@@ -21,9 +21,11 @@ int main(int argc, char** argv) {
     floor.collision = true;
     scene.Add(floor.At({0, -0.5f, 0}));
 
-    // A stone sphere melted into a red rounded box, from an object file with parameters. Slot numbers pick from the
-    // materials list when it is placed. Movable, as update changes its shape every frame (see below).
-    Object blob("Blob", ShapeFile::Load(ENGINE_ROOT_DIR "/content/shapes/blob.sdf"), {red, stone}, {{"radius", 0.6f}, {"blend", 0.2f}});
+    // A stone sphere melted into a red rounded box: a shape written in Slang, with the values of its Params. Slot
+    // numbers pick from the materials list when it is placed. Movable, as update changes its shape every frame
+    // (see below).
+    Object blob("Blob", SlangShape::Load(ENGINE_ROOT_DIR "/content/shapes/blob.slang"), {red, stone}, {{"radius", 0.6f}, {"blend", 0.2f}},
+                Aabb{{-0.8f, 0, -0.8f}, {0.8f, 1.9f, 0.8f}});
     blob.movable = true;
     uint32_t blobObject = scene.Add(blob.At({-1.5f, 0, 0}));
 
@@ -38,8 +40,9 @@ int main(int argc, char** argv) {
     scene.Add(lampPost.At({2.5f, 0, -2}));
     scene.AddPointLight({2.5f, Shapes::kLampPostBulbHeight, -2}, {2.2f, 1.6f, 1.0f}, 6, Shapes::kLampPostBulbRadius);
 
-    // A shape from an object file (core/ShapeFile.h). Edit and save the file while this runs, and the table changes.
-    Object table("Table", ShapeFile::Load(ENGINE_ROOT_DIR "/content/shapes/table.sdf"), {red, darkMetal});
+    // Another shape written in Slang (core/SlangShape.h). Edit and save the file while this runs, and the table changes.
+    Object table("Table", SlangShape::Load(ENGINE_ROOT_DIR "/content/shapes/table.slang"), {red, darkMetal}, {},
+                 Aabb{{-0.6f, 0, -0.35f}, {0.6f, 0.75f, 0.35f}});
     scene.Add(table.At({-2.5f, 0, -2}, 20));
 
     scene.AddCamera({0, 1.6f, 6}, {0, 0.8f, 0});
@@ -56,7 +59,7 @@ int main(int argc, char** argv) {
             frame.camera.yaw = angle;  // keeps the origin straight ahead
             frame.camera.pitch = Radians(-12);
         }
-        // The ball breathes. $radius is a live parameter, so this needs no compile.
+        // The ball breathes. radius is read from the params buffer, so this needs no compile.
         frame.scene.objects[blobObject].shape->params["radius"] = 0.6f + 0.15f * std::sin(2 * frame.time);
     };
 

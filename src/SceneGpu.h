@@ -18,16 +18,17 @@
 #include <string>
 #include <thread>
 
-// A Scene's data on the GPU: its shapes as the generated `scene` Slang module, buffers of
-// Objects, materials and point lights, with the base color textures the materials use, and the
-// Object BVH over the Objects' boxes, and the static Objects' sun visibility (cached in cacheDir).
+// A Scene's data on the GPU: buffers of Objects, materials and point lights, with the base color textures the
+// materials use, the values of the shapes' Params (laid out as layouts say, one per shape file: what reflection
+// found in it), and the Object BVH over the Objects' boxes, and the static Objects' sun visibility (cached in
+// cacheDir). The shapes themselves are the generated `scene` Slang module, which the Renderer adds.
 class SceneGpu {
 public:
     // With validateBvh, each BVH build is copied back and checked on the CPU (CheckBvh). progress is
     // called before each step with what it is, for the loading screen.
     void Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& samplerHeap, Uploader& uploader, PipelineCache& pipelines,
-              const Scene& scene, const std::string& textureDir, const std::string& cacheDir, bool validateBvh,
-              const std::function<void(const std::string&)>& progress);
+              const Scene& scene, const std::vector<ShapeLayout>& layouts, const std::string& textureDir, const std::string& cacheDir,
+              bool validateBvh, const std::function<void(const std::string&)>& progress);
 
     // Fills the environment and scene fields of the frame constants.
     void FillFrameConstants(FrameConstants& constants) const;
@@ -40,10 +41,13 @@ public:
     // Places a rigged Object as PlaceObject does, with its bones in pose (SamplePose in core/Rig.h). Call it
     // every frame: the pose before becomes last frame's, which the motion vectors are taken from.
     void PoseObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds, Pose pose);
-    // After the shapes changed (Scene::Rebuilt, Scene::RebuildLive): takes every Object's shape entry and live
-    // parameters, and the static Objects' new boxes, and with them the BVH's and the scene's. Movable Objects take
-    // theirs when next placed. Where the parameters' layout changed, the GPU must be done with the frames before.
-    void UpdateShapes(const Scene& scene);
+    // After the shape files changed: takes their new layouts, every Object's shape entry and values, and the static
+    // Objects' new boxes, and with them the BVH's and the scene's. Movable Objects take theirs when next placed.
+    // Where the layouts changed, the GPU must be done with the frames before.
+    void UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts);
+    // The values of an Object's Params changed: they reach the next frame. Throws ShapeError when they do not fit
+    // the shape's Params, and leaves the values from before.
+    void SetParams(uint32_t sceneObject, const Object& object);
     // Copies the placed Objects into the object table and the posed Objects' bones into the poses buffer,
     // through the upload ring.
     void WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring);
@@ -120,17 +124,18 @@ private:
     uint32_t m_lightCount = 0;
     uint32_t m_shapeCount = 0;
 
-    // The Objects' live parameters, each Object's values in its shape's layout order (LiveLayout::params).
-    // Returns whether the layout differs from the one m_params holds.
+    // The values of the Objects' shapes' Params, each Object's in its shape's layout order (PackParams). Returns
+    // whether the offsets differ from the ones m_params holds. Throws ShapeError for values that do not fit.
     bool LayOutParams(const Scene& scene);
+    std::vector<ShapeLayout> m_layouts;  // per shape file of the Scene
     ComPtr<ID3D12Resource> m_params;
     uint32_t m_paramsSrv = 0;
-    std::vector<float> m_paramsCpu;
+    std::vector<uint32_t> m_paramsCpu;
     std::vector<uint32_t> m_paramsOffset;  // per scene Object, its first value (kInvalidIndex: none)
     bool m_paramsChanged = false;          // since the last WriteMovedObjects
 
     // The rigged Objects' bones. Each has a span of the poses buffer: its joints' matrices for this frame, then
-    // as many for last frame (GpuBoneMatrix in Shared.h).
+    // as many for last frame, then as many for the rest pose, which stay (GpuBoneMatrix in Shared.h).
     struct RigSpan {
         uint32_t offset = 0;      // into the poses buffer
         uint32_t jointCount = 0;

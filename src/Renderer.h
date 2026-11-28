@@ -89,16 +89,18 @@ public:
         m_scene.PoseObject(sceneObject, world, bounds, pose);
     }
 
-    // Recompiles the shapes of scene, a Scene::Reloaded of the loaded one, on threads of their own; frames go on
-    // drawing the shapes from before until FinishReload. A reload asked for while one compiles waits for it.
+    // Compiles the shape files of scene, the loaded one with its files read again (Scene::ReloadFiles), on threads
+    // of their own; frames go on drawing the shapes from before until FinishReload. A reload asked for while one
+    // compiles waits for it. Throws ShapeError when the files cannot be put together (CollectShapeModules).
     void ReloadShapes(const Scene& scene);
     bool Reloading() const { return m_reloading.has_value(); }
-    // Call between frames. When a reload's compile is done, puts its code and the static Objects' new boxes in
-    // place and returns the Scene it was for; otherwise returns nothing.
-    std::optional<Scene> FinishReload();
-    // After the update function changed Objects' live parameters and their shapes were built again for them
-    // (Scene::RebuildLive): the values and the boxes for the next frame.
-    void UpdateShapes(const Scene& scene) { m_scene.UpdateShapes(scene); }
+    // Call between frames. When a reload's compile is done and it worked, puts its code, the Objects' values and
+    // the static Objects' new boxes in place and returns the Scene it was for. When it did not compile, or an
+    // Object's values no longer fit its shape's Params, error says why and the shapes from before stay. Otherwise
+    // returns nothing and leaves error empty.
+    std::optional<Scene> FinishReload(std::string& error);
+    // The update function changed the values of an Object's Params: they reach the next frame (SceneGpu::SetParams).
+    void SetParams(uint32_t sceneObject, const Object& object) { m_scene.SetParams(sceneObject, object); }
 
     const std::vector<GpuProfiler::Timing>& GpuTimings() const { return m_profiler.Timings(); }
     // The last rendered frame's inputs for a temporal upscaler.
@@ -160,8 +162,14 @@ private:
     Gui m_gui;
     LoadingScreen m_loadingScreen;
     SceneGpu m_scene;
-    std::optional<Scene> m_reloading;   // the Scene whose shapes compile now
-    std::optional<Scene> m_nextReload;  // and the one asked for since, which compiles next
+    // The Scene whose shapes compile now, with what reflection finds in its files (filled on the compile's thread),
+    // and the Scene asked for since, which compiles next.
+    struct Reload {
+        Scene scene;
+        std::shared_ptr<std::vector<ShapeLayout>> layouts;
+    };
+    std::optional<Reload> m_reloading;
+    std::optional<Scene> m_nextReload;
 
     // Written by the march pass and read by the present pass, at render size; the upscaled image at display size.
     struct RenderTarget {

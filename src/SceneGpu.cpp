@@ -37,8 +37,9 @@ constexpr D3D12_RESOURCE_STATES kSunVisibilityReadState = D3D12_RESOURCE_STATE_N
 }  // namespace
 
 void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& samplerHeap, Uploader& uploader,
-                    PipelineCache& pipelines, const Scene& scene, const std::string& textureDir, const std::string& cacheDir,
-                    bool validateBvh, const std::function<void(const std::string&)>& progress) {
+                    PipelineCache& pipelines, const Scene& scene, const std::vector<ShapeLayout>& layouts, const std::string& textureDir,
+                    const std::string& cacheDir, bool validateBvh, const std::function<void(const std::string&)>& progress) {
+    (void)pipelines;
     auto report = [&](const std::string& step) {
         if (progress) progress(step);
     };
@@ -48,12 +49,11 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_heap = &heap;
     m_uploader = &uploader;
     m_environment = scene.environment;
-    m_shapeCount = (uint32_t)scene.shapes.size();
+    m_shapeCount = (uint32_t)(scene.shapes.size() + scene.files.size());
+    m_layouts = layouts;
 
     std::vector<std::string> problems = scene.Validate();
     if (!problems.empty()) Fatal("Invalid scene: %s", problems[0].c_str());
-
-    pipelines.Compiler().AddSourceModule("scene", GenerateSceneModule(scene.shapes, scene.live));
 
     // The sky, whose sun a directional light in the scene replaces.
     report("Loading the sky...");
@@ -113,18 +113,20 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             gpu.boundsHalfSize = bounds.HalfSize();
             // The box the BVH build makes of the Object, with the same arithmetic.
             if (!object.movable) m_leafBounds.push_back(Aabb::FromCenter(gpu.boundsCenter, gpu.boundsHalfSize));
-            gpu.shape = object.shape->index;
+            gpu.shape = scene.ShapeIndex(*object.shape);
             gpu.materialsOffset = (uint32_t)objectMaterials.size();
-            gpu.poseOffset = gpu.previousPoseOffset = gpu.paramsOffset = kInvalidIndex;
+            gpu.poseOffset = gpu.previousPoseOffset = gpu.restPoseOffset = gpu.paramsOffset = kInvalidIndex;
             if (object.rig) {
-                // At rest until it is posed: identity matrices, for this frame and the last.
+                // At rest until it is posed: identity matrices, for this frame and the last. Then the rest pose.
                 RigSpan rig;
                 rig.offset = (uint32_t)poses.size();
                 rig.jointCount = (uint32_t)object.rig->asset->skeleton.joints.size();
                 rig.matrices.assign(2 * rig.jointCount, BoneMatrix(Transform{}));
                 poses.insert(poses.end(), rig.matrices.begin(), rig.matrices.end());
+                for (const Transform& rest : object.rig->asset->skeleton.RestWorld()) poses.push_back(BoneMatrix(rest));
                 gpu.poseOffset = rig.offset;
                 gpu.previousPoseOffset = rig.offset + rig.jointCount;
+                gpu.restPoseOffset = rig.offset + 2 * rig.jointCount;
                 m_rigIndex[i] = (uint32_t)m_rigs.size();
                 m_rigs.push_back(std::move(rig));
             }
@@ -154,7 +156,11 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     std::vector<uint32_t> staticObjects, movableObjects;
     for (uint32_t i = 0; i < m_objectCount; ++i) (i < m_bvhCount ? staticObjects : movableObjects).push_back(i);
     m_objectsCpu = objects;
-    LayOutParams(scene);
+    try {
+        LayOutParams(scene);
+    } catch (const ShapeError& error) {
+        Fatal("Invalid scene: %s", error.what());
+    }
     objects = m_objectsCpu;
     m_placed.assign(movableGpu.size(), false);
     m_placedBounds.assign(movableGpu.size(), Aabb{});
@@ -227,28 +233,47 @@ void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, const Aa
 
 bool SceneGpu::LayOutParams(const Scene& scene) {
     std::vector<uint32_t> before = m_paramsOffset;
-    m_paramsCpu.clear();
-    m_paramsOffset.assign(scene.objects.size(), kInvalidIndex);
+    std::vector<uint32_t> values, offsets(scene.objects.size(), kInvalidIndex);
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
-        if (!object.shape || m_gpuIndex[i] == kInvalidIndex) continue;
-        const LiveLayout& layout = scene.live[object.shape->index];
-        if (!layout.Empty()) {
-            m_paramsOffset[i] = (uint32_t)m_paramsCpu.size();
-            for (const std::string& param : layout.params) m_paramsCpu.push_back(object.shape->params.at(param));
+        if (!object.shape || !object.shape->file) continue;
+        std::vector<uint32_t> packed;
+        try {
+            packed = PackParams(m_layouts[object.shape->index], object.shape->params, object.shape->bones,
+                                object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
+        } catch (const ShapeError& error) {
+            throw ShapeError(std::format("{}: object {} ({}): {}", object.shape->file->Path(), i, object.name, error.what()));
         }
+        if (packed.empty()) continue;
+        offsets[i] = (uint32_t)values.size();
+        values.insert(values.end(), packed.begin(), packed.end());
+    }
+    m_paramsCpu = std::move(values);
+    m_paramsOffset = std::move(offsets);
+    for (size_t i = 0; i < scene.objects.size(); ++i) {
+        if (!scene.objects[i].shape || m_gpuIndex[i] == kInvalidIndex) continue;
         GpuObject& gpu = m_objectsCpu[m_gpuIndex[i]];
-        gpu.shape = object.shape->index;
+        gpu.shape = scene.ShapeIndex(*scene.objects[i].shape);
         gpu.paramsOffset = m_paramsOffset[i];
     }
     return m_paramsOffset != before;
 }
 
-void SceneGpu::UpdateShapes(const Scene& scene) {
+void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
+    if (!object.shape || !object.shape->file) return;
+    std::vector<uint32_t> packed = PackParams(m_layouts[object.shape->index], object.shape->params, object.shape->bones,
+                                              object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
+    if (packed.empty()) return;
+    std::copy(packed.begin(), packed.end(), m_paramsCpu.begin() + m_paramsOffset[sceneObject]);
+    m_paramsChanged = true;
+}
+
+void SceneGpu::UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts) {
+    m_layouts = layouts;
     // A new layout needs a buffer of its own; the frames before still read the old one.
     if (LayOutParams(scene)) m_paramsSrv = CreateStructuredBuffer(m_paramsCpu, m_params);
     else m_paramsChanged = true;
-    m_shapeCount = (uint32_t)scene.shapes.size();
+    m_shapeCount = (uint32_t)(scene.shapes.size() + scene.files.size());
     for (uint32_t index : m_gpuIndex)
         if (index != kInvalidIndex) m_movedObjects.push_back(index);
 
@@ -287,7 +312,7 @@ void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& rin
     }
 
     if (m_paramsChanged && !m_paramsCpu.empty()) {
-        uint64_t size = m_paramsCpu.size() * sizeof(float);
+        uint64_t size = m_paramsCpu.size() * sizeof(uint32_t);
         UploadRing::Allocation upload = ring.Allocate(size);
         memcpy(upload.cpu, m_paramsCpu.data(), size);
         Barriers().Transition(m_params.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
@@ -303,7 +328,7 @@ void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& rin
     for (RigSpan& rig : m_rigs) {
         if (!rig.changed) continue;
         rig.changed = false;
-        uint64_t size = rig.matrices.size() * sizeof(GpuBoneMatrix);
+        uint64_t size = rig.matrices.size() * sizeof(GpuBoneMatrix);  // this frame's and last frame's; the rest pose stays
         UploadRing::Allocation upload = ring.Allocate(size);
         memcpy(upload.cpu, rig.matrices.data(), size);
         cmd->CopyBufferRegion(m_poses.Get(), (uint64_t)rig.offset * sizeof(GpuBoneMatrix), upload.resource, upload.offset, size);

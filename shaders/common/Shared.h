@@ -64,7 +64,7 @@ struct FrameConstants {
     uint lightsIndex;     // StructuredBuffer<GpuLight>
     uint bvhNodesIndex;   // StructuredBuffer<GpuBvhNode>, the Object BVH over objectCount leaves
     uint posesIndex;      // StructuredBuffer<GpuBoneMatrix>, the rigged Objects' bones
-    uint paramsIndex;     // StructuredBuffer<float>, the Objects' live parameters
+    uint paramsIndex;     // StructuredBuffer<uint>, the values of the Objects' shapes' Params
 
     // Baked sun visibility and ambient occlusion distance of the static Objects (core/SunVisibility.h):
     // texture coordinates are (p - sunVisibilityOrigin) * sunVisibilityScale.
@@ -96,21 +96,22 @@ struct GpuObject {
     uint shape;
     float3 boundsHalfSize;
     uint materialsOffset;  // objectMaterials[materialsOffset + slot] is the material ID of a slot
-    // A rigged Object's bones in the poses buffer, one GpuBoneMatrix per joint: this frame's, and last frame's
-    // for motion vectors. kInvalidIndex for an Object without a rig.
+    // A rigged Object's bones in the poses buffer, one GpuBoneMatrix per joint: this frame's, last frame's for
+    // motion vectors, and the joints' rest poses. kInvalidIndex for an Object without a rig.
     uint poseOffset;
     uint previousPoseOffset;
-    // The values of the Object's live parameters (core/LiveParams.h) in the params buffer, in the order of its
-    // shape's live layout. kInvalidIndex for an Object without any.
+    // The values of the Params of the Object's shape (core/SlangShape.h) in the params buffer, in the order of
+    // the shape's layout. kInvalidIndex for an Object without any.
     uint paramsOffset;
-    uint pad1;
+    uint restPoseOffset;
 };
 SHARED_CHECK_SIZE(GpuObject, 80);
 
 // One bone of a rigged Object, as the rows of a 3x4 matrix in the Object's space. This frame's is the joint's
 // displacement from the rest pose, which moves the bone's parts (BoneTransform in shaders/sdf/modifiers.slang).
 // Last frame's maps a rest position to where the surface was, in the space the Object has this frame, so it
-// carries the Object's own movement too.
+// carries the Object's own movement too. A rest pose is the joint's own transform in the Object's space, where the
+// shape's parts are authored.
 struct GpuBoneMatrix {
     float4 row0;
     float4 row1;

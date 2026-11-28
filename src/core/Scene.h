@@ -3,10 +3,9 @@
 // A Scene: Objects in a hierarchy, stored as a flat array with parent indices.
 
 #include "core/Aabb.h"
-#include "core/LiveParams.h"
 #include "core/Rig.h"
 #include "core/Sdf.h"
-#include "core/ShapeFile.h"
+#include "core/SlangShape.h"
 #include "core/Transform.h"
 
 #include <optional>
@@ -33,14 +32,20 @@ struct Material {
 static constexpr uint32_t kMaxMaterials = 256;  // material IDs are 8-bit
 
 struct ShapeComponent {
+    // The shape built in C++. For a shape from a file, the box C++ gave as its bounds, which stands in for it
+    // wherever the CPU needs the shape (its bounds), until the GPU gives them (Slang.md, step 3).
     Shape shape;
     std::vector<uint32_t> materials;  // material ID per material slot of the shape
-    uint32_t index = 0;               // index into Scene::shapes, set by Scene::Add
-    // For a shape from an object file (core/ShapeFile.h): the file, and the values of its parameters. The update
-    // function may change them: a live parameter (core/LiveParams.h) takes effect the next frame, and any other
-    // compiles the shape again in the background. Empty for a shape built in C++.
-    std::optional<ShapeFile> source;
+    uint32_t index = 0;               // index into Scene::shapes, or into Scene::files for a shape from a file; set by Scene::Add
+    // For a shape written in Slang (core/SlangShape.h): its file, the values of its Params, and the joints its
+    // Bone fields follow in the Object's rig. The update function may change the values, which takes effect the
+    // next frame without a compile.
+    std::optional<SlangShape> file;
     ShapeParams params;
+    BoneBindings bones;
+
+    // The Bone field of the shape's Params follows the joint of this name in the Object's rig.
+    void Bind(std::string field, std::string joint) { bones[std::move(field)] = std::move(joint); }
 };
 
 struct LightComponent {
@@ -61,9 +66,9 @@ struct Object {
     Object() = default;
     // An Object showing shape, with a material ID per material slot of the shape. Place it with At.
     Object(std::string name, Shape shape, std::vector<uint32_t> materials = {});
-    // An Object showing the shape of an object file, built with params. The running program reloads it when
-    // the file changes.
-    Object(std::string name, const ShapeFile& file, std::vector<uint32_t> materials = {}, ShapeParams params = {});
+    // An Object showing a shape written in Slang, with the values of its Params. The running program compiles it
+    // again when the file changes. bounds is a box around the shape in its own space.
+    Object(std::string name, const SlangShape& file, std::vector<uint32_t> materials, ShapeParams params, const Aabb& bounds);
 
     // A copy at position, turned yawDegrees about +Y. Copies share the shape, so build an Object
     // once and place it many times.
@@ -97,10 +102,10 @@ struct Environment {
 
 class Scene {
 public:
-    // The placed shapes: one per distinct Shape, however many Objects use it. Filled by Add. Objects showing one
-    // object file share an entry while their live parameters are all that differ.
+    // The placed shapes: one per distinct Shape built in C++, however many Objects use it, and one per shape file,
+    // whatever the values its Objects give it. Filled by Add.
     std::vector<Shape> shapes;
-    std::vector<LiveLayout> live;  // per shape entry: its live parameters (empty for a shape built in C++)
+    std::vector<SlangShape> files;
     std::vector<Material> materials;
     std::vector<Object> objects;
     Environment environment;
@@ -125,25 +130,13 @@ public:
     // Empty when the Scene is consistent; otherwise one line per problem.
     std::vector<std::string> Validate() const;
 
-    // The object files the Objects' shapes come from, each once.
-    std::vector<std::string> ShapeFiles() const;
-    // A copy of the Scene with the shapes from file built again from its new contents, each with its Object's
-    // parameters. Throws ShapeFileError when they do not build, or leave the Scene inconsistent.
-    Scene Reloaded(const std::string& file, const ShapeFile& contents) const;
-    // A copy of the Scene with the shapes of these Objects (from object files) built again with their parameters as
-    // they are now, each in a shape entry it can share. Throws as Reloaded does.
-    Scene Rebuilt(const std::vector<uint32_t>& objectIndices) const;
-
-    // Whether an Object's parameters, set to what they are now from before, changed a compiled-in one, so its
-    // shape needs Rebuilt and a compile; otherwise only live ones changed, if any.
-    bool ChangesCode(uint32_t object, const ShapeParams& before) const;
-    // Builds an Object's shape again from its file and parameters, for its bounds and collision, when only live
-    // parameters changed. Throws ShapeFileError.
-    void RebuildLive(uint32_t object);
+    // The shape of an Object's component as the scene module numbers them: the shapes built in C++, then the files.
+    uint32_t ShapeIndex(const ShapeComponent& component) const { return component.file ? (uint32_t)shapes.size() + component.index : component.index; }
+    // The Slang modules of the shape files: each file and the files it imports from its folder (CollectShapeModules).
+    std::vector<ShapeModule> ShapeModules() const { return CollectShapeModules(files); }
+    // Reads every shape file again. Throws ShapeError when one cannot be read.
+    void ReloadFiles();
 
 private:
     uint32_t IndexOf(const ShapeComponent& component);
-    // The shape entry the Object at objectIndex shares, or a new one, for its shape from a file with this layout.
-    // Ignores the entry it is in now.
-    uint32_t EntryFor(uint32_t objectIndex, const LiveLayout& layout);
 };

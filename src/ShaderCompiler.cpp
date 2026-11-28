@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
+#include <format>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -14,8 +16,18 @@ namespace {
 // Bump when what goes into compiled code changes outside the hashed inputs (the session options below).
 constexpr uint64_t kShaderCacheVersion = 1;
 
+std::string Text(slang::IBlob* diagnostics) { return diagnostics ? (const char*)diagnostics->getBufferPointer() : ""; }
+
+// Warnings, when the step they come from worked.
 void PrintDiagnostics(slang::IBlob* diagnostics) {
     if (diagnostics) fprintf(stderr, "%s\n", (const char*)diagnostics->getBufferPointer());
+}
+
+// The step failed: its diagnostics are the error, under what it was.
+[[noreturn]] void Fail(const std::string& what, slang::IBlob* diagnostics) {
+    std::string text = Text(diagnostics);
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+    throw ShaderError(text.empty() ? what : what + "\n" + text);
 }
 
 double SecondsSince(std::chrono::steady_clock::time_point start) {
@@ -67,7 +79,7 @@ void ShaderCompiler::Init(const char* shaderDir, const std::string& cacheDir) {
 
 uint64_t ShaderCompiler::InputsHash(const Modules& modules) const {
     uint64_t hash = m_baseHash;
-    for (const auto& [name, source] : modules) hash = Fnv1a(source, Fnv1a(name, hash));
+    for (const Module& module : modules) hash = Fnv1a(module.source, Fnv1a(module.name, hash));
     return hash;
 }
 
@@ -91,24 +103,82 @@ ShaderCompiler::Session ShaderCompiler::CreateSession(const Modules& modules) co
     // Matches the row-major storage of float4x4 in core/Math.h.
     desc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
     if (SLANG_FAILED(s.global->createSession(desc, s.session.writeRef()))) Fatal("Failed to create Slang session");
-    for (const auto& [name, source] : modules) LoadSourceModule(s.session, name, source);
+    for (const Module& module : modules) LoadSourceModule(s.session, module);
     return s;
 }
 
-void ShaderCompiler::LoadSourceModule(slang::ISession* session, const std::string& moduleName, const std::string& source) const {
+void ShaderCompiler::LoadSourceModule(slang::ISession* session, const Module& module) const {
     Slang::ComPtr<slang::IBlob> diagnostics;
-    std::string path = moduleName + ".slang";
+    std::string path = module.path.empty() ? module.name + ".slang" : module.path;
     auto start = std::chrono::steady_clock::now();
-    slang::IModule* module = session->loadModuleFromSourceString(moduleName.c_str(), path.c_str(), source.c_str(), diagnostics.writeRef());
-    if (m_timing) printf("Timing: generated module %s (%zu bytes) loaded in %.2f s\n", moduleName.c_str(), source.size(), SecondsSince(start));
+    slang::IModule* loaded = session->loadModuleFromSourceString(module.name.c_str(), path.c_str(), module.source.c_str(), diagnostics.writeRef());
+    if (m_timing) printf("Timing: source module %s (%zu bytes) loaded in %.2f s\n", module.name.c_str(), module.source.size(), SecondsSince(start));
+    if (!loaded) Fail(std::format("{} does not compile", path), diagnostics);
     PrintDiagnostics(diagnostics);
-    if (!module) Fatal("Failed to load generated shader module '%s'", moduleName.c_str());
 }
 
-void ShaderCompiler::AddSourceModule(const char* moduleName, const std::string& source) {
-    LoadSourceModule(m_main.session, moduleName, source);
-    m_sourceModules.emplace_back(moduleName, source);
+void ShaderCompiler::AddSourceModule(const std::string& moduleName, const std::string& source, const std::string& path) {
+    Module module = {moduleName, source, path};
+    LoadSourceModule(m_main.session, module);
+    m_sourceModules.push_back(std::move(module));
     m_inputsHash = InputsHash(m_sourceModules);
+}
+
+ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::string& moduleName) {
+    Slang::ComPtr<slang::IBlob> diagnostics;
+    slang::IModule* module = session->loadModule(moduleName.c_str(), diagnostics.writeRef());
+    if (!module) Fail(std::format("the shape module {} is not loaded", moduleName), diagnostics);
+    std::string file = module->getFilePath() ? module->getFilePath() : moduleName + ".slang";
+
+    // The shape is the struct with a Params struct in it.
+    ShapeLayout layout;
+    layout.module = moduleName;
+    slang::DeclReflection* params = nullptr;
+    for (slang::DeclReflection* decl : module->getModuleReflection()->getChildren()) {
+        if (decl->getKind() != slang::DeclReflection::Kind::Struct) continue;
+        for (slang::DeclReflection* member : decl->getChildren()) {
+            if (member->getKind() != slang::DeclReflection::Kind::Struct || std::string(member->getName()) != "Params") continue;
+            if (params) throw ShaderError(std::format("{}: {} and {} both have Params: a file holds one shape", file, layout.type, decl->getName()));
+            layout.type = decl->getName();
+            params = member;
+        }
+    }
+    if (!params)
+        throw ShaderError(std::format("{}: no shape in the file: it needs a struct with Params, bounds and eval (IShape in sdf/core.slang)", file));
+
+    slang::TypeReflection* type = params->getType();
+    uint32_t offset = 0;
+    for (unsigned int i = 0; i < type->getFieldCount(); ++i) {
+        slang::VariableReflection* variable = type->getFieldByIndex(i);
+        slang::TypeReflection* fieldType = variable->getType();
+        ParamField field;
+        field.name = variable->getName();
+        field.offset = offset;
+        slang::TypeReflection* scalar = fieldType;
+        bool known = true;
+        if (fieldType->getKind() == slang::TypeReflection::Kind::Vector) {
+            field.components = (uint32_t)fieldType->getElementCount();
+            scalar = fieldType->getElementType();
+        }
+        if (fieldType->getKind() == slang::TypeReflection::Kind::Struct && std::string(fieldType->getName()) == "Bone") {
+            field.type = ParamField::Type::Bone;
+        } else if (scalar->getKind() == slang::TypeReflection::Kind::Scalar) {
+            switch (scalar->getScalarType()) {
+                case slang::TypeReflection::ScalarType::Float32: field.type = ParamField::Type::Float; break;
+                case slang::TypeReflection::ScalarType::Int32: field.type = ParamField::Type::Int; break;
+                case slang::TypeReflection::ScalarType::UInt32: field.type = ParamField::Type::Uint; break;
+                default: known = false;
+            }
+        } else {
+            known = false;
+        }
+        if (!known)
+            throw ShaderError(std::format("{}: '{}' of {}.Params is a {}: a field is a float, int, uint, float2, float3, float4 or Bone", file,
+                                          field.name, layout.type, fieldType->getName() ? fieldType->getName() : "type that cannot be set"));
+        offset += field.components;
+        layout.fields.push_back(std::move(field));
+    }
+    return layout;
 }
 
 std::string ShaderCompiler::CachePath(const char* moduleName, const char* entryPoint, uint64_t inputsHash) const {
@@ -147,17 +217,21 @@ std::vector<std::vector<uint8_t>> ShaderCompiler::CompileAll(const Entries& entr
     return CompileEntries(entries, m_sourceModules, m_inputsHash, m_main.session);
 }
 
-std::future<ShaderCompiler::Rebuilt> ShaderCompiler::StartRebuild(const std::string& moduleName, const std::string& source,
-                                                                  const Entries& entries) const {
-    Modules modules = m_sourceModules;
-    for (auto& [name, text] : modules)
-        if (name == moduleName) text = source;
-    return std::async(std::launch::async, [this, modules = std::move(modules), entries] {
+std::future<ShaderCompiler::Rebuilt> ShaderCompiler::StartRebuild(const Modules& files, const Generator& generate, const Entries& entries) const {
+    return std::async(std::launch::async, [this, files, generate, entries] {
         Rebuilt rebuilt;
-        rebuilt.modules = modules;
-        rebuilt.inputsHash = InputsHash(modules);
-        rebuilt.main = CreateSession(modules);
-        rebuilt.codes = CompileEntries(entries, modules, rebuilt.inputsHash, rebuilt.main.session);
+        try {
+            rebuilt.main = CreateSession(files);
+            rebuilt.modules = files;
+            for (Module& module : generate(rebuilt.main.session)) {
+                LoadSourceModule(rebuilt.main.session, module);
+                rebuilt.modules.push_back(std::move(module));
+            }
+            rebuilt.inputsHash = InputsHash(rebuilt.modules);
+            rebuilt.codes = CompileEntries(entries, rebuilt.modules, rebuilt.inputsHash, rebuilt.main.session);
+        } catch (const std::exception& error) {
+            rebuilt.error = error.what();
+        }
         return rebuilt;
     });
 }
@@ -196,12 +270,19 @@ std::vector<std::vector<uint8_t>> ShaderCompiler::CompileEntries(const Entries& 
         compile(missing[0], main);
     } else if (!missing.empty()) {
         std::vector<std::thread> threads;
-        for (size_t i : missing)
-            threads.emplace_back([&, i] {
-                Session session = CreateSession(modules);
-                compile(i, session.session);
+        std::vector<std::exception_ptr> errors(missing.size());
+        for (size_t m = 0; m < missing.size(); ++m)
+            threads.emplace_back([&, m] {
+                try {
+                    Session session = CreateSession(modules);
+                    compile(missing[m], session.session);
+                } catch (...) {
+                    errors[m] = std::current_exception();
+                }
             });
         for (std::thread& thread : threads) thread.join();
+        for (const std::exception_ptr& error : errors)
+            if (error) std::rethrow_exception(error);
     }
     return codes;
 }
@@ -212,30 +293,30 @@ std::vector<uint8_t> ShaderCompiler::CompileWith(slang::ISession* session, const
     auto start = std::chrono::steady_clock::now();
     slang::IModule* module = session->loadModule(moduleName, diagnostics.writeRef());
     double loaded = SecondsSince(start);
+    if (!module) Fail(std::format("the shader module {} does not compile", moduleName), diagnostics);
     PrintDiagnostics(diagnostics);
-    if (!module) Fatal("Failed to load shader module '%s'", moduleName);
 
     Slang::ComPtr<slang::IEntryPoint> entry;
     if (SLANG_FAILED(module->findEntryPointByName(entryPoint, entry.writeRef())))
-        Fatal("Entry point '%s' not found in '%s'", entryPoint, moduleName);
+        throw ShaderError(std::format("entry point {} not found in {}", entryPoint, moduleName));
 
     slang::IComponentType* components[] = {module, entry};
     Slang::ComPtr<slang::IComponentType> program;
     SlangResult result = session->createCompositeComponentType(components, 2, program.writeRef(), diagnostics.writeRef());
+    if (SLANG_FAILED(result)) Fail(std::format("{}:{} does not compose", moduleName, entryPoint), diagnostics);
     PrintDiagnostics(diagnostics);
-    if (SLANG_FAILED(result)) Fatal("Failed to compose '%s:%s'", moduleName, entryPoint);
 
     Slang::ComPtr<slang::IComponentType> linked;
     result = program->link(linked.writeRef(), diagnostics.writeRef());
+    if (SLANG_FAILED(result)) Fail(std::format("{}:{} does not link", moduleName, entryPoint), diagnostics);
     PrintDiagnostics(diagnostics);
-    if (SLANG_FAILED(result)) Fatal("Failed to link '%s:%s'", moduleName, entryPoint);
     double linkedAt = SecondsSince(start);
 
     // Specialization, Slang's IR passes, HLSL emission and DXC all happen here.
     Slang::ComPtr<slang::IBlob> code;
     result = linked->getEntryPointCode(0, 0, code.writeRef(), diagnostics.writeRef());
+    if (SLANG_FAILED(result)) Fail(std::format("{}:{} does not compile", moduleName, entryPoint), diagnostics);
     PrintDiagnostics(diagnostics);
-    if (SLANG_FAILED(result)) Fatal("Failed to compile '%s:%s'", moduleName, entryPoint);
     if (m_timing) {
         double generated = SecondsSince(start);
         // The same program as HLSL is Slang's share alone; the rest of the DXIL time is DXC. The HLSL is kept in

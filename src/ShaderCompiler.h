@@ -1,24 +1,41 @@
 #pragma once
 
 #include "Common.h"
+#include "core/SlangShape.h"
 
 #include <slang-com-ptr.h>
 #include <slang.h>
 
+#include <functional>
 #include <future>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
-// Compiles Slang modules from the shader directory to DXIL through the Slang C++ API.
+// A shader that does not compile: what holds Slang's diagnostics, with file, line and column.
+class ShaderError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+// Compiles Slang modules from the shader directory to DXIL through the Slang C++ API. Every compile throws
+// ShaderError when the code is wrong.
 //
 // With a cache directory, compiled code is kept there and reused while every input is the same:
-// the shader directory's files, the generated modules, the entry point and the Slang version. Any
+// the shader directory's files, the source modules, the entry point and the Slang version. Any
 // change to them compiles afresh.
 class ShaderCompiler {
 public:
     using Entries = std::vector<std::pair<std::string, std::string>>;  // (module, entry point)
-    using Modules = std::vector<std::pair<std::string, std::string>>;  // generated modules: (name, source)
+
+    // A module whose source the program gives: generated at run time (the scene module), or a shape file it read.
+    struct Module {
+        std::string name;
+        std::string source;
+        std::string path;  // what diagnostics call it; name.slang when empty
+    };
+    using Modules = std::vector<Module>;
 
     struct Session {
         Slang::ComPtr<slang::IGlobalSession> global;
@@ -28,9 +45,18 @@ public:
     // Without cacheDir, every Compile compiles.
     void Init(const char* shaderDir, const std::string& cacheDir = {});
 
-    // Adds a module whose source is generated at run time (e.g. the scene's shapes); other
-    // modules can then import it by name.
-    void AddSourceModule(const char* moduleName, const std::string& source);
+    // Adds a source module; other modules can then import it by name, so a module goes in after the ones it imports.
+    void AddSourceModule(const std::string& moduleName, const std::string& source, const std::string& path = {});
+
+    // What a shape file's module declares: its struct and the fields of its Params (see IShape in
+    // shaders/sdf/core.slang). The module must have been added.
+    ShapeLayout ReflectShape(const std::string& moduleName) const { return ReflectShape(m_main.session, moduleName); }
+    // Runs reflect with the session that holds the source modules added so far, and returns what it does.
+    template <class Reflect>
+    auto ReflectScene(const Reflect& reflect) const {
+        return reflect(m_main.session.get());
+    }
+    static ShapeLayout ReflectShape(slang::ISession* session, const std::string& moduleName);
 
     // Returns DXIL bytecode for one entry point of a module (e.g. "march/march", "csMain").
     std::vector<uint8_t> Compile(const char* moduleName, const char* entryPoint);
@@ -39,16 +65,20 @@ public:
     // thread of their own, with a Slang session of their own (a session is not thread-safe).
     std::vector<std::vector<uint8_t>> CompileAll(const Entries& entries);
 
-    // A compile of entries with the source of one generated module replaced, for when it changes while the program
-    // runs. StartRebuild runs it on threads of its own and leaves the compiler as it was, so the old code stays
-    // in use; Adopt then makes the new module the compiler's, for every later compile.
+    // A compile of entries with other source modules, for when the shapes change while the program runs: files,
+    // and then the modules generate makes from a session that holds them (it reflects the files there; it runs on
+    // the compile's thread). StartRebuild runs it on threads of its own and leaves the compiler as it was, so the
+    // old code stays in use; Adopt then makes the new modules the compiler's, for every later compile. A rebuild
+    // that failed has its error, which Adopt must not be given.
+    using Generator = std::function<Modules(slang::ISession* session)>;
     struct Rebuilt {
+        std::string error;  // empty when it compiled
         Modules modules;
         uint64_t inputsHash = 0;
         Session main;
         std::vector<std::vector<uint8_t>> codes;  // per entry
     };
-    std::future<Rebuilt> StartRebuild(const std::string& moduleName, const std::string& source, const Entries& entries) const;
+    std::future<Rebuilt> StartRebuild(const Modules& files, const Generator& generate, const Entries& entries) const;
     void Adopt(Rebuilt rebuilt);
 
     // With the environment variable ENGINE_SHADER_TIMING set, compiles skip the cache and run one at a time, and
@@ -56,14 +86,14 @@ public:
     bool Timing() const { return m_timing; }
 
 private:
-    // A session over the shader directory, with these generated modules.
+    // A session over the shader directory, with these source modules.
     Session CreateSession(const Modules& modules) const;
     // Every entry, from the cache or compiled: the first missing one with main, the others each on a thread with a
     // session of its own (a session is not thread-safe).
     std::vector<std::vector<uint8_t>> CompileEntries(const Entries& entries, const Modules& modules, uint64_t inputsHash,
                                                      slang::ISession* main) const;
     uint64_t InputsHash(const Modules& modules) const;
-    void LoadSourceModule(slang::ISession* session, const std::string& moduleName, const std::string& source) const;
+    void LoadSourceModule(slang::ISession* session, const Module& module) const;
     std::vector<uint8_t> CompileWith(slang::ISession* session, const char* moduleName, const char* entryPoint) const;
 
     // Where an entry point's code is cached, for these inputs; empty without a cache.
@@ -76,6 +106,6 @@ private:
     Modules m_sourceModules;
     std::string m_cacheDir;
     uint64_t m_baseHash = 0;    // the shader directory and the Slang version
-    uint64_t m_inputsHash = 0;  // and the generated modules so far
+    uint64_t m_inputsHash = 0;  // and the source modules so far
     bool m_timing = false;
 };

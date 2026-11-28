@@ -43,7 +43,12 @@ void PipelineCache::PrecompileCompute(const char* module, const std::vector<cons
     std::vector<std::pair<std::string, std::string>> missing;
     for (const char* entryPoint : entryPoints)
         if (!m_pipelines[std::string("cs:") + module + ":" + entryPoint]) missing.emplace_back(module, entryPoint);
-    std::vector<std::vector<uint8_t>> codes = m_compiler.CompileAll(missing);
+    std::vector<std::vector<uint8_t>> codes;
+    try {
+        codes = m_compiler.CompileAll(missing);
+    } catch (const ShaderError& error) {
+        Fatal("%s", error.what());
+    }
     for (size_t i = 0; i < missing.size(); ++i) {
         D3D12_COMPUTE_PIPELINE_STATE_DESC desc = {};
         desc.pRootSignature = m_rootSignature.Get();
@@ -56,13 +61,13 @@ void PipelineCache::PrecompileCompute(const char* module, const std::vector<cons
     }
 }
 
-void PipelineCache::StartRebuild(const char* generatedModule, const std::string& source, const char* module) {
+void PipelineCache::StartRebuild(const ShaderCompiler::Modules& files, const ShaderCompiler::Generator& generate, const char* module) {
     std::string prefix = std::string("cs:") + module + ":";
     m_rebuildEntries.clear();
     for (const auto& [key, pipeline] : m_pipelines)
         if (pipeline && key.starts_with(prefix)) m_rebuildEntries.emplace_back(module, key.substr(prefix.size()));
     // The pipelines are created on the compile's thread too, as creating one can take a second.
-    std::future<ShaderCompiler::Rebuilt> compile = m_compiler.StartRebuild(generatedModule, source, m_rebuildEntries);
+    std::future<ShaderCompiler::Rebuilt> compile = m_compiler.StartRebuild(files, generate, m_rebuildEntries);
     m_rebuild = std::async(std::launch::async, [this, compile = std::move(compile)]() mutable {
         Rebuild rebuild;
         rebuild.compiled = compile.get();
@@ -80,11 +85,13 @@ bool PipelineCache::RebuildReady() const {
     return m_rebuild.valid() && m_rebuild.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
 }
 
-void PipelineCache::FinishRebuild() {
+std::string PipelineCache::FinishRebuild() {
     Rebuild rebuild = m_rebuild.get();
+    if (!rebuild.compiled.error.empty()) return rebuild.compiled.error;
     for (size_t i = 0; i < m_rebuildEntries.size(); ++i)
         m_pipelines["cs:" + m_rebuildEntries[i].first + ":" + m_rebuildEntries[i].second] = rebuild.pipelines[i];
     m_compiler.Adopt(std::move(rebuild.compiled));
+    return {};
 }
 
 ID3D12PipelineState* PipelineCache::Graphics(const char* module, const char* vsEntry, const char* psEntry, DXGI_FORMAT rtvFormat) {
@@ -92,8 +99,13 @@ ID3D12PipelineState* PipelineCache::Graphics(const char* module, const char* vsE
     auto& pipeline = m_pipelines[key];
     if (pipeline) return pipeline.Get();
 
-    std::vector<uint8_t> vs = m_compiler.Compile(module, vsEntry);
-    std::vector<uint8_t> ps = m_compiler.Compile(module, psEntry);
+    std::vector<uint8_t> vs, ps;
+    try {
+        vs = m_compiler.Compile(module, vsEntry);
+        ps = m_compiler.Compile(module, psEntry);
+    } catch (const ShaderError& error) {
+        Fatal("%s", error.what());
+    }
 
     D3D12_GRAPHICS_PIPELINE_STATE_DESC desc = {};
     desc.pRootSignature = m_rootSignature.Get();

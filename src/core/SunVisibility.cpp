@@ -70,11 +70,17 @@ uint64_t SunVisibilityKey(const Scene& scene, float3 sunDirection, float voxelSi
     uint64_t hash = Hash(kSunVisibilityVersion, 0xCBF29CE484222325ull);
     hash = Hash(voxelSize, hash);
     hash = Hash(sunDirection, hash);
+    // The shape files by their text, and the text of what they import.
+    for (const ShapeModule& module : scene.ShapeModules()) hash = Fnv1a(module.source.data(), module.source.size(), hash);
     std::vector<Transform> world = scene.WorldTransforms();
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         if (!object.shape || !object.visible || object.movable) continue;
         hash = HashShape(object.shape->shape, hash);
+        if (object.shape->file) {
+            hash = Hash(object.shape->index, hash);
+            for (const auto& [name, value] : object.shape->params) hash = Hash(value, Fnv1a(name.data(), name.size(), hash));
+        }
         hash = Hash(world[i].position, hash);
         hash = Hash(world[i].rotation, hash);
         hash = Hash(world[i].scale, hash);

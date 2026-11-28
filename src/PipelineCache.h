@@ -30,13 +30,15 @@ public:
     // A pipeline without depth or blending that draws into one render target.
     ID3D12PipelineState* Graphics(const char* module, const char* vsEntry, const char* psEntry, DXGI_FORMAT rtvFormat);
 
-    // Recompiles the compute pipelines made so far from module, with the generated module generatedModule's
-    // source replaced, on threads of their own. The old pipelines stay in use until FinishRebuild.
-    void StartRebuild(const char* generatedModule, const std::string& source, const char* module);
+    // Recompiles the compute pipelines made so far from module, with other source modules (files and what generate
+    // makes from them: ShaderCompiler::StartRebuild), on threads of their own. The old pipelines stay in use until
+    // FinishRebuild.
+    void StartRebuild(const ShaderCompiler::Modules& files, const ShaderCompiler::Generator& generate, const char* module);
     bool Rebuilding() const { return m_rebuild.valid(); }
     bool RebuildReady() const;
-    // Once RebuildReady: puts the new pipelines in place of the old, which the GPU must be done with.
-    void FinishRebuild();
+    // Once RebuildReady: puts the new pipelines in place of the old, which the GPU must be done with. When the
+    // rebuild did not compile, returns its error and leaves the old ones.
+    std::string FinishRebuild();
 
 private:
     ID3D12Device* m_device = nullptr;

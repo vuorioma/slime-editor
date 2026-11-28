@@ -27,10 +27,10 @@ public struct BoneMatrix {
 }
 
 // What a shape needs of the Object being evaluated. Its bones: a span of the poses buffer for this frame, and one
-// for where the bones were last frame, for motion vectors. And its live parameters (sdfParam). A shape is shared
+// for where the bones were last frame, for motion vectors. And the values of its shape's Params. A shape is shared
 // by its Objects, so these are not part of it: the generated mapDist, mapMaterial and mapGradient bind them
-// (bindPose) before they evaluate a shape with bone parts or live numbers, and the nodes read the bound ones. At
-// rest (no pose) bone parts stay where they were authored.
+// (bindPose) before they evaluate a shape with bone parts or Params, which read the bound ones. At rest (no pose)
+// bone parts stay where they were authored.
 public struct Pose {
     public static const uint kNone = 0xFFFFFFFF;
 
@@ -38,7 +38,7 @@ public struct Pose {
     public uint offset;          // the Object's first bone in it
     public uint previousOffset;  // and the first of last frame's, which map rest positions to where the surface was
     public uint restOffset;      // and the first of the joints' rest poses in object space, where parts are authored
-    public uint params;          // descriptor heap index of a StructuredBuffer<float>, kNone without parameters
+    public uint params;          // descriptor heap index of a StructuredBuffer<uint>, the params buffer
     public uint paramsOffset;    // the Object's first value in it
 
     public static Pose rest() {
@@ -73,14 +73,6 @@ public struct Pose {
 // in the same statement that evaluates the shape, so no path to a bone part can miss it.
 static Pose s_boundPose;
 public void bindPose(Pose pose) { s_boundPose = pose; }
-
-// The value of live parameter i of the Object being evaluated, as generated code reads it (core/SdfCodegen.cpp).
-public float sdfParam(uint i) {
-    Pose pose = s_boundPose;
-    if (pose.params == Pose.kNone) return 0.0;
-    StructuredBuffer<float> values = ResourceDescriptorHeap[pose.params];
-    return values[pose.paramsOffset + i];
-}
 
 // A bone of the rig of the Object being evaluated, as a field of a shape's Params: C++ binds the field to a joint
 // by name (ShapeComponent::Bind). A part is authored where the joint is in the rest pose (rest) and follows the

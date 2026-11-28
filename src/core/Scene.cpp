@@ -37,9 +37,8 @@ uint32_t Scene::AddMaterial(Material material) {
 Object::Object(std::string name, Shape shape, std::vector<uint32_t> materials)
     : name(std::move(name)), shape(ShapeComponent{std::move(shape), std::move(materials)}) {}
 
-Object::Object(std::string name, const SlangShape& file, std::vector<uint32_t> materials, ShapeParams params, const Aabb& bounds)
-    : name(std::move(name)),
-      shape(ShapeComponent{Sdf::Box(bounds.max - bounds.min).Move(bounds.Center()), std::move(materials), 0, file, std::move(params)}) {}
+Object::Object(std::string name, const SlangShape& file, std::vector<uint32_t> materials, ShapeParams params)
+    : name(std::move(name)), shape(ShapeComponent{Sdf::Box(1, 1, 1), std::move(materials), 0, file, std::move(params)}) {}
 
 Object Object::At(float3 position, float yawDegrees) const {
     Object placed = *this;

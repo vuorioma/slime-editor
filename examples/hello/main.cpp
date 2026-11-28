@@ -24,8 +24,7 @@ int main(int argc, char** argv) {
     // A stone sphere melted into a red rounded box: a shape written in Slang, with the values of its Params. Slot
     // numbers pick from the materials list when it is placed. Movable, as update changes its shape every frame
     // (see below).
-    Object blob("Blob", SlangShape::Load(ENGINE_ROOT_DIR "/content/shapes/blob.slang"), {red, stone}, {{"radius", 0.6f}, {"blend", 0.2f}},
-                Aabb{{-0.8f, 0, -0.8f}, {0.8f, 1.9f, 0.8f}});
+    Object blob("Blob", SlangShape::Load(ENGINE_ROOT_DIR "/content/shapes/blob.slang"), {red, stone}, {{"radius", 0.6f}, {"blend", 0.2f}});
     blob.movable = true;
     uint32_t blobObject = scene.Add(blob.At({-1.5f, 0, 0}));
 
@@ -41,8 +40,7 @@ int main(int argc, char** argv) {
     scene.AddPointLight({2.5f, Shapes::kLampPostBulbHeight, -2}, {2.2f, 1.6f, 1.0f}, 6, Shapes::kLampPostBulbRadius);
 
     // Another shape written in Slang (core/SlangShape.h). Edit and save the file while this runs, and the table changes.
-    Object table("Table", SlangShape::Load(ENGINE_ROOT_DIR "/content/shapes/table.slang"), {red, darkMetal}, {},
-                 Aabb{{-0.6f, 0, -0.35f}, {0.6f, 0.75f, 0.35f}});
+    Object table("Table", SlangShape::Load(ENGINE_ROOT_DIR "/content/shapes/table.slang"), {red, darkMetal});
     scene.Add(table.At({-2.5f, 0, -2}, 20));
 
     scene.AddCamera({0, 1.6f, 6}, {0, 0.8f, 0});

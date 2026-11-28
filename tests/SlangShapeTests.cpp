@@ -182,6 +182,7 @@ TEST_CASE("the scene module reads each file's Params and calls its shape after t
     CHECK(source.find("    prm.size = float3(asfloat(values[at + 1]), asfloat(values[at + 2]), asfloat(values[at + 3]));") != std::string::npos);
     CHECK(source.find("    prm.steps = int2(asint(values[at + 5]), asint(values[at + 6]));") != std::string::npos);
     CHECK(source.find("    prm.hips.index = values[at + 7];") != std::string::npos);
+    CHECK(source.find("case 1: bindPose(pose); return Blob.bounds(loadParams1());") != std::string::npos);
 
     compiler.AddSourceModule("scene", source);
     compiler.AddSourceModule("scene_test", kSceneTestShader);
@@ -192,11 +193,10 @@ TEST_CASE("Objects of one shape file share its entry, whatever their values") {
     Scene scene;
     uint32_t material = scene.AddMaterial({});
     SlangShape blob = ContentShape("blob");
-    Aabb box = {{-1, 0, -1}, {1, 2, 1}};
-    uint32_t a = scene.Add(Object("A", blob, {material, material}, {{"radius", 0.6f}, {"blend", 0.2f}}, box));
-    uint32_t b = scene.Add(Object("B", ContentShape("blob"), {material, material}, {{"radius", 0.3f}, {"blend", 0.1f}}, box));
+    uint32_t a = scene.Add(Object("A", blob, {material, material}, {{"radius", 0.6f}, {"blend", 0.2f}}));
+    uint32_t b = scene.Add(Object("B", ContentShape("blob"), {material, material}, {{"radius", 0.3f}, {"blend", 0.1f}}));
     uint32_t sphere = scene.Add(Object("Sphere", Sdf::Sphere(1), {material}));
-    uint32_t table = scene.Add(Object("Table", ContentShape("table"), {material, material}, {}, box));
+    uint32_t table = scene.Add(Object("Table", ContentShape("table"), {material, material}, {}));
     CHECK(scene.files.size() == 2);
     CHECK(scene.shapes.size() == 1);
     CHECK(scene.objects[a].shape->index == scene.objects[b].shape->index);

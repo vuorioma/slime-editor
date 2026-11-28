@@ -7,6 +7,7 @@
 
 #include <DirectXPackedVector.h>
 
+#include <algorithm>
 #include <bit>
 #include <chrono>
 #include <filesystem>
@@ -34,12 +35,21 @@ constexpr uint32_t kSunBakeSlicesPerFrame = 8;
 // The sun visibility's state when shading reads it.
 constexpr D3D12_RESOURCE_STATES kSunVisibilityReadState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
+// The box around a shape's local box placed by world, with the arithmetic of Scene::WorldBounds.
+Aabb WorldBox(const Aabb& local, const Transform& world) { return local.Scale(world.scale).Rotate(world.rotation).Translate(world.position); }
+
+// The CPU learns a movable Object's local box a few frames after the GPU does, so the box it works with is grown
+// by this much of its size, plus a little, for what the shape may have grown since.
+constexpr float kLateBoundsGrowth = 0.1f;
+constexpr float kLateBoundsMargin = 0.05f;
+
+Aabb Grown(const Aabb& box) { return box.Expand(box.HalfSize() * kLateBoundsGrowth + float3{kLateBoundsMargin, kLateBoundsMargin, kLateBoundsMargin}); }
+
 }  // namespace
 
 void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& samplerHeap, Uploader& uploader,
                     PipelineCache& pipelines, const Scene& scene, const std::vector<ShapeLayout>& layouts, const std::string& textureDir,
                     const std::string& cacheDir, bool validateBvh, const std::function<void(const std::string&)>& progress) {
-    (void)pipelines;
     auto report = [&](const std::string& step) {
         if (progress) progress(step);
     };
@@ -51,6 +61,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_environment = scene.environment;
     m_shapeCount = (uint32_t)(scene.shapes.size() + scene.files.size());
     m_layouts = layouts;
+    m_firstFileShape = (uint32_t)scene.shapes.size();
 
     std::vector<std::string> problems = scene.Validate();
     if (!problems.empty()) Fatal("Invalid scene: %s", problems[0].c_str());
@@ -98,21 +109,22 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     std::vector<GpuLight> lights;
     std::vector<GpuBoneMatrix> poses;
     m_rigIndex.assign(scene.objects.size(), kInvalidIndex);
-    m_bounds = {{Aabb::kHuge, Aabb::kHuge, Aabb::kHuge}, {-Aabb::kHuge, -Aabb::kHuge, -Aabb::kHuge}};
+    m_fromFile.assign(nextMovable, false);
+    m_world.assign(nextMovable, Transform{});
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         const Transform& transform = world[i];
         if (object.shape && object.visible) {
+            // The box of a shape built in C++; a shape file's comes from the GPU (ComputeBounds).
             Aabb bounds = scene.WorldBounds(object, transform);
-            if (!object.movable) m_bounds = m_bounds.Union(bounds);  // movable Objects are added per frame, where placed
+            m_fromFile[m_gpuIndex[i]] = object.shape->file.has_value();
+            m_world[m_gpuIndex[i]] = transform;
             GpuObject gpu = {};
             gpu.position = transform.position;
             gpu.scale = transform.scale;
             gpu.rotation = {transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w};
             gpu.boundsCenter = bounds.Center();
             gpu.boundsHalfSize = bounds.HalfSize();
-            // The box the BVH build makes of the Object, with the same arithmetic.
-            if (!object.movable) m_leafBounds.push_back(Aabb::FromCenter(gpu.boundsCenter, gpu.boundsHalfSize));
             gpu.shape = scene.ShapeIndex(*object.shape);
             gpu.materialsOffset = (uint32_t)objectMaterials.size();
             gpu.poseOffset = gpu.previousPoseOffset = gpu.restPoseOffset = gpu.paramsOffset = kInvalidIndex;
@@ -165,9 +177,13 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_placed.assign(movableGpu.size(), false);
     m_placedBounds.assign(movableGpu.size(), Aabb{});
     m_lightCount = (uint32_t)lights.size();
-    if (objects.empty()) m_bounds = {};
 
-    m_objectsSrv = CreateStructuredBuffer(objects, m_objects);
+    m_objectsSrv = CreateStructuredBuffer(objects, m_objects, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+    m_objectsUav = m_heap->Allocate();
+    CreateStructuredUav(m_device, m_objects.Get(), std::max(m_objectCount, 1u), sizeof(GpuObject), m_heap->Cpu(m_objectsUav));
+    m_localBoundsUav = CreateUavBuffer(m_objectCount, sizeof(GpuLocalBounds), m_localBoundsBuffer);
+    m_localBoundsReadback = CreateBuffer(m_device, (uint64_t)std::max(m_objectCount, 1u) * sizeof(GpuLocalBounds), D3D12_HEAP_TYPE_READBACK);
+    m_localBounds.assign(m_objectCount, Aabb{});
     m_objectMaterialsSrv = CreateStructuredBuffer(objectMaterials, m_objectMaterials);
     m_materialsSrv = CreateStructuredBuffer(materials, m_materials);
     m_lightsSrv = CreateStructuredBuffer(lights, m_lights);
@@ -177,6 +193,8 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_movableObjectsSrv = CreateStructuredBuffer(movableObjects, m_movableObjects);
     m_staticObjectCount = (uint32_t)staticObjects.size();
     m_movableObjectCount = (uint32_t)movableObjects.size();
+    report("Measuring the shapes...");
+    ComputeBounds(pipelines);
     CreateBvhBuffers();
     InitSunVisibility(scene, cacheDir, progress);
 
@@ -191,13 +209,15 @@ void SceneGpu::PlaceObject(uint32_t sceneObject, const Transform& world, const A
     gpu.position = world.position;
     gpu.scale = world.scale;
     gpu.rotation = {world.rotation.x, world.rotation.y, world.rotation.z, world.rotation.w};
-    gpu.boundsCenter = bounds.Center();
-    gpu.boundsHalfSize = bounds.HalfSize();
+    // A shape file's box is the GPU's to give: the bounds pass writes it into the frame's entry, and the CPU works
+    // with the last one it read back, placed where the Object is now.
+    Aabb box = m_fromFile[index] ? Grown(WorldBox(m_localBounds[index], world)) : bounds;
+    gpu.boundsCenter = box.Center();
+    gpu.boundsHalfSize = box.HalfSize();
+    m_world[index] = world;
     m_movedObjects.push_back(index);
-    if (index >= m_bvhCount) {
-        m_placed[index - m_bvhCount] = true;
-        m_placedBounds[index - m_bvhCount] = bounds;
-    }
+    m_placed[index - m_bvhCount] = true;
+    m_placedBounds[index - m_bvhCount] = box;
 }
 
 void SceneGpu::HideObject(uint32_t sceneObject) {
@@ -266,36 +286,131 @@ void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
     if (packed.empty()) return;
     std::copy(packed.begin(), packed.end(), m_paramsCpu.begin() + m_paramsOffset[sceneObject]);
     m_paramsChanged = true;
+    // A static Object's box, and the BVH with it, follow before the next frame. A movable one's is measured every frame.
+    uint32_t index = m_gpuIndex[sceneObject];
+    if (index != kInvalidIndex && index < m_bvhCount) m_boundsStale = true;
 }
 
-void SceneGpu::UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts) {
+void SceneGpu::UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts, PipelineCache& pipelines) {
     m_layouts = layouts;
+    m_firstFileShape = (uint32_t)scene.shapes.size();
+    m_firstFileShape = (uint32_t)scene.shapes.size();
     // A new layout needs a buffer of its own; the frames before still read the old one.
     if (LayOutParams(scene)) m_paramsSrv = CreateStructuredBuffer(m_paramsCpu, m_params);
     else m_paramsChanged = true;
     m_shapeCount = (uint32_t)(scene.shapes.size() + scene.files.size());
-    for (uint32_t index : m_gpuIndex)
-        if (index != kInvalidIndex) m_movedObjects.push_back(index);
+    ComputeBounds(pipelines);
+}
 
-    std::vector<Transform> world = scene.WorldTransforms();
+void SceneGpu::RebuildStaticBounds() {
     m_leafBounds.clear();
     m_bounds = {{Aabb::kHuge, Aabb::kHuge, Aabb::kHuge}, {-Aabb::kHuge, -Aabb::kHuge, -Aabb::kHuge}};
-    // In Object order, which is the order of the static entries and of their leaves (see Init).
-    for (size_t i = 0; i < scene.objects.size(); ++i) {
-        const Object& object = scene.objects[i];
-        if (!object.shape || !object.visible || object.movable) continue;
-        Aabb bounds = scene.WorldBounds(object, world[i]);
-        m_bounds = m_bounds.Union(bounds);
-        GpuObject& gpu = m_objectsCpu[m_gpuIndex[i]];
-        gpu.boundsCenter = bounds.Center();
-        gpu.boundsHalfSize = bounds.HalfSize();
-        m_leafBounds.push_back(Aabb::FromCenter(gpu.boundsCenter, gpu.boundsHalfSize));
+    for (uint32_t i = 0; i < m_bvhCount; ++i) {
+        // The box the BVH build makes of the Object, with the same arithmetic.
+        Aabb box = Aabb::FromCenter(m_objectsCpu[i].boundsCenter, m_objectsCpu[i].boundsHalfSize);
+        m_leafBounds.push_back(box);
+        m_bounds = m_bounds.Union(box);
     }
     if (m_objectCount == 0) m_bounds = {};
     MortonFrame frame = MortonFrameOf(m_leafBounds);
     m_bvhBuild.centerMin = frame.min;
     m_bvhBuild.centerScale = frame.scale;
     m_bvhDirty = true;
+}
+
+void SceneGpu::DispatchBounds(ID3D12GraphicsCommandList* cmd, ID3D12PipelineState* pipeline, uint32_t first, uint32_t count) {
+    Barriers()
+        .Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
+        .Transition(m_localBoundsBuffer.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
+        .Flush(cmd);
+    BoundsConstants pass = {};
+    pass.objectsIndex = m_objectsUav;
+    pass.localBoundsIndex = m_localBoundsUav;
+    pass.posesIndex = m_posesSrv;
+    pass.paramsIndex = m_paramsSrv;
+    pass.first = first;
+    pass.count = count;
+    pass.firstFileShape = m_firstFileShape;
+    cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
+    cmd->SetPipelineState(pipeline);
+    cmd->Dispatch((count + 63) / 64, 1, 1);
+    Barriers()
+        .Transition(m_objects.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON)
+        .Transition(m_localBoundsBuffer.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE)
+        .Flush(cmd);
+}
+
+void SceneGpu::ReadLocalBounds(ID3D12Resource* readback, uint32_t first, uint32_t count) {
+    GpuLocalBounds* boxes = nullptr;
+    D3D12_RANGE range = {0, (SIZE_T)count * sizeof(GpuLocalBounds)};
+    CHECK_HR(readback->Map(0, &range, (void**)&boxes));
+    for (uint32_t i = 0; i < count; ++i)
+        if (m_fromFile[first + i]) m_localBounds[first + i] = {boxes[i].lo, boxes[i].hi};
+    D3D12_RANGE noWrite = {};
+    readback->Unmap(0, &noWrite);
+}
+
+void SceneGpu::ComputeBounds(PipelineCache& pipelines) {
+    m_boundsStale = false;
+    bool anyFile = std::find(m_fromFile.begin(), m_fromFile.end(), true) != m_fromFile.end();
+    if (anyFile) {
+        // The pass reads each Object's entry and values as they are now.
+        m_uploader->UploadBuffer(m_objects.Get(), m_objectsCpu.data(), m_objectsCpu.size() * sizeof(GpuObject));
+        if (!m_paramsCpu.empty()) m_uploader->UploadBuffer(m_params.Get(), m_paramsCpu.data(), m_paramsCpu.size() * sizeof(uint32_t));
+        m_paramsChanged = false;
+        ID3D12PipelineState* pipeline = pipelines.Compute("accel/bounds", "csMain");
+        m_uploader->Run([&](ID3D12GraphicsCommandList* cmd) {
+            ID3D12DescriptorHeap* heaps[] = {m_heap->Get(), m_samplerHeap->Get()};
+            cmd->SetDescriptorHeaps(2, heaps);
+            cmd->SetComputeRootSignature(pipelines.RootSignature());
+            DispatchBounds(cmd, pipeline, 0, m_objectCount);
+            cmd->CopyBufferRegion(m_localBoundsReadback.Get(), 0, m_localBoundsBuffer.Get(), 0, (uint64_t)m_objectCount * sizeof(GpuLocalBounds));
+        });
+        ReadLocalBounds(m_localBoundsReadback.Get(), 0, m_objectCount);
+
+        // The static Objects' boxes in the world are the CPU's: the BVH is checked against them. A movable Object's
+        // is the GPU's every frame, and this one serves until then.
+        for (uint32_t i = 0; i < m_objectCount; ++i) {
+            if (!m_fromFile[i]) continue;
+            Aabb box = WorldBox(m_localBounds[i], m_world[i]);
+            if (i >= m_bvhCount) {
+                box = Grown(box);
+                m_placedBounds[i - m_bvhCount] = box;
+            }
+            m_objectsCpu[i].boundsCenter = box.Center();
+            m_objectsCpu[i].boundsHalfSize = box.HalfSize();
+        }
+    }
+    if (m_objectCount > 0) m_uploader->UploadBuffer(m_objects.Get(), m_objectsCpu.data(), m_objectsCpu.size() * sizeof(GpuObject));
+    RebuildStaticBounds();
+}
+
+void SceneGpu::RecordMovableBounds(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler, uint32_t frameSlot) {
+    uint32_t movable = m_objectCount - m_bvhCount;
+    if (std::find(m_fromFile.begin() + m_bvhCount, m_fromFile.end(), true) == m_fromFile.end()) return;
+    GpuScope scope(profiler, cmd, "Bounds");
+    DispatchBounds(cmd, pipelines.Compute("accel/bounds", "csMain"), m_bvhCount, movable);
+
+    // Copied back for the CPU, which reads it once this frame is done on the GPU (ReadMovableBounds).
+    if (frameSlot >= m_movableReadback.size()) m_movableReadback.resize(frameSlot + 1);
+    MovableReadback& readback = m_movableReadback[frameSlot];
+    if (!readback.buffer) readback.buffer = CreateBuffer(m_device, (uint64_t)movable * sizeof(GpuLocalBounds), D3D12_HEAP_TYPE_READBACK);
+    cmd->CopyBufferRegion(readback.buffer.Get(), 0, m_localBoundsBuffer.Get(), (uint64_t)m_bvhCount * sizeof(GpuLocalBounds),
+                          (uint64_t)movable * sizeof(GpuLocalBounds));
+    readback.written = true;
+    Barriers().Transition(m_localBoundsBuffer.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON).Flush(cmd);
+}
+
+void SceneGpu::ReadMovableBounds(uint32_t frameSlot) {
+    if (frameSlot >= m_movableReadback.size() || !m_movableReadback[frameSlot].written) return;
+    m_movableReadback[frameSlot].written = false;
+    ReadLocalBounds(m_movableReadback[frameSlot].buffer.Get(), m_bvhCount, m_objectCount - m_bvhCount);
+}
+
+Aabb SceneGpu::WorldBounds(uint32_t sceneObject) const {
+    uint32_t index = sceneObject < m_gpuIndex.size() ? m_gpuIndex[sceneObject] : kInvalidIndex;
+    if (index == kInvalidIndex) return {};
+    return Aabb::FromCenter(m_objectsCpu[index].boundsCenter, m_objectsCpu[index].boundsHalfSize);
 }
 
 void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring) {
@@ -337,11 +452,11 @@ void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& rin
 }
 
 template <class T>
-uint32_t SceneGpu::CreateStructuredBuffer(const std::vector<T>& elements, ComPtr<ID3D12Resource>& buffer) {
+uint32_t SceneGpu::CreateStructuredBuffer(const std::vector<T>& elements, ComPtr<ID3D12Resource>& buffer, D3D12_RESOURCE_FLAGS flags) {
     std::vector<T> data = elements;
     if (data.empty()) data.push_back(T{});
     uint64_t size = data.size() * sizeof(T);
-    buffer = CreateBuffer(m_device, size, D3D12_HEAP_TYPE_DEFAULT);
+    buffer = CreateBuffer(m_device, size, D3D12_HEAP_TYPE_DEFAULT, flags);
     m_uploader->UploadBuffer(buffer.Get(), data.data(), size);
     uint32_t srv = m_heap->Allocate();
     CreateStructuredSrv(m_device, buffer.Get(), (uint32_t)data.size(), sizeof(T), m_heap->Cpu(srv));
@@ -441,6 +556,13 @@ void SceneGpu::CheckBvh() {
     printf("BVH: %zu nodes over %u objects, checked\n", nodes.size(), m_bvhCount);
 }
 
+Aabb SceneGpu::FiniteStaticBounds() const {
+    Aabb bounds = {{Aabb::kHuge, Aabb::kHuge, Aabb::kHuge}, {-Aabb::kHuge, -Aabb::kHuge, -Aabb::kHuge}};
+    for (const Aabb& box : m_leafBounds)
+        if (box.IsFinite()) bounds = bounds.Union(box);
+    return bounds;
+}
+
 void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir, const std::function<void(const std::string&)>& progress) {
     auto report = [&](const std::string& step) {
         if (progress) progress(step);
@@ -451,7 +573,7 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
     // allocation itself fits.
     SunVisibilityGrid grid;
     for (uint64_t budget = kSunVisibilityMaxBytes;;) {
-        grid = SunVisibilityGridWithin(StaticBounds(scene), kSunVisibilityVoxelSize, budget);
+        grid = SunVisibilityGridWithin(FiniteStaticBounds(), kSunVisibilityVoxelSize, budget);
         D3D12_RESOURCE_DESC desc = {};
         desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
         desc.Width = grid.size.x;

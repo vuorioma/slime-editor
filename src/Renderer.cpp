@@ -115,7 +115,8 @@ void Renderer::ReloadShapes(const Scene& scene) {
         *layouts = ReflectLayouts(session, scene);
         return ShaderCompiler::Modules{{"scene", GenerateSceneModule(scene.shapes, *layouts), {}}};
     };
-    m_pipelines.StartRebuild(FileModules(scene), generate, "march/march");
+    // Every pass that the scene module is compiled into.
+    m_pipelines.StartRebuild(FileModules(scene), generate, {"march/march", "accel/bounds"});
     m_reloading = std::move(reload);
 }
 
@@ -127,7 +128,7 @@ std::optional<Scene> Renderer::FinishReload(std::string& error) {
     error = m_pipelines.FinishRebuild();
     std::optional<Scene> done;
     if (error.empty()) {
-        m_scene.UpdateShapes(m_reloading->scene, *m_reloading->layouts);
+        m_scene.UpdateShapes(m_reloading->scene, *m_reloading->layouts, m_pipelines);
         done = std::move(m_reloading->scene);
     }
     m_reloading.reset();
@@ -385,6 +386,7 @@ void Renderer::BeginFrame() {
 
     // This frame signals m_fenceValue + 1 when it is submitted.
     m_srvHeap.BeginFrame(m_fenceValue + 1, m_fence->GetCompletedValue());
+    m_scene.ReadMovableBounds(m_frameIndex);
     m_uploadRing.BeginFrame(m_frameIndex);
     m_profiler.BeginFrame(m_frameIndex);
     m_gui.NewFrame();
@@ -393,6 +395,12 @@ void Renderer::BeginFrame() {
 void Renderer::Render(const FrameView& view) {
     // The upscaler settings changed in the UI last frame.
     if (settings.upscaler != m_appliedUpscaler || settings.quality != m_appliedQuality) ConfigureUpscaler();
+
+    // The values of a static Object's Params changed: its box and the BVH follow before the frame.
+    if (m_scene.BoundsStale()) {
+        WaitForGpu();
+        m_scene.ComputeBounds(m_pipelines);
+    }
 
     Frame& frame = m_frames[m_frameIndex];
     CHECK_HR(frame.allocator->Reset());
@@ -437,6 +445,7 @@ void Renderer::Render(const FrameView& view) {
         GpuScope frameScope(m_profiler, m_cmd.Get(), "Frame");
 
         m_scene.WriteMovedObjects(m_cmd.Get(), m_uploadRing);
+        m_scene.RecordMovableBounds(m_cmd.Get(), m_pipelines, m_profiler, m_frameIndex);
         m_scene.BuildBvh(m_cmd.Get(), m_pipelines, m_profiler);
         bakeCopied = m_scene.ContinueBake(m_cmd.Get(), m_pipelines, m_profiler);
 

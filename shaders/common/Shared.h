@@ -141,6 +141,28 @@ SHARED_CHECK_SIZE(GpuLight, 32);
 
 // --- Acceleration (shaders/accel/) -------------------------------------------
 
+// The box of an Object's shape in the shape's own space, as its bounds function gives it (shaders/accel/bounds.slang).
+struct GpuLocalBounds {
+    float3 lo;
+    uint pad0;
+    float3 hi;
+    uint pad1;
+};
+SHARED_CHECK_SIZE(GpuLocalBounds, 32);
+
+// The bounds pass: the Objects first to first + count of the object table.
+struct BoundsConstants {
+    uint objectsIndex;      // RWStructuredBuffer<GpuObject>: the pass writes boundsCenter and boundsHalfSize
+    uint localBoundsIndex;  // RWStructuredBuffer<GpuLocalBounds>, one per Object
+    uint posesIndex;        // StructuredBuffer<GpuBoneMatrix>, as in FrameConstants
+    uint paramsIndex;       // StructuredBuffer<uint>, as in FrameConstants
+    uint first;
+    uint count;
+    uint firstFileShape;    // the shapes before this one are built in C++, and their Objects are left alone
+    uint pad0;
+};
+SHARED_CHECK_SIZE(BoundsConstants, 32);
+
 // The Object BVH (TLAS): objectCount - 1 internal nodes, then objectCount leaves. Node 0 is the
 // root (a leaf when there is one Object). An internal node's left and right are node indices; a
 // leaf's left is its Object and its right is kInvalidIndex.

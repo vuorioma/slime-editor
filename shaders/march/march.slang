@@ -241,7 +241,7 @@ float objectsDistance(float3 p, uint source, RayList rays, out uint nearest) {
         // The next candidate: from the BVH, the next leaf whose box may hold something nearer than
         // the best; otherwise the list's next entry.
         uint candidate = kInvalidIndex;
-        GpuObject o;
+        GpuObject o = {};
         if (bvh) {
             while (candidate == kInvalidIndex) {
                 while (!haveNode && stackSize > 0) {

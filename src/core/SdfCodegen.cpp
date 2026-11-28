@@ -282,5 +282,13 @@ std::string GenerateSceneModule(const std::vector<Shape>& shapes, const std::vec
     source += "\npublic SdfGrad mapGradient(uint shape, float3 p, Pose pose) {\n    switch (shape) {\n";
     source += cases("SdfGrad", "return ", ";");
     source += "    }\n    return SdfGrad.leafGrad(kSdfFar, float3(0, 1, 0), 0, SurfaceUv.none());\n}\n";
+
+    // The boxes of the shapes built in C++ come from the CPU.
+    source += "\npublic Aabb mapBounds(uint shape, Pose pose) {\n    switch (shape) {\n";
+    for (size_t i = 0; i < files.size(); ++i) {
+        size_t shape = shapes.size() + i;
+        source += std::format("    case {}: bindPose(pose); return {}.bounds(loadParams{}());\n", shape, files[i].type, shape);
+    }
+    source += "    }\n    return Aabb(float3(0.0), float3(0.0));\n}\n";
     return source;
 }

@@ -61,11 +61,14 @@ void PipelineCache::PrecompileCompute(const char* module, const std::vector<cons
     }
 }
 
-void PipelineCache::StartRebuild(const ShaderCompiler::Modules& files, const ShaderCompiler::Generator& generate, const char* module) {
-    std::string prefix = std::string("cs:") + module + ":";
+void PipelineCache::StartRebuild(const ShaderCompiler::Modules& files, const ShaderCompiler::Generator& generate,
+                                 const std::vector<std::string>& modules) {
     m_rebuildEntries.clear();
-    for (const auto& [key, pipeline] : m_pipelines)
-        if (pipeline && key.starts_with(prefix)) m_rebuildEntries.emplace_back(module, key.substr(prefix.size()));
+    for (const std::string& module : modules) {
+        std::string prefix = "cs:" + module + ":";
+        for (const auto& [key, pipeline] : m_pipelines)
+            if (pipeline && key.starts_with(prefix)) m_rebuildEntries.emplace_back(module, key.substr(prefix.size()));
+    }
     // The pipelines are created on the compile's thread too, as creating one can take a second.
     std::future<ShaderCompiler::Rebuilt> compile = m_compiler.StartRebuild(files, generate, m_rebuildEntries);
     m_rebuild = std::async(std::launch::async, [this, compile = std::move(compile)]() mutable {

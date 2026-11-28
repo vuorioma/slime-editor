@@ -28,6 +28,7 @@ SdfSlang GenerateSdfSlang(const Shape& shape, const std::string& aliasPrefix = {
 //   float mapDist(uint shape, float3 p, Pose pose);
 //   float mapMaterial(uint shape, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion);  // m holds material slots
 //   SdfGrad mapGradient(uint shape, float3 p, Pose pose);
+//   Aabb mapBounds(uint shape, Pose pose);  // a shape file's box in its own space, from its bounds function
 // which pick the shape with a switch. pose places the shape's bone parts and holds the Object's Params (Pose in
 // shaders/sdf/core.slang), and motion is where the surface was last frame, relative to p. Objects of one file
 // share its case, whatever their values.

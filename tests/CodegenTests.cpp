@@ -136,6 +136,7 @@ TEST_CASE("the acceleration, bake and march passes compile through Slang to DXIL
         CHECK(compiler.Compile("accel/bvh", entry.c_str()).size() > 0);
     }
     CHECK(compiler.Compile("accel/tiles", "csMain").size() > 0);
+    CHECK(compiler.Compile("accel/bounds", "csMain").size() > 0);
     CHECK(compiler.Compile("march/march", "csMain").size() > 0);
     CHECK(compiler.Compile("march/march", "csTileDepth").size() > 0);
     CHECK(compiler.Compile("march/march", "csBakeSunVisibility").size() > 0);

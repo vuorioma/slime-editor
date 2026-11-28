@@ -32,8 +32,8 @@ struct Material {
 static constexpr uint32_t kMaxMaterials = 256;  // material IDs are 8-bit
 
 struct ShapeComponent {
-    // The shape built in C++. For a shape from a file, the box C++ gave as its bounds, which stands in for it
-    // wherever the CPU needs the shape (its bounds), until the GPU gives them (Slang.md, step 3).
+    // The shape built in C++. For a shape from a file, a unit box that stands in for it where the CPU still asks
+    // for a shape; its bounds come from the GPU (SceneGpu::WorldBounds).
     Shape shape;
     std::vector<uint32_t> materials;  // material ID per material slot of the shape
     uint32_t index = 0;               // index into Scene::shapes, or into Scene::files for a shape from a file; set by Scene::Add
@@ -67,8 +67,8 @@ struct Object {
     // An Object showing shape, with a material ID per material slot of the shape. Place it with At.
     Object(std::string name, Shape shape, std::vector<uint32_t> materials = {});
     // An Object showing a shape written in Slang, with the values of its Params. The running program compiles it
-    // again when the file changes. bounds is a box around the shape in its own space.
-    Object(std::string name, const SlangShape& file, std::vector<uint32_t> materials, ShapeParams params, const Aabb& bounds);
+    // again when the file changes.
+    Object(std::string name, const SlangShape& file, std::vector<uint32_t> materials = {}, ShapeParams params = {});
 
     // A copy at position, turned yawDegrees about +Y. Copies share the shape, so build an Object
     // once and place it many times.
@@ -123,8 +123,8 @@ public:
     // World transform of every Object, in Object order.
     std::vector<Transform> WorldTransforms() const;
 
-    // World-space box around an Object's shape, given its world transform. For a rigged Object it holds every
-    // pose of the rig's current clip.
+    // World-space box around the shape of an Object built in C++, given its world transform. For a rigged Object it
+    // holds every pose of the rig's current clip. A shape file's box comes from the GPU (SceneGpu::WorldBounds).
     Aabb WorldBounds(const Object& object, const Transform& world) const;
 
     // Empty when the Scene is consistent; otherwise one line per problem.

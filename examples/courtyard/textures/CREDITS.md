@@ -14,4 +14,4 @@ All CC0, base color maps from the shared texture library (`tools/omni-slurp`, `l
 
 `sky.hdr` is a copy of the Hall's sky, standing in for the demo's Kloofendal 48d Partly Cloudy (Poly Haven), which is not here.
 
-The build compresses each JPEG to a BC7 sRGB DDS with mips, 1024 x 1024, in `build/<preset>/assets/courtyard/textures/` (see `add_example_textures` in `CMakeLists.txt`). The `.import` files are left over from the Godot demo and unused.
+The build compresses each JPEG or PNG to a BC7 DDS with mips, 1024 x 1024, in `build/<preset>/assets/courtyard/textures/` (see `add_example_textures` in `CMakeLists.txt`). Color maps are sRGB; `_ORM` and `_Normal` maps are data, so they are linear. The `.import` files are left over from the Godot demo and unused.

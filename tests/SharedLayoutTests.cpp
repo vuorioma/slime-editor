@@ -33,6 +33,12 @@ TEST_CASE("MarchConstants members sit at their constant buffer offsets") {
     CHECK(offsetof(MarchConstants, sunBakeFirstSlice) == 52);
 }
 
+TEST_CASE("MarchConstants normalMode sits after aoStrength") {
+    CHECK(offsetof(MarchConstants, aoStrength) == 60);
+    CHECK(offsetof(MarchConstants, normalMode) == 64);
+    CHECK(sizeof(MarchConstants) == 68);
+}
+
 TEST_CASE("acceleration structs match their shader layout") {
     CHECK(offsetof(GpuBvhNode, left) == 12);
     CHECK(offsetof(GpuBvhNode, max) == 16);
@@ -70,5 +76,7 @@ TEST_CASE("scene buffer elements match their shader layout") {
     CHECK(offsetof(GpuObject, materialsOffset) == 60);
     CHECK(offsetof(GpuMaterial, emissive) == 16);
     CHECK(offsetof(GpuMaterial, roughness) == 36);
+    CHECK(offsetof(GpuMaterial, ormTexture) == 40);
+    CHECK(offsetof(GpuMaterial, normalTexture) == 44);
     CHECK(offsetof(GpuLight, bulbRadius) == 28);
 }

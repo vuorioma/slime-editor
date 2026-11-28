@@ -94,6 +94,10 @@ private:
         return Wrap("Displace", std::format("{}, {}, {}", Float(n.amplitude), Float(n.frequency), Float(m_shape.DistanceFactor(index))),
                     Node(node.children[0], slot));
     }
+    SdfSlang Emit(const SdfNodes::Noise& n, const SdfNode& node, uint32_t index, uint32_t slot) {
+        return Wrap("Noise", std::format("{}, {}, {}u, {}", Float(n.amplitude), Float(n.frequency), n.octaves, Float(m_shape.DistanceFactor(index))),
+                    Node(node.children[0], slot));
+    }
     SdfSlang Emit(const SdfNodes::Round& n, const SdfNode& node, uint32_t, uint32_t slot) {
         return Wrap("Round", Float(n.radius), Node(node.children[0], slot));
     }
@@ -176,10 +180,14 @@ std::string GenerateSceneModule(const std::vector<Shape>& shapes) {
     source += "    }\n    return kSdfFar;\n}\n";
 
     source +=
-        "\npublic float mapMaterial(uint shape, float3 p, out MaterialSet m) {\n"
+        "\npublic float mapMaterial(uint shape, float3 p, out MaterialSet m, out SurfaceUv uv) {\n"
         "    SdfSample s = SdfSample.leaf(kSdfFar, 0);\n"
         "    switch (shape) {\n";
     for (size_t i = 0; i < shapes.size(); ++i) source += std::format("    case {}: s = kShape{}.eval<SdfSample>(p); break;\n", i, i);
-    source += "    }\n    m = s.m;\n    return s.d;\n}\n";
+    source += "    }\n    m = s.m;\n    uv = s.uv;\n    return s.d;\n}\n";
+
+    source += "\npublic SdfGrad mapGradient(uint shape, float3 p) {\n    switch (shape) {\n";
+    for (size_t i = 0; i < shapes.size(); ++i) source += std::format("    case {}: return kShape{}.eval<SdfGrad>(p);\n", i, i);
+    source += "    }\n    return SdfGrad.leafGrad(kSdfFar, float3(0, 1, 0), 0, SurfaceUv.none());\n}\n";
     return source;
 }

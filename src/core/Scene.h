@@ -19,12 +19,17 @@ struct Transform {
     Transform operator*(const Transform& child) const;  // this applied after child
 };
 
-// How a surface looks: glTF-style metallic-roughness. A base color texture, when set, is
-// multiplied by baseColor and projected triplanar, one repeat every textureScale meters.
+// How a surface looks: glTF-style metallic-roughness. Textures are projected triplanar, one repeat
+// every textureScale meters, unless the primitive the surface belongs to carries its own UV (box,
+// cylinder and sphere: see SurfaceUv in core/Sdf.h), which is then used instead. A base color texture, when set, is multiplied by baseColor. An ORM
+// texture (R occlusion, G roughness, B metalness) multiplies roughness and metallic, and its
+// occlusion darkens the ambient light. A normal map perturbs the shading normal.
 struct Material {
     std::string name;
     float3 baseColor = {1, 1, 1};
     std::string baseColorTexture;  // file stem in the texture directory, empty for none
+    std::string ormTexture;        // file stem, empty for none
+    std::string normalTexture;     // file stem, tangent-space normal in OpenGL convention, empty for none
     float textureScale = 1.0f;
     float metallic = 0.0f;
     float roughness = 0.6f;

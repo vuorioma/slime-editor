@@ -23,6 +23,9 @@ public:
     ShaderCompiler& Compiler() { return m_compiler; }
 
     ID3D12PipelineState* Compute(const char* module, const char* entryPoint);
+    // Creates the compute pipelines for several entry points of a module ahead of Compute, compiling
+    // their shaders in parallel.
+    void PrecompileCompute(const char* module, const std::vector<const char*>& entryPoints);
 
     // A pipeline without depth or blending that draws into one render target.
     ID3D12PipelineState* Graphics(const char* module, const char* vsEntry, const char* psEntry, DXGI_FORMAT rtvFormat);

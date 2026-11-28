@@ -9,6 +9,10 @@
 // A base color texture, darkened by tint.
 Material Textured(const char* name, const char* texture, float textureScale, float roughness, float tint = 1.0f);
 
+// A PBR set: the stems <texture>_Albedo, <texture>_ORM and <texture>_Normal, with the ORM's roughness
+// and metalness taken as they are (the factors are 1).
+Material Pbr(const char* name, const char* texture, float textureScale, float tint = 1.0f);
+
 // A base color texture, multiplied by color.
 Material Tinted(const char* name, float3 color, const char* texture, float textureScale, float roughness);
 

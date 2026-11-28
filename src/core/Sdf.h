@@ -40,6 +40,9 @@ struct Mirror { bool x, y, z; };  // mirrors across the chosen planes through th
 struct Twist { float rate; };  // radians per meter about Y
 struct Bend { float rate; };  // radians per meter in the XY plane, along X
 struct Displace { float amplitude; float frequency; };  // sine ripples, frequency in radians per meter
+// Terrain: fractal value noise of X and Z, up to amplitude in and out of the surface. frequency is the
+// lattice cells per meter of the first octave; each further octave doubles it and halves its amplitude.
+struct Noise { float amplitude; float frequency; uint32_t octaves; };
 struct Round { float radius; };  // inflates by radius
 struct Onion { float thickness; };  // hollow shell 2 * thickness thick
 struct Slot { uint32_t index; };  // material slot for every primitive below, unless one closer sets its own
@@ -54,14 +57,35 @@ struct Intersect { float smoothness = 0; };
 using SdfNodeData = std::variant<SdfNodes::Sphere, SdfNodes::Box, SdfNodes::Capsule, SdfNodes::Cylinder, SdfNodes::Torus,
                                  SdfNodes::Cone, SdfNodes::Ellipsoid, SdfNodes::Plane, SdfNodes::Transform,
                                  SdfNodes::Repeat, SdfNodes::RepeatPolar, SdfNodes::Mirror, SdfNodes::Twist,
-                                 SdfNodes::Bend, SdfNodes::Displace, SdfNodes::Round, SdfNodes::Onion, SdfNodes::Slot,
+                                 SdfNodes::Bend, SdfNodes::Displace, SdfNodes::Noise, SdfNodes::Round, SdfNodes::Onion, SdfNodes::Slot,
                                  SdfNodes::Union, SdfNodes::Subtract, SdfNodes::Intersect>;
 
-// The value a shape evaluates to when materials matter: distance plus MaterialSet (of slots).
+// A surface's UV in its primitive's own frame, in meters. Mirrors SurfaceUv in shaders/sdf/core.slang.
+// Where mapped is false the surface is projected triplanar instead. wrap holds, for each axis, the
+// length it takes once around a circle (0 when the axis does not wrap).
+struct SurfaceUv {
+    float2 uv;
+    float2 wrap = {};
+    bool mapped = false;
+
+    static SurfaceUv Planar(float2 uv) { return {uv, {}, true}; }
+    static SurfaceUv Wrapped(float2 uv, float2 wrap) { return {uv, wrap, true}; }
+};
+
+// The value a shape evaluates to when materials matter: distance, MaterialSet (of slots) and UV.
 // Mirrors SdfSample in shaders/sdf/core.slang.
 struct SdfSample {
     float distance = 0;
     MaterialSet materials;
+    SurfaceUv uv;
+};
+
+// The distance and its gradient: the partial derivatives of the distance with respect to the point. Mirrors
+// SdfGrad in shaders/sdf/core.slang. Where the distance is exact the gradient has length 1, and it is the
+// surface normal wherever the distance is smooth.
+struct SdfGradient {
+    float distance = 0;
+    float3 gradient;
 };
 
 // One node of a flattened shape; children are indices of earlier nodes.
@@ -110,6 +134,7 @@ public:
     Shape Twist(float degreesPerMeter) const;
     Shape Bend(float degreesPerMeter) const;
     Shape Displace(float amplitude, float frequency) const;
+    Shape Noise(float amplitude, float frequency, uint32_t octaves = 4) const;  // see SdfNodes::Noise
     Shape Round(float radius) const;
     Shape Onion(float thickness) const;
     Shape Slot(uint32_t index) const;  // paints this shape with material slot index of its Object
@@ -123,6 +148,7 @@ public:
     // the true distance but never overestimates it.
     float Distance(float3 p) const;
     SdfSample Sample(float3 p) const;
+    SdfGradient Gradient(float3 p) const;
     const Aabb& Bounds() const { return Flat().bounds.back(); }
     std::vector<uint32_t> Slots() const;  // every material slot a surface of the shape can report
 

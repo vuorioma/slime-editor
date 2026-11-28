@@ -48,63 +48,6 @@ float boxDistance(float3 p, float3 lo, float3 hi) {
     return sdBox(p - (lo + hi) * 0.5, (hi - lo) * 0.5);
 }
 
-// The nearest surface and the Object it belongs to (kInvalidIndex when there is none), from the
-// Object BVH: the nearer child first, and boxes no nearer than the best so far skipped. A box
-// contains its shapes, so it is never farther than them.
-float sceneDistance(float3 p, out uint nearest) {
-    float best = kSdfFar;
-    nearest = kInvalidIndex;
-    if (g_frame.objectCount == 0) return best;
-
-    StructuredBuffer<GpuBvhNode> nodes = ResourceDescriptorHeap[g_frame.bvhNodesIndex];
-    uint leafStart = g_frame.objectCount - 1;
-    // Children still to visit, with their box distances. One per level at most.
-    uint stack[kBvhMaxDepth];
-    float stackDistances[kBvhMaxDepth];
-    // Unread, but Slang only sees conditionally written arrays as initialized after a plain write.
-    stack[0] = 0;
-    stackDistances[0] = 0.0;
-    uint stackSize = 0;
-    uint node = 0;
-    while (true) {
-        GpuBvhNode n = nodes[node];
-        if (node >= leafStart) {
-            float d = objectDistance(loadObject(n.left), p);
-            if (d < best) {
-                best = d;
-                nearest = n.left;
-            }
-        } else {
-            GpuBvhNode a = nodes[n.left];
-            GpuBvhNode b = nodes[n.right];
-            float da = boxDistance(p, a.min, a.max);
-            float db = boxDistance(p, b.min, b.max);
-            uint near = da <= db ? n.left : n.right;
-            uint far = da <= db ? n.right : n.left;
-            float dNear = min(da, db);
-            float dFar = max(da, db);
-            if (dFar < best) {
-                stack[stackSize] = far;
-                stackDistances[stackSize] = dFar;
-                ++stackSize;
-            }
-            if (dNear < best) {
-                node = near;
-                continue;
-            }
-        }
-        // The next waiting child that may still be nearer than the best.
-        bool found = false;
-        while (stackSize > 0 && !found) {
-            --stackSize;
-            found = stackDistances[stackSize] < best;
-        }
-        if (!found) break;
-        node = stack[stackSize];
-    }
-    return best;
-}
-
 // --- Tile lists ------------------------------------------------------------------
 
 // The tile's Objects and start depth, loaded by the group at the start of csMain. A count of
@@ -131,50 +74,17 @@ void loadTile(uint2 tile, uint thread) {
     }
 }
 
-// sceneDistance for the tile's primary rays: only the Objects in its list.
-float tileDistance(float3 p, out uint nearest) {
-    if (gs_tileCount == kTileOverflow) return sceneDistance(p, nearest);
-    float best = kSdfFar;
-    nearest = kInvalidIndex;
-    for (uint i = 0; i < gs_tileCount; ++i) {
-        GpuObject o = gs_tileObjects[i];
-        if (sdBox(p - o.boundsCenter, o.boundsHalfSize) >= best) continue;
-        float d = objectDistance(o, p);
-        if (d < best) {
-            best = d;
-            nearest = gs_tileIndices[i];
-        }
-    }
-    return best;
-}
+// Where a distance query looks for Objects (objectsDistance).
+static const uint kSourceAll = 0;      // every Object, through the BVH
+static const uint kSourceStatic = 1;   // the static Objects' list: the sun visibility bake
+static const uint kSourceMovable = 2;  // the movable Objects' list: live, on top of the bake
+static const uint kSourceRayList = 3;  // a shadow ray's own list
+static const uint kSourceTile = 4;     // the tile's list in group shared memory, or the BVH when it overflowed
 
-float sceneDistance(float3 p) {
-    uint unused;
-    return sceneDistance(p, unused);
-}
-
-// The nearest surface among the Objects in a list (StructuredBuffer<uint> of Object indices).
-float listDistance(float3 p, uint listIndex, uint count) {
-    StructuredBuffer<uint> list = ResourceDescriptorHeap[listIndex];
-    float best = kSdfFar;
-    for (uint i = 0; i < count; ++i) {
-        GpuObject o = loadObject(list[i]);
-        if (sdBox(p - o.boundsCenter, o.boundsHalfSize) >= best) continue;
-        best = min(best, objectDistance(o, p));
-    }
-    return best;
-}
-
-// Which Objects a shadow ray sees.
-static const uint kShadowAll = 0;
-static const uint kShadowStatic = 1;   // the sun visibility bake
-static const uint kShadowMovable = 2;  // live, on top of the baked sun visibility
-
-float shadowDistance(float3 p, uint objects) {
-    if (objects == kShadowStatic) return listDistance(p, g_frame.staticObjectsIndex, g_frame.staticObjectCount);
-    if (objects == kShadowMovable) return listDistance(p, g_frame.movableObjectsIndex, g_frame.movableObjectCount);
-    return sceneDistance(p);
-}
+// Which Objects a shadow ray sees: kSourceAll, kSourceStatic or kSourceMovable.
+static const uint kShadowAll = kSourceAll;
+static const uint kShadowStatic = kSourceStatic;
+static const uint kShadowMovable = kSourceMovable;
 
 // --- Shadow ray lists ------------------------------------------------------------
 
@@ -198,6 +108,13 @@ bool segmentTouchesBox(float3 origin, float3 invDirection, float tEnd, float3 lo
     return max(max(max(near.x, near.y), near.z), 0.0) <= min(min(min(far.x, far.y), far.z), tEnd);
 }
 
+RayList emptyRayList() {
+    RayList list;
+    list.count = 0;
+    list.indices[0] = 0;  // unread, but Slang only sees conditionally written arrays as initialized after a plain write
+    return list;
+}
+
 // False when the list overflows.
 bool rayListAdd(inout RayList list, uint index) {
     if (list.count == kRayListMax) {
@@ -210,9 +127,7 @@ bool rayListAdd(inout RayList list, uint index) {
 
 // The BVH walked once against the segment: subtrees whose boxes it misses are skipped.
 RayList gatherBvh(float3 origin, float3 invDirection, float tEnd, float reach) {
-    RayList list;
-    list.count = 0;
-    list.indices[0] = 0;  // unread, as with the stack below
+    RayList list = emptyRayList();
     if (g_frame.objectCount == 0) return list;
 
     StructuredBuffer<GpuBvhNode> nodes = ResourceDescriptorHeap[g_frame.bvhNodesIndex];
@@ -239,9 +154,7 @@ RayList gatherBvh(float3 origin, float3 invDirection, float tEnd, float reach) {
 
 // A flat list of Objects (StructuredBuffer<uint> of Object indices) filtered against the segment.
 RayList gatherList(float3 origin, float3 invDirection, float tEnd, float reach, uint listIndex, uint count) {
-    RayList list;
-    list.count = 0;
-    list.indices[0] = 0;
+    RayList list = emptyRayList();
     StructuredBuffer<uint> objects = ResourceDescriptorHeap[listIndex];
     for (uint i = 0; i < count; ++i) {
         GpuObject o = loadObject(objects[i]);
@@ -261,15 +174,103 @@ RayList gatherShadowObjects(float3 origin, float3 direction, float tEnd, float r
     return gatherBvh(origin, invDirection, tEnd, reach);
 }
 
-// shadowDistance through the ray's list.
-float rayListDistance(float3 p, RayList list) {
+// --- Distance queries --------------------------------------------------------------
+
+// The nearest surface to p among a source's Objects, and the Object it belongs to (kInvalidIndex
+// when there is none); rays is the list for kSourceRayList. Objects whose boxes are no nearer than
+// the best so far are skipped: a box contains its shape, so it is never farther than it.
+//
+// Every distance query of the scene comes through this one call of objectDistance. DXIL inlines
+// everything, so the scene's distance code (mapDist: a branch for every shape) is compiled once
+// per call site: keep calls of this few, and call it from loops rather than several times in a row.
+float objectsDistance(float3 p, uint source, RayList rays, out uint nearest) {
     float best = kSdfFar;
-    for (uint i = 0; i < list.count; ++i) {
-        GpuObject o = loadObject(list.indices[i]);
+    nearest = kInvalidIndex;
+
+    bool bvh = source == kSourceAll || (source == kSourceTile && gs_tileCount == kTileOverflow);
+    if (bvh && g_frame.objectCount == 0) return best;
+    uint count = source == kSourceStatic    ? g_frame.staticObjectCount
+                 : source == kSourceMovable ? g_frame.movableObjectCount
+                 : source == kSourceRayList ? rays.count
+                 : source == kSourceTile    ? gs_tileCount
+                                            : 0;
+    StructuredBuffer<uint> list = ResourceDescriptorHeap[source == kSourceMovable ? g_frame.movableObjectsIndex : g_frame.staticObjectsIndex];
+    uint next = 0;
+
+    // The BVH, the nearer child first. Children still to visit, with their box distances: one per
+    // level at most. (stack[0] is unread, but Slang only sees conditionally written arrays as
+    // initialized after a plain write.)
+    StructuredBuffer<GpuBvhNode> nodes = ResourceDescriptorHeap[g_frame.bvhNodesIndex];
+    uint leafStart = g_frame.objectCount - 1;
+    uint stack[kBvhMaxDepth];
+    float stackDistances[kBvhMaxDepth];
+    stack[0] = 0;
+    stackDistances[0] = 0.0;
+    uint stackSize = 0;
+    uint node = 0;
+    bool haveNode = true;
+
+    while (true) {
+        // The next candidate: from the BVH, the next leaf whose box may hold something nearer than
+        // the best; otherwise the list's next entry.
+        uint candidate = kInvalidIndex;
+        GpuObject o;
+        if (bvh) {
+            while (candidate == kInvalidIndex) {
+                while (!haveNode && stackSize > 0) {
+                    --stackSize;
+                    haveNode = stackDistances[stackSize] < best;
+                    node = stack[stackSize];
+                }
+                if (!haveNode) break;
+                haveNode = false;
+                GpuBvhNode n = nodes[node];
+                if (node >= leafStart) {
+                    candidate = n.left;
+                } else {
+                    GpuBvhNode a = nodes[n.left];
+                    GpuBvhNode b = nodes[n.right];
+                    float da = boxDistance(p, a.min, a.max);
+                    float db = boxDistance(p, b.min, b.max);
+                    float dFar = max(da, db);
+                    if (dFar < best) {
+                        stack[stackSize] = da <= db ? n.right : n.left;
+                        stackDistances[stackSize] = dFar;
+                        ++stackSize;
+                    }
+                    if (min(da, db) < best) {
+                        node = da <= db ? n.left : n.right;
+                        haveNode = true;
+                    }
+                }
+            }
+            if (candidate == kInvalidIndex) break;
+            o = loadObject(candidate);
+        } else {
+            if (next >= count) break;
+            if (source == kSourceTile) {
+                candidate = gs_tileIndices[next];
+                o = gs_tileObjects[next];
+            } else {
+                candidate = source == kSourceRayList ? rays.indices[next] : list[next];
+                o = loadObject(candidate);
+            }
+            ++next;
+        }
+
         if (sdBox(p - o.boundsCenter, o.boundsHalfSize) >= best) continue;
-        best = min(best, objectDistance(o, p));
+        float d = objectDistance(o, p);
+        if (d < best) {
+            best = d;
+            nearest = candidate;
+        }
     }
     return best;
+}
+
+float objectsDistance(float3 p, uint source) {
+    uint unused;
+    return objectsDistance(p, source, emptyRayList(), unused);
 }
 
 // Distances along the ray where it enters and leaves the scene bounds (enter > leave: it misses).
@@ -288,6 +289,7 @@ struct Hit {
     bool hit;
     float t;
     uint steps;
+    uint object;  // the Object hit, kInvalidIndex on a miss
 };
 
 // From tStart on: the tile's rays are free of surfaces before it (csTileDepth).
@@ -299,12 +301,14 @@ Hit march(float3 origin, float3 direction, float tStart) {
     Hit result;
     result.hit = false;
     result.steps = 0;
+    result.object = kInvalidIndex;
     for (uint i = 0; i < g_pass.maxSteps && t < tEnd; ++i) {
         result.steps = i + 1;
-        uint unused;
-        float d = tileDistance(origin + direction * t, unused);
+        uint nearest;
+        float d = objectsDistance(origin + direction * t, kSourceTile, emptyRayList(), nearest);
         if (d < max(g_pass.hitEpsilon * t, 1e-4)) {
             result.hit = true;
+            result.object = nearest;
             break;
         }
         t += d;
@@ -313,12 +317,25 @@ Hit march(float3 origin, float3 direction, float tStart) {
     return result;
 }
 
-// Tetrahedral gradient of one Object's distance, taken in its local space and turned to world.
+// The ith corner of the tetrahedron that gradients are taken over: (1,-1,-1), (-1,-1,1), (-1,1,-1), (1,1,1).
+float3 tetrahedronCorner(uint i) {
+    return float3(i == 0 || i == 3 ? 1.0 : -1.0, i >= 2 ? 1.0 : -1.0, i == 1 || i == 3 ? 1.0 : -1.0);
+}
+
+// The normal of one Object at local, in world space: the analytic gradient of its distance (mapGradient), or with
+// kNormalsTetrahedral the tetrahedral gradient of its distance over the step h. The tetrahedral one takes one tap
+// per pass of a loop, so the shape code is compiled once rather than four times.
 float3 objectNormal(GpuObject o, float3 local, float h) {
-    const float2 k = float2(1, -1);
-    float3 n = k.xyy * mapDist(o.shape, local + k.xyy * h) + k.yyx * mapDist(o.shape, local + k.yyx * h) +
-               k.yxy * mapDist(o.shape, local + k.yxy * h) + k.xxx * mapDist(o.shape, local + k.xxx * h);
-    return normalize(rotate(o.rotation, n));
+    if (g_pass.normalMode == kNormalsTetrahedral) {
+        float3 n = 0;
+        [loop]
+        for (uint i = 0; i < 4; ++i) {
+            float3 k = tetrahedronCorner(i);
+            n += k * mapDist(o.shape, local + k * h);
+        }
+        return normalize(rotate(o.rotation, n));
+    }
+    return normalize(rotate(o.rotation, mapGradient(o.shape, local).g));
 }
 
 // --- Lighting (ported from sdf-demo/sdf/SdfShader.cs) ----------------------------
@@ -331,13 +348,14 @@ float softShadow(float3 origin, float3 direction, float tEnd, float k, uint maxS
                  float tOffset = 0.0) {
     // An Object farther than (tEnd + tOffset) / k from the whole ray never has k * h / travelled
     // below 1, so it cannot darken the penumbra and is left out.
-    RayList list;
+    RayList list = emptyRayList();
     list.count = kRayListOverflow;
-    list.indices[0] = 0;
     if ((g_pass.skip & kSkipRayLists) == 0) {
         list = gatherShadowObjects(origin, direction, tEnd, (tEnd + tOffset) / k, objects);
         if (list.count == 0) return 1.0;
     }
+    // Without a list of its own, the ray searches all of its Objects at every step.
+    uint source = list.count == kRayListOverflow ? objects : kSourceRayList;
 
     float result = 1.0;
     float t = 0.02 + 0.08 * jitter;
@@ -345,7 +363,8 @@ float softShadow(float3 origin, float3 direction, float tEnd, float k, uint maxS
     for (uint i = 0; i < maxSteps && t < tEnd; ++i) {
         float travelled = t + tOffset;
         float3 p = origin + direction * t;
-        float h = list.count == kRayListOverflow ? shadowDistance(p, objects) : rayListDistance(p, list);
+        uint unused;
+        float h = objectsDistance(p, source, list, unused);
         float y = h * h / (2.0 * previousH);
         float d = sqrt(max(h * h - y * y, 0.0));
         result = min(result, k * d / max(travelled - y, 1e-4));
@@ -374,10 +393,13 @@ float ambientOcclusion(float3 p, float3 n) {
     bool baked = g_frame.sunVisibilityIndex != kInvalidIndex && (g_pass.skip & kSkipBakedAo) == 0;
     float occlusion = 0.0;
     float w = 1.0;
+    // Not unrolled: each pass would get a copy of the scene's distance code.
+    [loop]
     for (int i = 1; i <= 3; ++i) {
         float h = 0.06 * float(i);
         float3 q = p + n * h;
-        float d = baked ? min(bakedAoDistance(q), listDistance(q, g_frame.movableObjectsIndex, g_frame.movableObjectCount)) : sceneDistance(q);
+        float d = objectsDistance(q, baked ? kSourceMovable : kSourceAll);
+        if (baked) d = min(d, bakedAoDistance(q));
         occlusion += (h - d) * w;
         w *= 0.6;
     }
@@ -411,7 +433,9 @@ float3 skyIrradiance(float3 n) {
 }
 
 // One point light: it fades to zero at its range, so out-of-range pixels skip the shadow ray.
-float3 pointLight(GpuLight light, float3 p, float3 n, float3 v, Surface s, float jitter) {
+// geometric is the surface's normal before any normal map: shadow rays start off it, so the map's bumps
+// don't shadow the surface they sit on.
+float3 pointLight(GpuLight light, float3 p, float3 geometric, float3 n, float3 v, Surface s, float jitter) {
     float3 toLight = light.position - p;
     float dist = length(toLight);
     if (dist > light.range) return 0;
@@ -427,7 +451,7 @@ float3 pointLight(GpuLight light, float3 p, float3 n, float3 v, Surface s, float
     float strength = max(radiance.r, max(radiance.g, radiance.b)) * saturate(dot(n, l));
     if (strength < 0.02 || light.bulbRadius < 0.0) return lit;
     // Stop well short of the bulb so its own surface doesn't darken the light.
-    float shadow = softShadow(p + n * 0.002, l, dist - light.bulbRadius - 0.15, 8.0, 24, 0.4, jitter, kShadowAll);
+    float shadow = softShadow(p + geometric * 0.002, l, dist - light.bulbRadius - 0.15, 8.0, 24, 0.4, jitter, kShadowAll);
     return lit * lerp(1.0, shadow, smoothstep(0.02, 0.06, strength));
 }
 
@@ -444,33 +468,36 @@ float sunShadow(float3 p, float3 n, float jitter) {
     float3 l = g_frame.sunDirection;
     float3 origin = p + n * 0.002;
     float tEnd = min(sceneRange(p, l).y, 20.0);
-    if (g_frame.sunVisibilityIndex == kInvalidIndex || (g_pass.skip & kSkipBakedSun) != 0)
-        return softShadow(origin, l, tEnd, 10.0, 40, 0.4, jitter, kShadowAll);
-
-    // Where the static Objects shadow the point completely, the movable ones cannot change it.
-    float shadow = bakedSunVisibility(origin);
-    if (g_frame.movableObjectCount > 0 && shadow > 0.001)
-        shadow = min(shadow, softShadow(origin, l, tEnd, 10.0, 40, 0.4, jitter, kShadowMovable));
+    bool baked = g_frame.sunVisibilityIndex != kInvalidIndex && (g_pass.skip & kSkipBakedSun) == 0;
+    float shadow = baked ? bakedSunVisibility(origin) : 1.0;
+    // Live: every Object without the bake, the movable ones on top of it, where the static Objects
+    // leave some light. One call for both, so its distance code is compiled once.
+    if (!baked || (g_frame.movableObjectCount > 0 && shadow > 0.001))
+        shadow = min(shadow, softShadow(origin, l, tEnd, 10.0, 40, 0.4, jitter, baked ? kShadowMovable : kShadowAll));
     return shadow;
 }
 
-float3 shade(float3 p, float3 n, float3 v, Surface s, float jitter) {
+// n is the shading normal (after any normal map), for the BRDF and the sky. geometric is the normal before
+// the map: shadows and occlusion use it, since they sample along it and the map's bumps would read as
+// occluding the surface itself.
+float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, float jitter) {
     float3 color = s.emissive;
 
     float3 l = g_frame.sunDirection;
     // How much of the sun reaches the point: none on faces turned away from it.
-    float sunVisibility = dot(n, l) > 0.0 ? 1.0 : 0.0;
+    float sunVisibility = dot(geometric, l) > 0.0 ? 1.0 : 0.0;
     if (sunVisibility > 0.0 && (g_pass.skip & kSkipSunShadow) == 0 && g_frame.sunShadowStrength > 0.0)
-        sunVisibility = sunShadow(p, n, jitter);
+        sunVisibility = sunShadow(p, geometric, jitter);
     sunVisibility = lerp(1.0, sunVisibility, g_frame.sunShadowStrength);
     color += evalBrdf(s, n, v, l) * g_frame.sunColor * sunVisibility;
 
     if ((g_pass.skip & kSkipPointLights) == 0) {
         StructuredBuffer<GpuLight> lights = ResourceDescriptorHeap[g_frame.lightsIndex];
-        for (uint i = 0; i < g_frame.lightCount; ++i) color += pointLight(lights[i], p, n, v, s, jitter);
+        for (uint i = 0; i < g_frame.lightCount; ++i) color += pointLight(lights[i], p, geometric, n, v, s, jitter);
     }
 
-    float ao = (g_pass.skip & kSkipAmbientOcclusion) == 0 ? ambientOcclusion(p, n) : 1.0;
+    float ao = (g_pass.skip & kSkipAmbientOcclusion) == 0 ? ambientOcclusion(p, geometric) : 1.0;
+    ao *= s.occlusion;
     float ndv = saturate(dot(n, v));
     color += s.diffuseColor() * skyIrradiance(n) * ao;
     // The sky keeps a bright glow around the sun (ExtractSun only takes the sun itself out of it),
@@ -485,10 +512,10 @@ float3 shade(float3 p, float3 n, float3 v, Surface s, float jitter) {
 
 // --- Materials -----------------------------------------------------------------------
 
-// The hit's MaterialSet with slots mapped to the Object's material IDs.
-MaterialSet surfaceMaterials(GpuObject o, float3 local) {
+// The hit's MaterialSet with slots mapped to the Object's material IDs, and its UV.
+MaterialSet surfaceMaterials(GpuObject o, float3 local, out SurfaceUv uv) {
     MaterialSet slots;
-    mapMaterial(o.shape, local, slots);
+    mapMaterial(o.shape, local, slots, uv);
     StructuredBuffer<uint> table = ResourceDescriptorHeap[g_frame.objectMaterialsIndex];
     MaterialSet ids = MaterialSet.empty();
     for (uint i = 0; i < slots.count; ++i) ids.add(table[o.materialsOffset + slots.ids[i]], slots.weights[i]);
@@ -514,34 +541,91 @@ float3 triplanar(uint textureIndex, float3 p, float3 n, float textureScale, floa
     return x * w.x + y * w.y + z * w.z;
 }
 
-Surface materialSurface(uint id, float3 localMeters, float3 localNormal, float footprint) {
+// A tangent-space normal from a normal map's color. Green is flipped: image rows run down while the
+// texture's v runs up the world, so a bump's slope along v is the negative of the stored green.
+float3 tangentNormal(float3 color) {
+    return float3(color.x * 2.0 - 1.0, 1.0 - color.y * 2.0, color.z * 2.0 - 1.0);
+}
+
+// Triplanar normal map: each projection's tangent-space normal is turned into the world frame of its
+// axis, then the three are blended (whiteout blend, Ben Golus). Gives the flat geometric normal back
+// where the map is flat. Returns a normal in the same space as localNormal.
+float3 triplanarNormal(uint textureIndex, float3 p, float3 n, float textureScale, float footprint) {
+    Texture2D<float4> texture = ResourceDescriptorHeap[NonUniformResourceIndex(textureIndex)];
+    SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearWrap];
+    uint width, height;
+    texture.GetDimensions(width, height);
+    float lod = log2(max(footprint / textureScale * float(width), 1e-6));
+
+    float3 w = pow(abs(n), 4.0);
+    w /= w.x + w.y + w.z;
+    float3 q = p / textureScale;
+    float3 tx = tangentNormal(texture.SampleLevel(samplerState, q.zy, lod).rgb);
+    float3 ty = tangentNormal(texture.SampleLevel(samplerState, q.xz, lod).rgb);
+    float3 tz = tangentNormal(texture.SampleLevel(samplerState, q.xy, lod).rgb);
+    tx = float3(tx.xy + n.zy, abs(tx.z) * n.x);
+    ty = float3(ty.xy + n.xz, abs(ty.z) * n.y);
+    tz = float3(tz.xy + n.xy, abs(tz.z) * n.z);
+    return normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
+}
+
+// A color texture at a hit: through the primitive's UV where it has one, else projected triplanar.
+// footprint picks the mip level either way.
+float3 sampleTexture(uint textureIndex, float3 localMeters, float3 localNormal, float textureScale, float footprint, SurfaceUv uv) {
+    if (uv.mapped == 0) return triplanar(textureIndex, localMeters, localNormal, textureScale, footprint);
+    Texture2D<float4> texture = ResourceDescriptorHeap[NonUniformResourceIndex(textureIndex)];
+    SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearWrap];
+    uint width, height;
+    texture.GetDimensions(width, height);
+    float lod = log2(max(footprint / textureScale * float(width), 1e-6));
+    // A wrapping axis takes a whole number of repeats around its circle, so its seam lines up with itself.
+    float2 scale = float2(textureScale, textureScale);
+    if (uv.wrap.x > 0.0) scale.x = uv.wrap.x / max(round(uv.wrap.x / textureScale), 1.0);
+    if (uv.wrap.y > 0.0) scale.y = uv.wrap.y / max(round(uv.wrap.y / textureScale), 1.0);
+    return texture.SampleLevel(samplerState, uv.uv / scale, lod).rgb;
+}
+
+Surface materialSurface(uint id, float3 localMeters, float3 localNormal, float footprint, SurfaceUv uv) {
     StructuredBuffer<GpuMaterial> materials = ResourceDescriptorHeap[g_frame.materialsIndex];
     GpuMaterial m = materials[id];
     Surface s;
     s.baseColor = m.baseColor;
-    if (m.baseColorTexture != kInvalidIndex)
-        s.baseColor *= triplanar(m.baseColorTexture, localMeters, localNormal, m.textureScale, footprint);
     s.metallic = m.metallic;
     s.roughness = m.roughness;
+    s.occlusion = 1.0;
+    s.normal = localNormal;
     s.emissive = m.emissive;
+    if (m.baseColorTexture != kInvalidIndex)
+        s.baseColor *= sampleTexture(m.baseColorTexture, localMeters, localNormal, m.textureScale, footprint, uv);
+    if (m.ormTexture != kInvalidIndex) {
+        float3 orm = sampleTexture(m.ormTexture, localMeters, localNormal, m.textureScale, footprint, uv);
+        s.occlusion = orm.r;
+        s.roughness *= orm.g;
+        s.metallic *= orm.b;
+    }
+    // Normal maps are still projected triplanar, even on a surface with a UV: they do not follow the UV yet.
+    if (m.normalTexture != kInvalidIndex)
+        s.normal = triplanarNormal(m.normalTexture, localMeters, localNormal, m.textureScale, footprint);
     return s;
 }
 
 // The MaterialSet's surfaces blended by weight: each material is sampled (textures included)
 // and the sampled values blended, so textured materials blend correctly. A single material
 // takes the fast path.
-Surface blendedSurface(MaterialSet set, float3 localMeters, float3 localNormal, float footprint) {
-    if (set.count == 1) return materialSurface(set.ids.x, localMeters, localNormal, footprint);
+Surface blendedSurface(MaterialSet set, float3 localMeters, float3 localNormal, float footprint, SurfaceUv uv) {
+    if (set.count == 1) return materialSurface(set.ids.x, localMeters, localNormal, footprint, uv);
     Surface s = Surface.zero();
     float total = 0.0;
     for (uint i = 0; i < set.count; ++i) {
         if (set.weights[i] <= 1.0 / 256.0) continue;
-        s.addWeighted(materialSurface(set.ids[i], localMeters, localNormal, footprint), set.weights[i]);
+        s.addWeighted(materialSurface(set.ids[i], localMeters, localNormal, footprint, uv), set.weights[i]);
         total += set.weights[i];
     }
     s.baseColor /= total;
     s.metallic /= total;
     s.roughness /= total;
+    s.occlusion /= total;
+    s.normal = normalize(s.normal);
     s.emissive /= total;
     return s;
 }
@@ -604,9 +688,9 @@ float3 pixelRay(float2 pixel) {
 // The cone stops once that leaves less than half of d. With kSkipTileDepth the pass is not run.
 static const uint kTileDepthMaxSteps = 16;
 
-// tileDistance from the list in the buffer, for csTileDepth.
+// The tile's Objects' distance from the list in the buffer, for csTileDepth; the BVH when it overflowed.
 float bufferTileDistance(RWStructuredBuffer<uint> lists, uint base, uint count, float3 p) {
-    if (count == kTileOverflow) return sceneDistance(p);
+    if (count == kTileOverflow) return objectsDistance(p, kSourceAll);
     float best = kSdfFar;
     for (uint i = 0; i < count; ++i) {
         GpuObject o = loadObject(lists[base + kTileListHeader + i]);
@@ -673,25 +757,32 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         float3 local = toLocal(o, p);
         float3 n = objectNormal(o, local, max(g_pass.hitEpsilon * t, 1e-4) / o.scale);
         float3 localNormal = rotateInverse(o.rotation, n);
-        MaterialSet materials = surfaceMaterials(o, local);
+        SurfaceUv uv;
+        MaterialSet materials = surfaceMaterials(o, local, uv);
+        // The UV is in the shape's meters; the Object's scale makes them world meters, as triplanar uses.
+        uv.uv *= o.scale;
+        uv.wrap *= o.scale;
         float4 clip = mul(g_frame.viewProjection, float4(p, 1.0));
         depth = clip.z / clip.w;
         motion = motionVector(float4(previousWorldPosition(nearest, local), 1.0), float4(p, 1.0));
 
+        float3 v = -direction;
+        // The pixel's footprint grows with distance and with how obliquely the ray meets the surface.
+        float footprint = t * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(n, v)), 0.05));
+        Surface s = blendedSurface(materials, local * o.scale, localNormal, footprint, uv);
+        // The shading normal, after any normal map: what the normals view shows.
+        float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
+
         if (g_pass.view == kViewNormals) {
-            color = n * 0.5 + 0.5;
+            color = shadingNormal * 0.5 + 0.5;
         } else if (g_pass.view == kViewMaterials) {
             color = materialColor(materials);
         } else if (g_pass.view == kViewObjects) {
             color = idColor(nearest);
         } else {
-            float3 v = -direction;
-            // The pixel's footprint grows with distance and with how obliquely the ray meets the surface.
-            float footprint = t * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(n, v)), 0.05));
-            Surface s = blendedSurface(materials, local * o.scale, localNormal, footprint);
             // Interleaved gradient noise: a cheap per-pixel value in 0..1 for shadow jitter.
             float jitter = frac(52.9829189 * frac(dot(float2(pixel), float2(0.06711056, 0.00583715))));
-            color = shade(p, n, v, s, jitter);
+            color = shade(p, n, shadingNormal, v, s, jitter);
             // Fog takes on the sky's average light around the view direction, not the sky right
             // behind the surface: that would wash the sun's glow over everything seen near the sun.
             float fog = 1.0 - exp(-g_frame.fogDensity * t * t);
@@ -720,9 +811,7 @@ void csMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint threa
     float3 origin = g_frame.cameraPosition;
     float3 direction = pixelRay(float2(id.xy) + 0.5);
     Hit hit = march(origin, direction, gs_tileStart);
-    // The Object hit is the nearest at the hit point.
-    uint nearest = kInvalidIndex;
-    if (hit.hit) tileDistance(origin + direction * hit.t, nearest);
+    uint nearest = hit.object;
 
     distanceOut[id.xy] = nearest != kInvalidIndex ? hit.t : asfloat(0x7F800000u);
     stepsOut[id.xy] = g_pass.view == kViewTileObjects ? min(gs_tileCount, kMaxTileObjects + 1) : hit.steps;
@@ -731,18 +820,28 @@ void csMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint threa
 
 // --- Sun visibility bake (core/SunVisibility.h) ---------------------------------------
 
-// Tetrahedral gradient of the static Objects' distance.
+// Tetrahedral gradient of the static Objects' distance, one tap per pass of a loop (see objectNormal).
 float3 staticNormal(float3 p, float h) {
-    const float2 k = float2(1, -1);
-    return normalize(k.xyy * shadowDistance(p + k.xyy * h, kShadowStatic) + k.yyx * shadowDistance(p + k.yyx * h, kShadowStatic) +
-                     k.yxy * shadowDistance(p + k.yxy * h, kShadowStatic) + k.xxx * shadowDistance(p + k.xxx * h, kShadowStatic));
+    float3 n = 0;
+    [loop]
+    for (uint i = 0; i < 4; ++i) {
+        float3 k = tetrahedronCorner(i);
+        n += k * objectsDistance(p + k * h, kSourceStatic);
+    }
+    return normalize(n);
 }
+
+// Shading reads the sun channel only at surfaces, so only from voxels whose centers are within this
+// many voxels of one: the corners of the cell around a surface point are at most sqrt(3) away.
+static const float kSunBakeBand = 2.0;
 
 // One thread per voxel, from slice sunBakeFirstSlice on: the soft sun shadow through the static
 // Objects from the voxel's center, longer and finer than the live one. A voxel inside or touching an
 // Object first moves out of it along the surface normal, so it sees what the nearest surface sees:
 // shading reads the voxels at its surfaces. Moving out along the sun instead would carry a voxel
 // at an Object's shaded side through to its sunlit side, lighting the floor next to the Object.
+// Voxels farther than kSunBakeBand from every surface, which shading never reads, skip the shadow
+// ray: most of the grid is open air or deep inside an Object.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void csBakeSunVisibility(uint3 id : SV_DispatchThreadID) {
@@ -756,14 +855,19 @@ void csBakeSunVisibility(uint3 id : SV_DispatchThreadID) {
     float3 p = g_frame.sunVisibilityOrigin + (float3(voxel) + 0.5) * cell;
     float3 l = g_frame.sunDirection;
     float voxelSize = cell.x;
-    float3 origin = p;
-    for (uint i = 0; i < 32; ++i) {
-        float d = shadowDistance(origin, kShadowStatic);
-        if (d >= voxelSize) break;
-        origin += staticNormal(origin, 0.25 * voxelSize) * max(voxelSize - d, 0.5 * voxelSize);
+    // The distance at the voxel's center: for ambient occlusion, and where moving out starts.
+    float aoDistance = objectsDistance(p, kSourceStatic);
+    float sun = aoDistance > 0.0 ? 1.0 : 0.0;
+    if (abs(aoDistance) <= kSunBakeBand * voxelSize) {
+        float3 origin = p;
+        float d = aoDistance;
+        [loop]
+        for (uint i = 0; i < 32 && d < voxelSize; ++i) {
+            origin += staticNormal(origin, 0.25 * voxelSize) * max(voxelSize - d, 0.5 * voxelSize);
+            d = objectsDistance(origin, kSourceStatic);
+        }
+        float tEnd = min(sceneRange(origin, l).y, 20.0);
+        sun = softShadow(origin, l, tEnd, 10.0, 96, 0.3, 0.5, kShadowStatic);
     }
-    float tEnd = min(sceneRange(origin, l).y, 20.0);
-    float sun = softShadow(origin, l, tEnd, 10.0, 96, 0.3, 0.5, kShadowStatic);
-    float aoDistance = shadowDistance(p, kShadowStatic);
     output[voxel] = float2(sun, saturate((aoDistance + kAoBakeBelow) / (kAoBakeAbove + kAoBakeBelow)));
 }

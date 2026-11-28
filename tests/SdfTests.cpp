@@ -119,6 +119,70 @@ TEST_CASE("bounds contain every point inside the shape") {
     }
 }
 
+TEST_CASE("box, cylinder and sphere report UVs in their own frame, in meters") {
+    // Box: the face the point is furthest out on, planar on the two axes it spans.
+    SdfSample box = Sdf::Box(2, 2, 2).Sample({1, 0.2f, 0.3f});
+    CHECK(box.uv.mapped);
+    CHECK(box.uv.wrap.x == 0);
+    CHECK(box.uv.uv.x == doctest::Approx(0.3f));
+    CHECK(box.uv.uv.y == doctest::Approx(0.2f));
+    CHECK(Sdf::Box(2, 2, 2).Sample({0.2f, 0.3f, 1}).uv.uv.x == doctest::Approx(0.2f));
+
+    // Cylinder: the side wraps with u as arc length; the caps are planar on X and Z.
+    SdfSample side = Sdf::Cylinder(1, 2).Sample({0, 0.5f, 1});
+    CHECK(side.uv.wrap.x == doctest::Approx(2 * 3.14159265f));
+    CHECK(side.uv.uv.x == doctest::Approx(3.14159265f / 2));
+    CHECK(side.uv.uv.y == doctest::Approx(0.5f));
+    SdfSample cap = Sdf::Cylinder(1, 2).Sample({0.3f, 1, 0.2f});
+    CHECK(cap.uv.mapped);
+    CHECK(cap.uv.wrap.x == 0);
+    CHECK(cap.uv.uv.x == doctest::Approx(0.3f));
+    CHECK(cap.uv.uv.y == doctest::Approx(0.2f));
+
+    // Sphere: longitude along the equator, latitude from pole to pole, both as arc length.
+    SdfSample sphere = Sdf::Sphere(1).Sample({0, 0, 1});
+    CHECK(sphere.uv.wrap.x == doctest::Approx(2 * 3.14159265f));
+    CHECK(sphere.uv.uv.x == doctest::Approx(3.14159265f / 2));
+    CHECK(sphere.uv.uv.y == doctest::Approx(0));
+}
+
+TEST_CASE("torus, capsule, cone, ellipsoid and plane report UVs too") {
+    // Torus: u around the ring, v around the tube, both wrapping.
+    SdfSample torus = Sdf::Torus(1, 0.25f).Sample({1.25f, 0, 0});
+    CHECK(torus.uv.mapped);
+    CHECK(torus.uv.wrap.y == doctest::Approx(2 * 3.14159265f * 0.25f));
+
+    // Capsule: the body's v is the height; the caps continue it as latitude.
+    SdfSample body = Sdf::Capsule(0.5f, 3).Sample({0.2f, 0.5f, 0});
+    CHECK(body.uv.wrap.x == doctest::Approx(3.14159265f));
+    CHECK(body.uv.uv.y == doctest::Approx(0.5f));
+
+    // Cone: the side unrolls into a sector around the apex, which sits at the top here.
+    SdfSample side = Sdf::Cone(2, 1, 0).Sample({0.5f, 0, 0});
+    CHECK(side.uv.mapped);
+    CHECK(side.uv.uv.x == doctest::Approx(std::sqrt(1.25f)));
+    CHECK(side.uv.uv.y == doctest::Approx(0));
+
+    CHECK(Sdf::Ellipsoid(1, 1, 1).Sample({0, 0.5f, 0.5f}).uv.mapped);
+
+    // Plane: its own two axes, so the panel maps flat.
+    SdfSample plane = Sdf::Plane({0, 0, 1}, 0).Sample({0.3f, 0.2f, 0});
+    CHECK(plane.uv.mapped);
+    CHECK(plane.uv.uv.x == doctest::Approx(0.3f));
+    CHECK(plane.uv.uv.y == doctest::Approx(0.2f));
+}
+
+TEST_CASE("UVs follow the surface through operations") {
+
+    // A union takes the UV of the nearer child.
+    Shape both = Sdf::Box(2, 2, 2).Union(Sdf::Sphere(0.5f).Move(5, 0, 0));
+    CHECK(both.Sample({1, 0.2f, 0.3f}).uv.uv.x == doctest::Approx(0.3f));
+
+    // A cylinder hole's walls take the cylinder's UV, not the box's.
+    SdfSample hole = Sdf::Box(4, 4, 4).Subtract(Sdf::Cylinder(0.5f, 4)).Sample({0.5f, 0, 0});
+    CHECK(hole.uv.wrap.x == doctest::Approx(3.14159265f));
+}
+
 TEST_CASE("primitives report the slot set closest above them") {
     Shape shape = Sdf::Union({Sdf::Box(1, 1, 1), Sdf::Sphere(0.3f).Move(2, 0, 0).Slot(2).Slot(5)});
     CHECK(shape.Sample({0.5f, 0, 0}).materials.WeightOf(0) == doctest::Approx(1));

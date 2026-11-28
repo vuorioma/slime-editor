@@ -58,12 +58,11 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
 void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress) {
     m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, kTextureDir, ENGINE_CACHE_DIR,
                  m_debugLayer, progress);
-    // The frame's passes that march the scene.
-    const char* marchPasses[] = {"csTileDepth", "csMain"};
-    for (size_t i = 0; i < std::size(marchPasses); ++i) {
-        if (progress) progress(std::format("Compiling shaders... ({}/{})", i + 1, std::size(marchPasses)));
-        m_pipelines.Compute("march/march", marchPasses[i]);
-    }
+    // The passes that march the scene, which its shapes are compiled into, all at once.
+    std::vector<const char*> marchPasses = {"csTileDepth", "csMain"};
+    if (m_scene.BakePending()) marchPasses.push_back("csBakeSunVisibility");
+    if (progress) progress(std::format("Compiling shaders... ({} at once)", marchPasses.size()));
+    m_pipelines.PrecompileCompute("march/march", marchPasses);
     WaitForGpu();
     m_loadingScreen.Release();
 }
@@ -356,10 +355,13 @@ void Renderer::Render(const FrameView& view) {
     D3D12_CPU_DESCRIPTOR_HANDLE rtv = m_rtvHeap->GetCPUDescriptorHandleForHeapStart();
     rtv.ptr += backBufferIndex * m_rtvStride;
 
+    // A pending sun visibility bake goes on a few slices per frame.
+    bool bakeCopied = false;
     {
         GpuScope frameScope(m_profiler, m_cmd.Get(), "Frame");
 
         m_scene.BuildBvh(m_cmd.Get(), m_pipelines, m_profiler);
+        bakeCopied = m_scene.ContinueBake(m_cmd.Get(), m_pipelines, m_profiler);
 
         // The tile lists buffer, like every buffer, starts each command list in COMMON.
         Barriers().Transition(m_tileLists.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS).Flush(m_cmd.Get());
@@ -403,6 +405,7 @@ void Renderer::Render(const FrameView& view) {
             pass.view = settings.view;
             pass.skip = settings.skip;
             pass.aoStrength = settings.aoStrength;
+            pass.normalMode = settings.normals;
             pass.tileListsIndex = m_tileListsSrv;
             pass.tilesPerRow = m_tilesX;
             // One thread group per tile.
@@ -515,6 +518,10 @@ void Renderer::Render(const FrameView& view) {
     m_resetHistory = false;
     ++m_frameNumber;
 
+    if (bakeCopied) {
+        WaitForGpu();
+        m_scene.FinishBake();
+    }
     if (m_scene.BvhCheckPending()) {
         WaitForGpu();
         m_scene.CheckBvh();
@@ -543,20 +550,18 @@ void Renderer::DrawStatsWindow() {
                                      "Tile objects", "Depth",  "Motion vectors", "Reactive mask", "Object IDs"};
     int view = (int)settings.view;
     if (ImGui::Combo("View", &view, views, kViewCount)) settings.view = (uint32_t)view;
+    int normals = (int)settings.normals;
+    if (ImGui::Combo("Normals", &normals, "Analytic gradient\0Tetrahedral (finite difference)\0")) settings.normals = (uint32_t)normals;
     ImGui::SliderInt("Max steps", &settings.maxSteps, 16, 256);
     ImGui::SliderFloat("Max distance", &settings.maxDistance, 10.0f, 1000.0f, "%.0f m", ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Hit epsilon", &settings.hitEpsilon, 0.0001f, 0.01f, "%.4f", ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Exposure", &settings.exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
     FeatureCheckbox("Sun shadows", settings.skip, kSkipSunShadow);
-    ImGui::SliderFloat("Shadow strength", &settings.shadowStrength, 0.0f, 1.0f, "%.2f");
     FeatureCheckbox("Point lights", settings.skip, kSkipPointLights);
     FeatureCheckbox("Ambient occlusion", settings.skip, kSkipAmbientOcclusion);
-    ImGui::SliderFloat("AO strength", &settings.aoStrength, 0.0f, 4.0f, "%.2f");
-    FeatureCheckbox("Tile lists", settings.skip, kSkipTileLists);
-    FeatureCheckbox("Tile depth", settings.skip, kSkipTileDepth);
+    FeatureCheckbox("Cone marching", settings.skip, kSkipTileLists | kSkipTileDepth);
     FeatureCheckbox("Bake sun shadows", settings.skip, kSkipBakedSun);
     FeatureCheckbox("Bake ambient occlusion", settings.skip, kSkipBakedAo);
-    FeatureCheckbox("Shadow ray lists", settings.skip, kSkipRayLists);
 
     ImGui::SeparatorText("Upscaling");
     const char* upscalers[] = {"Off", m_dlss ? "DLSS" : "DLSS (unavailable: FSR 3.1)", m_fsr ? "FSR 3.1" : "FSR 3.1 (unavailable)"};
@@ -570,13 +575,6 @@ void Renderer::DrawStatsWindow() {
             if (ImGui::Selectable(QualityName((UpscalerQuality)i), i == quality)) settings.quality = (UpscalerQuality)i;
         ImGui::EndCombo();
     }
-    ImGui::BeginDisabled(m_upscaler && !m_upscaler->Sharpens());
-    ImGui::SliderFloat("Sharpness", &settings.sharpness, 0.0f, 1.0f, "%.2f");
-    ImGui::EndDisabled();
-    if (m_upscaler && !m_upscaler->Sharpens()) ImGui::TextDisabled("DLSS has no sharpening");
-    ImGui::EndDisabled();
-    ImGui::BeginDisabled(m_upscaler != nullptr);
-    ImGui::Checkbox("Jitter", &settings.jitter);
     ImGui::EndDisabled();
     ImGui::Text("Jitter %+.3f %+.3f px%s", m_upscalerInputs.jitter.x, m_upscalerInputs.jitter.y, m_upscalerInputs.reset ? "  (reset)" : "");
     ImGui::TextDisabled("Views: Depth, Motion vectors, Reactive mask");

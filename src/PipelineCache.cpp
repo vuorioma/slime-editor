@@ -31,16 +31,22 @@ void PipelineCache::Init(ID3D12Device* device, const char* shaderDir, const std:
 }
 
 ID3D12PipelineState* PipelineCache::Compute(const char* module, const char* entryPoint) {
-    std::string key = std::string("cs:") + module + ":" + entryPoint;
-    auto& pipeline = m_pipelines[key];
-    if (pipeline) return pipeline.Get();
-
-    std::vector<uint8_t> cs = m_compiler.Compile(module, entryPoint);
-    D3D12_COMPUTE_PIPELINE_STATE_DESC desc = {};
-    desc.pRootSignature = m_rootSignature.Get();
-    desc.CS = {cs.data(), cs.size()};
-    CHECK_HR(m_device->CreateComputePipelineState(&desc, IID_PPV_ARGS(&pipeline)));
+    auto& pipeline = m_pipelines[std::string("cs:") + module + ":" + entryPoint];
+    if (!pipeline) PrecompileCompute(module, {entryPoint});
     return pipeline.Get();
+}
+
+void PipelineCache::PrecompileCompute(const char* module, const std::vector<const char*>& entryPoints) {
+    std::vector<std::pair<std::string, std::string>> missing;
+    for (const char* entryPoint : entryPoints)
+        if (!m_pipelines[std::string("cs:") + module + ":" + entryPoint]) missing.emplace_back(module, entryPoint);
+    std::vector<std::vector<uint8_t>> codes = m_compiler.CompileAll(missing);
+    for (size_t i = 0; i < missing.size(); ++i) {
+        D3D12_COMPUTE_PIPELINE_STATE_DESC desc = {};
+        desc.pRootSignature = m_rootSignature.Get();
+        desc.CS = {codes[i].data(), codes[i].size()};
+        CHECK_HR(m_device->CreateComputePipelineState(&desc, IID_PPV_ARGS(&m_pipelines["cs:" + missing[i].first + ":" + missing[i].second])));
+    }
 }
 
 ID3D12PipelineState* PipelineCache::Graphics(const char* module, const char* vsEntry, const char* psEntry, DXGI_FORMAT rtvFormat) {

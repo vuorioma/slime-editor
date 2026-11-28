@@ -6,6 +6,7 @@
 #include <slang.h>
 
 #include <string>
+#include <utility>
 
 // Compiles Slang modules from the shader directory to DXIL through the Slang C++ API.
 //
@@ -24,11 +25,28 @@ public:
     // Returns DXIL bytecode for one entry point of a module (e.g. "march/march", "csMain").
     std::vector<uint8_t> Compile(const char* moduleName, const char* entryPoint);
 
-private:
-    std::vector<uint8_t> CompileUncached(const char* moduleName, const char* entryPoint);
+    // Compile for several entry points (module, entry point) at once: those not cached each on a
+    // thread of their own, with a Slang session of their own (a session is not thread-safe).
+    std::vector<std::vector<uint8_t>> CompileAll(const std::vector<std::pair<std::string, std::string>>& entries);
 
-    Slang::ComPtr<slang::IGlobalSession> m_globalSession;
-    Slang::ComPtr<slang::ISession> m_session;
+private:
+    struct Session {
+        Slang::ComPtr<slang::IGlobalSession> global;
+        Slang::ComPtr<slang::ISession> session;
+    };
+    // A session over the shader directory, with the generated modules added so far.
+    Session CreateSession() const;
+    static void LoadSourceModule(slang::ISession* session, const std::string& moduleName, const std::string& source);
+    static std::vector<uint8_t> CompileWith(slang::ISession* session, const char* moduleName, const char* entryPoint);
+
+    // Where an entry point's code is cached; empty without a cache.
+    std::string CachePath(const char* moduleName, const char* entryPoint) const;
+    static bool ReadCached(const std::string& path, std::vector<uint8_t>& code);
+    static void WriteCached(const std::string& path, const std::vector<uint8_t>& code);
+
+    std::string m_shaderDir;
+    Session m_main;
+    std::vector<std::pair<std::string, std::string>> m_sourceModules;  // name, source
     std::string m_cacheDir;
     uint64_t m_inputsHash = 0;  // the shader directory, the Slang version and the generated modules so far
 };

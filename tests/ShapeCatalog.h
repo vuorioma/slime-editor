@@ -38,6 +38,7 @@ inline std::vector<CatalogShape> ShapeCatalog() {
         {"twist", Sdf::Box(0.6f, 2.0f, 0.3f).Twist(60), Aabb::FromCenter({}, {0.3f, 1.0f, 0.15f})},
         {"bend", Sdf::Box(2.0f, 0.2f, 0.3f).Bend(30), Aabb::FromCenter({}, {1.0f, 0.1f, 0.15f})},
         {"displace", Sdf::Sphere(0.8f).Displace(0.05f, 12)},
+        {"noise", Sdf::Box(1, 0.6f, 0.8f).Noise(0.05f, 2, 3)},
         {"round", box.Round(0.1f)},
         {"onion", Sdf::Sphere(0.6f).Onion(0.05f)},
         {"slot", Sdf::Sphere(0.3f).Slot(2)},

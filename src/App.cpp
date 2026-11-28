@@ -200,6 +200,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     bool jitter = false;
     std::vector<UpscalerChoice> upscalers = {RenderSettings().upscaler};
     UpscalerQuality quality = RenderSettings().quality;
+    uint32_t normals = RenderSettings().normals;
     float turn = 0.0f;  // degrees of yaw per frame, so scripted runs have motion
     float cameraArgs[5] = {};
     bool cameraOverride = false;
@@ -207,8 +208,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         if (strcmp(argv[i], "--debug") == 0) debugLayer = true;
         else if (strcmp(argv[i], "--vsync") == 0) vsync = true;
         else if (strcmp(argv[i], "--no-vsync") == 0) vsync = false;
-        else if (strcmp(argv[i], "--size") == 0 && i + 1 < argc) sscanf_s(argv[++i], "%ux%u", &width, &height);
-        else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frameLimit = (uint32_t)atoi(argv[++i]);
+        else if (strcmp(argv[i], "--size") == 0 && i + 1 < argc) sscanf_s(argv[++i], "%ux%u", &width, &height);        else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frameLimit = (uint32_t)atoi(argv[++i]);
         else if (strcmp(argv[i], "--view") == 0 && i + 1 < argc) views = ParseList(argv[++i]);
         else if (strcmp(argv[i], "--skip") == 0 && i + 1 < argc) skips = ParseList(argv[++i]);
         else if (strcmp(argv[i], "--capture") == 0 && i + 1 < argc) captureDir = argv[++i];
@@ -223,6 +223,8 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
                                                                : UpscalerChoice::Dlss);
         } else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc)
             quality = (UpscalerQuality)std::min(atoi(argv[++i]), (int)UpscalerQuality::Count - 1);
+        else if (strcmp(argv[i], "--normals") == 0 && i + 1 < argc)
+            normals = strcmp(argv[++i], "tetrahedral") == 0 ? kNormalsTetrahedral : kNormalsAnalytic;
         else if (strcmp(argv[i], "--turn") == 0 && i + 1 < argc) turn = (float)atof(argv[++i]);
         else if (strcmp(argv[i], "--camera") == 0 && i + 1 < argc)
             cameraOverride = sscanf_s(argv[++i], "%f,%f,%f,%f,%f", &cameraArgs[0], &cameraArgs[1], &cameraArgs[2], &cameraArgs[3], &cameraArgs[4]) == 5;
@@ -248,6 +250,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     renderer.settings.jitter = jitter;
     apply(0);
     renderer.settings.quality = quality;
+    renderer.settings.normals = normals;
 
     // The loading screen, redrawn at each step as the scene loads, with the window kept responsive
     // between steps; closing it quits.

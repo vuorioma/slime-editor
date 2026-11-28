@@ -6,7 +6,7 @@
 //
 // eval<R> is written once per node and serves both uses:
 //   eval<float>      the distance alone, for marching, normals and shadows (mapDist)
-//   eval<SdfSample>  the distance and the MaterialSet, once per hit (mapMaterial)
+//   eval<SdfSample>  the distance, the MaterialSet and the SurfaceUv, once per hit (mapMaterial)
 // Mirrors SdfOps in src/core/Sdf.cpp.
 
 public static const float kSdfFar = 1e9;
@@ -90,11 +90,48 @@ public float smoothMin(float a, float b, float k) {
     return smoothMin(a, b, k, unused);
 }
 
-// What a node evaluates to. The operations combine two children's values.
+// A surface's UV in its primitive's own frame, in meters, for the primitives that have one. Mirrors
+// SurfaceUv in src/core/Sdf.h. Where mapped is 0 the surface is projected triplanar instead. wrap holds,
+// for each axis, the length it takes once around a circle (0 when the axis does not wrap), so the
+// texture can take a whole number of repeats round.
+public struct SurfaceUv {
+    public float2 uv;
+    public float2 wrap;
+    public uint mapped;
+
+    public static SurfaceUv none() {
+        SurfaceUv s;
+        s.uv = 0;
+        s.wrap = 0;
+        s.mapped = 0;
+        return s;
+    }
+
+    public static SurfaceUv planar(float2 uv) {
+        SurfaceUv s;
+        s.uv = uv;
+        s.wrap = 0;
+        s.mapped = 1;
+        return s;
+    }
+
+    public static SurfaceUv wrapped(float2 uv, float2 wrap) {
+        SurfaceUv s;
+        s.uv = uv;
+        s.wrap = wrap;
+        s.mapped = 1;
+        return s;
+    }
+}
+
+// What a node evaluates to. The operations combine two children's values. A leaf gives its distance and its
+// gradient (SdfGrad ignores the UV, the other two ignore the gradient). A modifier that moves the point maps the
+// child's value back with remap: the new distance, and the child's gradient transformed by m, plus offset.
 public interface ISdfValue {
-    static This leaf(float d, uint slot);
+    static This leafGrad(float d, float3 g, uint slot, SurfaceUv uv);
     float distance();
     This withDistance(float d);
+    This remap(float d, float3x3 m, float3 offset);
 
     static This opUnion(This a, This b);
     static This opSmoothUnion(This a, This b, float k);
@@ -105,9 +142,10 @@ public interface ISdfValue {
 }
 
 public extension float : ISdfValue {
-    public static float leaf(float d, uint slot) { return d; }
+    public static float leafGrad(float d, float3 g, uint slot, SurfaceUv uv) { return d; }
     public float distance() { return this; }
     public float withDistance(float d) { return d; }
+    public float remap(float d, float3x3 m, float3 offset) { return d; }
 
     public static float opUnion(float a, float b) { return min(a, b); }
     public static float opSmoothUnion(float a, float b, float k) { return smoothMin(a, b, k); }
@@ -120,13 +158,22 @@ public extension float : ISdfValue {
 public struct SdfSample : ISdfValue {
     public float d;
     public MaterialSet m;
+    public SurfaceUv uv;
 
     public static SdfSample leaf(float d, uint slot) {
         SdfSample s;
         s.d = d;
         s.m = MaterialSet.single(slot);
+        s.uv = SurfaceUv.none();
         return s;
     }
+    public static SdfSample leafUv(float d, uint slot, SurfaceUv uv) {
+        SdfSample s = leaf(d, slot);
+        s.uv = uv;
+        return s;
+    }
+    public static SdfSample leafGrad(float d, float3 g, uint slot, SurfaceUv uv) { return leafUv(d, slot, uv); }
+    public SdfSample remap(float distance, float3x3 m, float3 offset) { return withDistance(distance); }
     public float distance() { return d; }
     public SdfSample withDistance(float distance) {
         SdfSample s = this;
@@ -134,12 +181,14 @@ public struct SdfSample : ISdfValue {
         return s;
     }
 
+    // The UV goes with the surface the distance comes from.
     public static SdfSample opUnion(SdfSample a, SdfSample b) { return a.d < b.d ? a : b; }
     public static SdfSample opSmoothUnion(SdfSample a, SdfSample b, float k) {
         float t;
         SdfSample s;
         s.d = smoothMin(a.d, b.d, k, t);
         s.m = MaterialSet.blend(a.m, b.m, t);
+        s.uv = t < 0.5 ? a.uv : b.uv;
         return s;
     }
     public static SdfSample opIntersect(SdfSample a, SdfSample b) { return a.d > b.d ? a : b; }
@@ -148,12 +197,95 @@ public struct SdfSample : ISdfValue {
         SdfSample s;
         s.d = -smoothMin(-a.d, -b.d, k, t);
         s.m = MaterialSet.blend(a.m, b.m, t);
+        s.uv = t < 0.5 ? a.uv : b.uv;
         return s;
     }
-    // The carved faces keep the first child's materials.
-    public static SdfSample opSubtract(SdfSample a, SdfSample b) { return a.withDistance(max(a.d, -b.d)); }
-    public static SdfSample opSmoothSubtract(SdfSample a, SdfSample b, float k) { return a.withDistance(-smoothMin(-a.d, b.d, k)); }
+    // The carved faces keep the first child's materials. Its walls are the cutter's own surface, so
+    // they take the cutter's UV.
+    public static SdfSample opSubtract(SdfSample a, SdfSample b) {
+        SdfSample s = a.withDistance(max(a.d, -b.d));
+        if (-b.d > a.d) s.uv = b.uv;
+        return s;
+    }
+    public static SdfSample opSmoothSubtract(SdfSample a, SdfSample b, float k) {
+        float t;
+        SdfSample s = a.withDistance(-smoothMin(-a.d, b.d, k, t));
+        s.uv = t < 0.5 ? a.uv : b.uv;
+        return s;
+    }
 }
+
+// The weight of b in the gradient of smoothMin(a, b, k): its derivative with respect to b, which is h / 2 where a
+// is the smaller and 1 - h / 2 where b is (SmoothMinGradientWeight in src/core/Sdf.cpp).
+public float smoothMinGradientWeight(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / k;
+    return a < b ? h * 0.5 : 1.0 - h * 0.5;
+}
+
+// The distance and its gradient: the partial derivatives of the distance with respect to the point. Mirrors
+// SdfGradient in src/core/Sdf.h. Hard operations take the gradient of the child they pick, and smooth ones blend
+// the children's gradients by the derivative of the distance (the weights of smoothMinGradientWeight).
+public struct SdfGrad : ISdfValue {
+    public float d;
+    public float3 g;
+
+    public static SdfGrad leafGrad(float d, float3 g, uint slot, SurfaceUv uv) {
+        SdfGrad s;
+        s.d = d;
+        s.g = g;
+        return s;
+    }
+    public float distance() { return d; }
+    public SdfGrad withDistance(float distance) {
+        SdfGrad s = this;
+        s.d = distance;
+        return s;
+    }
+    public SdfGrad remap(float distance, float3x3 m, float3 offset) {
+        SdfGrad s;
+        s.d = distance;
+        s.g = mul(m, g) + offset;
+        return s;
+    }
+
+    // a weighted by 1 - wb plus b by wb, at the distance given.
+    static SdfGrad blendGrad(SdfGrad a, SdfGrad b, float wb, float distance) {
+        SdfGrad s;
+        s.d = distance;
+        s.g = a.g * (1.0 - wb) + b.g * wb;
+        return s;
+    }
+    static SdfGrad negated(SdfGrad a) {
+        SdfGrad s;
+        s.d = -a.d;
+        s.g = -a.g;
+        return s;
+    }
+
+    public static SdfGrad opUnion(SdfGrad a, SdfGrad b) { return a.d < b.d ? a : b; }
+    public static SdfGrad opSmoothUnion(SdfGrad a, SdfGrad b, float k) {
+        return blendGrad(a, b, smoothMinGradientWeight(a.d, b.d, k), smoothMin(a.d, b.d, k));
+    }
+    public static SdfGrad opIntersect(SdfGrad a, SdfGrad b) { return a.d > b.d ? a : b; }
+    public static SdfGrad opSmoothIntersect(SdfGrad a, SdfGrad b, float k) {
+        return blendGrad(a, b, smoothMinGradientWeight(-a.d, -b.d, k), -smoothMin(-a.d, -b.d, k));
+    }
+    public static SdfGrad opSubtract(SdfGrad a, SdfGrad b) { return a.d > -b.d ? a : negated(b); }
+    public static SdfGrad opSmoothSubtract(SdfGrad a, SdfGrad b, float k) {
+        return blendGrad(a, negated(b), smoothMinGradientWeight(-a.d, b.d, k), -smoothMin(-a.d, b.d, k));
+    }
+}
+
+// The sign of a coordinate, with +1 at zero: the derivative of |x| on the side it is taken.
+public float signOf(float v) { return v < 0.0 ? -1.0 : 1.0; }
+
+// v normalized, or fallback where v is zero.
+public float3 unitOr(float3 v, float3 fallback) {
+    float l = length(v);
+    return l > 1e-9 ? v / l : fallback;
+}
+
+public float3x3 diagonal(float3 s) { return float3x3(s.x, 0, 0, 0, s.y, 0, 0, 0, s.z); }
 
 public interface ISdf {
     R eval<R : ISdfValue>(float3 p);

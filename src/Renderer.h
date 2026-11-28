@@ -26,6 +26,7 @@ struct RenderSettings {
     int maxSteps = 256;
     float maxDistance = 200.0f;
     float hitEpsilon = 0.001f;  // relative to the distance travelled
+    uint32_t normals = kNormalsAnalytic;  // kNormals*: the analytic gradient, or the tetrahedral finite difference
     float exposure = 0.3f;  // the HDR sky is bright; 0.3 matches the reference look
     float aoStrength = 1.0f;  // 0 turns ambient occlusion off
     float shadowStrength = 1.0f;  // 0 to 1: how dark the sun's shadows are

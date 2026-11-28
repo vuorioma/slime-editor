@@ -1,5 +1,6 @@
 #include "Hall.h"
 #include "shapes/Shapes.h"
+#include "core/MaterialBuilders.h"
 #include "core/Scene.h"
 
 #include <doctest/doctest.h>
@@ -98,6 +99,15 @@ TEST_CASE("the hall builds and is consistent") {
     // Placement is in the Object, so repeated furniture shares one shape: eight chairs, one chair.
     CHECK(hall.shapes.size() < 30);
     CHECK(std::any_of(uses.begin(), uses.end(), [](auto& use) { return use.second == 8; }));
+}
+
+TEST_CASE("a PBR material names its base color, ORM and normal maps") {
+    Material m = Pbr("Brick", "Brick", 1.4f);
+    CHECK(m.baseColorTexture == "Brick_Albedo");
+    CHECK(m.ormTexture == "Brick_ORM");
+    CHECK(m.normalTexture == "Brick_Normal");
+    CHECK(m.metallic == doctest::Approx(1.0f));
+    CHECK(m.roughness == doctest::Approx(1.0f));
 }
 
 TEST_CASE("library shapes stand where their comments say") {

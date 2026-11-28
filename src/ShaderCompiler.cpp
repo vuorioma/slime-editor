@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <thread>
 
 namespace {
 
@@ -46,20 +47,26 @@ uint64_t HashDirectory(const std::filesystem::path& dir, uint64_t hash) {
 }  // namespace
 
 void ShaderCompiler::Init(const char* shaderDir, const std::string& cacheDir) {
-    if (SLANG_FAILED(slang::createGlobalSession(m_globalSession.writeRef()))) Fatal("Failed to create Slang global session");
+    m_shaderDir = shaderDir;
+    m_main = CreateSession();
 
     m_cacheDir = cacheDir;
     if (!m_cacheDir.empty()) {
         m_inputsHash = Fnv1a(&kShaderCacheVersion, sizeof(kShaderCacheVersion), 0xCBF29CE484222325ull);
-        m_inputsHash = Fnv1a(m_globalSession->getBuildTagString(), m_inputsHash);
+        m_inputsHash = Fnv1a(m_main.global->getBuildTagString(), m_inputsHash);
         m_inputsHash = HashDirectory(shaderDir, m_inputsHash);
     }
+}
+
+ShaderCompiler::Session ShaderCompiler::CreateSession() const {
+    Session s;
+    if (SLANG_FAILED(slang::createGlobalSession(s.global.writeRef()))) Fatal("Failed to create Slang global session");
 
     slang::TargetDesc target = {};
     target.format = SLANG_DXIL;
-    target.profile = m_globalSession->findProfile("sm_6_6");
+    target.profile = s.global->findProfile("sm_6_6");
 
-    const char* searchPaths[] = {shaderDir};
+    const char* searchPaths[] = {m_shaderDir.c_str()};
     slang::SessionDesc desc = {};
     desc.targets = &target;
     desc.targetCount = 1;
@@ -67,53 +74,95 @@ void ShaderCompiler::Init(const char* shaderDir, const std::string& cacheDir) {
     desc.searchPathCount = 1;
     // Matches the row-major storage of float4x4 in core/Math.h.
     desc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
-    if (SLANG_FAILED(m_globalSession->createSession(desc, m_session.writeRef()))) Fatal("Failed to create Slang session");
+    if (SLANG_FAILED(s.global->createSession(desc, s.session.writeRef()))) Fatal("Failed to create Slang session");
+    for (const auto& [name, source] : m_sourceModules) LoadSourceModule(s.session, name, source);
+    return s;
+}
+
+void ShaderCompiler::LoadSourceModule(slang::ISession* session, const std::string& moduleName, const std::string& source) {
+    Slang::ComPtr<slang::IBlob> diagnostics;
+    std::string path = moduleName + ".slang";
+    slang::IModule* module = session->loadModuleFromSourceString(moduleName.c_str(), path.c_str(), source.c_str(), diagnostics.writeRef());
+    PrintDiagnostics(diagnostics);
+    if (!module) Fatal("Failed to load generated shader module '%s'", moduleName.c_str());
 }
 
 void ShaderCompiler::AddSourceModule(const char* moduleName, const std::string& source) {
-    Slang::ComPtr<slang::IBlob> diagnostics;
-    std::string path = std::string(moduleName) + ".slang";
-    slang::IModule* module = m_session->loadModuleFromSourceString(moduleName, path.c_str(), source.c_str(), diagnostics.writeRef());
-    PrintDiagnostics(diagnostics);
-    if (!module) Fatal("Failed to load generated shader module '%s'", moduleName);
+    LoadSourceModule(m_main.session, moduleName, source);
+    m_sourceModules.emplace_back(moduleName, source);
     m_inputsHash = Fnv1a(source, Fnv1a(moduleName, m_inputsHash));
 }
 
-std::vector<uint8_t> ShaderCompiler::Compile(const char* moduleName, const char* entryPoint) {
-    if (m_cacheDir.empty()) return CompileUncached(moduleName, entryPoint);
-
+std::string ShaderCompiler::CachePath(const char* moduleName, const char* entryPoint) const {
+    if (m_cacheDir.empty()) return {};
     uint64_t key = Fnv1a(entryPoint, Fnv1a(moduleName, m_inputsHash));
     char name[48];
     snprintf(name, sizeof(name), "%016llx.dxil", (unsigned long long)key);
-    std::filesystem::path path = std::filesystem::path(m_cacheDir) / "shaders" / name;
+    return (std::filesystem::path(m_cacheDir) / "shaders" / name).string();
+}
+
+bool ShaderCompiler::ReadCached(const std::string& path, std::vector<uint8_t>& code) {
+    if (path.empty()) return false;
     std::string cached = ReadFile(path);
-    if (!cached.empty()) {
-        printf("Shader %s:%s read from the cache\n", moduleName, entryPoint);
-        return {cached.begin(), cached.end()};
-    }
+    code.assign(cached.begin(), cached.end());
+    return !code.empty();
+}
 
-    auto start = std::chrono::steady_clock::now();
-    std::vector<uint8_t> code = CompileUncached(moduleName, entryPoint);
-    double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    printf("Shader %s:%s compiled in %.2f s, cached\n", moduleName, entryPoint, seconds);
-
+void ShaderCompiler::WriteCached(const std::string& path, const std::vector<uint8_t>& code) {
+    if (path.empty()) return;
     // Written under another name and then renamed, so a cut-short write is never read as code.
     std::error_code ignored;
-    std::filesystem::create_directories(path.parent_path(), ignored);
-    std::filesystem::path part = path;
-    part += ".part";
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ignored);
+    std::string part = path + ".part";
     {
         std::ofstream out(part, std::ios::binary);
         out.write((const char*)code.data(), (std::streamsize)code.size());
     }
     std::filesystem::rename(part, path, ignored);
-    return code;
 }
 
-std::vector<uint8_t> ShaderCompiler::CompileUncached(const char* moduleName, const char* entryPoint) {
+std::vector<uint8_t> ShaderCompiler::Compile(const char* moduleName, const char* entryPoint) {
+    return CompileAll({{moduleName, entryPoint}})[0];
+}
+
+std::vector<std::vector<uint8_t>> ShaderCompiler::CompileAll(const std::vector<std::pair<std::string, std::string>>& entries) {
+    std::vector<std::vector<uint8_t>> codes(entries.size());
+    std::vector<size_t> missing;
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const auto& [moduleName, entryPoint] = entries[i];
+        if (ReadCached(CachePath(moduleName.c_str(), entryPoint.c_str()), codes[i]))
+            printf("Shader %s:%s read from the cache\n", moduleName.c_str(), entryPoint.c_str());
+        else
+            missing.push_back(i);
+    }
+
+    auto compile = [&](size_t i, slang::ISession* session) {
+        const auto& [moduleName, entryPoint] = entries[i];
+        auto start = std::chrono::steady_clock::now();
+        codes[i] = CompileWith(session, moduleName.c_str(), entryPoint.c_str());
+        double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        WriteCached(CachePath(moduleName.c_str(), entryPoint.c_str()), codes[i]);
+        printf("Shader %s:%s compiled in %.2f s%s\n", moduleName.c_str(), entryPoint.c_str(), seconds, m_cacheDir.empty() ? "" : ", cached");
+    };
+    // One on this thread with the main session; any others each on a thread with a new one.
+    if (missing.size() == 1) {
+        compile(missing[0], m_main.session);
+    } else if (!missing.empty()) {
+        std::vector<std::thread> threads;
+        for (size_t i : missing)
+            threads.emplace_back([&, i] {
+                Session session = CreateSession();
+                compile(i, session.session);
+            });
+        for (std::thread& thread : threads) thread.join();
+    }
+    return codes;
+}
+
+std::vector<uint8_t> ShaderCompiler::CompileWith(slang::ISession* session, const char* moduleName, const char* entryPoint) {
     Slang::ComPtr<slang::IBlob> diagnostics;
 
-    slang::IModule* module = m_session->loadModule(moduleName, diagnostics.writeRef());
+    slang::IModule* module = session->loadModule(moduleName, diagnostics.writeRef());
     PrintDiagnostics(diagnostics);
     if (!module) Fatal("Failed to load shader module '%s'", moduleName);
 
@@ -123,7 +172,7 @@ std::vector<uint8_t> ShaderCompiler::CompileUncached(const char* moduleName, con
 
     slang::IComponentType* components[] = {module, entry};
     Slang::ComPtr<slang::IComponentType> program;
-    SlangResult result = m_session->createCompositeComponentType(components, 2, program.writeRef(), diagnostics.writeRef());
+    SlangResult result = session->createCompositeComponentType(components, 2, program.writeRef(), diagnostics.writeRef());
     PrintDiagnostics(diagnostics);
     if (SLANG_FAILED(result)) Fatal("Failed to compose '%s:%s'", moduleName, entryPoint);
 
@@ -140,3 +189,4 @@ std::vector<uint8_t> ShaderCompiler::CompileUncached(const char* moduleName, con
     auto bytes = (const uint8_t*)code->getBufferPointer();
     return {bytes, bytes + code->getBufferSize()};
 }
+

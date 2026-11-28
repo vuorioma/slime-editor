@@ -103,20 +103,34 @@ if(NOT EXISTS "${TEXCONV}")
     file(RENAME "${TEXCONV}.part" "${TEXCONV}")
 endif()
 
-# add_example_textures(name): examples/<name>/textures/ to assets/<name>/textures/ in the build
-# folder, as the target <name>_textures. JPGs become DDS files; HDR skies are copied as they are.
+# add_example_textures(name [source]): examples/<source>/textures/ (default: <name>) to assets/<name>/textures/
+# in the build folder, as the target <name>_textures. JPGs and PNGs become DDS files; HDR skies are copied as they
+# are. Color maps are sRGB; ORM and normal maps (stems ending _ORM or _Normal) hold data, so they stay
+# linear.
 function(add_example_textures name)
-    set(source_dir "${CMAKE_SOURCE_DIR}/examples/${name}/textures")
+    if(ARGC GREATER 1)
+        set(texture_source ${ARGV1})
+    else()
+        set(texture_source ${name})
+    endif()
+    set(source_dir "${CMAKE_SOURCE_DIR}/examples/${texture_source}/textures")
     set(output_dir "${CMAKE_BINARY_DIR}/assets/${name}/textures")
-    file(GLOB jpgs CONFIGURE_DEPENDS "${source_dir}/*.jpg")
+    file(GLOB images CONFIGURE_DEPENDS "${source_dir}/*.jpg" "${source_dir}/*.png")
     file(GLOB skies CONFIGURE_DEPENDS "${source_dir}/*.hdr")
     set(outputs)
-    foreach(source ${jpgs})
+    foreach(source ${images})
         get_filename_component(stem "${source}" NAME_WE)
         set(output "${output_dir}/${stem}.dds")
+        if(stem MATCHES "_(ORM|Normal)$")
+            set(format BC7_UNORM)
+            set(srgb)
+        else()
+            set(format BC7_UNORM_SRGB)
+            set(srgb -srgb)
+        endif()
         add_custom_command(OUTPUT "${output}"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${output_dir}"
-            COMMAND "${TEXCONV}" -nologo -y -dx10 -f BC7_UNORM_SRGB -srgb -m 0 -w 1024 -h 1024 -o "${output_dir}" "${source}"
+            COMMAND "${TEXCONV}" -nologo -y -dx10 -f ${format} ${srgb} -m 0 -w 1024 -h 1024 -o "${output_dir}" "${source}"
             DEPENDS "${source}"
             COMMENT "Compressing ${name}/${stem}"
             VERBATIM)
@@ -187,16 +201,21 @@ target_compile_definitions(sdf_engine PRIVATE ${ENGINE_DEFINITIONS})
 target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid windowscodecs "${slang_SOURCE_DIR}/lib/slang.lib"
     "${DLSS_DIR}/lib/Windows_x86_64/x64/nvsdk_ngx_d$<$<CONFIG:Debug>:_dbg>.lib")
 
-# add_example(name): a program built on the engine from examples/<name>/*.cpp, written to bin/<name>.exe,
-# with its own textures from examples/<name>/textures/.
+# add_example(name [texture_source]): a program built on the engine from examples/<name>/*.cpp, written to
+# bin/<name>.exe, with its textures from examples/<texture_source>/textures/ (default: <name>).
 function(add_example name)
+    if(ARGC GREATER 1)
+        set(texture_source ${ARGV1})
+    else()
+        set(texture_source ${name})
+    endif()
     file(GLOB sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/examples/${name}/*.cpp" "${CMAKE_SOURCE_DIR}/examples/${name}/*.h")
     add_executable(${name} ${sources} "${CMAKE_SOURCE_DIR}/src/entry/AgilitySdk.cpp" "${CMAKE_SOURCE_DIR}/src/entry/TextureDir.cpp")
     target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/examples/${name}")
     target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION}
         EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures")
     target_link_libraries(${name} PRIVATE sdf_engine)
-    add_example_textures(${name})
+    add_example_textures(${name} ${texture_source})
     add_dependencies(${name} ${name}_textures)
 endfunction()
 

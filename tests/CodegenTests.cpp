@@ -22,7 +22,8 @@ RWStructuredBuffer<float4> g_output : register(u0);
 void csMain(uint3 id : SV_DispatchThreadID) {
     float3 p = float3(id) * 0.01;
     MaterialSet m;
-    float d = mapMaterial(id.y, p, m);
+    SurfaceUv uv;
+    float d = mapMaterial(id.y, p, m, uv);
     g_output[id.x] = float4(mapDist(id.y, p), d, float(m.ids.x), m.weights.x);
 }
 )";

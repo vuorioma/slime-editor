@@ -12,6 +12,16 @@
             "preLaunchTask": "build release"
         },
         {
+            "name": "temple object (release): --obj <name>",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/release/bin/temple_preview.exe",
+            "args": ["--obj", "${input:object}"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "build release"
+        },
+        {
             "name": "example (release + D3D12 debug layer)",
             "type": "cppvsdbg",
             "request": "launch",
@@ -39,6 +49,13 @@
             "type": "promptString",
             "description": "Example to run (a folder in examples/)",
             "default": "hall"
+        },
+        {
+            // An object of the temple, for temple_preview --obj: temple, column, broadleaf, pine, boulder, slab, shrub or terrain.
+            "id": "object",
+            "type": "promptString",
+            "description": "Temple object to show alone: temple, column, broadleaf, pine, boulder, slab, shrub or terrain",
+            "default": "pine"
         }
     ]
 }

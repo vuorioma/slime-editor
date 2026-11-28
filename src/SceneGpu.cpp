@@ -16,6 +16,17 @@
 #include <format>
 #include <unordered_map>
 
+namespace {
+
+// Slices of the sun visibility grid a frame bakes while it is pending: few enough that the frame
+// stays quick, as most voxels are far from surfaces and skip their shadow ray.
+constexpr uint32_t kSunBakeSlicesPerFrame = 8;
+
+// The sun visibility's state when shading reads it.
+constexpr D3D12_RESOURCE_STATES kSunVisibilityReadState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+
+}  // namespace
+
 void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& samplerHeap, Uploader& uploader,
                     PipelineCache& pipelines, const Scene& scene, const std::string& textureDir, const std::string& cacheDir,
                     bool validateBvh, const std::function<void(const std::string&)>& progress) {
@@ -41,17 +52,20 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
 
     // Materials, loading each texture once.
     std::unordered_map<std::string, uint32_t> textures;
+    auto textureIndex = [&](const std::string& stem) {
+        if (stem.empty()) return kInvalidIndex;
+        auto [it, inserted] = textures.try_emplace(stem, 0);
+        if (inserted) it->second = LoadTexture(textureDir + "/" + stem + ".dds");
+        return it->second;
+    };
     std::vector<GpuMaterial> materials;
     for (const Material& material : scene.materials) {
         report(std::format("Loading materials... ({}/{})", materials.size() + 1, scene.materials.size()));
         GpuMaterial gpu = {};
         gpu.baseColor = material.baseColor;
-        gpu.baseColorTexture = kInvalidIndex;
-        if (!material.baseColorTexture.empty()) {
-            auto [it, inserted] = textures.try_emplace(material.baseColorTexture, 0);
-            if (inserted) it->second = LoadTexture(textureDir + "/" + material.baseColorTexture + ".dds");
-            gpu.baseColorTexture = it->second;
-        }
+        gpu.baseColorTexture = textureIndex(material.baseColorTexture);
+        gpu.ormTexture = textureIndex(material.ormTexture);
+        gpu.normalTexture = textureIndex(material.normalTexture);
         gpu.emissive = material.emissive;
         gpu.textureScale = material.textureScale;
         gpu.metallic = material.metallic;
@@ -114,7 +128,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_staticObjectCount = (uint32_t)staticObjects.size();
     m_movableObjectCount = (uint32_t)movableObjects.size();
     CreateBvhBuffers();
-    InitSunVisibility(scene, pipelines, cacheDir, progress);
+    InitSunVisibility(scene, cacheDir, progress);
 
     printf("Scene: %u objects, %u shapes, %zu materials, %u textures, %u point lights\n", m_objectCount, m_shapeCount,
            materials.size(), (uint32_t)m_textures.size(), m_lightCount);
@@ -224,8 +238,7 @@ void SceneGpu::CheckBvh() {
     printf("BVH: %zu nodes over %u objects, checked\n", nodes.size(), m_objectCount);
 }
 
-void SceneGpu::InitSunVisibility(const Scene& scene, PipelineCache& pipelines, const std::string& cacheDir,
-                                 const std::function<void(const std::string&)>& progress) {
+void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir, const std::function<void(const std::string&)>& progress) {
     auto report = [&](const std::string& step) {
         if (progress) progress(step);
     };
@@ -258,7 +271,6 @@ void SceneGpu::InitSunVisibility(const Scene& scene, PipelineCache& pipelines, c
     char name[48];
     snprintf(name, sizeof(name), "/sun_%016llx.vis", (unsigned long long)key);
     std::string path = cacheDir + name;
-    D3D12_RESOURCE_STATES readState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
     SunVisibility visibility;
     std::string error;
@@ -266,88 +278,101 @@ void SceneGpu::InitSunVisibility(const Scene& scene, PipelineCache& pipelines, c
     if (ReadSunVisibility(path, key, visibility, error)) {
         m_sunVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8_UNORM, D3D12_RESOURCE_STATE_COPY_DEST);
         m_uploader->UploadTexture(m_sunVisibility.Get(), {{visibility.voxels.data(), grid.size.x * kSunVisibilityChannels, grid.size.y, grid.size.z}},
-                                  readState);
+                                  kSunVisibilityReadState);
         printf("Sun visibility: %ux%ux%u read from the cache\n", grid.size.x, grid.size.y, grid.size.z);
-    } else {
-        auto start = std::chrono::steady_clock::now();
-        m_sunVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8_UNORM,
-                                          D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-        uint32_t uav = m_heap->Allocate();
-        CreateTexture3DUav(m_device, m_sunVisibility.Get(), m_heap->Cpu(uav));
+        UseSunVisibility();
+        return;
+    }
 
-        // The bake marches the scene like a frame does, so it gets the frame constants too.
-        FrameConstants frame = {};
-        FillFrameConstants(frame);
-        ComPtr<ID3D12Resource> frameBuffer = CreateBuffer(m_device, (sizeof(frame) + 255) & ~255ull, D3D12_HEAP_TYPE_UPLOAD);
-        void* mapped = nullptr;
-        D3D12_RANGE noRead = {};
-        CHECK_HR(frameBuffer->Map(0, &noRead, &mapped));
-        memcpy(mapped, &frame, sizeof(frame));
-        frameBuffer->Unmap(0, nullptr);
+    // Not cached: baked over the first frames (ContinueBake), which shade without it meanwhile.
+    m_sunVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8_UNORM,
+                                      D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+    m_bake = {};
+    m_bake.pending = true;
+    m_bake.uav = m_heap->Allocate();
+    CreateTexture3DUav(m_device, m_sunVisibility.Get(), m_heap->Cpu(m_bake.uav));
+    m_bake.grid = grid;
+    m_bake.key = key;
+    m_bake.cacheDir = cacheDir;
+    m_bake.path = path;
+    m_bake.start = std::chrono::steady_clock::now();
+    printf("Sun visibility: baking %ux%ux%u while rendering\n", grid.size.x, grid.size.y, grid.size.z);
+}
 
-        // A few slices per submission, so no single one runs long enough to trip the GPU timeout.
-        report("Compiling the sun bake shader...");
-        pipelines.Compute("march/march", "csBakeSunVisibility");
-        constexpr uint32_t kSlicesPerDispatch = 8;
-        uint32_t dispatches = (grid.size.z + kSlicesPerDispatch - 1) / kSlicesPerDispatch;
-        for (uint32_t first = 0; first < grid.size.z; first += kSlicesPerDispatch) {
-            report(std::format("Baking sun visibility... ({}/{})", first / kSlicesPerDispatch + 1, dispatches));
-            m_uploader->Run([&](ID3D12GraphicsCommandList* cmd) {
-                ID3D12DescriptorHeap* heaps[] = {m_heap->Get(), m_samplerHeap->Get()};
-                cmd->SetDescriptorHeaps(2, heaps);
-                cmd->SetComputeRootSignature(pipelines.RootSignature());
-                cmd->SetComputeRootConstantBufferView(PipelineCache::kFrameConstants, frameBuffer->GetGPUVirtualAddress());
-                MarchConstants pass = {};
-                pass.sunBakeIndex = uav;
-                pass.sunBakeFirstSlice = first;
-                cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
-                cmd->SetPipelineState(pipelines.Compute("march/march", "csBakeSunVisibility"));
-                cmd->Dispatch((grid.size.x + 7) / 8, (grid.size.y + 7) / 8, std::min(kSlicesPerDispatch, grid.size.z - first));
-            });
-        }
+bool SceneGpu::ContinueBake(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler) {
+    if (!m_bake.pending || m_bake.readback) return false;
+    const SunVisibilityGrid& grid = m_bake.grid;
+    {
+        GpuScope scope(profiler, cmd, "Sun bake");
+        MarchConstants pass = {};
+        pass.sunBakeIndex = m_bake.uav;
+        pass.sunBakeFirstSlice = m_bake.nextSlice;
+        cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
+        cmd->SetPipelineState(pipelines.Compute("march/march", "csBakeSunVisibility"));
+        uint32_t slices = std::min(kSunBakeSlicesPerFrame, grid.size.z - m_bake.nextSlice);
+        cmd->Dispatch((grid.size.x + 7) / 8, (grid.size.y + 7) / 8, slices);
+        m_bake.nextSlice += slices;
+    }
+    if (m_bake.nextSlice < grid.size.z) {
+        Barriers().Uav(m_sunVisibility.Get()).Flush(cmd);
+        return false;
+    }
 
-        // Read it back for the cache.
-        report("Saving baked sun visibility...");
-        D3D12_RESOURCE_DESC desc = m_sunVisibility->GetDesc();
-        D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint;
-        UINT rows = 0;
-        UINT64 total = 0;
-        m_device->GetCopyableFootprints(&desc, 0, 1, 0, &footprint, &rows, nullptr, &total);
-        ComPtr<ID3D12Resource> readback = CreateBuffer(m_device, total, D3D12_HEAP_TYPE_READBACK);
-        m_uploader->Run([&](ID3D12GraphicsCommandList* cmd) {
-            Barriers().Transition(m_sunVisibility.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE).Flush(cmd);
-            D3D12_TEXTURE_COPY_LOCATION dst = {readback.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
-            dst.PlacedFootprint = footprint;
-            D3D12_TEXTURE_COPY_LOCATION src = {m_sunVisibility.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
-            cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
-            Barriers().Transition(m_sunVisibility.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, readState).Flush(cmd);
-        });
-        m_heap->Free(uav);
-        double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    // The last slices: copy it all back for the cache, and leave it ready to read.
+    D3D12_RESOURCE_DESC desc = m_sunVisibility->GetDesc();
+    m_device->GetCopyableFootprints(&desc, 0, 1, 0, &m_bake.footprint, &m_bake.rows, nullptr, &m_bake.readbackBytes);
+    m_bake.readback = CreateBuffer(m_device, m_bake.readbackBytes, D3D12_HEAP_TYPE_READBACK);
+    Barriers().Transition(m_sunVisibility.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE).Flush(cmd);
+    D3D12_TEXTURE_COPY_LOCATION dst = {m_bake.readback.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
+    dst.PlacedFootprint = m_bake.footprint;
+    D3D12_TEXTURE_COPY_LOCATION src = {m_sunVisibility.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
+    cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    Barriers().Transition(m_sunVisibility.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, kSunVisibilityReadState).Flush(cmd);
+    return true;
+}
 
-        visibility.grid = grid;
-        visibility.voxels.resize(grid.VoxelCount() * kSunVisibilityChannels);
-        uint8_t* data = nullptr;
-        D3D12_RANGE range = {0, (SIZE_T)total};
-        CHECK_HR(readback->Map(0, &range, (void**)&data));
-        for (uint32_t z = 0; z < grid.size.z; ++z)
-            for (uint32_t y = 0; y < grid.size.y; ++y)
-                memcpy(&visibility.voxels[((size_t)z * grid.size.y + y) * grid.size.x * kSunVisibilityChannels],
-                       data + footprint.Offset + ((UINT64)z * rows + y) * footprint.Footprint.RowPitch, grid.size.x * kSunVisibilityChannels);
-        D3D12_RANGE noWrite = {};
-        readback->Unmap(0, &noWrite);
+void SceneGpu::FinishBake() {
+    const SunVisibilityGrid& grid = m_bake.grid;
+    double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_bake.start).count();
+    printf("Sun visibility: baked %ux%ux%u in %.2f s\n", grid.size.x, grid.size.y, grid.size.z, seconds);
+    m_heap->Free(m_bake.uav);
+    UseSunVisibility();
 
+    SunVisibility visibility;
+    visibility.grid = grid;
+    visibility.voxels.resize(grid.VoxelCount() * kSunVisibilityChannels);
+    uint8_t* data = nullptr;
+    D3D12_RANGE range = {0, (SIZE_T)m_bake.readbackBytes};
+    CHECK_HR(m_bake.readback->Map(0, &range, (void**)&data));
+    for (uint32_t z = 0; z < grid.size.z; ++z)
+        for (uint32_t y = 0; y < grid.size.y; ++y)
+            memcpy(&visibility.voxels[((size_t)z * grid.size.y + y) * grid.size.x * kSunVisibilityChannels],
+                   data + m_bake.footprint.Offset + ((UINT64)z * m_bake.rows + y) * m_bake.footprint.Footprint.RowPitch,
+                   grid.size.x * kSunVisibilityChannels);
+    D3D12_RANGE noWrite = {};
+    m_bake.readback->Unmap(0, &noWrite);
+
+    // Written on a thread of its own: hundreds of megabytes would stall a frame.
+    if (m_cacheWriter.joinable()) m_cacheWriter.join();
+    m_cacheWriter = std::thread([visibility = std::move(visibility), cacheDir = m_bake.cacheDir, path = m_bake.path, key = m_bake.key] {
         std::error_code ignored;
         std::filesystem::create_directories(cacheDir, ignored);
         if (!WriteSunVisibility(path, visibility, key)) Fatal("Cannot write %s", path.c_str());
-        printf("Sun visibility: baked %ux%ux%u in %.2f s, cached\n", grid.size.x, grid.size.y, grid.size.z, seconds);
-    }
+        printf("Sun visibility: cached\n");
+    });
+    m_bake = {};
+}
 
+void SceneGpu::UseSunVisibility() {
     m_sunVisibilitySrv = m_heap->Allocate();
     CreateTextureSrv(m_device, m_sunVisibility.Get(), m_heap->Cpu(m_sunVisibilitySrv));
     D3D12_RESOURCE_DESC desc = m_sunVisibility->GetDesc();
     m_sunVisibilityBytes = m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
     printf("Sun visibility: %.1f MB\n", m_sunVisibilityBytes / 1048576.0);
+}
+
+SceneGpu::~SceneGpu() {
+    if (m_cacheWriter.joinable()) m_cacheWriter.join();
 }
 
 uint32_t SceneGpu::LoadTexture(const std::string& path) {

@@ -9,11 +9,14 @@
 #include "common/Shared.h"
 #include "core/Scene.h"
 #include "core/SkyMap.h"
+#include "core/SunVisibility.h"
 
 #include <d3d12.h>
 
+#include <chrono>
 #include <functional>
 #include <string>
+#include <thread>
 
 // A Scene's data on the GPU: its shapes as the generated `scene` Slang module, buffers of
 // Objects, materials and point lights, with the base color textures the materials use, and the
@@ -39,6 +42,18 @@ public:
     bool BvhCheckPending() const { return m_bvhCheckPending; }
     void CheckBvh();
 
+    // Whether the sun visibility is still to be baked: Init found none cached. Frames shade with live
+    // shadows and ambient occlusion until it is done.
+    bool BakePending() const { return m_bake.pending; }
+    // Records the next slices of a pending bake (csBakeSunVisibility) into the frame; the frame
+    // constants must be bound. True when it recorded the last ones, with the copy back for the cache:
+    // call FinishBake once that frame has finished on the GPU.
+    bool ContinueBake(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler);
+    // Puts the baked sun visibility to use, and caches it on a thread of its own.
+    void FinishBake();
+
+    ~SceneGpu();
+
     uint32_t ObjectCount() const { return m_objectCount; }
     uint32_t ShapeCount() const { return m_shapeCount; }
     uint32_t TextureCount() const { return (uint32_t)m_textures.size(); }
@@ -53,11 +68,11 @@ private:
     uint32_t CreateUavBuffer(uint32_t elementCount, uint32_t stride, ComPtr<ID3D12Resource>& buffer);
     void CreateBvhBuffers();
 
-    // Reads the static Objects' sun visibility from the cache, or bakes it (csBakeSunVisibility in
-    // shaders/march/march.slang) and caches it. Needs everything else in place: it marches the scene.
-    // progress is called before each of its steps.
-    void InitSunVisibility(const Scene& scene, PipelineCache& pipelines, const std::string& cacheDir,
-                           const std::function<void(const std::string&)>& progress);
+    // Reads the static Objects' sun visibility from the cache, or sets up its bake over the first
+    // frames (ContinueBake). progress is called before each of its steps.
+    void InitSunVisibility(const Scene& scene, const std::string& cacheDir, const std::function<void(const std::string&)>& progress);
+    // Creates the sun visibility's SRV, so shading reads it.
+    void UseSunVisibility();
 
     uint32_t LoadTexture(const std::string& path);
     // Loads the sky texture with mips, and sets the sun and sky irradiance from it.
@@ -110,6 +125,24 @@ private:
     float3 m_sunVisibilityOrigin;
     float3 m_sunVisibilityScale;
     uint64_t m_sunVisibilityBytes = 0;
+
+    // A bake under way: the grid, how far it has got, and where it is cached once read back.
+    struct Bake {
+        bool pending = false;
+        uint32_t uav = kInvalidIndex;
+        uint32_t nextSlice = 0;
+        SunVisibilityGrid grid;
+        uint64_t key = 0;
+        std::string cacheDir;
+        std::string path;
+        std::chrono::steady_clock::time_point start;
+        ComPtr<ID3D12Resource> readback;  // set once the last slices are recorded
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint = {};
+        UINT rows = 0;
+        UINT64 readbackBytes = 0;
+    };
+    Bake m_bake;
+    std::thread m_cacheWriter;
 
     Aabb m_bounds;
     float3 m_sunDirection = {0, 1, 0};

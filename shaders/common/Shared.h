@@ -26,7 +26,7 @@ static const uint kInvalidIndex = 0xFFFFFFFF;
 //   b0: root constants (up to kRootConstantCount dwords), the pass's own struct
 //   b1: FrameConstants, a root CBV
 // Every other resource is reached through ResourceDescriptorHeap / SamplerDescriptorHeap.
-static const uint kRootConstantCount = 16;
+static const uint kRootConstantCount = 17;
 
 // Fixed slots in the sampler heap.
 static const uint kSamplerLinearWrap = 0;
@@ -104,10 +104,10 @@ struct GpuMaterial {
     uint baseColorTexture;  // descriptor heap index of a Texture2D, kInvalidIndex for none
     float3 emissive;
     float textureScale;  // meters per texture repeat
-    float metallic;
-    float roughness;
-    float pad0;
-    float pad1;
+    float metallic;      // a factor: multiplied by the ORM's blue channel
+    float roughness;     // a factor: multiplied by the ORM's green channel
+    uint ormTexture;     // Texture2D: R occlusion, G roughness, B metalness; kInvalidIndex for none
+    uint normalTexture;  // Texture2D: tangent-space normal, OpenGL convention; kInvalidIndex for none
 };
 SHARED_CHECK_SIZE(GpuMaterial, 48);
 
@@ -178,6 +178,11 @@ static const uint kViewDistance = 2;   // hit distance, 0 to maxDistance
 static const uint kViewNormals = 3;
 static const uint kViewMaterials = 4;  // a color per material ID, blended like the materials
 static const uint kViewTileObjects = 5;  // Objects in each tile's list, 0 to kMaxTileObjects
+
+// How a hit's normal is taken. Analytic: the gradient of the distance, computed with it. Tetrahedral: the gradient
+// by four taps of the distance at the corners of a tetrahedron (a finite difference).
+static const uint kNormalsAnalytic = 0;
+static const uint kNormalsTetrahedral = 1;
 static const uint kViewDepth = 6;           // upscaler input: device depth (reversed Z)
 static const uint kViewMotionVectors = 7;   // upscaler input: hue is direction, brightness is length
 static const uint kViewReactive = 8;        // upscaler input: reactive mask
@@ -218,8 +223,9 @@ struct MarchConstants {
     uint sunBakeFirstSlice;
     uint reactiveIndex;  // RWTexture2D<float>, reactive mask for upscalers: the emissive share of the color
     float aoStrength;    // scales ambient occlusion: 0 none, 1 the default
+    uint normalMode;     // kNormals*: how a hit's normal is taken
 };
-SHARED_CHECK_SIZE(MarchConstants, 64);
+SHARED_CHECK_SIZE(MarchConstants, 68);
 
 // --- Present (shaders/post/present.slang) -----------------------------------
 

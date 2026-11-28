@@ -14,9 +14,9 @@
 
 struct AppSettings {
     std::string title = "SDF Engine";
-    uint32_t width = 1280;  // window client size
-    uint32_t height = 720;
-    bool vsync = false;
+    uint32_t width = 2560;  // window client size
+    uint32_t height = 1920;
+    bool vsync = true;
     // WASD and right mouse button fly the camera, with a help window in the corner. Off: only the
     // update function moves the camera.
     bool freeFly = true;
@@ -42,5 +42,6 @@ using UpdateFunction = std::function<void(Frame&)>;
 //
 // The command line can override the settings: --size 1920x1080, --vsync, --no-vsync, --debug (D3D12
 // debug layer), --camera x,y,z,yaw,pitch (degrees). For scripted measurements: --frames n,
-// --capture dir, --view, --skip, --upscaler off,dlss,fsr, --quality n, --jitter, --turn degrees.
+// --capture dir, --view, --skip, --upscaler off,dlss,fsr, --quality n, --jitter, --turn degrees, --normals
+// analytic|tetrahedral (how hit normals are taken).
 int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& settings = {}, const UpdateFunction& update = {});

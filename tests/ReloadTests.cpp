@@ -13,17 +13,48 @@ ShapeFile File(const std::string& text) { return ShapeFile::Parse(text, "thing.s
 
 }  // namespace
 
-TEST_CASE("Objects from one object file share a shape entry while their parameters agree") {
-    ShapeFile file = File("(sphere $r)");
+TEST_CASE("Objects from one object file share a shape entry while their compiled-in parameters agree") {
+    // $r is live and $n is compiled in (a count).
+    ShapeFile file = File("(repeat-polar $n (move 1 0 0 (sphere $r)))");
     Scene scene;
     uint32_t material = scene.AddMaterial({});
-    uint32_t a = scene.Add(Object("A", file, {material}, {{"r", 0.5f}}));
-    uint32_t b = scene.Add(Object("B", file, {material}, {{"r", 0.5f}}));
-    uint32_t c = scene.Add(Object("C", file, {material}, {{"r", 0.7f}}));
+    uint32_t a = scene.Add(Object("A", file, {material}, {{"n", 6.0f}, {"r", 0.5f}}));
+    uint32_t b = scene.Add(Object("B", file, {material}, {{"n", 6.0f}, {"r", 0.2f}}));
+    uint32_t c = scene.Add(Object("C", file, {material}, {{"n", 8.0f}, {"r", 0.5f}}));
     CHECK(scene.objects[a].shape->index == scene.objects[b].shape->index);
     CHECK(scene.objects[a].shape->index != scene.objects[c].shape->index);
     CHECK(scene.shapes.size() == 2);
+    CHECK(scene.live[scene.objects[a].shape->index].params == std::vector<std::string>{"r"});
+    // Each Object keeps a shape of its own, for its bounds.
+    CHECK(scene.objects[b].shape->shape.Bounds().HalfSize().y == doctest::Approx(0.2f));
     CHECK(scene.ShapeFiles() == std::vector<std::string>{"thing.sdf"});
+}
+
+TEST_CASE("a change of a compiled-in parameter moves the Object to an entry of its own, and a live one does not") {
+    ShapeFile file = File("(repeat-polar $n (move 1 0 0 (sphere $r)))");
+    Scene scene;
+    uint32_t material = scene.AddMaterial({});
+    uint32_t a = scene.Add(Object("A", file, {material}, {{"n", 6.0f}, {"r", 0.5f}}));
+    uint32_t b = scene.Add(Object("B", file, {material}, {{"n", 6.0f}, {"r", 0.5f}}));
+
+    ShapeParams before = scene.objects[b].shape->params;
+    scene.objects[b].shape->params["r"] = 0.3f;
+    CHECK_FALSE(scene.ChangesCode(b, before));
+    scene.RebuildLive(b);
+    CHECK(scene.objects[b].shape->shape.Bounds().HalfSize().y == doctest::Approx(0.3f));
+
+    before = scene.objects[b].shape->params;
+    scene.objects[b].shape->params["n"] = 4.0f;
+    CHECK(scene.ChangesCode(b, before));
+    Scene rebuilt = scene.Rebuilt({b});
+    CHECK(rebuilt.objects[b].shape->index != rebuilt.objects[a].shape->index);
+    CHECK(rebuilt.shapes.size() == 2);
+    // Back to A's count, B shares A's entry again, and the one it left is free for the next to take.
+    rebuilt.objects[b].shape->params["n"] = 6.0f;
+    rebuilt = rebuilt.Rebuilt({b});
+    CHECK(rebuilt.objects[b].shape->index == rebuilt.objects[a].shape->index);
+    rebuilt.objects[b].shape->params["n"] = 5.0f;
+    CHECK(rebuilt.Rebuilt({b}).shapes.size() == 2);
 }
 
 TEST_CASE("a reloaded Scene builds the file's shapes again and leaves the rest") {
@@ -36,7 +67,7 @@ TEST_CASE("a reloaded Scene builds the file's shapes again and leaves the rest")
     Scene reloaded = scene.Reloaded("thing.sdf", File("(box $r $r $r)"));
     CHECK(reloaded.objects[small].shape->shape.Distance({0, 0, 0}) == doctest::Approx(-0.25f));
     CHECK(reloaded.objects[large].shape->shape.Distance({0, 0, 0}) == doctest::Approx(-0.5f));
-    CHECK(reloaded.shapes[reloaded.objects[large].shape->index].Id() == reloaded.objects[large].shape->shape.Id());
+    CHECK(reloaded.objects[large].shape->index == reloaded.objects[small].shape->index);  // $r is live
     CHECK(reloaded.objects[box].shape->shape.Id() == scene.objects[box].shape->shape.Id());
     // The scene it came from is untouched.
     CHECK(scene.objects[small].shape->shape.Distance({0, 0, 0}) == doctest::Approx(-0.5f));

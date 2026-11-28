@@ -64,7 +64,7 @@ struct FrameConstants {
     uint lightsIndex;     // StructuredBuffer<GpuLight>
     uint bvhNodesIndex;   // StructuredBuffer<GpuBvhNode>, the Object BVH over objectCount leaves
     uint posesIndex;      // StructuredBuffer<GpuBoneMatrix>, the rigged Objects' bones
-    uint pad1;
+    uint paramsIndex;     // StructuredBuffer<float>, the Objects' live parameters
 
     // Baked sun visibility and ambient occlusion distance of the static Objects (core/SunVisibility.h):
     // texture coordinates are (p - sunVisibilityOrigin) * sunVisibilityScale.
@@ -100,7 +100,9 @@ struct GpuObject {
     // for motion vectors. kInvalidIndex for an Object without a rig.
     uint poseOffset;
     uint previousPoseOffset;
-    uint pad0;
+    // The values of the Object's live parameters (core/LiveParams.h) in the params buffer, in the order of its
+    // shape's live layout. kInvalidIndex for an Object without any.
+    uint paramsOffset;
     uint pad1;
 };
 SHARED_CHECK_SIZE(GpuObject, 80);

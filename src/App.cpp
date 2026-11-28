@@ -507,8 +507,12 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     FreeFlyController controller;
     InputState previousInput;
     std::vector<uint32_t> rigged;  // the Objects posed every frame
-    for (uint32_t i = 0; i < world.objects.size(); ++i)
-        if (world.objects[i].rig && world.objects[i].shape && world.objects[i].visible) rigged.push_back(i);
+    std::vector<uint32_t> moving;  // and the other movable ones, placed every frame where update left them
+    for (uint32_t i = 0; i < world.objects.size(); ++i) {
+        const Object& object = world.objects[i];
+        if (!object.shape || !object.visible || !object.movable || i == avatarObject) continue;
+        (object.rig ? rigged : moving).push_back(i);
+    }
     uint32_t frameCount = 0;
 
     // Object files are watched while the program runs. A changed one is read again into shapesScene, the scene with
@@ -519,6 +523,10 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     float nextFileCheck = 0.0f;
     float reloadStart = 0.0f;
     std::string reloadError;
+    // Per Object, the parameters its shape and live values were last made from.
+    std::vector<ShapeParams> appliedParams(world.objects.size());
+    for (uint32_t i = 0; i < world.objects.size(); ++i)
+        if (world.objects[i].shape) appliedParams[i] = world.objects[i].shape->params;
 
     // The mouse starts captured, until Escape releases it.
     window.focused = GetForegroundWindow() == hwnd;
@@ -573,14 +581,23 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         }
         if (std::optional<Scene> reloaded = renderer.FinishReload()) {
             world.shapes = reloaded->shapes;
+            world.live = reloaded->live;
             for (uint32_t i = 0; i < world.objects.size(); ++i) {
                 Object& object = world.objects[i];
                 if (!object.shape) continue;
                 bool changed = object.shape->shape.Id() != reloaded->objects[i].shape->shape.Id();
+                // The parameters as update has them now, which may have moved on while the shapes compiled.
+                ShapeParams params = std::move(object.shape->params);
                 object.shape = reloaded->objects[i].shape;
                 if (object.rig) object.rig->clipBounds = reloaded->objects[i].rig->clipBounds;
+                if (object.shape->params != params) {
+                    object.shape->params = std::move(params);
+                    world.RebuildLive(i);
+                    changed = true;
+                }
                 if (changed && object.collision) physics.RebuildBody(world, i);
             }
+            renderer.UpdateShapes(world);
             printf("Shapes reloaded in %.1f s\n", time - reloadStart);
             if (renderer.Reloading()) reloadStart = time;
         }
@@ -606,9 +623,41 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             Frame frame{dt, time, camera, input, previousInput, world};
             update(frame);
         }
-        // The rigged Objects, where update left them: each clip sampled at its time.
-        if (!rigged.empty()) {
+        // Parameters update changed: live ones reach the next frame, and any other compiles its shape again.
+        std::vector<uint32_t> recompile;
+        bool liveChanged = false;
+        for (uint32_t i = 0; i < world.objects.size(); ++i) {
+            Object& object = world.objects[i];
+            if (!object.shape || !object.shape->source || object.shape->params == appliedParams[i]) continue;
+            try {
+                if (world.ChangesCode(i, appliedParams[i])) {
+                    recompile.push_back(i);
+                } else {
+                    world.RebuildLive(i);
+                    liveChanged = true;
+                    if (object.collision) physics.RebuildBody(world, i);
+                }
+            } catch (const ShapeFileError& error) {
+                reloadError = error.what();
+            }
+            appliedParams[i] = object.shape->params;
+            shapesScene.objects[i].shape->params = object.shape->params;
+        }
+        if (liveChanged) renderer.UpdateShapes(world);
+        if (!recompile.empty()) {
+            try {
+                shapesScene = shapesScene.Rebuilt(recompile);
+                if (!renderer.Reloading()) reloadStart = time;
+                renderer.ReloadShapes(shapesScene);
+            } catch (const ShapeFileError& error) {
+                reloadError = error.what();
+            }
+        }
+        // The movable Objects, where update left them, with boxes around their shapes as they are now; the rigged
+        // ones with each clip sampled at its time.
+        if (!rigged.empty() || !moving.empty()) {
             std::vector<Transform> transforms = world.WorldTransforms();
+            for (uint32_t index : moving) renderer.PlaceObject(index, transforms[index], world.WorldBounds(world.objects[index], transforms[index]));
             for (uint32_t index : rigged) {
                 const Object& object = world.objects[index];
                 const Rig& rig = *object.rig;

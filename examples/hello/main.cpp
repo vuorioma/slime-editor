@@ -21,9 +21,11 @@ int main(int argc, char** argv) {
     floor.collision = true;
     scene.Add(floor.At({0, -0.5f, 0}));
 
-    // A stone sphere melted into a red rounded box. Slot numbers pick from the materials list when it is placed.
-    Object blob("Blob", Sdf::Box(1, 1, 1, 0.1f).SmoothUnion(Sdf::Sphere(0.6f).Move(0, 0.6f, 0).Slot(1), 0.2f).Move(0, 0.5f, 0), {red, stone});
-    scene.Add(blob.At({-1.5f, 0, 0}));
+    // A stone sphere melted into a red rounded box, from an object file with parameters. Slot numbers pick from the
+    // materials list when it is placed. Movable, as update changes its shape every frame (see below).
+    Object blob("Blob", ShapeFile::Load(ENGINE_ROOT_DIR "/content/shapes/blob.sdf"), {red, stone}, {{"radius", 0.6f}, {"blend", 0.2f}});
+    blob.movable = true;
+    uint32_t blobObject = scene.Add(blob.At({-1.5f, 0, 0}));
 
     // A torus standing on its edge.
     Object ring("Ring", Sdf::Torus(0.6f, 0.15f).RotateX(90).Move(0, 0.75f, 0), {gold});
@@ -54,7 +56,8 @@ int main(int argc, char** argv) {
             frame.camera.yaw = angle;  // keeps the origin straight ahead
             frame.camera.pitch = Radians(-12);
         }
-
+        // The ball breathes. $radius is a live parameter, so this needs no compile.
+        frame.scene.objects[blobObject].shape->params["radius"] = 0.6f + 0.15f * std::sin(2 * frame.time);
     };
 
     return RunApp(argc, argv, scene, {.title = "Hello"}, update);

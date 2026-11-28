@@ -26,22 +26,27 @@ public struct BoneMatrix {
     public float3 apply(float3 p) { return mul(linear(), p) + translation(); }
 }
 
-// Where the Object being evaluated has its bones: a span of the poses buffer for this frame, and one for where
-// the bones were last frame, for motion vectors. A shape is shared by its Objects, so the pose is not part of
-// it: the generated mapDist, mapMaterial and mapGradient bind it (bindPose) before they evaluate a shape with
-// bone parts, and BoneTransform reads the bound one. At rest (no pose) bone parts stay where they were authored.
+// What a shape needs of the Object being evaluated. Its bones: a span of the poses buffer for this frame, and one
+// for where the bones were last frame, for motion vectors. And its live parameters (sdfParam). A shape is shared
+// by its Objects, so these are not part of it: the generated mapDist, mapMaterial and mapGradient bind them
+// (bindPose) before they evaluate a shape with bone parts or live numbers, and the nodes read the bound ones. At
+// rest (no pose) bone parts stay where they were authored.
 public struct Pose {
     public static const uint kNone = 0xFFFFFFFF;
 
     public uint buffer;          // descriptor heap index of a StructuredBuffer<BoneMatrix>, kNone at rest
     public uint offset;          // the Object's first bone in it
     public uint previousOffset;  // and the first of last frame's, which map rest positions to where the surface was
+    public uint params;          // descriptor heap index of a StructuredBuffer<float>, kNone without parameters
+    public uint paramsOffset;    // the Object's first value in it
 
     public static Pose rest() {
         Pose pose;
         pose.buffer = kNone;
         pose.offset = 0;
         pose.previousOffset = 0;
+        pose.params = kNone;
+        pose.paramsOffset = 0;
         return pose;
     }
 
@@ -62,6 +67,14 @@ public struct Pose {
 // in the same statement that evaluates the shape, so no path to a bone part can miss it.
 static Pose s_boundPose;
 public void bindPose(Pose pose) { s_boundPose = pose; }
+
+// The value of live parameter i of the Object being evaluated, as generated code reads it (core/SdfCodegen.cpp).
+public float sdfParam(uint i) {
+    Pose pose = s_boundPose;
+    if (pose.params == Pose.kNone) return 0.0;
+    StructuredBuffer<float> values = ResourceDescriptorHeap[pose.params];
+    return values[pose.paramsOffset + i];
+}
 
 // Up to four (id, weight) pairs, weights summing to 1. Ids are material slots inside a shape and
 // material IDs once mapped through an Object. Mirrors src/core/MaterialSet.h.

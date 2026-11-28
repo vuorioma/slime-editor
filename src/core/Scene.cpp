@@ -14,17 +14,51 @@ void FitClipBounds(Object& object) {
         object.rig->clipBounds.push_back(ClipBounds(object.shape->shape, *object.rig->asset, clip));
 }
 
+// The entry of an Object whose shape is being placed (EntryFor), so no other Object shares it.
+constexpr uint32_t kNoEntry = 0xFFFFFFFF;
+
+// The values of a shape's compiled-in parameters.
+std::vector<float> BakedValues(const LiveLayout& layout, const ShapeParams& params) {
+    std::vector<float> values;
+    for (const std::string& param : layout.baked) values.push_back(params.at(param));
+    return values;
+}
+
 }  // namespace
 
-// Shapes from the same object file with the same parameters share an entry, as copies of one Shape do.
 uint32_t Scene::IndexOf(const ShapeComponent& component) {
-    if (!component.file.empty())
-        for (const Object& object : objects)
-            if (object.shape && object.shape->file == component.file && object.shape->params == component.params) return object.shape->index;
     for (uint32_t i = 0; i < shapes.size(); ++i)
         if (shapes[i].Id() == component.shape.Id()) return i;
     shapes.push_back(component.shape);
+    live.emplace_back();
     return (uint32_t)shapes.size() - 1;
+}
+
+// Two Objects of one file share an entry when the same parameters are live for both and the compiled-in ones agree.
+// Otherwise the Object takes an entry no other Object uses, or a new one.
+uint32_t Scene::EntryFor(uint32_t objectIndex, const LiveLayout& layout) {
+    const ShapeComponent& component = *objects[objectIndex].shape;
+    std::vector<float> baked = BakedValues(layout, component.params);
+    std::vector<uint32_t> users(shapes.size(), 0);
+    for (uint32_t i = 0; i < objects.size(); ++i) {
+        const Object& other = objects[i];
+        if (i == objectIndex || !other.shape || other.shape->index == kNoEntry) continue;
+        ++users[other.shape->index];
+        if (!other.shape->source || other.shape->source->Name() != component.source->Name()) continue;
+        const LiveLayout& theirs = live[other.shape->index];
+        if (theirs.params == layout.params && theirs.baked == layout.baked && BakedValues(theirs, other.shape->params) == baked)
+            return other.shape->index;
+    }
+    uint32_t entry = (uint32_t)shapes.size();
+    for (uint32_t i = 0; entry == shapes.size() && i < shapes.size(); ++i)
+        if (users[i] == 0) entry = i;
+    if (entry == shapes.size()) {
+        shapes.push_back(component.shape);
+        live.emplace_back();
+    }
+    shapes[entry] = component.shape;
+    live[entry] = layout;
+    return entry;
 }
 
 uint32_t Scene::AddMaterial(Material material) {
@@ -36,7 +70,7 @@ Object::Object(std::string name, Shape shape, std::vector<uint32_t> materials)
     : name(std::move(name)), shape(ShapeComponent{std::move(shape), std::move(materials)}) {}
 
 Object::Object(std::string name, const ShapeFile& file, std::vector<uint32_t> materials, ShapeParams params)
-    : name(std::move(name)), shape(ShapeComponent{file.Build(params), std::move(materials), 0, file.Name(), std::move(params)}) {}
+    : name(std::move(name)), shape(ShapeComponent{file.Build(params), std::move(materials), 0, file, std::move(params)}) {}
 
 Object Object::At(float3 position, float yawDegrees) const {
     Object placed = *this;
@@ -45,10 +79,17 @@ Object Object::At(float3 position, float yawDegrees) const {
 }
 
 uint32_t Scene::Add(Object object) {
-    if (object.shape) object.shape->index = IndexOf(*object.shape);
     FitClipBounds(object);
     objects.push_back(std::move(object));
-    return (uint32_t)objects.size() - 1;
+    uint32_t index = (uint32_t)objects.size() - 1;
+    ShapeComponent* component = objects[index].shape ? &*objects[index].shape : nullptr;
+    if (component && component->source) {
+        component->index = kNoEntry;
+        component->index = EntryFor(index, AnalyzeParams(*component->source, component->params));
+    } else if (component) {
+        component->index = IndexOf(*component);
+    }
+    return index;
 }
 
 uint32_t Scene::AddPointLight(float3 position, float3 color, float range, float bulbRadius) {
@@ -138,26 +179,53 @@ std::vector<std::string> Scene::Validate() const {
 std::vector<std::string> Scene::ShapeFiles() const {
     std::vector<std::string> files;
     for (const Object& object : objects)
-        if (object.shape && !object.shape->file.empty() && std::find(files.begin(), files.end(), object.shape->file) == files.end())
-            files.push_back(object.shape->file);
+        if (object.shape && object.shape->source && std::find(files.begin(), files.end(), object.shape->source->Name()) == files.end())
+            files.push_back(object.shape->source->Name());
     return files;
 }
 
 Scene Scene::Reloaded(const std::string& file, const ShapeFile& contents) const {
     Scene scene = *this;
-    std::unordered_map<uint32_t, Shape> built;  // per shape entry: its Objects share one build
-    for (Object& object : scene.objects) {
-        if (!object.shape || object.shape->file != file) continue;
+    std::vector<uint32_t> changed;
+    for (uint32_t i = 0; i < scene.objects.size(); ++i) {
+        std::optional<ShapeComponent>& component = scene.objects[i].shape;
+        if (!component || !component->source || component->source->Name() != file) continue;
+        component->source = contents;
+        changed.push_back(i);
+    }
+    return scene.Rebuilt(changed);
+}
+
+Scene Scene::Rebuilt(const std::vector<uint32_t>& objectIndices) const {
+    Scene scene = *this;
+    // They leave their entries first, so none is shared with an Object whose shape is from before.
+    for (uint32_t i : objectIndices) scene.objects[i].shape->index = kNoEntry;
+    for (uint32_t i : objectIndices) {
+        Object& object = scene.objects[i];
         ShapeComponent& component = *object.shape;
-        auto it = built.find(component.index);
-        if (it == built.end()) {
-            it = built.emplace(component.index, contents.Build(component.params)).first;
-            scene.shapes[component.index] = it->second;
-        }
-        component.shape = it->second;
+        component.shape = component.source->Build(component.params);
+        component.index = scene.EntryFor(i, AnalyzeParams(*component.source, component.params));
         FitClipBounds(object);
     }
     std::vector<std::string> problems = scene.Validate();
-    if (!problems.empty()) throw ShapeFileError(file, 0, 0, problems[0]);
+    if (!problems.empty())
+        throw ShapeFileError(objectIndices.empty() ? "" : scene.objects[objectIndices[0]].shape->source->Name(), 0, 0, problems[0]);
     return scene;
+}
+
+bool Scene::ChangesCode(uint32_t object, const ShapeParams& before) const {
+    const ShapeComponent& component = *objects[object].shape;
+    const LiveLayout& layout = live[component.index];
+    for (const auto& [param, value] : component.params) {
+        auto it = before.find(param);
+        bool changed = it == before.end() || it->second != value;
+        if (changed && std::find(layout.params.begin(), layout.params.end(), param) == layout.params.end()) return true;
+    }
+    return component.params.size() != before.size();
+}
+
+void Scene::RebuildLive(uint32_t object) {
+    ShapeComponent& component = *objects[object].shape;
+    component.shape = component.source->Build(component.params);
+    FitClipBounds(objects[object]);
 }

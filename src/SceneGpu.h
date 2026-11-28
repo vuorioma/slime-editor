@@ -40,9 +40,10 @@ public:
     // Places a rigged Object as PlaceObject does, with its bones in pose (SamplePose in core/Rig.h). Call it
     // every frame: the pose before becomes last frame's, which the motion vectors are taken from.
     void PoseObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds, Pose pose);
-    // After the shapes changed (Scene::Reloaded): takes the static Objects' new boxes, and with them the BVH's and
-    // the scene's. Movable Objects take theirs when next placed.
-    void UpdateShapeBounds(const Scene& scene);
+    // After the shapes changed (Scene::Rebuilt, Scene::RebuildLive): takes every Object's shape entry and live
+    // parameters, and the static Objects' new boxes, and with them the BVH's and the scene's. Movable Objects take
+    // theirs when next placed. Where the parameters' layout changed, the GPU must be done with the frames before.
+    void UpdateShapes(const Scene& scene);
     // Copies the placed Objects into the object table and the posed Objects' bones into the poses buffer,
     // through the upload ring.
     void WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring);
@@ -118,6 +119,15 @@ private:
     std::vector<Aabb> m_placedBounds;
     uint32_t m_lightCount = 0;
     uint32_t m_shapeCount = 0;
+
+    // The Objects' live parameters, each Object's values in its shape's layout order (LiveLayout::params).
+    // Returns whether the layout differs from the one m_params holds.
+    bool LayOutParams(const Scene& scene);
+    ComPtr<ID3D12Resource> m_params;
+    uint32_t m_paramsSrv = 0;
+    std::vector<float> m_paramsCpu;
+    std::vector<uint32_t> m_paramsOffset;  // per scene Object, its first value (kInvalidIndex: none)
+    bool m_paramsChanged = false;          // since the last WriteMovedObjects
 
     // The rigged Objects' bones. Each has a span of the poses buffer: its joints' matrices for this frame, then
     // as many for last frame (GpuBoneMatrix in Shared.h).

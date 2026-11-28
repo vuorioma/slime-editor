@@ -40,13 +40,17 @@ float3 toLocal(GpuObject o, float3 p) {
     return rotateInverse(o.rotation, p - o.position) / o.scale;
 }
 
-// Where a rigged Object's bones are; at rest for every other Object.
+// Where a rigged Object's bones are, at rest for every other Object, and where its live parameters are.
 Pose objectPose(GpuObject o) {
     Pose pose = Pose.rest();
     if (o.poseOffset != kInvalidIndex) {
         pose.buffer = g_frame.posesIndex;
         pose.offset = o.poseOffset;
         pose.previousOffset = o.previousPoseOffset;
+    }
+    if (o.paramsOffset != kInvalidIndex) {
+        pose.params = g_frame.paramsIndex;
+        pose.paramsOffset = o.paramsOffset;
     }
     return pose;
 }

@@ -74,7 +74,7 @@ void Renderer::ReloadShapes(const Scene& scene) {
         return;
     }
     m_reloading = scene;
-    m_pipelines.StartRebuild("scene", GenerateSceneModule(scene.shapes), "march/march");
+    m_pipelines.StartRebuild("scene", GenerateSceneModule(scene.shapes, scene.live), "march/march");
 }
 
 std::optional<Scene> Renderer::FinishReload() {
@@ -82,7 +82,7 @@ std::optional<Scene> Renderer::FinishReload() {
     // The frames in flight still use the old pipelines.
     WaitForGpu();
     m_pipelines.FinishRebuild();
-    m_scene.UpdateShapeBounds(*m_reloading);
+    m_scene.UpdateShapes(*m_reloading);
     std::optional<Scene> done = std::move(m_reloading);
     m_reloading.reset();
     if (m_nextReload) {

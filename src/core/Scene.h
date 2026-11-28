@@ -3,6 +3,7 @@
 // A Scene: Objects in a hierarchy, stored as a flat array with parent indices.
 
 #include "core/Aabb.h"
+#include "core/LiveParams.h"
 #include "core/Rig.h"
 #include "core/Sdf.h"
 #include "core/ShapeFile.h"
@@ -35,9 +36,10 @@ struct ShapeComponent {
     Shape shape;
     std::vector<uint32_t> materials;  // material ID per material slot of the shape
     uint32_t index = 0;               // index into Scene::shapes, set by Scene::Add
-    // For a shape from an object file (core/ShapeFile.h): its path and the parameters it was built with, so it
-    // can be built again when the file changes. Empty for a shape built in C++.
-    std::string file;
+    // For a shape from an object file (core/ShapeFile.h): the file, and the values of its parameters. The update
+    // function may change them: a live parameter (core/LiveParams.h) takes effect the next frame, and any other
+    // compiles the shape again in the background. Empty for a shape built in C++.
+    std::optional<ShapeFile> source;
     ShapeParams params;
 };
 
@@ -95,8 +97,10 @@ struct Environment {
 
 class Scene {
 public:
-    // The placed shapes: one per distinct Shape, however many Objects use it. Filled by Add.
+    // The placed shapes: one per distinct Shape, however many Objects use it. Filled by Add. Objects showing one
+    // object file share an entry while their live parameters are all that differ.
     std::vector<Shape> shapes;
+    std::vector<LiveLayout> live;  // per shape entry: its live parameters (empty for a shape built in C++)
     std::vector<Material> materials;
     std::vector<Object> objects;
     Environment environment;
@@ -126,7 +130,20 @@ public:
     // A copy of the Scene with the shapes from file built again from its new contents, each with its Object's
     // parameters. Throws ShapeFileError when they do not build, or leave the Scene inconsistent.
     Scene Reloaded(const std::string& file, const ShapeFile& contents) const;
+    // A copy of the Scene with the shapes of these Objects (from object files) built again with their parameters as
+    // they are now, each in a shape entry it can share. Throws as Reloaded does.
+    Scene Rebuilt(const std::vector<uint32_t>& objectIndices) const;
+
+    // Whether an Object's parameters, set to what they are now from before, changed a compiled-in one, so its
+    // shape needs Rebuilt and a compile; otherwise only live ones changed, if any.
+    bool ChangesCode(uint32_t object, const ShapeParams& before) const;
+    // Builds an Object's shape again from its file and parameters, for its bounds and collision, when only live
+    // parameters changed. Throws ShapeFileError.
+    void RebuildLive(uint32_t object);
 
 private:
     uint32_t IndexOf(const ShapeComponent& component);
+    // The shape entry the Object at objectIndex shares, or a new one, for its shape from a file with this layout.
+    // Ignores the entry it is in now.
+    uint32_t EntryFor(uint32_t objectIndex, const LiveLayout& layout);
 };

@@ -96,6 +96,9 @@ public:
     // Call between frames. When a reload's compile is done, puts its code and the static Objects' new boxes in
     // place and returns the Scene it was for; otherwise returns nothing.
     std::optional<Scene> FinishReload();
+    // After the update function changed Objects' live parameters and their shapes were built again for them
+    // (Scene::RebuildLive): the values and the boxes for the next frame.
+    void UpdateShapes(const Scene& scene) { m_scene.UpdateShapes(scene); }
 
     const std::vector<GpuProfiler::Timing>& GpuTimings() const { return m_profiler.Timings(); }
     // The last rendered frame's inputs for a temporal upscaler.

@@ -5,7 +5,7 @@ written in Slang, from a library of primitives, modifiers and smooth operations 
 scenes are built from them in C++. The renderer sphere-traces them in compute shaders, shades them with physically
 based materials under an HDR sky, and upscales the result with DLSS or FSR.
 
-![The Hall example](resources/ss3.png)
+![The Hall example](resources/ss.png)
 
 ## Getting started
 

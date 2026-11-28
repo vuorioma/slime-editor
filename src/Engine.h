@@ -9,6 +9,7 @@
 #include "core/Camera.h"
 #include "core/Rig.h"
 #include "core/Scene.h"
+#include "core/ShapeFile.h"
 
 #include <functional>
 #include <string>

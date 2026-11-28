@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -15,6 +16,10 @@ constexpr uint64_t kShaderCacheVersion = 1;
 
 void PrintDiagnostics(slang::IBlob* diagnostics) {
     if (diagnostics) fprintf(stderr, "%s\n", (const char*)diagnostics->getBufferPointer());
+}
+
+double SecondsSince(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
 uint64_t Fnv1a(const void* data, size_t size, uint64_t hash) {
@@ -48,6 +53,7 @@ uint64_t HashDirectory(const std::filesystem::path& dir, uint64_t hash) {
 
 void ShaderCompiler::Init(const char* shaderDir, const std::string& cacheDir) {
     m_shaderDir = shaderDir;
+    m_timing = getenv("ENGINE_SHADER_TIMING") != nullptr;
     m_main = CreateSession();
 
     m_cacheDir = cacheDir;
@@ -62,14 +68,17 @@ ShaderCompiler::Session ShaderCompiler::CreateSession() const {
     Session s;
     if (SLANG_FAILED(slang::createGlobalSession(s.global.writeRef()))) Fatal("Failed to create Slang global session");
 
-    slang::TargetDesc target = {};
-    target.format = SLANG_DXIL;
-    target.profile = s.global->findProfile("sm_6_6");
+    // Target 0 is DXIL. In timing mode target 1 is HLSL: the same code generation without DXC, timed apart.
+    slang::TargetDesc targets[2] = {};
+    targets[0].format = SLANG_DXIL;
+    targets[0].profile = s.global->findProfile("sm_6_6");
+    targets[1].format = SLANG_HLSL;
+    targets[1].profile = targets[0].profile;
 
     const char* searchPaths[] = {m_shaderDir.c_str()};
     slang::SessionDesc desc = {};
-    desc.targets = &target;
-    desc.targetCount = 1;
+    desc.targets = targets;
+    desc.targetCount = m_timing ? 2 : 1;
     desc.searchPaths = searchPaths;
     desc.searchPathCount = 1;
     // Matches the row-major storage of float4x4 in core/Math.h.
@@ -79,10 +88,12 @@ ShaderCompiler::Session ShaderCompiler::CreateSession() const {
     return s;
 }
 
-void ShaderCompiler::LoadSourceModule(slang::ISession* session, const std::string& moduleName, const std::string& source) {
+void ShaderCompiler::LoadSourceModule(slang::ISession* session, const std::string& moduleName, const std::string& source) const {
     Slang::ComPtr<slang::IBlob> diagnostics;
     std::string path = moduleName + ".slang";
+    auto start = std::chrono::steady_clock::now();
     slang::IModule* module = session->loadModuleFromSourceString(moduleName.c_str(), path.c_str(), source.c_str(), diagnostics.writeRef());
+    if (m_timing) printf("Timing: generated module %s (%zu bytes) loaded in %.2f s\n", moduleName.c_str(), source.size(), SecondsSince(start));
     PrintDiagnostics(diagnostics);
     if (!module) Fatal("Failed to load generated shader module '%s'", moduleName.c_str());
 }
@@ -130,7 +141,7 @@ std::vector<std::vector<uint8_t>> ShaderCompiler::CompileAll(const std::vector<s
     std::vector<size_t> missing;
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& [moduleName, entryPoint] = entries[i];
-        if (ReadCached(CachePath(moduleName.c_str(), entryPoint.c_str()), codes[i]))
+        if (!m_timing && ReadCached(CachePath(moduleName.c_str(), entryPoint.c_str()), codes[i]))
             printf("Shader %s:%s read from the cache\n", moduleName.c_str(), entryPoint.c_str());
         else
             missing.push_back(i);
@@ -140,12 +151,15 @@ std::vector<std::vector<uint8_t>> ShaderCompiler::CompileAll(const std::vector<s
         const auto& [moduleName, entryPoint] = entries[i];
         auto start = std::chrono::steady_clock::now();
         codes[i] = CompileWith(session, moduleName.c_str(), entryPoint.c_str());
-        double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        double seconds = SecondsSince(start);
         WriteCached(CachePath(moduleName.c_str(), entryPoint.c_str()), codes[i]);
         printf("Shader %s:%s compiled in %.2f s%s\n", moduleName.c_str(), entryPoint.c_str(), seconds, m_cacheDir.empty() ? "" : ", cached");
     };
-    // One on this thread with the main session; any others each on a thread with a new one.
-    if (missing.size() == 1) {
+    // One on this thread with the main session; any others each on a thread with a new one. In timing mode all
+    // on this thread, one after another, so their times do not overlap.
+    if (m_timing) {
+        for (size_t i : missing) compile(i, m_main.session);
+    } else if (missing.size() == 1) {
         compile(missing[0], m_main.session);
     } else if (!missing.empty()) {
         std::vector<std::thread> threads;
@@ -159,10 +173,12 @@ std::vector<std::vector<uint8_t>> ShaderCompiler::CompileAll(const std::vector<s
     return codes;
 }
 
-std::vector<uint8_t> ShaderCompiler::CompileWith(slang::ISession* session, const char* moduleName, const char* entryPoint) {
+std::vector<uint8_t> ShaderCompiler::CompileWith(slang::ISession* session, const char* moduleName, const char* entryPoint) const {
     Slang::ComPtr<slang::IBlob> diagnostics;
 
+    auto start = std::chrono::steady_clock::now();
     slang::IModule* module = session->loadModule(moduleName, diagnostics.writeRef());
+    double loaded = SecondsSince(start);
     PrintDiagnostics(diagnostics);
     if (!module) Fatal("Failed to load shader module '%s'", moduleName);
 
@@ -180,11 +196,30 @@ std::vector<uint8_t> ShaderCompiler::CompileWith(slang::ISession* session, const
     result = program->link(linked.writeRef(), diagnostics.writeRef());
     PrintDiagnostics(diagnostics);
     if (SLANG_FAILED(result)) Fatal("Failed to link '%s:%s'", moduleName, entryPoint);
+    double linkedAt = SecondsSince(start);
 
+    // Specialization, Slang's IR passes, HLSL emission and DXC all happen here.
     Slang::ComPtr<slang::IBlob> code;
     result = linked->getEntryPointCode(0, 0, code.writeRef(), diagnostics.writeRef());
     PrintDiagnostics(diagnostics);
     if (SLANG_FAILED(result)) Fatal("Failed to compile '%s:%s'", moduleName, entryPoint);
+    if (m_timing) {
+        double generated = SecondsSince(start);
+        // The same program as HLSL is Slang's share alone; the rest of the DXIL time is DXC. The HLSL is kept in
+        // the working directory, to run DXC on by hand.
+        Slang::ComPtr<slang::IBlob> hlsl;
+        auto hlslStart = std::chrono::steady_clock::now();
+        linked->getEntryPointCode(0, 1, hlsl.writeRef(), diagnostics.writeRef());
+        double slangSeconds = SecondsSince(hlslStart);
+        if (hlsl) {
+            std::string name = std::string(moduleName) + "_" + entryPoint + ".hlsl";
+            std::replace(name.begin(), name.end(), '/', '_');
+            std::ofstream(name, std::ios::binary).write((const char*)hlsl->getBufferPointer(), (std::streamsize)hlsl->getBufferSize());
+        }
+        printf("Timing: %s:%s load %.2f s, compose and link %.2f s, code generation %.2f s (Slang %.2f s, DXC %.2f s), %zu bytes of HLSL\n",
+               moduleName, entryPoint, loaded, linkedAt - loaded, generated - linkedAt, slangSeconds, generated - linkedAt - slangSeconds,
+               hlsl ? hlsl->getBufferSize() : 0);
+    }
 
     auto bytes = (const uint8_t*)code->getBufferPointer();
     return {bytes, bytes + code->getBufferSize()};

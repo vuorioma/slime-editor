@@ -2,6 +2,9 @@
 
 #include "common/Shared.h"
 
+#include <chrono>
+#include <cstdio>
+
 void PipelineCache::Init(ID3D12Device* device, const char* shaderDir, const std::string& cacheDir) {
     m_device = device;
     m_compiler.Init(shaderDir, cacheDir);
@@ -45,7 +48,11 @@ void PipelineCache::PrecompileCompute(const char* module, const std::vector<cons
         D3D12_COMPUTE_PIPELINE_STATE_DESC desc = {};
         desc.pRootSignature = m_rootSignature.Get();
         desc.CS = {codes[i].data(), codes[i].size()};
+        auto start = std::chrono::steady_clock::now();
         CHECK_HR(m_device->CreateComputePipelineState(&desc, IID_PPV_ARGS(&m_pipelines["cs:" + missing[i].first + ":" + missing[i].second])));
+        if (m_compiler.Timing())
+            printf("Timing: %s:%s pipeline created in %.2f s\n", missing[i].first.c_str(), missing[i].second.c_str(),
+                   std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
     }
 }
 

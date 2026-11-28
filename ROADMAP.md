@@ -22,7 +22,8 @@ About 10,000 lines of C++ and Slang, 108 tests. What works:
 | city | 50 / 35 | not representative | 41 s |
 | rig (two mannequins on a floor) | 4 / 3 | 4.5 ms | 5 s |
 
-NOTE: The compile time was significantly lower before the BoneTransform feature.
+The compile is `csMain` of `march/march`; the other passes compile alongside it in parallel and finish first.
+Measured against the commit before rigged objects, BoneTransform adds only 4 to 5% (see Phase 1, step 1).
 
 It is a renderer with a demo harness around it. The renderer is in good shape. The parts a game or a film
 needs on top of it are mostly not started.
@@ -57,9 +58,33 @@ These follow from the design, not from missing work. Each needs a decision.
 The engine's main promise, and its weakest point today. Nothing else is worth building before a shape edit
 shows up in seconds. The steps are in order; step 4 depends on what step 3 achieves.
 
-1. **Measure.** Time a cold compile in three stages: Slang specialization, DXC, and the driver's pipeline
-   creation. Bisect the BoneTransform regression: the rig scene takes 5 s for 3 shapes, which points at a
-   specialization blow-up and not at inherent cost. Fix what that finds before building anything else.
+1. **Measure.** Done 2026-11-28. Set `ENGINE_SHADER_TIMING=1` to repeat it: compiles skip the cache, run
+   one at a time and print each stage. Cold `csMain`, in seconds:
+
+   | Scene | Shapes | Slang | DXC | Pipeline | Before rigged objects |
+   |---|---|---|---|---|---|
+   | hello | 6 | 0.10 | 0.79 | 0.02 | |
+   | rig | 3 (one is 22 parts) | 0.11 | 4.78 | 0.02 | |
+   | courtyard | 26 | 0.28 | 23.60 | 0.02 | 22.71 total |
+   | city | 35 | 0.33 | 41.42 | 0.02 | 40.22 total |
+
+   - **DXC is the whole cost**: 99% of it. Slang (loading, linking, specialization, HLSL) is under 0.4 s and
+     the driver's pipeline creation is 0.02 s.
+   - **There was no BoneTransform regression.** The commit before rigged objects compiles courtyard and city
+     4 to 5% faster, no more. The rig scene is slow because its one shape is 22 parts, not because of a
+     specialization blow-up.
+   - **The cost is the scene code times its call sites.** A compute shader cannot call functions in DXIL, so
+     DXC inlines the whole switch over shapes everywhere it is reached. With each scene function stubbed out
+     of the courtyard's HLSL in turn, DXC saves 16 s without `mapDist` (reached from seven sites through
+     `objectsDistance`), 7 s without `mapMaterial` and 5 s without `mapGradient`, out of 25.5 s. The three
+     bodies are the same size.
+   - **Unoptimized is slower, not faster**: DXC at `-O0` takes 130 s on the courtyard, five times as long.
+   - What this means for step 3: compile time scales with call sites as much as with shapes. Reaching the
+     scene from one site (or one per kind of evaluation) cuts it before any per-shape compile.
+   - **Per-shape compile and link does not work with DXC.** The courtyard's three scene functions compiled
+     alone as a `lib_6_6` library take 58 s, more than the whole `csMain`, because nothing specializes them
+     for their call sites. Linking the library into `csMain` takes 0.24 s, but only with validation off: it
+     leaves vector instructions DXIL does not allow, and the linker does not optimize across the call sites.
 2. **Scenes as data, with live parameters.** A scene file that the running program watches and reloads, so
    an edit does not need a C++ build and a restart. Keep the C++ builders as one way to produce it.
    - Shapes are S-expressions over a fixed set of functions (primitives, modifiers, operations, material

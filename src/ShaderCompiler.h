@@ -29,6 +29,10 @@ public:
     // thread of their own, with a Slang session of their own (a session is not thread-safe).
     std::vector<std::vector<uint8_t>> CompileAll(const std::vector<std::pair<std::string, std::string>>& entries);
 
+    // With the environment variable ENGINE_SHADER_TIMING set, compiles skip the cache and run one at a time, and
+    // each prints the time of every stage: module loading, linking, code generation and, within it, DXC.
+    bool Timing() const { return m_timing; }
+
 private:
     struct Session {
         Slang::ComPtr<slang::IGlobalSession> global;
@@ -36,8 +40,8 @@ private:
     };
     // A session over the shader directory, with the generated modules added so far.
     Session CreateSession() const;
-    static void LoadSourceModule(slang::ISession* session, const std::string& moduleName, const std::string& source);
-    static std::vector<uint8_t> CompileWith(slang::ISession* session, const char* moduleName, const char* entryPoint);
+    void LoadSourceModule(slang::ISession* session, const std::string& moduleName, const std::string& source) const;
+    std::vector<uint8_t> CompileWith(slang::ISession* session, const char* moduleName, const char* entryPoint) const;
 
     // Where an entry point's code is cached; empty without a cache.
     std::string CachePath(const char* moduleName, const char* entryPoint) const;
@@ -49,4 +53,5 @@ private:
     std::vector<std::pair<std::string, std::string>> m_sourceModules;  // name, source
     std::string m_cacheDir;
     uint64_t m_inputsHash = 0;  // the shader directory, the Slang version and the generated modules so far
+    bool m_timing = false;
 };

@@ -1,6 +1,6 @@
 #pragma once
 
-// Shapes: what an Object looks like. A shape is written in Slang (see Slang.md): one .slang file that declares a
+// Shapes: what an Object looks like. A shape is written in Slang (see README.md): one .slang file that declares a
 // struct with Params, bounds and eval (IShape in shaders/sdf/core.slang). C++ names the file, places Objects that
 // show it, gives each slot its material and sets the values of Params per Object. Nothing here evaluates a shape:
 // that only happens on the GPU.
@@ -51,23 +51,31 @@ using ShapeParams = std::map<std::string, ParamValue, std::less<>>;
 // The joints an Object's Bone fields follow: field name to joint name in its rig's skeleton.
 using BoneBindings = std::map<std::string, std::string, std::less<>>;
 
-// A shape's file, with its text as it was read. Copies share it.
+// A shape: a file, with its text as it was read, or one of the primitives built into the shader core
+// (shaders/sdf/shapes.slang). Copies share it.
 class Shape {
 public:
     // Throws ShapeError when the file cannot be read.
     static Shape Load(const std::string& path);
     // A shape from text; path is what errors call it and where its imports are looked for.
     static Shape FromSource(std::string path, std::string source);
+    // The primitive of this struct in shaders/sdf/shapes.slang, such as "BoxShape" (see core/Primitives.h).
+    static Shape Builtin(const std::string& type);
 
+    // What tells shapes apart: a file's path, or builtin:<type>.
     const std::string& Path() const { return m_file->path; }
-    const std::string& Source() const { return m_file->source; }
-    // The Slang module the file is: its name without the folder and the extension.
+    const std::string& Source() const { return m_file->source; }  // empty for a built-in one
+    bool IsBuiltin() const { return !m_file->type.empty(); }
+    // The Slang module the shape is in: a file's name without the folder and the extension, or sdf.shapes.
     std::string Module() const;
+    // The struct that is the shape: empty for a file, which holds one.
+    const std::string& Type() const { return m_file->type; }
 
 private:
     struct File {
         std::string path;
         std::string source;
+        std::string type;
     };
     std::shared_ptr<const File> m_file;
 };
@@ -81,12 +89,13 @@ struct ShapeModule {
 
 // The modules files need, each after the ones it imports: the files themselves and, read from disk, the files they
 // import (import pointed_arch; is pointed_arch.slang beside the importing file, or else in one of libraryFolders).
-// Imports found in neither are the engine's (import sdf;). Throws ShapeError when two files share a module name or
-// a file imports itself through others.
+// Imports found in neither are the engine's (import sdf;). Built-in shapes are the engine's and need none. Throws
+// ShapeError when two files share a module name or a file imports itself through others.
 std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, const std::vector<std::string>& libraryFolders = {});
 
-// The folder of the shape library, content/shapes: its files can be imported from any shape file.
-const std::string& ShapeLibraryFolder();
+// The folders of the object library, content/objects/*: the shape files there can be imported from any shape file
+// by name (import fluted_column;).
+const std::vector<std::string>& ObjectLibraryFolders();
 
 // One field of a shape's Params.
 struct ParamField {

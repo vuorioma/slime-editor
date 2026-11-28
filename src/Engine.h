@@ -4,8 +4,9 @@
 // opens a window and runs the game loop until it closes. Everything here is plain C++ with no
 // Windows or D3D12 types. Dear ImGui is available too: the update function may draw UI with ImGui::.
 
-#include "materials/Materials.h"
-#include "shapes/Shapes.h"
+#include "core/MaterialBuilders.h"
+#include "core/Primitives.h"
+#include "objects/Objects.h"
 #include "core/Camera.h"
 #include "core/Rig.h"
 #include "core/Scene.h"

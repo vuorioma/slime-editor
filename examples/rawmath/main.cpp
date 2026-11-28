@@ -1,4 +1,4 @@
-// Measures the two ways to get normals for a shape written with its own math (Slang.md, step 5): a wall of blobs
+// Measures the two ways to get normals for a shape written with its own math: a wall of blobs
 // seen up close, all of one kind, chosen by --kind:
 //   library   the blob from the library's leaves, with analytic gradients (the reference)
 //   raw       the same math written out in the file, gradients unknown: normals by finite differences (sdfRaw)
@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     uint32_t stone = scene.AddMaterial({.name = "Stone", .baseColor = {0.55f, 0.53f, 0.5f}, .roughness = 0.8f});
     uint32_t red = scene.AddMaterial({.name = "Red", .baseColor = {0.8f, 0.12f, 0.08f}, .roughness = 0.35f});
 
-    Object floor("Floor", Shapes::Box(20, 1, 20), {stone});
+    Object floor("Floor", Primitives::Box(20, 1, 20), {stone});
     floor.colliders = {Collider::Box({20, 1, 20})};
     scene.Add(floor.At({0, -0.5f, 0}));
 

@@ -32,7 +32,7 @@ ShaderCompiler::Modules FileModules(const Scene& scene) {
 // when a file holds no shape, or the values an Object gives do not fit its shape's Params.
 std::vector<ShapeLayout> ReflectLayouts(slang::ISession* session, const Scene& scene) {
     std::vector<ShapeLayout> layouts;
-    for (const Shape& shape : scene.shapes) layouts.push_back(ShaderCompiler::ReflectShape(session, shape.Module()));
+    for (const Shape& shape : scene.shapes) layouts.push_back(ShaderCompiler::ReflectShape(session, shape));
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         if (!object.shape) continue;

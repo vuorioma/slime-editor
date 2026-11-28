@@ -1,7 +1,7 @@
 // A material test: one row of cubes per texture set, with the full set, the same set without its
 // normal map, and the same set without its ORM, each again without its base color. Columns are the
 // texture sets. Space switches between
-// flying (right mouse button and WASD) and orbiting the grid.
+// moving (F1 to F3) and orbiting the grid.
 
 #include "Engine.h"
 #include "core/MaterialBuilders.h"
@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    Object floor("Floor", Shapes::Box(30, 1, 12), {scene.AddMaterial(Plain("Floor", {0.12f, 0.12f, 0.13f}, 0.8f))});
+    Object floor("Floor", Primitives::Box(30, 1, 12), {scene.AddMaterial(Plain("Floor", {0.12f, 0.12f, 0.13f}, 0.8f))});
     floor.colliders = {Collider::Box({30, 1, 12})};
     scene.Add(floor.At({0, -1.0f, -2.5f}));
 
@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
             float x = (col - (columns - 1) * 0.5f) * spacing;
             float z = -row * spacing;
             std::string name = "Cube " + std::to_string(row) + "," + std::to_string(col);
-            Object cube(name, Shapes::Box(0.5f, 0.5f, 0.5f), {rowMaterials[row][col]});
+            Object cube(name, Primitives::Box(0.5f, 0.5f, 0.5f), {rowMaterials[row][col]});
             scene.Add(cube.At({x, 0.5f, z}));
         }
     }

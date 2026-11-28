@@ -1,6 +1,7 @@
 #include "core/Rig.h"
 #include "core/Scene.h"
-#include "shapes/Shapes.h"
+#include "core/Primitives.h"
+#include "objects/Objects.h"
 
 #include <doctest/doctest.h>
 
@@ -9,7 +10,7 @@
 namespace {
 
 const RigAsset& Armature() {
-    static const RigAsset asset = LoadRigGltf(ENGINE_ROOT_DIR "/Armature.glb");
+    static const RigAsset asset = LoadRigGltf(ENGINE_ROOT_DIR "/examples/rig/Armature.glb");
     return asset;
 }
 
@@ -99,7 +100,7 @@ TEST_CASE("a scene checks its rigged Objects") {
     const RigAsset& asset = Armature();
     auto problems = [&](auto change) {
         Scene scene;
-        Object object("Hero", Shapes::Sphere(0.1f), {scene.AddMaterial({})});
+        Object object("Hero", Primitives::Sphere(0.1f), {scene.AddMaterial({})});
         object.shape->Bind("hips", "mixamorig:Hips");
         object.movable = true;
         object.rig = Rig{&asset, 0};

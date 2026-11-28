@@ -4,7 +4,7 @@
 // an Object. A rigged Object's shape has Bone fields in its Params, which the Object binds to joints by name
 // (ShapeComponent::Bind), and its parts follow them (bonePoint in shaders/sdf/modifiers.slang). Each frame the clip
 // is sampled into a pose, one Transform per joint: the joint's displacement from the rest pose, which is what
-// moves its parts. See docs/rigged-objects.md.
+// moves its parts. See Rigs in README.md.
 
 #include "core/Math.h"
 #include "core/Transform.h"

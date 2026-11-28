@@ -40,11 +40,11 @@ struct RenderSettings {
 
     // The look, applied by the present pass to the lit image.
     uint32_t tonemap = kTonemapAces;
-    float fogDensity = 0.001f;  // per meter; 0 turns fog off
+    float fogDensity = 0.005f;  // per meter; 0 turns fog off
     float fogColor[3] = {1, 1, 1};  // linear HDR
-    float saturation = 1.2f;
-    float contrast = 1.2f;
-    float sharpen = 0.5f;  // 0 turns sharpening off
+    float saturation = 1.1f;
+    float contrast = 1.1f;
+    float sharpen = 0.75f;  // 0 turns sharpening off
     float lift[3] = {0, 0, 0};
     float gain[3] = {1, 1, 1};
 };

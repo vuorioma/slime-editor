@@ -1,7 +1,8 @@
 // What the shapes are, asked of the GPU (GpuShapes.h): distances, slots, gradients and bounds.
 
 #include "GpuShapes.h"
-#include "shapes/Shapes.h"
+#include "core/Primitives.h"
+#include "objects/Objects.h"
 
 #include <doctest/doctest.h>
 
@@ -41,7 +42,7 @@ size_t PointsOutsideBounds(GpuShapes& gpu, uint32_t index, Pose pose = {}) {
 }
 
 const RigAsset& Armature() {
-    static const RigAsset asset = LoadRigGltf(ENGINE_ROOT_DIR "/Armature.glb");
+    static const RigAsset asset = LoadRigGltf(ENGINE_ROOT_DIR "/examples/rig/Armature.glb");
     return asset;
 }
 
@@ -67,14 +68,15 @@ public struct BoneBox : IShape {
 }  // namespace
 
 TEST_CASE("library shapes stand where their comments say") {
-    GpuShapes gpu({Shapes::DiningTable(), Shapes::Chair(), Shapes::LampPost(), Shapes::HangingLamp(0.75f), Shapes::WallWithDoorway(24, 3.25f, 0.3f, 3, 2.5f),
-                   Shapes::Box({2, 1, 4}, 0.1f), Shapes::Table()});
+    Scene library;
+    GpuShapes gpu({Objects::DiningTable(library).shape.value(), Objects::Chair(library).shape.value(), Objects::LampPost(library).shape.value(), Objects::HangingLamp(library, 0.75f).shape.value(), Objects::WallWithDoorway(library, 24, 3.25f, 0.3f, 3, 2.5f).shape.value(),
+                   Primitives::Box({2, 1, 4}, 0.1f), Objects::Table(library).shape.value()});
     CHECK(gpu.Eval(0, {0, 0.78f, 0}).distance == doctest::Approx(0).epsilon(1e-5));
     CHECK(gpu.Eval(1, {0, 0.49f, 0}).distance == doctest::Approx(0).epsilon(1e-5));
-    ShapeValue bulb = gpu.Eval(2, {0, Shapes::kLampPostBulbHeight, 0});
+    ShapeValue bulb = gpu.Eval(2, {0, Objects::kLampPostBulbHeight, 0});
     CHECK(bulb.slot == 1);
     CHECK(bulb.slotWeight == doctest::Approx(1));
-    CHECK(gpu.Eval(3, float3{}).distance == doctest::Approx(-Shapes::kHangingLampBulbRadius));
+    CHECK(gpu.Eval(3, float3{}).distance == doctest::Approx(-Objects::kHangingLampBulbRadius));
     // The doorway is open: the middle of it is outside the wall (a subtraction's distance is a lower bound there).
     CHECK(gpu.Eval(4, {0, 1, 0}).distance > 0.0f);
     CHECK(gpu.Eval(4, {0, 1, 5}).distance < 0.0f);
@@ -90,7 +92,8 @@ TEST_CASE("library shapes stand where their comments say") {
 }
 
 TEST_CASE("a shape follows the values of its Params, and Objects of one file keep their own") {
-    GpuShapes gpu({Shapes::Blob(0.6f, 0.2f), Shapes::Blob(0.3f, 0.2f)});
+    Scene library;
+    GpuShapes gpu({Objects::Blob(library, 0.6f, 0.2f).shape.value(), Objects::Blob(library, 0.3f, 0.2f).shape.value()});
     // Above the ball, whose center is 1.1 m up.
     CHECK(gpu.Eval(0, {0, 2.1f, 0}).distance == doctest::Approx(0.4f));
     CHECK(gpu.Eval(1, {0, 2.1f, 0}).distance == doctest::Approx(0.7f));
@@ -101,27 +104,28 @@ TEST_CASE("a shape follows the values of its Params, and Objects of one file kee
 }
 
 TEST_CASE("every shape's bounds hold its surface") {
+    Scene library;
     std::vector<std::pair<std::string, ShapeComponent>> shapes = {
-        {"box", Shapes::Box({1, 2, 3}, 0.1f)},
-        {"sphere", Shapes::Sphere(0.4f)},
-        {"capsule", Shapes::Capsule(0.25f, 0.9f)},
-        {"cylinder", Shapes::Cylinder(0.35f, 0.8f, 0.02f)},
-        {"torus", Shapes::Torus(0.35f, 0.12f)},
-        {"cone", Shapes::Cone(0.8f, 0.4f, 0.1f)},
-        {"ellipsoid", Shapes::Ellipsoid({0.45f, 0.3f, 0.35f})},
-        {"blob", Shapes::Blob(0.75f, 0.3f)},
-        {"table", Shapes::Table()},
-        {"dining table", Shapes::DiningTable()},
-        {"chair", Shapes::Chair()},
-        {"bookshelf", Shapes::Bookshelf(1)},
-        {"fluted column", Shapes::FlutedColumn(0.3f, 3)},
-        {"wall with doorway", Shapes::WallWithDoorway(24, 3.25f, 0.3f, 3, 2.5f, true)},
-        {"crate", Shapes::Crate()},
-        {"barrel", Shapes::Barrel()},
-        {"hanging lamp", Shapes::HangingLamp(0.75f)},
-        {"lamp post", Shapes::LampPost()},
-        {"wall light", Shapes::WallLight()},
-        {"urn", Shapes::Urn()},
+        {"box", Primitives::Box({1, 2, 3}, 0.1f)},
+        {"sphere", Primitives::Sphere(0.4f)},
+        {"capsule", Primitives::Capsule(0.25f, 0.9f)},
+        {"cylinder", Primitives::Cylinder(0.35f, 0.8f, 0.02f)},
+        {"torus", Primitives::Torus(0.35f, 0.12f)},
+        {"cone", Primitives::Cone(0.8f, 0.4f, 0.1f)},
+        {"ellipsoid", Primitives::Ellipsoid({0.45f, 0.3f, 0.35f})},
+        {"blob", Objects::Blob(library, 0.75f, 0.3f).shape.value()},
+        {"table", Objects::Table(library).shape.value()},
+        {"dining table", Objects::DiningTable(library).shape.value()},
+        {"chair", Objects::Chair(library).shape.value()},
+        {"bookshelf", Objects::Bookshelf(library, 1).shape.value()},
+        {"fluted column", Objects::FlutedColumn(library, 0.3f, 3).shape.value()},
+        {"wall with doorway", Objects::WallWithDoorway(library, 24, 3.25f, 0.3f, 3, 2.5f, true).shape.value()},
+        {"crate", Objects::Crate(library).shape.value()},
+        {"barrel", Objects::Barrel(library).shape.value()},
+        {"hanging lamp", Objects::HangingLamp(library, 0.75f).shape.value()},
+        {"lamp post", Objects::LampPost(library).shape.value()},
+        {"wall light", Objects::WallLight(library).shape.value()},
+        {"urn", Objects::Urn(library).shape.value()},
         {"lawn", ExampleShape("courtyard", "lawn", {{"origin", float3{9.75f, 0, 9.75f}}, {"side", 1.0f}})},
         {"small tree", ExampleShape("courtyard", "tree", {{"kind", 0}})},
         {"big tree", ExampleShape("courtyard", "tree", {{"kind", 1}})},

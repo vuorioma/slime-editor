@@ -1,5 +1,6 @@
 #include "Hall.h"
-#include "shapes/Shapes.h"
+#include "core/Primitives.h"
+#include "objects/Objects.h"
 #include "core/MaterialBuilders.h"
 #include "core/Scene.h"
 
@@ -42,8 +43,8 @@ TEST_CASE("world transforms apply the parent after the child") {
 TEST_CASE("validation finds missing materials and bad parents") {
     Scene scene;
     scene.AddMaterial({});
-    scene.Add(Object("None", Shapes::Box(1, 1, 1), {}));
-    scene.Add(Object("Missing", Shapes::Box(1, 1, 1), {0, 5}));
+    scene.Add(Object("None", Primitives::Box(1, 1, 1), {}));
+    scene.Add(Object("Missing", Primitives::Box(1, 1, 1), {0, 5}));
     Object orphan;
     orphan.parent = 7;
     scene.Add(orphan);

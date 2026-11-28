@@ -48,15 +48,19 @@ public:
     // Adds a source module; other modules can then import it by name, so a module goes in after the ones it imports.
     void AddSourceModule(const std::string& moduleName, const std::string& source, const std::string& path = {});
 
-    // What a shape file's module declares: its struct and the fields of its Params (see IShape in
-    // shaders/sdf/core.slang). The module must have been added.
-    ShapeLayout ReflectShape(const std::string& moduleName) const { return ReflectShape(m_main.session, moduleName); }
+    // What a shape's module declares: its struct and the fields of its Params (see IShape in
+    // shaders/sdf/core.slang). A shape file's module must have been added, and holds one shape; a module of the
+    // shader directory, such as sdf.shapes, may hold several, and type picks one.
+    ShapeLayout ReflectShape(const std::string& moduleName, const std::string& type = {}) const {
+        return ReflectShape(m_main.session, moduleName, type);
+    }
     // Runs reflect with the session that holds the source modules added so far, and returns what it does.
     template <class Reflect>
     auto ReflectScene(const Reflect& reflect) const {
         return reflect(m_main.session.get());
     }
-    static ShapeLayout ReflectShape(slang::ISession* session, const std::string& moduleName);
+    static ShapeLayout ReflectShape(slang::ISession* session, const std::string& moduleName, const std::string& type = {});
+    static ShapeLayout ReflectShape(slang::ISession* session, const Shape& shape) { return ReflectShape(session, shape.Module(), shape.Type()); }
 
     // Returns DXIL bytecode for one entry point of a module (e.g. "march/march", "csMain").
     std::vector<uint8_t> Compile(const char* moduleName, const char* entryPoint);

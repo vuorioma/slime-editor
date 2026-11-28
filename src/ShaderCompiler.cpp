@@ -124,9 +124,12 @@ void ShaderCompiler::AddSourceModule(const std::string& moduleName, const std::s
     m_inputsHash = InputsHash(m_sourceModules);
 }
 
-ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::string& moduleName) {
+ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::string& moduleName, const std::string& type) {
     Slang::ComPtr<slang::IBlob> diagnostics;
-    slang::IModule* module = session->loadModule(moduleName.c_str(), diagnostics.writeRef());
+    // A module of the shader directory is named as it is imported (sdf.shapes) and found by its path (sdf/shapes).
+    std::string path = moduleName;
+    std::replace(path.begin(), path.end(), '.', '/');
+    slang::IModule* module = session->loadModule(path.c_str(), diagnostics.writeRef());
     if (!module) Fail(std::format("the shape module {} is not loaded", moduleName), diagnostics);
     std::string file = module->getFilePath() ? module->getFilePath() : moduleName + ".slang";
 
@@ -135,7 +138,7 @@ ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::st
     layout.module = moduleName;
     slang::DeclReflection* params = nullptr;
     for (slang::DeclReflection* decl : module->getModuleReflection()->getChildren()) {
-        if (decl->getKind() != slang::DeclReflection::Kind::Struct) continue;
+        if (decl->getKind() != slang::DeclReflection::Kind::Struct || (!type.empty() && type != decl->getName())) continue;
         for (slang::DeclReflection* member : decl->getChildren()) {
             if (member->getKind() != slang::DeclReflection::Kind::Struct || std::string(member->getName()) != "Params") continue;
             if (params) throw ShaderError(std::format("{}: {} and {} both have Params: a file holds one shape", file, layout.type, decl->getName()));
@@ -143,13 +146,14 @@ ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::st
             params = member;
         }
     }
+    if (!params && !type.empty()) throw ShaderError(std::format("{}: no shape {} in the module", file, type));
     if (!params)
         throw ShaderError(std::format("{}: no shape in the file: it needs a struct with Params, bounds and eval (IShape in sdf/core.slang)", file));
 
-    slang::TypeReflection* type = params->getType();
+    slang::TypeReflection* paramsType = params->getType();
     uint32_t offset = 0;
-    for (unsigned int i = 0; i < type->getFieldCount(); ++i) {
-        slang::VariableReflection* variable = type->getFieldByIndex(i);
+    for (unsigned int i = 0; i < paramsType->getFieldCount(); ++i) {
+        slang::VariableReflection* variable = paramsType->getFieldByIndex(i);
         slang::TypeReflection* fieldType = variable->getType();
         ParamField field;
         field.name = variable->getName();

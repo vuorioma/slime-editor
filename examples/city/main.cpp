@@ -3,12 +3,11 @@
 // cut into every face with thin dark metal frames around them, glass panes and doors set in them. The
 // buildings have a tiled foundation, a dark metal cornice, corner pilasters and a string course at each
 // floor: all of it is one shape, shapes/building.slang, whose side, height and kind each building sets. A lamp
-// post on each block. Fly around with the right mouse button and WASD. Textures are
+// post on each block. F3 flies; Escape frees the mouse. Textures are
 // albedo only, from the texture library (tools/omni-slurp).
 
 #include "Engine.h"
 #include "core/MaterialBuilders.h"
-#include "shapes/Shapes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,17 +42,15 @@ int main(int argc, char** argv) {
     uint32_t glass = scene.AddMaterial(Plain("Window glass", {0.08f, 0.11f, 0.14f}, 0.1f));
     uint32_t door = scene.AddMaterial(Plain("Door", {0.22f, 0.14f, 0.08f}, 0.6f));
     uint32_t metal = scene.AddMaterial(Plain("Dark metal", {0.07f, 0.07f, 0.08f}, 0.35f, 1.0f));
-    uint32_t lampMetal = scene.AddMaterial(Plain("Lamp metal", {0.05f, 0.05f, 0.06f}, 0.5f, 1.0f));
-    uint32_t bulb = scene.AddMaterial(Glowing("Lamp bulb", {8, 6.5f, 4.5f}));
 
     // The street: one slab under everything, its top at y = 0.
-    Object street("Street", Shapes::Box({kSize, 1, kSize}), {asphalt});
+    Object street("Street", Primitives::Box({kSize, 1, kSize}), {asphalt});
     street.colliders = {Collider::Box({kSize, 1, kSize})};
     scene.Add(street.At({0, -0.5f, 0}));
 
     // One lamp post, placed at a corner of every block, and the buildings' shape.
     Shape buildingShape = Shape::Load(ENGINE_ROOT_DIR "/examples/city/shapes/building.slang");
-    Object lamp("Lamp post", Shapes::LampPost(), {lampMetal, bulb});
+    Object lamp = Objects::LampPost(scene);
 
     // Seeded, so the city is the same every run.
     std::mt19937 rng(7);
@@ -66,7 +63,7 @@ int main(int argc, char** argv) {
             std::string cell = std::to_string(row) + "," + std::to_string(col);
 
             // A sidewalk slab under the whole block.
-            Object sidewalk("Sidewalk " + cell, Shapes::Box({kBlock, kPavement, kBlock}), {pavement});
+            Object sidewalk("Sidewalk " + cell, Primitives::Box({kBlock, kPavement, kBlock}), {pavement});
             sidewalk.colliders = {Collider::Box({kBlock, kPavement, kBlock})};
             scene.Add(sidewalk.At({x, kPavement / 2, z}));
 

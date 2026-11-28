@@ -1,16 +1,12 @@
 # Texture credits
 
-All CC0, base color maps copied from sdf-demo (`sdf-demo/sdf/materials/textures/`), which took them from the shared texture library (`tools/texture-slurp`).
+All CC0, base color maps (the objects of content/objects keep theirs in their own folders) copied from sdf-demo (`sdf-demo/sdf/materials/textures/`), which took them from the shared texture library (`tools/texture-slurp`).
 
 | File | Source material | Real size |
 |---|---|---|
 | FloorTiles_Albedo.jpg | Poly Haven, Floor Tiles 06 | 3 m |
 | Plaster_Albedo.jpg | cgbookcase, White Stucco Wall 01 | - |
-| Brick_Albedo.jpg | Poly Haven, Red Brick | 1.4 m |
 | BeamWood_Albedo.jpg | Poly Haven, Dark Wooden Planks | 2 m |
-| TableWood_Albedo.jpg | Poly Haven, Coated Pine | 0.74 m |
-| DarkWood_Albedo.jpg | Poly Haven, Wood Table 001 | 1.5 m |
-| CrateWood_Albedo.jpg | Poly Haven, Oak Wood Planks | 1.2 m |
 | Concrete_Albedo.jpg | 3dtextures, Concrete 017 | - |
 | Marble_Albedo.jpg | ShareTextures, Marble 1 | - |
 | MetalPlates_Albedo.jpg | ambientCG, Metal Plates 001 | - |

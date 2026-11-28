@@ -22,7 +22,7 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
    int main(int argc, char** argv) {
        Scene scene;
        uint32_t grass = scene.AddMaterial({.name = "Grass", .baseColor = {0.2f, 0.5f, 0.1f}});
-       Object ground("Ground", Shapes::Box({20, 1, 20}), {grass});
+       Object ground("Ground", Primitives::Box({20, 1, 20}), {grass});
        scene.Add(ground.At({0, -0.5f, 0}));
        scene.AddCamera({0, 1.6f, 5}, {0, 0, 0});
        return RunApp(argc, argv, scene, {.title = "Garden"}, [](Frame& frame) {
@@ -36,7 +36,7 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 3. Build with `scripts\build.cmd release garden` and run `build\release\bin\garden.exe`.
 
 An example's own shapes are `.slang` files in a `shapes/` folder beside its `main.cpp`, loaded with
-`Shape::Load(ENGINE_ROOT_DIR "/examples/garden/shapes/pond.slang")`; see `Slang.md` for what such a file holds.
+`Shape::Load(ENGINE_ROOT_DIR "/examples/garden/shapes/pond.slang")`; see the main README for what such a file holds, and reuse `Objects::` from `content/objects` where one fits.
 
 Every example takes the same command-line options (`--size`, `--vsync`, `--frames`, ...), listed
 in `src/Engine.h`.

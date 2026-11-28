@@ -1,7 +1,7 @@
 // A rigged Object: a mannequin of SDF parts that follows the skeleton and the clip of a glTF file.
 // The shape is shapes/mannequin.slang: each of its parts is authored where its bone is in the rest pose and follows
 // that bone, and the parts of neighboring bones are joined by a smooth union, which hides the joints. Here its Bone
-// fields are bound to the joints of the rig by name. See docs/rigged-objects.md.
+// fields are bound to the joints of the rig by name. See Rigs in README.md.
 
 #include "Engine.h"
 
@@ -44,7 +44,7 @@ ShapeComponent Mannequin() {
 int main(int argc, char** argv) {
     RigAsset asset;
     try {
-        asset = LoadRigGltf(ENGINE_ROOT_DIR "/Armature.glb");
+        asset = LoadRigGltf(ENGINE_ROOT_DIR "/examples/rig/Armature.glb");
     } catch (const std::exception& error) {
         fprintf(stderr, "%s\n", error.what());
         return 1;
@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
     uint32_t suit = scene.AddMaterial({.name = "Suit", .baseColor = {0.12f, 0.25f, 0.6f}, .roughness = 0.55f});
     uint32_t skin = scene.AddMaterial({.name = "Skin", .baseColor = {0.8f, 0.6f, 0.5f}, .roughness = 0.5f});
 
-    Object floor("Floor", Shapes::Box({20, 1, 20}), {stone});
+    Object floor("Floor", Primitives::Box({20, 1, 20}), {stone});
     floor.colliders = {Collider::Box({20, 1, 20})};
     scene.Add(floor.At({0, -0.5f, 0}));
 

@@ -73,7 +73,12 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     auto textureIndex = [&](const std::string& stem) {
         if (stem.empty()) return kInvalidIndex;
         auto [it, inserted] = textures.try_emplace(stem, 0);
-        if (inserted) it->second = LoadTexture(textureDir + "/" + stem + ".dds");
+        if (inserted) {
+            // The example's own textures, else the object library's (<object>/<stem>).
+            std::string path = textureDir + "/" + stem + ".dds";
+            if (!std::filesystem::exists(path)) path = std::string(ENGINE_OBJECT_TEXTURE_DIR) + "/" + stem + ".dds";
+            it->second = LoadTexture(path);
+        }
         return it->second;
     };
     std::vector<GpuMaterial> materials;

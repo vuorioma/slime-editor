@@ -155,6 +155,37 @@ function(add_example_textures name)
     add_custom_target(${name}_textures ALL DEPENDS ${outputs})
 endfunction()
 
+# The object library's textures: content/objects/<object>/textures/ to assets/objects/<object>/ in the build folder,
+# compressed as add_example_textures does, as the target object_textures. A material names one by
+# <object>/<stem> (Textured("Crate", "crate/CrateWood", ...)), and the renderer looks for it there when the
+# example's own texture folder does not have it.
+set(OBJECT_TEXTURE_DIR "${CMAKE_BINARY_DIR}/assets/objects")
+file(GLOB object_images CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/objects/*/textures/*.jpg" "${CMAKE_SOURCE_DIR}/content/objects/*/textures/*.png")
+set(object_texture_outputs)
+foreach(source ${object_images})
+    get_filename_component(stem "${source}" NAME_WE)
+    get_filename_component(textures "${source}" DIRECTORY)
+    get_filename_component(object "${textures}" DIRECTORY)
+    get_filename_component(object "${object}" NAME)
+    set(output_dir "${OBJECT_TEXTURE_DIR}/${object}")
+    set(output "${output_dir}/${stem}.dds")
+    if(stem MATCHES "_(ORM|Normal)$")
+        set(format BC7_UNORM)
+        set(srgb)
+    else()
+        set(format BC7_UNORM_SRGB)
+        set(srgb -srgb)
+    endif()
+    add_custom_command(OUTPUT "${output}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${output_dir}"
+        COMMAND "${TEXCONV}" -nologo -y -dx10 -f ${format} ${srgb} -m 0 -w 1024 -h 1024 -o "${output_dir}" "${source}"
+        DEPENDS "${source}"
+        COMMENT "Compressing objects/${object}/${stem}"
+        VERBATIM)
+    list(APPEND object_texture_outputs "${output}")
+endforeach()
+add_custom_target(object_textures ALL DEPENDS ${object_texture_outputs})
+
 # --- Runtime DLLs ------------------------------------------------------------------
 # Layout: bin/D3D12/D3D12Core.dll (Agility SDK), bin/slang*.dll, bin/dxcompiler.dll (Slang's DXIL backend).
 add_custom_target(runtime_dlls ALL
@@ -223,7 +254,8 @@ set(ENGINE_DEFINITIONS
     ENGINE_SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders"
     ENGINE_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources"
     ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
-    ENGINE_CACHE_DIR="${CMAKE_BINARY_DIR}/cache")
+    ENGINE_CACHE_DIR="${CMAKE_BINARY_DIR}/cache"
+    ENGINE_OBJECT_TEXTURE_DIR="${OBJECT_TEXTURE_DIR}")
 target_compile_definitions(sdf_engine PRIVATE ${ENGINE_DEFINITIONS})
 
 target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid windowscodecs "${slang_SOURCE_DIR}/lib/slang.lib"
@@ -244,7 +276,7 @@ function(add_example name)
         EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures" ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}")
     target_link_libraries(${name} PRIVATE sdf_engine)
     add_example_textures(${name} ${texture_source})
-    add_dependencies(${name} ${name}_textures)
+    add_dependencies(${name} ${name}_textures object_textures)
 endfunction()
 
 add_subdirectory(examples)

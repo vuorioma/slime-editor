@@ -1,5 +1,6 @@
 #include "core/SunVisibility.h"
-#include "shapes/Shapes.h"
+#include "core/Primitives.h"
+#include "objects/Objects.h"
 
 #include <doctest/doctest.h>
 
@@ -10,7 +11,7 @@ namespace {
 Scene TwoBoxes() {
     Scene scene;
     scene.AddMaterial({});
-    Object box("Box", Shapes::Box(1, 1, 1), {0});
+    Object box("Box", Primitives::Box(1, 1, 1), {0});
     scene.Add(box.At({0, 0.5f, 0}));
     scene.Add(box.At({4, 0.5f, 0}));
     return scene;

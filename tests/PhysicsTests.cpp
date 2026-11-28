@@ -1,5 +1,6 @@
 #include "core/Physics.h"
-#include "shapes/Shapes.h"
+#include "core/Primitives.h"
+#include "objects/Objects.h"
 
 #include <doctest/doctest.h>
 
@@ -77,7 +78,7 @@ TEST_CASE("an Object's colliders are one body, and a thin one still stands") {
 TEST_CASE("an Object without colliders has no body, whatever its shape") {
     Scene scene;
     scene.AddMaterial({});
-    scene.Add(Object("Box", Shapes::Box(10, 1, 10), {0}));
+    scene.Add(Object("Box", Primitives::Box(10, 1, 10), {0}));
     PhysicsWorld world(scene);
     CHECK(world.BodyCount() == 0);
     CHECK_FALSE(world.Raycast({0, 5, 0}, {0, -1, 0}, 10));

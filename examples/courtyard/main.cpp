@@ -1,5 +1,5 @@
 // A castle courtyard in the sun, built in Courtyard.cpp.
-// Fly around with the right mouse button and WASD.
+// F1 to F3 choose how to move; Escape frees the mouse.
 
 #include "Courtyard.h"
 #include "Engine.h"

@@ -1,7 +1,7 @@
 #include "Courtyard.h"
 
 #include "core/MaterialBuilders.h"
-#include "shapes/Shapes.h"
+#include "core/Primitives.h"
 
 #include <string>
 
@@ -104,7 +104,7 @@ Scene BuildCourtyard() {
     uint32_t water = scene.AddMaterial(Plain("Water", {0.12f, 0.42f, 0.55f}, 0.15f));
 
     // Cobblestones everywhere, under raised lawns: the cross path, the plaza and the border are what the lawns leave.
-    Object cobblestones("Cobblestones", Shapes::Box({2 * kHalf, 1, 2 * kHalf}), {cobblestone});
+    Object cobblestones("Cobblestones", Primitives::Box({2 * kHalf, 1, 2 * kHalf}), {cobblestone});
     scene.Add(cobblestones.At({0, -0.5f, 0}));
     for (float side : {1.0f, -1.0f}) {
         AddWithOpposite(scene, "Lawn", Part("lawn", {{"side", side}}), {side * kLawnCenter, 0, kLawnCenter}, {grass});

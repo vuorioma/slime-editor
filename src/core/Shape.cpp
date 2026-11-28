@@ -64,11 +64,24 @@ Shape Shape::FromSource(std::string path, std::string source) {
     return shape;
 }
 
-std::string Shape::Module() const { return Stem(m_file->path); }
+Shape Shape::Builtin(const std::string& type) {
+    Shape shape;
+    shape.m_file = std::make_shared<const File>(File{"builtin:" + type, {}, type});
+    return shape;
+}
 
-const std::string& ShapeLibraryFolder() {
-    static const std::string folder = ENGINE_ROOT_DIR "/content/shapes";
-    return folder;
+std::string Shape::Module() const { return IsBuiltin() ? "sdf.shapes" : Stem(m_file->path); }
+
+const std::vector<std::string>& ObjectLibraryFolders() {
+    static const std::vector<std::string> folders = [] {
+        std::vector<std::string> found;
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(ENGINE_ROOT_DIR "/content/objects", error))
+            if (entry.is_directory()) found.push_back(entry.path().generic_string());
+        std::sort(found.begin(), found.end());
+        return found;
+    }();
+    return folders;
 }
 
 std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, const std::vector<std::string>& libraryFolders) {
@@ -101,7 +114,8 @@ std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, co
         seen[name].second = State::Done;
         modules.push_back({name, path, source});
     };
-    for (const Shape& file : files) visit(visit, file.Path(), file.Source());
+    for (const Shape& file : files)
+        if (!file.IsBuiltin()) visit(visit, file.Path(), file.Source());
     return modules;
 }
 

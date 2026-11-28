@@ -105,7 +105,8 @@ std::vector<std::string> Scene::Validate() const {
 }
 
 void Scene::ReloadFiles() {
-    for (Shape& shape : shapes) shape = Shape::Load(shape.Path());
+    for (Shape& shape : shapes)
+        if (!shape.IsBuiltin()) shape = Shape::Load(shape.Path());
     for (Object& object : objects)
         if (object.shape) object.shape->shape = shapes[object.shape->index];
 }

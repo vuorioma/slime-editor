@@ -2,7 +2,8 @@
 #include "core/Rig.h"
 #include "core/Scene.h"
 #include "core/SceneModule.h"
-#include "shapes/Shapes.h"
+#include "core/Primitives.h"
+#include "objects/Objects.h"
 
 #include <doctest/doctest.h>
 
@@ -12,7 +13,7 @@
 
 namespace {
 
-Shape ContentShape(const std::string& name) { return Shape::Load(std::string(ENGINE_ROOT_DIR) + "/content/shapes/" + name + ".slang"); }
+Shape ContentShape(const std::string& name) { return Objects::LoadShape(name); }
 
 // A shape with a field of every kind.
 const char* kEveryField = R"(
@@ -37,7 +38,7 @@ public struct Thing : IShape {
 // A compiler holding files and the modules they import, as the renderer adds them.
 void AddFiles(ShaderCompiler& compiler, const std::vector<Shape>& files) {
     compiler.Init(ENGINE_SHADER_DIR);
-    for (const ShapeModule& module : CollectShapeModules(files, {ShapeLibraryFolder()})) compiler.AddSourceModule(module.name, module.source, module.path);
+    for (const ShapeModule& module : CollectShapeModules(files, ObjectLibraryFolders())) compiler.AddSourceModule(module.name, module.source, module.path);
 }
 
 // Calls every function of the scene module, so each shape is specialized for its bounds and every evaluation and
@@ -200,9 +201,9 @@ TEST_CASE("shapes written with their own math compile, with unknown gradients or
     CHECK(compiler.Compile("scene_test", "csMain").size() > 0);
 }
 
-TEST_CASE("a shape file can import a file of the shape library from another folder") {
+TEST_CASE("a shape file can import the shape of an object of the library") {
     std::string courtyard = std::string(ENGINE_ROOT_DIR) + "/examples/courtyard/shapes/";
-    std::vector<ShapeModule> modules = CollectShapeModules({Shape::Load(courtyard + "fountain.slang")}, {ShapeLibraryFolder()});
+    std::vector<ShapeModule> modules = CollectShapeModules({Shape::Load(courtyard + "fountain.slang")}, ObjectLibraryFolders());
     REQUIRE(modules.size() == 2);
     CHECK(modules[0].name == "fluted_column");
     CHECK(modules[1].name == "fountain");
@@ -212,37 +213,49 @@ TEST_CASE("a shape file can import a file of the shape library from another fold
 
 TEST_CASE("every shape file in the repository compiles for its bounds and every evaluation") {
     std::vector<Shape> files;
-    for (const char* folder : {"content/shapes", "examples/courtyard/shapes", "examples/city/shapes", "examples/gallery/shapes",
-                               "examples/rig/shapes", "examples/rawmath/shapes"})
-        for (const auto& entry : std::filesystem::directory_iterator(std::string(ENGINE_ROOT_DIR) + "/" + folder))
+    std::vector<std::string> folders = ObjectLibraryFolders();
+    for (const char* example : {"courtyard", "city", "gallery", "rig", "rawmath"}) folders.push_back(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes");
+    for (const std::string& folder : folders)
+        for (const auto& entry : std::filesystem::directory_iterator(folder))
             if (entry.path().extension() == ".slang") files.push_back(Shape::Load(entry.path().string()));
+    // And the primitives built into the engine.
+    for (const char* type : {"BoxShape", "SphereShape", "CapsuleShape", "CylinderShape", "TorusShape", "ConeShape", "EllipsoidShape"})
+        files.push_back(Shape::Builtin(type));
     ShaderCompiler compiler;
     AddFiles(compiler, files);
     // The files that are only parts of others hold no shape of their own.
     std::vector<ShapeLayout> layouts;
     for (const Shape& file : files) {
         try {
-            layouts.push_back(compiler.ReflectShape(file.Module()));
+            layouts.push_back(compiler.ReflectShape(file.Module(), file.Type()));
         } catch (const ShaderError&) {
         }
     }
-    CHECK(layouts.size() >= 30);
+    CHECK(layouts.size() >= 34);
     compiler.AddSourceModule("scene", GenerateSceneModule(layouts));
     compiler.AddSourceModule("scene_test", kSceneTestShader);
     CHECK(compiler.Compile("scene_test", "csMain").size() > 0);
 }
 
 TEST_CASE("Objects of one shape file share its entry, whatever their values") {
+    Scene library;
     Scene scene;
     uint32_t material = scene.AddMaterial({});
-    uint32_t a = scene.Add(Object("A", Shapes::Blob(0.6f, 0.2f), {material, material}));
-    uint32_t b = scene.Add(Object("B", Shapes::Blob(0.3f, 0.1f), {material, material}));
-    uint32_t table = scene.Add(Object("Table", Shapes::Table(), {material, material}));
+    uint32_t a = scene.Add(Object("A", Objects::Blob(library, 0.6f, 0.2f).shape.value(), {material, material}));
+    uint32_t b = scene.Add(Object("B", Objects::Blob(library, 0.3f, 0.1f).shape.value(), {material, material}));
+    uint32_t table = scene.Add(Object("Table", Objects::Table(library).shape.value(), {material, material}));
     CHECK(scene.shapes.size() == 2);
     CHECK(scene.objects[a].shape->index == scene.objects[b].shape->index);
     CHECK(scene.objects[table].shape->index == 1);
     CHECK(scene.objects[b].shape->params.at("radius") == ParamValue(0.3f));
     CHECK(scene.Validate().empty());
+    CHECK(scene.ShapeModules().size() == 2);
+    // The primitives built into the engine are one entry each, and need no module of their own.
+    uint32_t box = scene.Add(Object("Box", Primitives::Box(1, 1, 1), {material}));
+    scene.Add(Object("Other box", Primitives::Box(2, 1, 1), {material}));
+    scene.Add(Object("Sphere", Primitives::Sphere(1), {material}));
+    CHECK(scene.shapes.size() == 4);
+    CHECK(scene.shapes[scene.objects[box].shape->index].Module() == "sdf.shapes");
     CHECK(scene.ShapeModules().size() == 2);
 }
 

@@ -36,10 +36,11 @@ struct WindowState {
 // The window exists before the renderer (and ImGui) does.
 bool GuiWantsMouse() { return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse; }
 
-// The cursor is held while the window has focus and the mouse is captured (Escape) or right-button look is on.
-// Held: hidden and pinned to the middle of the window, while raw input keeps delivering the motion. Not held: shown.
+// The cursor is held while the window has focus and the mouse is captured (Escape toggles it). Held: hidden and
+// pinned to the middle of the window, while raw input keeps delivering the motion, which turns the camera. Not
+// held: shown, for the GUI, and the camera keeps its orientation.
 void ApplyCursor(HWND hwnd, WindowState* state) {
-    bool hold = state->focused && (state->captured || state->input.looking);
+    bool hold = state->focused && state->captured;
     if (hold == state->cursorHeld) return;
     state->cursorHeld = hold;
     if (hold) {
@@ -62,12 +63,6 @@ void ApplyCursor(HWND hwnd, WindowState* state) {
         if (hold) io.ConfigFlags |= ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange;
         else io.ConfigFlags &= ~(ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange);
     }
-}
-
-void SetMouseLook(HWND hwnd, WindowState* state, bool looking) {
-    if (state->input.looking == looking || !ImGui::GetCurrentContext()) return;
-    state->input.looking = looking;
-    ApplyCursor(hwnd, state);
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
@@ -108,12 +103,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
         if (state) state->input.keyDown[scanCode] = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         break;
     }
-    case WM_RBUTTONDOWN:
-        if (state && !GuiWantsMouse()) SetMouseLook(hwnd, state, true);
-        return 0;
-    case WM_RBUTTONUP:
-        if (state) SetMouseLook(hwnd, state, false);
-        return 0;
     case WM_MOUSEWHEEL:
         if (state && !GuiWantsMouse()) state->input.wheel += (float)GET_WHEEL_DELTA_WPARAM(wparam) / WHEEL_DELTA;
         return 0;
@@ -486,7 +475,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     // The scene plus the player's avatar: a movable capsule, placed every frame.
     Scene world = scene;
     uint32_t avatarMaterial = world.AddMaterial({.name = "Avatar", .baseColor = {0.9f, 0.45f, 0.15f}, .roughness = 0.5f});
-    Object avatar("Avatar", Shapes::Capsule(kCapsuleRadius, 2 * (kCapsuleHalfHeight + kCapsuleRadius)), {avatarMaterial});
+    Object avatar("Avatar", Primitives::Capsule(kCapsuleRadius, 2 * (kCapsuleHalfHeight + kCapsuleRadius)), {avatarMaterial});
     avatar.movable = true;
     uint32_t avatarObject = world.Add(avatar);
 
@@ -624,6 +613,9 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         }
 
         InputState input = frameLimit ? InputState{} : window.input;  // a scripted run takes no input
+        // The mouse turns the camera only while it is captured: released (Escape), the camera keeps its orientation.
+        input.looking = window.captured && window.focused;
+        if (!input.looking) input.mouseDelta = {};
         if (ImGui::GetIO().WantCaptureKeyboard) memset(input.keyDown, 0, sizeof(input.keyDown));
         player.Control(camera, input, previousInput, dt);
         if (player.Mode() == PlayerMode::FreeFly) controller.Update(camera, input, dt);

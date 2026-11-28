@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     uint32_t brass = scene.AddMaterial(Plain("Brass", {0.9f, 0.7f, 0.3f}, 0.3f, 0.5f));
     uint32_t red = scene.AddMaterial(Plain("Red", {0.8f, 0.12f, 0.08f}, 0.35f));
 
-    Object floor("Floor", Shapes::Box({20, 1, 20}), {concrete});
+    Object floor("Floor", Primitives::Box({20, 1, 20}), {concrete});
     floor.colliders = {Collider::Box({20, 1, 20})};
     scene.Add(floor.At({0, -0.5f, 0}));
 

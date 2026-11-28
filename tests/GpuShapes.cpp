@@ -204,7 +204,7 @@ GpuShapes::GpuShapes(std::vector<ShapeComponent> shapes, const Skeleton* skeleto
     for (ShapeComponent& shape : shapes) impl.scene.Add(Object("Shape", std::move(shape), {0}));
     ShaderCompiler& compiler = impl.pipelines.Compiler();
     for (const ShapeModule& module : impl.scene.ShapeModules()) compiler.AddSourceModule(module.name, module.source, module.path);
-    for (const Shape& shape : impl.scene.shapes) impl.layouts.push_back(compiler.ReflectShape(shape.Module()));
+    for (const Shape& shape : impl.scene.shapes) impl.layouts.push_back(compiler.ReflectShape(shape.Module(), shape.Type()));
     compiler.AddSourceModule("scene", GenerateSceneModule(impl.layouts));
     compiler.AddSourceModule("probe", kProbeShader);
     impl.Pack();

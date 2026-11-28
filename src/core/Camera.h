@@ -46,7 +46,7 @@ struct InputState {
     bool keyDown[kKeyCount] = {};
     float2 mouseDelta;  // raw mouse counts since the last frame
     float wheel = 0.0f;  // notches since the last frame
-    bool looking = false;  // mouse look active (right button held)
+    bool looking = false;  // the mouse turns the camera: it is captured (Escape toggles it)
 };
 
 namespace ScanCode {

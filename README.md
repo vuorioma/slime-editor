@@ -1,77 +1,185 @@
 # SDF Engine
 
-A real-time renderer for scenes made of signed distance fields (SDFs), on Windows and Direct3D 12.
-Shapes are written in Slang, from primitives combined with smooth unions, subtractions and modifiers or from any shader math, and scenes are
-built from them in C++. The renderer sphere-traces them in compute shaders, shades
-them with physically based materials under an HDR sky, and upscales the result with DLSS or FSR.
+A real-time renderer for scenes made of signed distance fields (SDFs), on Windows and Direct3D 12. Shapes are
+written in Slang, from a library of primitives, modifiers and smooth operations or from any shader math, and
+scenes are built from them in C++. The renderer sphere-traces them in compute shaders, shades them with physically
+based materials under an HDR sky, and upscales the result with DLSS or FSR.
 
-![The Hall example](ss3.png)
+![The Hall example](resources/ss3.png)
 
 ## Getting started
 
-Requires Windows, a D3D12 GPU (developed on an RTX 4070) and the MSVC build tools. Dependencies
-are fetched at configure time.
+Requires Windows, a D3D12 GPU (developed on an RTX 4070) and the MSVC build tools. Dependencies are fetched at
+configure time.
 
 ```
 scripts\build.cmd release
 build\release\bin\hall.exe
 ```
 
-In VS Code, F5 builds and asks which example to run.
+In VS Code, F5 builds and asks which example to run. In a running example, F1 walks (Source movement), F2 walks in
+third person and F3 flies (WASD, Q and E). Escape releases the mouse and holds the camera still; Escape again takes
+the mouse back. Every example takes the options listed in `src/Engine.h`, such as `--size 1920x1080`, and
+`--frames n --capture dir` for a scripted run: it steps a fixed sixtieth of a second and takes no input, so it
+draws the same frames every time.
 
-## Examples
+The examples, in [`examples/`](examples/README.md): `hello` (a few objects and a lamp), `hall` (the reference
+scene, a furnished hall), `courtyard` (a castle courtyard), `city`, `gallery` (every primitive, modifier and
+operation), `rig` (a mannequin following a glTF skeleton), `materials` and `rawmath`.
 
-Programs built on the engine live in [`examples/`](examples/README.md), one folder each:
+## A scene
 
-- `hello`: a few shapes and a lamp, with a game loop that orbits the camera.
-- `hall`: the reference scene, a furnished 24 x 24 m hall.
-- `courtyard`: a castle courtyard in the sun, 40 x 40 m inside four wings with corner towers.
-- `rig`: a mannequin of SDF parts that follows a glTF skeleton and its clip.
-
-A program builds a `Scene` and hands it to `RunApp`:
+A program builds a `Scene` in C++ and hands it to `RunApp`, with a function that runs once per frame:
 
 ```cpp
 #include "Engine.h"
 
 int main(int argc, char** argv) {
     Scene scene;
-    uint32_t red = scene.AddMaterial({.name = "Red", .baseColor = {0.8f, 0.1f, 0.1f}});
-    Object blob("Blob", Shapes::Blob(0.6f, 0.2f), {red, red});  // content/shapes/blob.slang, with values for its parameters
-    scene.Add(blob);
+    uint32_t stone = scene.AddMaterial(Plain("Stone", {0.55f, 0.53f, 0.5f}, 0.8f));
+    Object floor("Floor", Primitives::Box({20, 1, 20}), {stone});
+    floor.colliders = {Collider::Box({20, 1, 20})};
+    scene.Add(floor.At({0, -0.5f, 0}));
+
+    Object blob = Objects::Blob(scene, 0.6f, 0.2f);  // a ready-made Object: shape and materials
+    blob.movable = true;
+    uint32_t index = scene.Add(blob);
     scene.AddCamera({0, 1.5f, 4}, {0, 0.5f, 0});
-    return RunApp(argc, argv, scene, {.title = "Blob"}, [](Frame&) { /* once per frame */ });
+    return RunApp(argc, argv, scene, {.title = "Blob"}, [&](Frame& frame) {
+        frame.scene.objects[index].shape->params["radius"] = 0.6f + 0.1f * std::sin(frame.time);  // no compile
+    });
 }
 ```
 
+- An **Object** has a transform and optional components: a shape with a material per slot, a light or a camera.
+  Build one once and place copies with `At`.
+- **Shapes**: `Primitives::` (box, sphere, capsule, cylinder, torus, cone, ellipsoid) are built into the engine;
+  any other shape is a `.slang` file, `Shape::Load(path)`, with values for its `Params`:
+  `{shape, {{"radius", 0.5f}}}`. Objects of one file share its code, whatever their values, and changing a value
+  shows the next frame without a compile.
+- **Objects library** (`content/objects/<name>/`): a function per object (`Objects::Crate(scene)`,
+  `Objects::LampPost(scene)`) builds it from its shape file and its materials, which it adds to the scene, with
+  textures in the object's `textures/` folder. Examples reuse these rather than build their own.
+- **Materials**: glTF-style metallic-roughness, made with the builders of `src/core/MaterialBuilders.h`
+  (`Plain`, `Textured`, `Tinted`, `Pbr`, `Glowing`). A texture is a stem in the example's `textures/` folder, or
+  `<object>/<stem>` for an object's. The build compresses JPEGs and PNGs to BC7 DDS files.
+- **Movable** Objects can be moved every frame, and are left out of the baked sun shadows and ambient occlusion,
+  which a static Object is in.
+- **Collision**: an Object collides as the boxes in `colliders`, which become a static Jolt body. They are
+  declared in C++, not taken from the shape. A movable Object cannot have them yet.
+
+## A shape file
+
+A shape is a struct that implements `IShape` (`shaders/sdf/core.slang`): its `Params`, the box that holds it, and
+its value at a point.
+
+```slang
+// blob.slang: a rounded box with a ball melted into its top. Slot 0 is the box, slot 1 the ball.
+import sdf;
+
+public struct Blob : IShape {
+    public struct Params {
+        public float radius;
+        public float blend;
+    }
+
+    // In the shape's space, at these values. It must hold the surface; it need not be tight.
+    public static Aabb bounds(Params prm) {
+        float r = max(0.5, prm.radius);
+        return Aabb(float3(-r, 0, -r), float3(r, max(1.0, 1.1 + prm.radius), r)).grown(0.25 * prm.blend);
+    }
+
+    public static R eval<R : ISdfValue>(float3 p, Params prm) {
+        float3 q = p - float3(0, 0.5, 0);
+        R box = sdfBox<R>(q, 0.5, 0.1, 0);
+        R ball = sdfSphere<R>(q - float3(0, 0.6, 0), prm.radius, 1);
+        return R.opSmoothUnion(box, ball, prm.blend);
+    }
+}
+```
+
+- `eval<R>` runs as `float` for marching, `SdfSample` for materials, UVs and motion, and `SdfGrad` for normals.
+  The distance must be exact or an underestimate.
+- **Fields** of `Params` are `float`, `int`, `uint`, `float2` to `float4` and `Bone`, set by name from C++ (a
+  missing or unknown name is an error). A constant that should fold goes in the code.
+- **The library** (`import sdf;`): leaves `sdfBox<R>`, `sdfSphere<R>` and the rest (half sizes, then the material
+  slot), 2D profiles (`sdfCircle<R>`...) for `extruded` and `revolved`; operations on the value
+  (`R.opUnion`, `R.opSmoothUnion`, `R.opSubtract`, `R.opIntersect` and their smooth forms); modifiers that move the
+  point give a `Frame` (`rotatedY`, `mirrored`, `repeatedPolar`, `twisted`, `bent`...): evaluate the part at `f.p`,
+  then `f.apply(r)`. `displaced`, `rounded` and `onion` change a value. `reaches(p, box, r)` lets a union skip a part
+  that cannot be nearer than what it has, which keeps many-part shapes cheap.
+- **Own math**: `sdfRaw<R>(d, slot)` takes a distance the file works out itself. Its normal is taken by finite
+  differences, which measured as fast as Slang's automatic differentiation; a file that wants exact gradients can
+  call `bwd_diff` itself and give the result to `R.leafGrad` (see `examples/rawmath`).
+- **Imports**: a file can import a file beside it, or an object's shape file by name (`import fluted_column;`).
+- **Live editing**: a saved file compiles in the background while the program runs, and the frames draw the
+  shapes from before until it is done. An error shows on screen with Slang's file, line and column, and leaves the
+  shapes as they were. A static Object's baked light stays as it was until the next start.
+
+## Rigs
+
+A rig is a skeleton and its clips from a glTF file (`LoadRigGltf`; joints must keep scale 1). A rigged shape has
+`Bone` fields in its `Params`, which the Object binds to joints by name, and authors each part where its bone is in
+the rest pose:
+
+```slang
+BonePoint b = bonePoint(prm.head, p);  // p, taken back to the rest pose
+R skull = b.apply(sdfSphere<R>(b.p - prm.head.rest(), 0.12, 1));
+```
+
+```cpp
+ShapeComponent body = Shape::Load(".../mannequin.slang");
+body.Bind("head", "mixamorig:Head");
+Object hero("Hero", body, {suit, skin});
+hero.movable = true;
+hero.rig = Rig{&asset, /*clip*/ 0};  // the update function advances hero.rig->time
+```
+
+Each part is rigid to its bone; the shape joins neighboring bones' parts with `R.opSmoothUnion`, which hides the
+joints. `apply` also sets where the surface was last frame, so the upscalers get motion vectors that follow the
+bones. The shape's `bounds` moves its parts' rest positions with `Bone.apply`, and runs every frame for the pose
+the frame draws. See `examples/rig`.
+
 ## How it works
 
-- **Scene** (`src/core/Scene.h`): Objects in a hierarchy. An Object has a transform and optional
-  components: a **Shape** with a material per slot, a **Light** or a **Camera**.
-- **Shapes** (`src/core/Shape.h`, [`Slang.md`](Slang.md)): a shape is a `.slang` file that declares a struct with
-  `Params`, a `bounds` function and an `eval` function (`IShape` in `shaders/sdf/core.slang`), built from the library
-  in `shaders/sdf/` or from its own math. C++ names the file and sets the values of `Params` per Object; changing a
-  value never compiles. Nothing evaluates a shape on the CPU.
-- **Scene module** (`src/core/SceneModule.cpp`): Slang reflection finds each file's struct and the fields of its
-  `Params`, and the generated `scene` module is the glue: an import and a case per file. A saved file compiles in
-  the background while the program runs, and an error shows on screen and leaves the shapes as they were.
-- **Rendering** (`src/Renderer.cpp`, `shaders/`): Object bounds from each shape's `bounds` function, run on the
-  GPU; a GPU-built BVH over them, per-tile
-  Object lists and start depths, sphere tracing, PBR shading with baked sun shadows and ambient
-  occlusion for static Objects, then DLSS or FSR 3.1 upscaling.
-- **Rigs** (`src/core/Rig.h`, [`docs/rigged-objects.md`](docs/rigged-objects.md)): a skeleton and clips from a glTF file. A shape's parts follow
-  bones with `bonePoint`: its `Params` have `Bone` fields, which the Object binds to joints by name. The game loop
-  advances the clip's time.
-- **Collision** (`src/core/Physics.h`): an Object collides as the boxes in `Object::colliders`, which become a static
-  Jolt body. They are declared in C++, not taken from the shape.
-- **App** (`src/Engine.h`, `src/App.cpp`): window, input and the game loop behind `RunApp`.
+- **Scene module** (`src/core/SceneModule.cpp`): Slang reflection finds each shape's struct and the fields of its
+  `Params`. The generated `scene` module imports each file, reads an Object's values from the params buffer, and
+  switches over the shapes in `mapDist`, `mapMaterial`, `mapGradient` and `mapBounds`. Nothing evaluates a shape
+  on the CPU.
+- **Frame** (`src/Renderer.cpp`, `shaders/`): a bounds pass calls each shape's `bounds` (at load and when a static
+  Object's values change; every frame for movable ones), a GPU-built BVH over the static Objects' boxes, per-tile
+  Object lists and start depths, sphere tracing, PBR shading with soft shadows, baked sun visibility and ambient
+  occlusion for the static Objects, then DLSS or FSR 3.1 and a present pass (tone mapping, fog, grading).
+- **Compile cost**: DXC is nearly all of it, and it grows with the scene's code times its call sites. Compiled
+  shaders are cached in `build/<preset>/cache` by their inputs.
+
+## Tests
+
+`build\release\bin\sdf_engine_tests.exe`. Besides the CPU tests, `tests/GpuShapes.h` evaluates shapes on the GPU:
+distances, slots, gradients against finite differences, bone parts, and that every shape's bounds hold its
+surface. A picture test renders `hello` and compares it with `tests/captures/hello.bmp`; set
+`ENGINE_UPDATE_CAPTURES` to write that anew after a change meant to change the picture.
 
 ## Layout
 
 ```
-src/core/      scene, shapes, math, the scene module's generation; no D3D12
-content/       predefined content: materials/ (shared materials), shapes/ (the shape library, .slang files)
-src/           renderer, GPU resources, upscalers, app (the sdf_engine library)
-shaders/       Slang: sdf/ (what shape files are written with), march/, accel/, shade/, post/; common/Shared.h is shared with C++
-examples/      programs built on the engine
-tests/         tests (doctest), some of which ask the GPU what the shapes are: bin\sdf_engine_tests.exe
+src/core/         scene, shapes, rigs, collision, math, the scene module's generation; no D3D12
+src/              renderer, GPU resources, upscalers, app (the sdf_engine library)
+shaders/          Slang: sdf/ (what shapes are written with, and the built-in primitives), march/, accel/, shade/,
+                  post/; common/Shared.h is shared with C++
+content/objects/  the object library: <name>/<name>.cpp, <name>.slang, textures/
+examples/         programs built on the engine, each with its own shapes/ and textures/
+tests/            doctest
 ```
+
+## Limits and what is next
+
+- **Cost follows the shape under each pixel.** Two 22-part mannequins cost more to march than the whole hall;
+  `reaches` and per-part bounds are the tool. Scenes are sized for about 50 Objects.
+- **A shape file edit recompiles the scene module** for every pass (a few seconds to tens of seconds on the
+  larger examples); value edits never compile.
+- **Lighting is direct light plus sky**: no bounce light, no reflections of the scene, no glass. The sun is baked
+  and cannot move. This is a choice, for performance.
+- **Next**, by need: culling inside rigged shapes and clip blending; bounce light and reflections; a baked distance
+  representation for large static worlds; a shape editor (a file watched in an external editor, sliders for
+  `Params` from reflection); colliders that follow animated or baked shapes.

@@ -19,7 +19,7 @@
 struct Material {
     std::string name;
     float3 baseColor = {1, 1, 1};
-    std::string baseColorTexture;  // file stem in the texture directory, empty for none
+    std::string baseColorTexture;  // file stem in the texture directory, or <object>/<stem> for the object library's; empty for none
     std::string ormTexture;        // file stem, empty for none
     std::string normalTexture;     // file stem, tangent-space normal in OpenGL convention, empty for none
     float textureScale = 1.0f;
@@ -73,8 +73,9 @@ struct Collider {
 struct Object {
     Object() = default;
     // An Object showing shape, with a material ID per material slot of the shape. Place it with At. A Shape alone
-    // will do for one without Params; with them, {shape, {{"radius", 0.5f}}}, or one of the Shapes:: of
-    // content/shapes/Shapes.h. The running program compiles the shape again when its file changes.
+    // will do for one without Params; with them, {shape, {{"radius", 0.5f}}}, or one of Primitives:: (core/Primitives.h).
+    // The running program compiles a shape again when its file changes. Objects:: (content/objects) builds
+    // ready-made Objects.
     Object(std::string name, ShapeComponent shape, std::vector<uint32_t> materials = {});
 
     // A copy at position, turned yawDegrees about +Y. Copies share the shape, so build an Object
@@ -133,9 +134,9 @@ public:
     // Empty when the Scene is consistent; otherwise one line per problem.
     std::vector<std::string> Validate() const;
 
-    // The Slang modules of the shapes: each file and the files it imports, from its folder or the shape library
-    // (CollectShapeModules).
-    std::vector<ShapeModule> ShapeModules() const { return CollectShapeModules(shapes, {ShapeLibraryFolder()}); }
+    // The Slang modules of the shapes: each file and the files it imports, from its folder or the object library
+    // (CollectShapeModules). Built-in shapes are the engine's and have none.
+    std::vector<ShapeModule> ShapeModules() const { return CollectShapeModules(shapes, ObjectLibraryFolders()); }
     // Reads every shape file again. Throws ShapeError when one cannot be read.
     void ReloadFiles();
 

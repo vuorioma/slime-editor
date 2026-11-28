@@ -1,5 +1,6 @@
 #include "core/SceneModule.h"
 
+#include <algorithm>
 #include <format>
 
 namespace {
@@ -38,7 +39,12 @@ std::string GenerateSceneModule(const std::vector<ShapeLayout>& shapes) {
         "// Generated from the scene's shape files by src/core/SceneModule.cpp.\n"
         "\n"
         "import sdf;\n";
-    for (const ShapeLayout& shape : shapes) source += std::format("import {};\n", shape.module);
+    std::vector<std::string> imported;
+    for (const ShapeLayout& shape : shapes) {
+        if (std::find(imported.begin(), imported.end(), shape.module) != imported.end()) continue;
+        imported.push_back(shape.module);
+        source += std::format("import {};\n", shape.module);
+    }
     for (size_t i = 0; i < shapes.size(); ++i) source += "\n" + LoadParams(shapes[i], i);
 
     // What each function does with shape i: bind the Object's pose and values, then call the shape with them.

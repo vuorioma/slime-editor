@@ -32,6 +32,14 @@ public:
     // Fills the environment and scene fields of the frame constants.
     void FillFrameConstants(FrameConstants& constants) const;
 
+    // Moves a movable Object of the scene to world, with bounds around it (Scene::WorldBounds), for the frame
+    // WriteMovedObjects records. Only movable Objects move.
+    void PlaceObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds);
+    // Takes a movable Object out of the frame: it moves far away and no longer counts toward the scene bounds.
+    void HideObject(uint32_t sceneObject);
+    // Copies the placed Objects into the object table, through the upload ring.
+    void WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring);
+
     // Records the Object BVH build (shaders/accel/bvh.slang) if the Objects changed since the last
     // one; the first frame always builds. The frame constants must be bound. Leaves the BVH nodes
     // ready to read as a non-pixel shader resource.
@@ -94,6 +102,13 @@ private:
     uint32_t m_lightsSrv = 0;
     uint32_t m_skySrv = 0;
     uint32_t m_objectCount = 0;
+    uint32_t m_bvhCount = 0;  // the static Objects: the BVH leaves, the first m_bvhCount of the objects
+    std::vector<uint32_t> m_gpuIndex;     // per scene Object, its entry in the object table (kInvalidIndex: no shape)
+    std::vector<GpuObject> m_objectsCpu; // the object table as uploaded, with the placements applied
+    std::vector<uint32_t> m_movedObjects;  // entries placed since the last WriteMovedObjects
+    // Per movable Object: whether it is placed in the frame, and where. The scene bounds grow to hold them.
+    std::vector<bool> m_placed;
+    std::vector<Aabb> m_placedBounds;
     uint32_t m_lightCount = 0;
     uint32_t m_shapeCount = 0;
 

@@ -59,7 +59,7 @@ Aabb StaticBounds(const Scene& scene) {
     Aabb bounds = {{Aabb::kHuge, Aabb::kHuge, Aabb::kHuge}, {-Aabb::kHuge, -Aabb::kHuge, -Aabb::kHuge}};
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
-        if (!object.shape || object.movable) continue;
+        if (!object.shape || !object.visible || object.movable) continue;
         Aabb box = scene.WorldBounds(object, world[i]);
         if (box.IsFinite()) bounds = bounds.Union(box);
     }
@@ -73,7 +73,7 @@ uint64_t SunVisibilityKey(const Scene& scene, float3 sunDirection, float voxelSi
     std::vector<Transform> world = scene.WorldTransforms();
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
-        if (!object.shape || object.movable) continue;
+        if (!object.shape || !object.visible || object.movable) continue;
         hash = HashShape(object.shape->shape, hash);
         hash = Hash(world[i].position, hash);
         hash = Hash(world[i].rotation, hash);

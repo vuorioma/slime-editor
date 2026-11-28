@@ -6,7 +6,7 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 - `hello`: a few shapes, materials and a lamp, with an update function that orbits the camera.
 - `hall`: the reference scene built in `Hall.cpp`.
 - `courtyard`: a castle courtyard in the sun, built in `Courtyard.cpp`.
-- `gallery`: every primitive, modifier and operation, each on its own station on a concrete floor.
+- `gallery`: every primitive, modifier, operation and profile (extrusions and revolutions), each on its own station on a concrete floor.
 
 ## Adding one
 

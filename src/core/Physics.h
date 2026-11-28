@@ -36,15 +36,16 @@ public:
     uint32_t BodyCount() const;
 
     // Distance along a ray to the first collision surface within maxDistance, or nothing when the ray
-    // hits none. direction has unit length.
-    std::optional<float> Raycast(float3 origin, float3 direction, float maxDistance) const;
+    // hits none. direction has unit length. The capsule ignoredBody, if given, is passed through.
+    std::optional<float> Raycast(float3 origin, float3 direction, float maxDistance, std::optional<uint32_t> ignoredBody = {}) const;
 
     // Adds an upright capsule (along Y) centered at position. It falls under gravity and stops on the collision
     // floors. It moves only by translation, so it never tips or spins. Returns its handle.
     uint32_t AddUprightCapsule(float3 position, float radius, float halfHeight);
     float3 Position(uint32_t body) const;  // a capsule's center
-    // Sets a capsule's velocity in x and z; its vertical velocity stays with gravity and the floor.
-    void SetSidewaysVelocity(uint32_t body, float3 velocity);
+    float3 Velocity(uint32_t body) const;
+    void SetVelocity(uint32_t body, float3 velocity);
+    void Teleport(uint32_t body, float3 position);  // moves a capsule there and stops it
 
     // Advances the simulation by seconds, in substeps of at most 1/120 s.
     void Step(float seconds);

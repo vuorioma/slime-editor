@@ -26,7 +26,7 @@ static const uint kInvalidIndex = 0xFFFFFFFF;
 //   b0: root constants (up to kRootConstantCount dwords), the pass's own struct
 //   b1: FrameConstants, a root CBV
 // Every other resource is reached through ResourceDescriptorHeap / SamplerDescriptorHeap.
-static const uint kRootConstantCount = 17;
+static const uint kRootConstantCount = 32;
 
 // Fixed slots in the sampler heap.
 static const uint kSamplerLinearWrap = 0;
@@ -51,7 +51,7 @@ struct FrameConstants {
     float3 sunColor;      // zero when the scene has no sun
     float pixelSpreadAngle;  // radians covered by one pixel, for texture filtering
     uint lightCount;
-    uint objectCount;
+    uint objectCount;  // Objects in the BVH: the static ones, first in objectsIndex; movable ones follow them
     uint objectsIndex;  // StructuredBuffer<GpuObject>
     uint skyIndex;      // Texture2D<float4>, equirectangular sky radiance with mips (core/SkyMap.h)
     float4 skyIrradiance[9];  // diffuse sky light as spherical harmonics (SkyIrradiance), rgb
@@ -243,9 +243,25 @@ struct PresentConstants {
     uint reactiveIndex;       // Texture2D<float>
     uint upscaledIndex;       // Texture2D<float4> at display size, the lit image; kInvalidIndex without an upscaler
     float2 renderScale;       // render size / display size: the render-resolution images are read scaled
+
+    // The look. float3s start on 16-byte boundaries, as in the constant buffer's packing, so the padding
+    // keeps the C++ and HLSL layouts the same.
+    uint tonemap;             // kTonemapAces or kTonemapHable
+    float fogDensity;         // per meter, exponential, on hit pixels only
+    float3 fogColor;          // linear HDR, before exposure
+    float saturation;         // 1 is unchanged
+    float contrast;           // 1 is unchanged, around mid grey
+    float sharpen;            // 0 is off; unsharp mask on the tonemapped image
     uint pad0;
     uint pad1;
+    float3 lift;              // added to the display image
+    uint pad2;
+    float3 gain;              // multiplies the display image
+    uint pad3;
 };
-SHARED_CHECK_SIZE(PresentConstants, 64);
+SHARED_CHECK_SIZE(PresentConstants, 128);
+
+static const uint kTonemapAces = 0;
+static const uint kTonemapHable = 1;
 
 #endif

@@ -1,14 +1,9 @@
-// A gallery of the engine's shapes on a concrete floor: every primitive, every modifier and every operation, each on its
-// own station. The rows run from the near end to the far end: primitives, then modifiers, then operations. WASD walks,
-// and holding the right mouse button looks around.
+// A gallery of the engine's shapes on a concrete floor: every primitive, modifier, operation and profile, each on its
+// own station. The rows run from the near end to the far end: primitives, then modifiers, then operations, then
+// profiles (2D shapes made solid by Extrude and Revolve). F1 to F3 choose how to move.
 
 #include "Engine.h"
 #include "core/MaterialBuilders.h"
-#include "core/Physics.h"
-
-#include <imgui.h>
-
-#include <imgui.h>
 
 #include <algorithm>
 #include <cmath>
@@ -19,13 +14,13 @@ int main(int argc, char** argv) {
     Scene scene;
 
     // The checker: one repeat every 0.25 m. Brass and red are there for the shapes that have a second material.
-    uint32_t checker = scene.AddMaterial(Textured("Checker", "Checker", 0.25f, 0.5f));
-    uint32_t concrete = scene.AddMaterial(Textured("Concrete", "Concrete", 2.0f, 0.8f));
-    uint32_t brass = scene.AddMaterial(Plain("Brass", {0.9f, 0.7f, 0.3f}, 0.3f, 1.0f));
+    uint32_t checker = scene.AddMaterial(Textured("Checker", "Checker", 0.25f, 1.0f));
+    uint32_t concrete = scene.AddMaterial(Textured("Concrete", "Concrete", 2.0f, 0.9f));
+    uint32_t brass = scene.AddMaterial(Plain("Brass", {0.9f, 0.7f, 0.3f}, 0.3f, 0.5f));
     uint32_t red = scene.AddMaterial(Plain("Red", {0.8f, 0.12f, 0.08f}, 0.35f));
 
     Object floor("Floor", Sdf::Box(20, 1, 20), {concrete});
-floor.collision = true;
+    floor.collision = true;
     scene.Add(floor.At({0, -0.5f, 0}));
 
     // Stations are four to a row, and each section starts on a new row. The floor's top is at y = 0, and a shape
@@ -106,43 +101,40 @@ floor.collision = true;
     place("SmoothUnionList", Sdf::SmoothUnion(0.15f, {Sdf::Sphere(0.3f).Move(0, 0.3f, 0), Sdf::Sphere(0.22f).Move(0.3f, 0.2f, 0.1f), Sdf::Sphere(0.2f).Move(-0.25f, 0.2f, -0.15f)}), {checker});
     nextSection();
 
+    // Profiles: 2D shapes in the XY plane, made solid by Extrude (along Z) or Revolve (about Y).
+    // Extrude of a rectangle with a hole through it.
+    place("Extrude", Sdf::Extrude(Sdf2D::Rectangle({0.6f, 0.4f}, 0.08f).Subtract(Sdf2D::Circle(0.12f)), 0.25f), {checker});
+    // Extrude of a 270 degree arc, a C-shaped stroke.
+    place("ExtrudeArc", Sdf::Extrude(Sdf2D::Arc(0.3f, 270, 0.08f), 0.25f), {checker});
+    // Extrude of a triangle, a prism.
+    place("ExtrudeTriangle", Sdf::Extrude(Sdf2D::Triangle({-0.3f, -0.25f}, {0.3f, -0.25f}, {0, 0.3f}).Round(0.02f), 0.3f), {checker});
+    // Revolve of a rounded rectangle set off the axis by 0.3 m: a ring with a square section.
+    place("Revolve", Sdf::Revolve(Sdf2D::Rectangle({0.1f, 0.4f}, 0.03f), 0.3f), {checker});
+    nextSection();
+
+    // A goblet: a base, a stem and a hollow bowl, each a profile, unioned and then turned about Y.
+    Profile base = Sdf2D::Rectangle({0.6f, 0.06f}).Move(0.3f, -0.37f);
+    Profile stem = Sdf2D::Rectangle({0.08f, 0.5f}).Move(0.04f, -0.15f);
+    Profile bowl = Sdf2D::Circle(0.22f).Move(0, 0.2f).Subtract(Sdf2D::Circle(0.18f).Move(0, 0.27f));
+    place("RevolveGoblet", Sdf::Revolve(base.Union(stem).Union(bowl)), {checker});
+    // A bulb with soft joins: two circles smoothly unioned in the profile.
+    place("RevolveSmooth", Sdf::Revolve(Sdf2D::Circle(0.2f).Move(0.2f, 0).SmoothUnion(Sdf2D::Circle(0.12f).Move(0.15f, 0.3f), 0.1f)), {checker});
+    // A rounded segment extruded into a capsule-like bar, then turned a quarter about Y.
+    place("ExtrudeSegment", Sdf::Extrude(Sdf2D::Segment({-0.25f, -0.2f}, {0.25f, 0.2f}).Round(0.06f), 0.3f).RotateY(90), {checker});
+    nextSection();
+
     scene.AddPointLight({0, 4.0f, 3.5f}, {2.0f, 1.9f, 1.7f}, 16, 0.1f);
-    scene.AddCamera({0, 4.5f, 13}, {0, 0.4f, 0});
+    scene.AddCamera({0, 4.5f, 8}, {0, 0.4f, 0});
 
-    // The player: an upright capsule 1.8 m tall that falls onto the floor and walks it. Its center is 0.9 m above
-    // the floor when it stands, so the eyes, 1.6 m up, sit 0.7 m above the center.
-    PhysicsWorld physics(scene);
-    uint32_t player = physics.AddUprightCapsule({0, 2, 8}, 0.3f, 0.6f);
-    constexpr float kWalkSpeed = 4.0f;  // meters per second
-    constexpr float kEyeOffset = 0.7f;
-    constexpr float kMouseSensitivity = 0.0025f;  // radians per mouse count, as the free-fly camera
-
-    // The game loop: runs once per frame, before the frame is drawn. WASD walks, the mouse looks while the right
-    // button is held, and the camera rides on the player.
-    auto update = [&](Frame& frame) {
-        Camera& camera = frame.camera;
-        if (frame.input.looking) {
-            constexpr float kMaxPitch = Radians(89.0f);
-            camera.yaw -= frame.input.mouseDelta.x * kMouseSensitivity;
-            camera.pitch = std::clamp(camera.pitch - frame.input.mouseDelta.y * kMouseSensitivity, -kMaxPitch, kMaxPitch);
+    // The gallery at four times its size. The player is not in the scene, so it keeps its own size.
+    for (Object& object : scene.objects) {
+        object.local.position = object.local.position * 4.0f;
+        object.local.scale *= 4.0f;
+        if (object.light) {
+            object.light->range *= 4.0f;
+            object.light->bulbRadius *= 4.0f;
         }
+    }
 
-        // Walk along the flat directions the camera faces, so looking up does not make the player fly.
-        float3 forward = {-std::sin(camera.yaw), 0, -std::cos(camera.yaw)};
-        float3 right = {std::cos(camera.yaw), 0, -std::sin(camera.yaw)};
-        float3 walk = forward * ((frame.KeyDown(ScanCode::W) ? 1.0f : 0.0f) - (frame.KeyDown(ScanCode::S) ? 1.0f : 0.0f)) +
-                      right * ((frame.KeyDown(ScanCode::D) ? 1.0f : 0.0f) - (frame.KeyDown(ScanCode::A) ? 1.0f : 0.0f));
-        if (Dot(walk, walk) > 0) walk = Normalize(walk) * kWalkSpeed;
-        physics.SetSidewaysVelocity(player, walk);
-
-        // Clamped so a long hitch cannot make the simulation jump.
-        physics.Step(std::min(frame.dt, 1.0f / 20.0f));
-        camera.position = physics.Position(player) + float3{0, kEyeOffset, 0};
-
-        ImGui::Begin("Gallery");
-        ImGui::Text("Near rows: primitives. Middle: modifiers. Far: operations.");
-        ImGui::End();
-    };
-
-    return RunApp(argc, argv, scene, {.title = "Gallery", .freeFly = false}, update);
+    return RunApp(argc, argv, scene, {.title = "Gallery"});
 }

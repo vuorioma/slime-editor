@@ -154,7 +154,7 @@ UploadRing::Allocation UploadRing::Allocate(uint64_t size, uint64_t alignment) {
     uint64_t offset = (m_offset + alignment - 1) & ~(alignment - 1);
     if (offset + size > m_bytesPerFrame) Fatal("Upload ring is full (%llu bytes per frame)", m_bytesPerFrame);
     m_offset = offset + size;
-    return {m_cpu + m_segmentStart + offset, m_gpu + m_segmentStart + offset};
+    return {m_cpu + m_segmentStart + offset, m_gpu + m_segmentStart + offset, m_buffer.Get(), m_segmentStart + offset};
 }
 
 // --- Uploader ---------------------------------------------------------------------

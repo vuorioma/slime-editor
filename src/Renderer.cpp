@@ -360,6 +360,7 @@ void Renderer::Render(const FrameView& view) {
     {
         GpuScope frameScope(m_profiler, m_cmd.Get(), "Frame");
 
+        m_scene.WriteMovedObjects(m_cmd.Get(), m_uploadRing);
         m_scene.BuildBvh(m_cmd.Get(), m_pipelines, m_profiler);
         bakeCopied = m_scene.ContinueBake(m_cmd.Get(), m_pipelines, m_profiler);
 
@@ -472,6 +473,14 @@ void Renderer::Render(const FrameView& view) {
             pass.reactiveIndex = m_reactive.srv;
             pass.upscaledIndex = m_upscaler ? m_upscaled.srv : kInvalidIndex;
             pass.renderScale = {(float)m_width / m_displayWidth, (float)m_height / m_displayHeight};
+            pass.tonemap = settings.tonemap;
+            pass.fogDensity = settings.fogDensity;
+            pass.fogColor = {settings.fogColor[0], settings.fogColor[1], settings.fogColor[2]};
+            pass.saturation = settings.saturation;
+            pass.contrast = settings.contrast;
+            pass.sharpen = settings.sharpen;
+            pass.lift = {settings.lift[0], settings.lift[1], settings.lift[2]};
+            pass.gain = {settings.gain[0], settings.gain[1], settings.gain[2]};
             m_cmd->SetPipelineState(m_pipelines.Graphics("post/present", "vsMain", "psMain", kBackBufferFormat));
             m_cmd->SetGraphicsRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
             m_cmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -556,6 +565,29 @@ void Renderer::DrawStatsWindow() {
     ImGui::SliderFloat("Max distance", &settings.maxDistance, 10.0f, 1000.0f, "%.0f m", ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Hit epsilon", &settings.hitEpsilon, 0.0001f, 0.01f, "%.4f", ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Exposure", &settings.exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+
+    ImGui::SeparatorText("Look");
+    const char* tonemaps[] = {"ACES", "Hable"};
+    int tonemap = (int)settings.tonemap;
+    if (ImGui::Combo("Tone mapping", &tonemap, tonemaps, 2)) settings.tonemap = (uint32_t)tonemap;
+    ImGui::SliderFloat("Fog density", &settings.fogDensity, 0.0f, 0.05f, "%.4f per m", ImGuiSliderFlags_Logarithmic);
+    ImGui::ColorEdit3("Fog color", settings.fogColor, ImGuiColorEditFlags_Float);
+    ImGui::SliderFloat("Saturation", &settings.saturation, 0.0f, 2.0f, "%.2f");
+    ImGui::SliderFloat("Contrast", &settings.contrast, 0.5f, 1.5f, "%.2f");
+    ImGui::SliderFloat("Sharpen", &settings.sharpen, 0.0f, 1.0f, "%.2f");
+    ImGui::ColorEdit3("Lift", settings.lift, ImGuiColorEditFlags_Float);
+    ImGui::ColorEdit3("Gain", settings.gain, ImGuiColorEditFlags_Float);
+    if (ImGui::Button("Reset look")) {
+        RenderSettings defaults;
+        settings.tonemap = defaults.tonemap;
+        settings.fogDensity = defaults.fogDensity;
+        std::copy_n(defaults.fogColor, 3, settings.fogColor);
+        settings.saturation = defaults.saturation;
+        settings.contrast = defaults.contrast;
+        settings.sharpen = defaults.sharpen;
+        std::copy_n(defaults.lift, 3, settings.lift);
+        std::copy_n(defaults.gain, 3, settings.gain);
+    }
     FeatureCheckbox("Sun shadows", settings.skip, kSkipSunShadow);
     FeatureCheckbox("Point lights", settings.skip, kSkipPointLights);
     FeatureCheckbox("Ambient occlusion", settings.skip, kSkipAmbientOcclusion);

@@ -1,5 +1,6 @@
 #include "Engine.h"
 #include "Renderer.h"
+#include "core/Physics.h"
 
 #include <imgui.h>
 
@@ -26,30 +27,46 @@ struct WindowState {
     uint32_t height = 0;
     bool resized = false;
     InputState input;
+    bool captured = false;    // Escape toggles it: the mouse is hidden and held in the window
+    bool focused = false;
+    bool cursorHeld = false;  // what the cursor is doing now, see ApplyCursor
 };
 
 // The window exists before the renderer (and ImGui) does.
 bool GuiWantsMouse() { return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse; }
 
-void SetMouseLook(HWND hwnd, WindowState* state, bool looking) {
-    if (state->input.looking == looking || !ImGui::GetCurrentContext()) return;
-    state->input.looking = looking;
-    ImGuiIO& io = ImGui::GetIO();
-    if (looking) {
-        // Pin the hidden cursor where it is; raw input keeps delivering motion.
-        SetCapture(hwnd);
-        POINT cursor;
-        GetCursorPos(&cursor);
-        RECT clip = {cursor.x, cursor.y, cursor.x + 1, cursor.y + 1};
+// The cursor is held while the window has focus and the mouse is captured (Escape) or right-button look is on.
+// Held: hidden and pinned to the middle of the window, while raw input keeps delivering the motion. Not held: shown.
+void ApplyCursor(HWND hwnd, WindowState* state) {
+    bool hold = state->focused && (state->captured || state->input.looking);
+    if (hold == state->cursorHeld) return;
+    state->cursorHeld = hold;
+    if (hold) {
+        RECT client;
+        GetClientRect(hwnd, &client);
+        POINT center = {(client.right - client.left) / 2, (client.bottom - client.top) / 2};
+        ClientToScreen(hwnd, &center);
+        RECT clip = {center.x, center.y, center.x + 1, center.y + 1};
         ClipCursor(&clip);
+        SetCapture(hwnd);
         ShowCursor(FALSE);
-        io.ConfigFlags |= ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange;
     } else {
         ReleaseCapture();
         ClipCursor(nullptr);
         ShowCursor(TRUE);
-        io.ConfigFlags &= ~(ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange);
     }
+    // The GUI gets no mouse while the cursor is held.
+    if (ImGui::GetCurrentContext()) {
+        ImGuiIO& io = ImGui::GetIO();
+        if (hold) io.ConfigFlags |= ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange;
+        else io.ConfigFlags &= ~(ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange);
+    }
+}
+
+void SetMouseLook(HWND hwnd, WindowState* state, bool looking) {
+    if (state->input.looking == looking || !ImGui::GetCurrentContext()) return;
+    state->input.looking = looking;
+    ApplyCursor(hwnd, state);
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
@@ -79,7 +96,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     case WM_KEYUP:
     case WM_SYSKEYUP: {
         if (msg == WM_KEYDOWN && wparam == VK_ESCAPE) {
-            DestroyWindow(hwnd);
+            // Escape toggles the mouse capture; a held key repeats, which does not count.
+            if (state && !(lparam & (1 << 30))) {
+                state->captured = !state->captured;
+                ApplyCursor(hwnd, state);
+            }
             return 0;
         }
         uint32_t scanCode = ((lparam >> 16) & 0xFF) | ((lparam & (1 << 24)) ? 0x100 : 0);
@@ -95,9 +116,17 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     case WM_MOUSEWHEEL:
         if (state && !GuiWantsMouse()) state->input.wheel += (float)GET_WHEEL_DELTA_WPARAM(wparam) / WHEEL_DELTA;
         return 0;
+    case WM_SETFOCUS:
+        if (state) {
+            state->focused = true;
+            ApplyCursor(hwnd, state);
+        }
+        break;
     case WM_KILLFOCUS:
         if (state) {
-            SetMouseLook(hwnd, state, false);
+            state->focused = false;
+            state->input.looking = false;
+            ApplyCursor(hwnd, state);
             memset(state->input.keyDown, 0, sizeof(state->input.keyDown));
         }
         break;
@@ -141,19 +170,6 @@ HWND CreateAppWindow(const std::string& title, uint32_t width, uint32_t height, 
     return hwnd;
 }
 
-void DrawCameraWindow(const Camera& camera, const FreeFlyController& controller) {
-    // Pinned to the bottom left corner, also when the window resizes.
-    ImGui::SetNextWindowPos({10, ImGui::GetIO().DisplaySize.y - 10}, ImGuiCond_Always, {0, 1});
-    ImGui::SetNextWindowBgAlpha(0.7f);
-    ImGui::Begin("Camera", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove);
-    ImGui::Text("Position  %.2f %.2f %.2f", camera.position.x, camera.position.y, camera.position.z);
-    ImGui::Text("Yaw %.1f  Pitch %.1f", camera.yaw * 180.0f / kPi, camera.pitch * 180.0f / kPi);
-    ImGui::Text("Speed %.2f m/s", controller.speed);
-    ImGui::TextDisabled("RMB look, WASD move, Q/E down/up");
-    ImGui::TextDisabled("Shift fast, Ctrl slow, wheel speed");
-    ImGui::End();
-}
-
 // A comma-separated list of numbers, such as "0,16,32".
 std::vector<uint32_t> ParseList(char* text) {
     std::vector<uint32_t> values;
@@ -181,6 +197,202 @@ Camera SceneCamera(const Scene& scene) {
     }
     return camera;
 }
+
+// --- The player -----------------------------------------------------------------------------
+
+// The body is an upright capsule 1.8 m tall, and the eyes sit 1.6 m above the floor.
+constexpr float kCapsuleRadius = 0.3f;
+constexpr float kCapsuleHalfHeight = 0.6f;
+constexpr float kEyeOffset = 1.6f - (kCapsuleHalfHeight + kCapsuleRadius);  // above the body's center
+// A floor this far below the center, the capsule's bottom plus a little, is underfoot.
+constexpr float kFloorReach = kCapsuleHalfHeight + kCapsuleRadius + 0.05f;
+constexpr float kRespawnHeight = -20.0f;  // falling below this puts the player back at the start
+constexpr float kMouseSensitivity = 0.002f;  // radians per mouse count
+constexpr float kMaxPitch = 1.5f;
+
+// Source movement, with the values of Player.cs.
+constexpr float kSourceJumpSpeed = 6.0f;
+constexpr float kSourceWalkSpeed = 7.0f;
+constexpr float kSourceSprintSpeed = 8.5f;
+constexpr float kSourceGroundAccel = 14.0f;
+constexpr float kSourceGroundDecel = 10.0f;
+constexpr float kSourceGroundFriction = 6.0f;
+constexpr float kSourceAirCap = 0.85f;
+constexpr float kSourceAirAccel = 800.0f;
+constexpr float kSourceAirMoveSpeed = 2222500.0f;
+
+// Third person walking, with the values of Player.cs.
+constexpr float kWalkSpeed = 5.0f;
+constexpr float kWalkAccel = 50.0f;
+constexpr float kWalkDecel = 60.0f;
+constexpr float kAirControl = 0.3f;
+constexpr float kWalkJumpSpeed = 4.5f;
+constexpr float kThirdPersonDistance = 3.5f;
+constexpr float kAvatarTurnRate = 12.0f;  // the avatar turns toward its walking direction at this rate
+
+enum class PlayerMode { Source, ThirdPerson, FreeFly };
+
+const char* ModeName(PlayerMode mode) {
+    switch (mode) {
+        case PlayerMode::Source: return "Source";
+        case PlayerMode::ThirdPerson: return "Third person";
+        case PlayerMode::FreeFly: return "Free fly";
+    }
+    return "";
+}
+
+bool Pressed(const InputState& input, const InputState& previous, uint32_t scanCode) {
+    return input.keyDown[scanCode] && !previous.keyDown[scanCode];
+}
+
+// +1 while the positive key is held, -1 for the negative one, 0 for neither or both.
+float Axis(const InputState& input, uint32_t positive, uint32_t negative) {
+    return (input.keyDown[positive] ? 1.0f : 0.0f) - (input.keyDown[negative] ? 1.0f : 0.0f);
+}
+
+// The ground plane part of a vector: x and z.
+float Dot2(float3 a, float3 b) { return a.x * b.x + a.z * b.z; }
+float Length2(float3 v) { return std::sqrt(Dot2(v, v)); }
+
+// Moves the ground part of from toward to by at most step, without passing it.
+float3 MoveToward(float3 from, float3 to, float step) {
+    float3 delta = {to.x - from.x, 0, to.z - from.z};
+    float distance = Length2(delta);
+    if (distance <= step) return {to.x, 0, to.z};
+    return {from.x + delta.x / distance * step, 0, from.z + delta.z / distance * step};
+}
+
+// Turns from one yaw toward another the short way, by the fraction t.
+float LerpAngle(float from, float to, float t) { return from + std::remainder(to - from, 2 * kPi) * t; }
+
+// The player: a capsule body that the scene's floors hold up. F1 is Source movement, first person and the default;
+// F2 is third person, walking with the capsule drawn as an avatar; F3 is free fly, where the camera flies on its own
+// and the body stays where it was. Source movement and the third person walk are ported from Player.cs.
+class Player {
+public:
+    // avatarObject is the movable Object of the scene that draws the body in third person.
+    Player(const Scene& scene, uint32_t avatarObject, PhysicsWorld& physics, const Camera& camera)
+        : m_scene(scene), m_avatarObject(avatarObject), m_physics(physics),
+          m_spawn(camera.position - float3{0, kEyeOffset, 0}),
+          m_body(physics.AddUprightCapsule(m_spawn, kCapsuleRadius, kCapsuleHalfHeight)), m_bodyYaw(camera.yaw) {}
+
+    PlayerMode Mode() const { return m_mode; }
+
+    // The mode keys, the look and the body's velocity for this frame. The physics step follows in RunApp.
+    void Control(Camera& camera, const InputState& input, const InputState& previous, float dt) {
+        if (Pressed(input, previous, ScanCode::F1)) SetMode(PlayerMode::Source, camera);
+        if (Pressed(input, previous, ScanCode::F2)) SetMode(PlayerMode::ThirdPerson, camera);
+        if (Pressed(input, previous, ScanCode::F3)) SetMode(PlayerMode::FreeFly, camera);
+        if (m_mode == PlayerMode::FreeFly) return;
+
+        // The mouse always looks around here, as the mouse is captured in Player.cs.
+        camera.yaw -= input.mouseDelta.x * kMouseSensitivity;
+        camera.pitch = std::clamp(camera.pitch - input.mouseDelta.y * kMouseSensitivity, -kMaxPitch, kMaxPitch);
+        if (m_physics.Position(m_body).y < kRespawnHeight) m_physics.Teleport(m_body, m_spawn);
+
+        // Walk along the flat directions the camera faces, so looking up does not make the player fly.
+        float3 forward = {-std::sin(camera.yaw), 0, -std::cos(camera.yaw)};
+        float3 right = {std::cos(camera.yaw), 0, -std::sin(camera.yaw)};
+        float3 wish = forward * Axis(input, ScanCode::W, ScanCode::S) + right * Axis(input, ScanCode::D, ScanCode::A);
+        wish.y = 0;
+        if (Length2(wish) > 0) wish = wish * (1.0f / Length2(wish));
+
+        bool onFloor = IsOnFloor();
+        bool jump = input.keyDown[ScanCode::Space];
+        float3 velocity = m_physics.Velocity(m_body);
+        if (m_mode == PlayerMode::Source) {
+            SourceMove(velocity, wish, onFloor, jump, input.keyDown[ScanCode::LeftShift], dt);
+        } else {
+            WalkMove(velocity, wish, onFloor, jump, dt);
+            if (Length2(velocity) > 0.5f) m_bodyYaw = LerpAngle(m_bodyYaw, std::atan2(-velocity.x, -velocity.z), 1 - std::exp(-kAvatarTurnRate * dt));
+        }
+        m_physics.SetVelocity(m_body, velocity);
+    }
+
+    // Places the camera and the avatar, after the physics step.
+    void Follow(Camera& camera, Renderer& renderer) {
+        float3 body = m_physics.Position(m_body);
+        float3 eyes = body + float3{0, kEyeOffset, 0};
+        Transform avatar;
+        if (m_mode == PlayerMode::ThirdPerson) {
+            // Behind the eyes, pulled in to just short of anything solid in between.
+            float3 back = -camera.Forward();
+            std::optional<float> hit = m_physics.Raycast(eyes, back, kThirdPersonDistance, m_body);
+            camera.position = eyes + back * (hit ? std::max(*hit - 0.2f, 0.0f) : kThirdPersonDistance);
+            avatar = Transform{body, AxisAngle({0, 1, 0}, m_bodyYaw), 1.0f};
+            renderer.PlaceObject(m_avatarObject, avatar, m_scene.WorldBounds(m_scene.objects[m_avatarObject], avatar));
+        } else {
+            if (m_mode == PlayerMode::Source) camera.position = eyes;
+            renderer.HideObject(m_avatarObject);
+        }
+    }
+
+private:
+    void SetMode(PlayerMode mode, const Camera& camera) {
+        if (mode != PlayerMode::FreeFly && m_mode == PlayerMode::FreeFly) {
+            // Back to the body: it starts where the camera is, and the camera keeps its look.
+            m_physics.Teleport(m_body, camera.position - float3{0, kEyeOffset, 0});
+            m_bodyYaw = camera.yaw;
+        }
+        m_mode = mode;
+    }
+
+    bool IsOnFloor() const { return m_physics.Raycast(m_physics.Position(m_body), {0, -1, 0}, kFloorReach, m_body).has_value(); }
+
+    // Source movement: friction and acceleration on the floor, strafing in the air. Holding Space hops again on every
+    // landing, and sprinting is faster on the ground.
+    static void SourceMove(float3& velocity, float3 wish, bool onFloor, bool jump, bool sprint, float dt) {
+        if (!onFloor) {
+            SourceAir(velocity, wish, dt);
+            return;
+        }
+        if (jump) velocity.y = kSourceJumpSpeed;
+        SourceGround(velocity, wish, sprint ? kSourceSprintSpeed : kSourceWalkSpeed, dt);
+    }
+
+    static void SourceGround(float3& velocity, float3 wish, float speed, float dt) {
+        float addSpeed = speed - Dot2(velocity, wish);
+        if (addSpeed > 0) {
+            float accel = std::min(kSourceGroundAccel * dt * speed, addSpeed);
+            velocity.x += accel * wish.x;
+            velocity.z += accel * wish.z;
+        }
+        float length = Length2(velocity);
+        float drop = std::max(length, kSourceGroundDecel) * kSourceGroundFriction * dt;
+        float scale = length > 0 ? std::max(length - drop, 0.0f) / length : 0.0f;
+        velocity.x *= scale;
+        velocity.z *= scale;
+    }
+
+    // The speed along the wish direction is capped, not the total, so turning while strafing keeps adding speed.
+    static void SourceAir(float3& velocity, float3 wish, float dt) {
+        float wishSpeed = std::min(kSourceAirMoveSpeed * Length2(wish), kSourceAirCap);
+        float addSpeed = wishSpeed - Dot2(velocity, wish);
+        if (addSpeed > 0) {
+            float accel = std::min(kSourceAirAccel * kSourceAirMoveSpeed * dt, addSpeed);
+            velocity.x += accel * wish.x;
+            velocity.z += accel * wish.z;
+        }
+    }
+
+    static void WalkMove(float3& velocity, float3 wish, bool onFloor, bool jump, float dt) {
+        if (onFloor && jump) velocity.y = kWalkJumpSpeed;
+        float3 target = wish * kWalkSpeed;
+        bool speedingUp = Length2(wish) > 0 && Dot2(velocity, target) >= 0;
+        float rate = (speedingUp ? kWalkAccel : kWalkDecel) * (onFloor ? 1.0f : kAirControl);
+        float3 ground = MoveToward(velocity, target, rate * dt);
+        velocity.x = ground.x;
+        velocity.z = ground.z;
+    }
+
+    const Scene& m_scene;
+    uint32_t m_avatarObject;
+    PhysicsWorld& m_physics;
+    float3 m_spawn;
+    uint32_t m_body;
+    PlayerMode m_mode = PlayerMode::Source;
+    float m_bodyYaw;
+};
 
 }  // namespace
 
@@ -271,19 +483,34 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         }
         renderer.RenderLoadingScreen(step);
     };
+    // The scene plus the player's avatar: a movable capsule, placed every frame.
+    Scene world = scene;
+    uint32_t avatarMaterial = world.AddMaterial({.name = "Avatar", .baseColor = {0.9f, 0.45f, 0.15f}, .roughness = 0.5f});
+    Object avatar("Avatar", Sdf::Capsule(kCapsuleRadius, 2 * (kCapsuleHalfHeight + kCapsuleRadius)), {avatarMaterial});
+    avatar.movable = true;
+    uint32_t avatarObject = world.Add(avatar);
+
     showStep("Loading...");
-    renderer.LoadScene(scene, showStep);
+    renderer.LoadScene(world, showStep);
 
     // Start at the scene's camera, or where --camera x,y,z,yaw,pitch (degrees) says.
-    Camera camera = SceneCamera(scene);
+    Camera camera = SceneCamera(world);
     if (cameraOverride) {
         camera.position = {cameraArgs[0], cameraArgs[1], cameraArgs[2]};
         camera.yaw = Radians(cameraArgs[3]);
         camera.pitch = Radians(cameraArgs[4]);
     }
+    // The player starts where the camera does, standing on the scene's floors.
+    PhysicsWorld physics(world);
+    Player player(world, avatarObject, physics, camera);
     FreeFlyController controller;
     InputState previousInput;
     uint32_t frameCount = 0;
+
+    // The mouse starts captured, until Escape releases it.
+    window.focused = GetForegroundWindow() == hwnd;
+    window.captured = true;
+    ApplyCursor(hwnd, &window);
 
     LARGE_INTEGER frequency, start, previous;
     QueryPerformanceFrequency(&frequency);
@@ -319,10 +546,11 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
 
         InputState input = window.input;
         if (ImGui::GetIO().WantCaptureKeyboard) memset(input.keyDown, 0, sizeof(input.keyDown));
-        if (appSettings.freeFly) {
-            controller.Update(camera, input, dt);
-            DrawCameraWindow(camera, controller);
-        }
+        player.Control(camera, input, previousInput, dt);
+        if (player.Mode() == PlayerMode::FreeFly) controller.Update(camera, input, dt);
+        // The physics step and the placement of the camera and avatar, in every example.
+        physics.Step(std::min(dt, 1.0f / 20.0f));
+        player.Follow(camera, renderer);
         if (update) {
             Frame frame{dt, time, camera, input, previousInput};
             update(frame);
@@ -355,6 +583,8 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         }
     }
 
+    window.captured = false;
+    ApplyCursor(hwnd, &window);
     renderer.Shutdown();
     return 0;
 }

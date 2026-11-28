@@ -1,5 +1,13 @@
 {
     "version": "2.0.0",
+    "inputs": [
+        {
+            "id": "example",
+            "type": "promptString",
+            "description": "Example to build (a folder in examples/)",
+            "default": "hall"
+        }
+    ],
     "tasks": [
         {
             "label": "build release",
@@ -17,6 +25,22 @@
             "args": ["debug"],
             "options": { "shell": { "executable": "cmd.exe", "args": ["/d", "/c"] } },
             "group": "build",
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build example (release)",
+            "type": "shell",
+            "command": "${workspaceFolder}\\scripts\\build.cmd",
+            "args": ["release", "${input:example}"],
+            "options": { "shell": { "executable": "cmd.exe", "args": ["/d", "/c"] } },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build example (debug)",
+            "type": "shell",
+            "command": "${workspaceFolder}\\scripts\\build.cmd",
+            "args": ["debug", "${input:example}"],
+            "options": { "shell": { "executable": "cmd.exe", "args": ["/d", "/c"] } },
             "problemMatcher": "$msCompile"
         },
         {

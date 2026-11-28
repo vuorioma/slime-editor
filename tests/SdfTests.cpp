@@ -28,6 +28,48 @@ TEST_CASE("primitive distances") {
     CHECK(DistanceOf(Sdf::Ellipsoid(1, 2, 3), {0, 0, 3}) == doctest::Approx(0).epsilon(1e-6));
 }
 
+TEST_CASE("2D primitive distances, in the XY plane") {
+    auto profile = [](const Profile& p, float x, float y) { return p.AsShape().Distance({x, y, 0}); };
+    CHECK(profile(Sdf2D::Circle(1), 2, 0) == doctest::Approx(1));
+    CHECK(profile(Sdf2D::Circle(1), 0, 0) == doctest::Approx(-1));
+    CHECK(Sdf2D::Circle(1).AsShape().Distance({0, 0, 5}) == doctest::Approx(-1));  // Z does not matter
+    CHECK(profile(Sdf2D::Rectangle({2, 1}), 0, 2) == doctest::Approx(1.5f));
+    CHECK(profile(Sdf2D::Rectangle({2, 1}, 0.25f), 1, 1) == doctest::Approx(std::sqrt(0.625f) - 0.25f));
+    CHECK(profile(Sdf2D::Segment({0, 0}, {2, 0}), 1, 1) == doctest::Approx(1));
+    CHECK(profile(Sdf2D::Segment({0, 0}, {2, 0}), 3, 0) == doctest::Approx(1));  // past the end: to the endpoint
+    CHECK(profile(Sdf2D::Triangle({0, 0}, {1, 0}, {0, 1}), -1, 0) == doctest::Approx(1));
+    CHECK(profile(Sdf2D::Triangle({0, 0}, {1, 0}, {0, 1}), 0.25f, 0.25f) == doctest::Approx(-0.25f));
+    CHECK(profile(Sdf2D::Triangle({0, 0}, {1, 0}, {0, 1}), 1, 1) == doctest::Approx(std::sqrt(0.5f)));
+    // A 90 degree stroke centered on +Y: inside the aperture, the circle; beyond it, the nearer end.
+    CHECK(profile(Sdf2D::Arc(1, 90, 0.2f), 0, 1.5f) == doctest::Approx(0.4f));
+    CHECK(profile(Sdf2D::Arc(1, 90, 0.2f), 0, -1.5f) == doctest::Approx(std::sqrt(0.5f + 2.2071f * 2.2071f) - 0.1f));
+    CHECK(profile(Sdf2D::Arc(1, 90, 0.2f), 1.5f, 0) == doctest::Approx(std::sqrt(1.12867f) - 0.1f));
+}
+
+TEST_CASE("extrusions and revolutions turn profiles into solids") {
+    // A circle extruded over height 2, along Z: the side, the cap's rim and the cap's centre.
+    Shape cylinder = Sdf::Extrude(Sdf2D::Circle(1), 2);
+    CHECK(DistanceOf(cylinder, {2, 0, 0}) == doctest::Approx(1));
+    CHECK(DistanceOf(cylinder, {0, 0, 2}) == doctest::Approx(1));
+    CHECK(DistanceOf(cylinder, {2, 0, 2}) == doctest::Approx(std::sqrt(2.0f)));  // the rim edge
+    CHECK(DistanceOf(cylinder, {0, 0, 0}) == doctest::Approx(-1));
+    CHECK(Length(cylinder.Gradient({2, 0.3f, 0.3f}).gradient) == doctest::Approx(1));
+    CHECK(cylinder.Gradient({0.2f, 0.1f, 2}).gradient.z == doctest::Approx(1));
+
+    // A rectangle extruded is a box.
+    Shape box = Sdf::Box(2, 2, 2);
+    Shape slab = Sdf::Extrude(Sdf2D::Rectangle({2, 2}), 2);
+    for (float3 p : {float3{1.5f, 0.3f, 1.2f}, float3{0.2f, 0.1f, 0.3f}, float3{-3, 2, -0.5f}})
+        CHECK(DistanceOf(slab, p) == doctest::Approx(DistanceOf(box, p)));
+
+    // A circle revolved about an axis one unit away is a torus, and about the axis itself a sphere.
+    Shape torus = Sdf::Revolve(Sdf2D::Circle(0.25f), 1);
+    for (float3 p : {float3{1, 0, 0}, float3{0, 0, 0}, float3{2, 1, 0.5f}, float3{0.3f, -0.2f, 0.7f}})
+        CHECK(DistanceOf(torus, p) == doctest::Approx(DistanceOf(Sdf::Torus(1, 0.25f), p)));
+    CHECK(DistanceOf(Sdf::Revolve(Sdf2D::Circle(1)), {0, 0.5f, 0.5f}) == doctest::Approx(std::sqrt(0.5f) - 1));
+    CHECK(Sdf::Revolve(Sdf2D::Circle(1)).Gradient({0, 0, 2}).gradient.z == doctest::Approx(1));
+}
+
 TEST_CASE("modifiers move and reshape their child") {
     CHECK(DistanceOf(Sdf::Sphere(1).Move(5, 0, 0), {5, 0, 0}) == doctest::Approx(-1));
     CHECK(DistanceOf(Sdf::Sphere(1).Scale(2), {3, 0, 0}) == doctest::Approx(1));

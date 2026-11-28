@@ -26,6 +26,7 @@ Scene BuildHall() {
     uint32_t bulbCool = scene.AddMaterial(Materials::BulbCool());
 
     Object floor("Floor", Sdf::Box(24, 1, 24), {floorTiles});
+    floor.collision = true;
     scene.Add(floor.At({0, -0.5f, 0}));
 
     // Outer walls, 3.25 m tall.

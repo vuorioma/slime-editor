@@ -152,9 +152,9 @@ RayList gatherBvh(float3 origin, float3 invDirection, float tEnd, float reach) {
     return list;
 }
 
-// A flat list of Objects (StructuredBuffer<uint> of Object indices) filtered against the segment.
-RayList gatherList(float3 origin, float3 invDirection, float tEnd, float reach, uint listIndex, uint count) {
-    RayList list = emptyRayList();
+// Adds the Objects of a flat list (StructuredBuffer<uint> of Object indices) that the segment touches.
+void addListObjects(inout RayList list, float3 origin, float3 invDirection, float tEnd, float reach, uint listIndex, uint count) {
+    if (list.count == kRayListOverflow) return;
     StructuredBuffer<uint> objects = ResourceDescriptorHeap[listIndex];
     for (uint i = 0; i < count; ++i) {
         GpuObject o = loadObject(objects[i]);
@@ -162,6 +162,12 @@ RayList gatherList(float3 origin, float3 invDirection, float tEnd, float reach, 
             continue;
         if (!rayListAdd(list, objects[i])) break;
     }
+}
+
+// A flat list of Objects filtered against the segment.
+RayList gatherList(float3 origin, float3 invDirection, float tEnd, float reach, uint listIndex, uint count) {
+    RayList list = emptyRayList();
+    addListObjects(list, origin, invDirection, tEnd, reach, listIndex, count);
     return list;
 }
 
@@ -171,7 +177,10 @@ RayList gatherShadowObjects(float3 origin, float3 direction, float tEnd, float r
         return gatherList(origin, invDirection, tEnd, reach, g_frame.staticObjectsIndex, g_frame.staticObjectCount);
     if (objects == kShadowMovable)
         return gatherList(origin, invDirection, tEnd, reach, g_frame.movableObjectsIndex, g_frame.movableObjectCount);
-    return gatherBvh(origin, invDirection, tEnd, reach);
+    // The BVH holds the static Objects; the movable ones are added from their list.
+    RayList list = gatherBvh(origin, invDirection, tEnd, reach);
+    addListObjects(list, origin, invDirection, tEnd, reach, g_frame.movableObjectsIndex, g_frame.movableObjectCount);
+    return list;
 }
 
 // --- Distance queries --------------------------------------------------------------
@@ -187,14 +196,16 @@ float objectsDistance(float3 p, uint source, RayList rays, out uint nearest) {
     float best = kSdfFar;
     nearest = kInvalidIndex;
 
-    bool bvh = source == kSourceAll || (source == kSourceTile && gs_tileCount == kTileOverflow);
-    if (bvh && g_frame.objectCount == 0) return best;
-    uint count = source == kSourceStatic    ? g_frame.staticObjectCount
-                 : source == kSourceMovable ? g_frame.movableObjectCount
-                 : source == kSourceRayList ? rays.count
-                 : source == kSourceTile    ? gs_tileCount
-                                            : 0;
-    StructuredBuffer<uint> list = ResourceDescriptorHeap[source == kSourceMovable ? g_frame.movableObjectsIndex : g_frame.staticObjectsIndex];
+    // Where the BVH is searched (it holds the static Objects), the movable Objects follow, from their list.
+    bool searchBvh = source == kSourceAll || (source == kSourceTile && gs_tileCount == kTileOverflow);
+    bool bvh = searchBvh && g_frame.objectCount > 0;
+    uint count = searchBvh                      ? g_frame.movableObjectCount
+                 : source == kSourceStatic      ? g_frame.staticObjectCount
+                 : source == kSourceMovable     ? g_frame.movableObjectCount
+                 : source == kSourceRayList     ? rays.count
+                 : source == kSourceTile        ? gs_tileCount
+                                                : 0;
+    StructuredBuffer<uint> list = ResourceDescriptorHeap[searchBvh || source == kSourceMovable ? g_frame.movableObjectsIndex : g_frame.staticObjectsIndex];
     uint next = 0;
 
     // The BVH, the nearer child first. Children still to visit, with their box distances: one per
@@ -244,11 +255,18 @@ float objectsDistance(float3 p, uint source, RayList rays, out uint nearest) {
                     }
                 }
             }
-            if (candidate == kInvalidIndex) break;
-            o = loadObject(candidate);
-        } else {
+            if (candidate != kInvalidIndex) {
+                o = loadObject(candidate);
+            } else {
+                bvh = false;  // the BVH is spent: the list phase follows
+            }
+        }
+        if (candidate == kInvalidIndex) {
             if (next >= count) break;
-            if (source == kSourceTile) {
+            if (searchBvh) {
+                candidate = list[next];
+                o = loadObject(candidate);
+            } else if (source == kSourceTile) {
                 candidate = gs_tileIndices[next];
                 o = gs_tileObjects[next];
             } else {
@@ -396,7 +414,7 @@ float ambientOcclusion(float3 p, float3 n) {
     // Not unrolled: each pass would get a copy of the scene's distance code.
     [loop]
     for (int i = 1; i <= 3; ++i) {
-        float h = 0.06 * float(i);
+        float h = 0.06 * float(i);  // four times the reach of the first version: stands in for the rays not traced
         float3 q = p + n * h;
         float d = objectsDistance(q, baked ? kSourceMovable : kSourceAll);
         if (baked) d = min(d, bakedAoDistance(q));

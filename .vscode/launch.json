@@ -9,7 +9,7 @@
             "args": [],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
-            "preLaunchTask": "build release"
+            "preLaunchTask": "build example (release)"
         },
         {
             "name": "temple object (release): --obj <name>",
@@ -29,7 +29,7 @@
             "args": ["--debug"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
-            "preLaunchTask": "build release"
+            "preLaunchTask": "build example (release)"
         },
         {
             "name": "example (debug, D3D12 debug layer always on)",
@@ -39,12 +39,12 @@
             "args": [],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
-            "preLaunchTask": "build debug"
+            "preLaunchTask": "build example (debug)"
         }
     ],
     "inputs": [
         {
-            // A folder name under examples/. The build tasks build every example, so any of them can be picked.
+            // A folder name under examples/. The example build tasks build just this one.
             "id": "example",
             "type": "promptString",
             "description": "Example to run (a folder in examples/)",

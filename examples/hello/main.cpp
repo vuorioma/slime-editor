@@ -1,9 +1,7 @@
 // The smallest scene worth looking at: a few shapes on a floor, under the sky and a lamp.
-// Space switches between flying (right mouse button and WASD) and orbiting the shapes.
+// F1 to F3 choose how to move; Tab switches between walking and orbiting the shapes.
 
 #include "Engine.h"
-
-#include <imgui.h>
 
 #include <cmath>
 
@@ -20,6 +18,7 @@ int main(int argc, char** argv) {
     // Objects: a shape built from primitives, with its materials. Declare one, then add it to the
     // scene where it goes; add the same Object again to place it many times.
     Object floor("Floor", Sdf::Box(20, 1, 20), {stone});
+    floor.collision = true;
     scene.Add(floor.At({0, -0.5f, 0}));
 
     // A stone sphere melted into a red rounded box. Slot numbers pick from the materials list when it is placed.
@@ -44,7 +43,7 @@ int main(int argc, char** argv) {
     bool orbiting = false;
     float angle = 0;
     auto update = [&](Frame& frame) {
-        if (frame.KeyPressed(ScanCode::Space)) orbiting = !orbiting;
+        if (frame.KeyPressed(ScanCode::Tab)) orbiting = !orbiting;
         if (orbiting) {
             angle += 0.4f * frame.dt;  // radians per second
             frame.camera.position = {6 * std::sin(angle), 2.0f, 6 * std::cos(angle)};
@@ -52,9 +51,6 @@ int main(int argc, char** argv) {
             frame.camera.pitch = Radians(-12);
         }
 
-        ImGui::Begin("Hello");
-        ImGui::Text("Space: %s", orbiting ? "stop orbiting" : "orbit");
-        ImGui::End();
     };
 
     return RunApp(argc, argv, scene, {.title = "Hello"}, update);

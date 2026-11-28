@@ -74,18 +74,26 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     }
 
     // Objects with shapes, and lights.
+    // Where each Object's entry goes: the static ones first, then the movable ones, as built below.
+    uint32_t staticCount = 0;
+    for (const Object& object : scene.objects)
+        if (object.shape && object.visible && !object.movable) ++staticCount;
+    m_gpuIndex.assign(scene.objects.size(), kInvalidIndex);
+    uint32_t nextStatic = 0, nextMovable = staticCount;
+    for (size_t i = 0; i < scene.objects.size(); ++i)
+        if (scene.objects[i].shape && scene.objects[i].visible) m_gpuIndex[i] = scene.objects[i].movable ? nextMovable++ : nextStatic++;
+
     std::vector<Transform> world = scene.WorldTransforms();
-    std::vector<GpuObject> objects;
+    std::vector<GpuObject> staticGpu, movableGpu;  // the BVH holds the static ones; the movable ones are listed
     std::vector<uint32_t> objectMaterials;
-    std::vector<uint32_t> staticObjects, movableObjects;
     std::vector<GpuLight> lights;
     m_bounds = {{Aabb::kHuge, Aabb::kHuge, Aabb::kHuge}, {-Aabb::kHuge, -Aabb::kHuge, -Aabb::kHuge}};
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         const Transform& transform = world[i];
-        if (object.shape) {
+        if (object.shape && object.visible) {
             Aabb bounds = scene.WorldBounds(object, transform);
-            m_bounds = m_bounds.Union(bounds);
+            if (!object.movable) m_bounds = m_bounds.Union(bounds);  // movable Objects are added per frame, where placed
             GpuObject gpu = {};
             gpu.position = transform.position;
             gpu.scale = transform.scale;
@@ -93,12 +101,11 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             gpu.boundsCenter = bounds.Center();
             gpu.boundsHalfSize = bounds.HalfSize();
             // The box the BVH build makes of the Object, with the same arithmetic.
-            m_leafBounds.push_back(Aabb::FromCenter(gpu.boundsCenter, gpu.boundsHalfSize));
+            if (!object.movable) m_leafBounds.push_back(Aabb::FromCenter(gpu.boundsCenter, gpu.boundsHalfSize));
             gpu.shape = object.shape->index;
             gpu.materialsOffset = (uint32_t)objectMaterials.size();
             objectMaterials.insert(objectMaterials.end(), object.shape->materials.begin(), object.shape->materials.end());
-            (object.movable ? movableObjects : staticObjects).push_back((uint32_t)objects.size());
-            objects.push_back(gpu);
+            (object.movable ? movableGpu : staticGpu).push_back(gpu);
         }
         if (object.light) {
             const LightComponent& light = *object.light;
@@ -115,7 +122,16 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             }
         }
     }
+    // Static Objects first: the BVH covers the first m_bvhCount, and the movable ones follow them.
+    std::vector<GpuObject> objects = staticGpu;
+    objects.insert(objects.end(), movableGpu.begin(), movableGpu.end());
+    m_bvhCount = (uint32_t)staticGpu.size();
     m_objectCount = (uint32_t)objects.size();
+    std::vector<uint32_t> staticObjects, movableObjects;
+    for (uint32_t i = 0; i < m_objectCount; ++i) (i < m_bvhCount ? staticObjects : movableObjects).push_back(i);
+    m_objectsCpu = objects;
+    m_placed.assign(movableGpu.size(), false);
+    m_placedBounds.assign(movableGpu.size(), Aabb{});
     m_lightCount = (uint32_t)lights.size();
     if (objects.empty()) m_bounds = {};
 
@@ -132,6 +148,42 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
 
     printf("Scene: %u objects, %u shapes, %zu materials, %u textures, %u point lights\n", m_objectCount, m_shapeCount,
            materials.size(), (uint32_t)m_textures.size(), m_lightCount);
+}
+
+void SceneGpu::PlaceObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds) {
+    uint32_t index = sceneObject < m_gpuIndex.size() ? m_gpuIndex[sceneObject] : kInvalidIndex;
+    if (index == kInvalidIndex || index < m_bvhCount) throw std::invalid_argument("only a movable Object with a shape can be placed");
+    GpuObject& gpu = m_objectsCpu[index];
+    gpu.position = world.position;
+    gpu.scale = world.scale;
+    gpu.rotation = {world.rotation.x, world.rotation.y, world.rotation.z, world.rotation.w};
+    gpu.boundsCenter = bounds.Center();
+    gpu.boundsHalfSize = bounds.HalfSize();
+    m_movedObjects.push_back(index);
+    if (index >= m_bvhCount) {
+        m_placed[index - m_bvhCount] = true;
+        m_placedBounds[index - m_bvhCount] = bounds;
+    }
+}
+
+void SceneGpu::HideObject(uint32_t sceneObject) {
+    Transform farAway = {{0, -1e5f, 0}, quat{}, 1.0f};
+    PlaceObject(sceneObject, farAway, Aabb::FromCenter(farAway.position, {0.5f, 0.5f, 0.5f}));
+    uint32_t index = m_gpuIndex[sceneObject];
+    m_placed[index - m_bvhCount] = false;
+}
+
+void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring) {
+    if (m_movedObjects.empty()) return;
+    // Buffers are in COMMON between command lists, and the frame's passes read them from there.
+    Barriers().Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
+    for (uint32_t index : m_movedObjects) {
+        UploadRing::Allocation upload = ring.Allocate(sizeof(GpuObject));
+        memcpy(upload.cpu, &m_objectsCpu[index], sizeof(GpuObject));
+        cmd->CopyBufferRegion(m_objects.Get(), (uint64_t)index * sizeof(GpuObject), upload.resource, upload.offset, sizeof(GpuObject));
+    }
+    Barriers().Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON).Flush(cmd);
+    m_movedObjects.clear();
 }
 
 template <class T>
@@ -155,7 +207,7 @@ uint32_t SceneGpu::CreateUavBuffer(uint32_t elementCount, uint32_t stride, ComPt
 }
 
 void SceneGpu::CreateBvhBuffers() {
-    uint32_t count = m_objectCount;
+    uint32_t count = m_bvhCount;
     uint32_t nodeCount = std::max(2 * count, 2u) - 1;
     uint32_t padded = std::bit_ceil(std::max(count, 1u));
 
@@ -181,7 +233,7 @@ void SceneGpu::CreateBvhBuffers() {
 void SceneGpu::BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler) {
     if (!m_bvhDirty) return;
     m_bvhDirty = false;
-    if (m_objectCount == 0) return;
+    if (m_bvhCount == 0) return;
 
     GpuScope scope(profiler, cmd, "BVH build");
     // Buffers decay to COMMON after every command list.
@@ -208,9 +260,9 @@ void SceneGpu::BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines
     }
 
     cmd->SetPipelineState(pipelines.Compute("accel/bvh", "csHierarchy"));
-    dispatch(m_objectCount);
+    dispatch(m_bvhCount);
     cmd->SetPipelineState(pipelines.Compute("accel/bvh", "csRefit"));
-    dispatch(m_objectCount);
+    dispatch(m_bvhCount);
 
     D3D12_RESOURCE_STATES after = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     if (m_validateBvh) {
@@ -225,7 +277,8 @@ void SceneGpu::BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines
 
 void SceneGpu::CheckBvh() {
     m_bvhCheckPending = false;
-    std::vector<GpuBvhNode> nodes(2 * m_objectCount - 1);
+    if (m_bvhCount == 0) return;
+    std::vector<GpuBvhNode> nodes(2 * m_bvhCount - 1);
     void* data = nullptr;
     D3D12_RANGE range = {0, nodes.size() * sizeof(GpuBvhNode)};
     CHECK_HR(m_bvhReadback->Map(0, &range, &data));
@@ -235,7 +288,7 @@ void SceneGpu::CheckBvh() {
 
     std::vector<std::string> problems = ValidateBvh(nodes, m_leafBounds);
     if (!problems.empty()) Fatal("GPU BVH is wrong (%zu problems), first: %s", problems.size(), problems[0].c_str());
-    printf("BVH: %zu nodes over %u objects, checked\n", nodes.size(), m_objectCount);
+    printf("BVH: %zu nodes over %u objects, checked\n", nodes.size(), m_bvhCount);
 }
 
 void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir, const std::function<void(const std::string&)>& progress) {
@@ -436,7 +489,7 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.skyIndex = m_skySrv;
     for (int i = 0; i < 9; ++i) constants.skyIrradiance[i] = {m_skyIrradiance[i].x, m_skyIrradiance[i].y, m_skyIrradiance[i].z, 0.0f};
     constants.lightCount = m_lightCount;
-    constants.objectCount = m_objectCount;
+    constants.objectCount = m_bvhCount;
     constants.objectsIndex = m_objectsSrv;
     constants.previousObjectsIndex = m_objectsSrv;  // nothing moves yet: last frame's placements are this frame's
     constants.objectMaterialsIndex = m_objectMaterialsSrv;
@@ -450,6 +503,10 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.sunVisibilityIndex = m_sunVisibilitySrv;
     constants.sunVisibilityOrigin = m_sunVisibilityOrigin;
     constants.sunVisibilityScale = m_sunVisibilityScale;
-    constants.sceneMin = m_bounds.min;
-    constants.sceneMax = m_bounds.max;
+    // The static scene plus the movable Objects placed this frame: rays are only marched inside these bounds.
+    Aabb bounds = m_bounds;
+    for (size_t i = 0; i < m_placed.size(); ++i)
+        if (m_placed[i]) bounds = bounds.Union(m_placedBounds[i]);
+    constants.sceneMin = bounds.min;
+    constants.sceneMax = bounds.max;
 }

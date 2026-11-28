@@ -129,10 +129,26 @@ TEST_CASE("an upright capsule falls onto a floor, stands on it and walks sideway
     CHECK(world.Position(player).y == doctest::Approx(0.9f).epsilon(0.03));
 
     for (int i = 0; i < 60; ++i) {
-        world.SetSidewaysVelocity(player, {2, 0, 0});
+        world.SetVelocity(player, {2, 0, 0});
         world.Step(1.0f / 60.0f);
     }
     float3 position = world.Position(player);
     CHECK(position.x == doctest::Approx(2.0f).epsilon(0.1));
     CHECK(position.y == doctest::Approx(0.9f).epsilon(0.03));
+}
+
+TEST_CASE("a raycast can pass through the capsule it starts from, and teleporting stops the capsule") {
+    Scene scene = SceneWith(Floor(Sdf::Box(10, 1, 10).Move(0, -0.5f, 0)));
+    PhysicsWorld world(scene);
+    uint32_t player = world.AddUprightCapsule({0, 3, 0}, 0.3f, 0.6f);
+    // Straight down from above the capsule: it is hit first unless it is ignored.
+    CHECK(world.Raycast({0, 5, 0}, {0, -1, 0}, 10).value_or(0) == doctest::Approx(1.1f).epsilon(0.01));
+    std::optional<float> below = world.Raycast({0, 5, 0}, {0, -1, 0}, 10, player);
+    REQUIRE(below);
+    CHECK(*below == doctest::Approx(5.0f));
+
+    world.SetVelocity(player, {0, 3, 0});
+    world.Teleport(player, {4, 2, 0});
+    CHECK(world.Position(player).x == doctest::Approx(4.0f));
+    CHECK(world.Velocity(player).y == doctest::Approx(0.0f).epsilon(0.01));
 }

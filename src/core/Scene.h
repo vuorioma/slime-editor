@@ -77,6 +77,8 @@ struct Object {
     bool movable = false;
     // Collides: a static body in the physics world, built from the shape (see core/Physics.h).
     bool collision = false;
+    // Drawn, and in the sun visibility bake. Off: left out of both, but it still collides.
+    bool visible = true;
 };
 
 // Sky and fog.

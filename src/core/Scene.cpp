@@ -90,6 +90,7 @@ std::vector<std::string> Scene::Validate() const {
             problems.push_back(std::format("object {} ({}) uses missing shape {}", i, object.name, object.shape->index));
             continue;
         }
+        if (!object.visible) continue;  // an invisible Object is never drawn, so it needs no materials
         for (uint32_t slot : object.shape->shape.Slots()) {
             if (slot >= object.shape->materials.size())
                 problems.push_back(std::format("object {} ({}) has no material for slot {}", i, object.name, slot));

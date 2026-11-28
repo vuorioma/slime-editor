@@ -67,6 +67,16 @@ TEST_CASE("smooth and hard operations are different node types") {
     CHECK(Generate(a.Intersect(b, 0.1f)).type == "SmoothIntersect<Sphere, Translate<Sphere>>");
 }
 
+TEST_CASE("profiles become 2D leaves under Extrude and Revolve") {
+    SdfSlang extruded = Generate(Sdf::Extrude(Sdf2D::Circle(0.5f), 2));
+    CHECK(extruded.type == "Extrude<Circle>");
+    CHECK(extruded.value == "{ 1.0, { 0.5, 0 } }");
+
+    SdfSlang revolved = Generate(Sdf::Revolve(Sdf2D::Rectangle({1, 2}, 0.1f).Move(0.5f, 0)));
+    CHECK(revolved.type == "Revolve<Translate<Rectangle>>");
+    CHECK(revolved.value == "{ 0.0, { float3(0.5, 0.0, 0.0), { float2(0.5, 1.0), 0.1, 0 } } }");
+}
+
 TEST_CASE("unions of many parts get a bounding hierarchy") {
     std::vector<Shape> parts;
     for (int i = 0; i < 8; ++i) parts.push_back(Sdf::Sphere(0.1f).Move((float)i, 0, 0));

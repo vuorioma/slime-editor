@@ -6,6 +6,7 @@
 #include <Jolt/Core/JobSystemThreadPool.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
@@ -311,10 +312,11 @@ PhysicsWorld::~PhysicsWorld() = default;
 
 uint32_t PhysicsWorld::BodyCount() const { return m_impl->physics.GetNumBodies(); }
 
-std::optional<float> PhysicsWorld::Raycast(float3 origin, float3 direction, float maxDistance) const {
+std::optional<float> PhysicsWorld::Raycast(float3 origin, float3 direction, float maxDistance, std::optional<uint32_t> ignoredBody) const {
     JPH::RayCastResult hit;
     JPH::RRayCast ray(ToJolt(origin), ToJolt(direction * maxDistance));
-    if (!m_impl->physics.GetNarrowPhaseQuery().CastRay(ray, hit)) return std::nullopt;
+    JPH::IgnoreSingleBodyFilter filter(ignoredBody ? m_impl->capsules[*ignoredBody] : JPH::BodyID());
+    if (!m_impl->physics.GetNarrowPhaseQuery().CastRay(ray, hit, {}, {}, filter)) return std::nullopt;
     return hit.mFraction * maxDistance;
 }
 
@@ -334,11 +336,20 @@ float3 PhysicsWorld::Position(uint32_t body) const {
     return {position.GetX(), position.GetY(), position.GetZ()};
 }
 
-void PhysicsWorld::SetSidewaysVelocity(uint32_t body, float3 velocity) {
+float3 PhysicsWorld::Velocity(uint32_t body) const {
+    JPH::Vec3 velocity = m_impl->physics.GetBodyInterface().GetLinearVelocity(m_impl->capsules[body]);
+    return {velocity.GetX(), velocity.GetY(), velocity.GetZ()};
+}
+
+void PhysicsWorld::SetVelocity(uint32_t body, float3 velocity) {
+    m_impl->physics.GetBodyInterface().SetLinearVelocity(m_impl->capsules[body], ToJolt(velocity));
+}
+
+void PhysicsWorld::Teleport(uint32_t body, float3 position) {
     JPH::BodyInterface& bodies = m_impl->physics.GetBodyInterface();
     JPH::BodyID id = m_impl->capsules[body];
-    JPH::Vec3 current = bodies.GetLinearVelocity(id);
-    bodies.SetLinearVelocity(id, JPH::Vec3(velocity.x, current.GetY(), velocity.z));
+    bodies.SetPosition(id, ToJolt(position), JPH::EActivation::Activate);
+    bodies.SetLinearVelocity(id, JPH::Vec3::sZero());
 }
 
 void PhysicsWorld::Step(float seconds) {

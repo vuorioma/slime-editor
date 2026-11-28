@@ -41,6 +41,51 @@ float3 turbo(float x) {
     return float3(dot(v4, kRed4) + dot(v2, kRed2), dot(v4, kGreen4) + dot(v2, kGreen2), dot(v4, kBlue4) + dot(v2, kBlue2));
 }
 
+// John Hable's filmic curve (Uncharted 2), normalized to white at 11.2.
+float3 hableCurve(float3 x) {
+    const float a = 0.15, b = 0.5, c = 0.1, d = 0.2, e = 0.02, f = 0.3;
+    return ((x * (a * x + c * b) + d * e) / (x * (a * x + b) + d * f)) - e / f;
+}
+
+float3 tonemapHable(float3 x) {
+    return saturate(hableCurve(x * 2.0) / hableCurve(float3(11.2, 11.2, 11.2)));
+}
+
+// The lit image at a display pixel, as display color: fog, exposure, tonemapping, then the grade. The image is
+// the upscaler's output (display size) or the march's color (render size, read scaled).
+float3 litDisplay(int2 p) {
+    int2 renderPixel = int2(float2(p) * g_pass.renderScale);
+
+    uint width, height;
+    float3 hdr;
+    if (g_pass.upscaledIndex != kInvalidIndex) {
+        Texture2D<float4> upscaled = ResourceDescriptorHeap[g_pass.upscaledIndex];
+        upscaled.GetDimensions(width, height);
+        hdr = upscaled.Load(int3(clamp(p, int2(0, 0), int2(width, height) - 1), 0)).rgb;
+    } else {
+        Texture2D<float4> color = ResourceDescriptorHeap[g_pass.colorIndex];
+        color.GetDimensions(width, height);
+        hdr = color.Load(int3(clamp(renderPixel, int2(0, 0), int2(width, height) - 1), 0)).rgb;
+    }
+
+    // Fog on hit pixels only: the sky has no distance, so it keeps its color.
+    Texture2D<float> distance = ResourceDescriptorHeap[g_pass.distanceIndex];
+    distance.GetDimensions(width, height);
+    float t = distance.Load(int3(clamp(renderPixel, int2(0, 0), int2(width, height) - 1), 0));
+    if (g_pass.fogDensity > 0.0 && !isinf(t)) hdr = lerp(hdr, g_pass.fogColor, 1.0 - exp(-g_pass.fogDensity * t));
+
+    hdr *= g_pass.exposure;
+    float3 display = g_pass.tonemap == kTonemapHable ? tonemapHable(hdr) : tonemapAces(hdr);
+    display = linearToSrgb(display);
+
+    // Grade: lift and gain, then saturation around the luma, then contrast around mid grey.
+    display = g_pass.lift + g_pass.gain * display;
+    float luma = dot(display, float3(0.2126, 0.7152, 0.0722));
+    display = luma + (display - luma) * g_pass.saturation;
+    display = (display - 0.5) * g_pass.contrast + 0.5;
+    return saturate(display);
+}
+
 [shader("fragment")]
 float4 psMain(VsOut input) : SV_Target {
     // The render-resolution pixel under this display pixel.
@@ -88,13 +133,13 @@ float4 psMain(VsOut input) : SV_Target {
     // The march pass wrote these views as display colors.
     if (g_pass.view == kViewNormals || g_pass.view == kViewMaterials || g_pass.view == kViewObjects) return float4(color.Load(pixel).rgb, 1.0);
 
-    float3 hdr;
-    if (g_pass.upscaledIndex != kInvalidIndex) {
-        Texture2D<float4> upscaled = ResourceDescriptorHeap[g_pass.upscaledIndex];
-        hdr = upscaled.Load(int3(int2(input.position.xy), 0)).rgb;
-    } else {
-        hdr = color.Load(pixel).rgb;
+    int2 p = int2(input.position.xy);
+    float3 display = litDisplay(p);
+
+    // Unsharp mask against the four neighbours, on the graded image: the sharpening the upscaler lacks.
+    if (g_pass.sharpen > 0.0) {
+        float3 around = litDisplay(p + int2(1, 0)) + litDisplay(p - int2(1, 0)) + litDisplay(p + int2(0, 1)) + litDisplay(p - int2(0, 1));
+        display += g_pass.sharpen * (display - around * 0.25);
     }
-    hdr *= g_pass.exposure;
-    return float4(linearToSrgb(tonemapAces(hdr)), 1.0);
+    return float4(saturate(display), 1.0);
 }

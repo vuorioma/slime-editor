@@ -13,6 +13,7 @@ std::string Float(float v) {
     return s;
 }
 
+std::string Float2(float2 v) { return std::format("float2({}, {})", Float(v.x), Float(v.y)); }
 std::string Float3(float3 v) { return std::format("float3({}, {}, {})", Float(v.x), Float(v.y), Float(v.z)); }
 
 // Unions with more hard-edged children than this get a bounding hierarchy (CulledUnion).
@@ -62,6 +63,19 @@ private:
     SdfSlang Emit(const SdfNodes::Plane& n, const SdfNode&, uint32_t, uint32_t slot) {
         return Leaf("Plane", std::format("{}, {}", Float3(n.normal), Float(n.height)), slot);
     }
+    SdfSlang Emit(const SdfNodes::Circle& n, const SdfNode&, uint32_t, uint32_t slot) { return Leaf("Circle", Float(n.radius), slot); }
+    SdfSlang Emit(const SdfNodes::Rectangle& n, const SdfNode&, uint32_t, uint32_t slot) {
+        return Leaf("Rectangle", std::format("{}, {}", Float2(n.halfSize), Float(n.rounding)), slot);
+    }
+    SdfSlang Emit(const SdfNodes::Segment& n, const SdfNode&, uint32_t, uint32_t slot) {
+        return Leaf("Segment", std::format("{}, {}", Float2(n.a), Float2(n.b)), slot);
+    }
+    SdfSlang Emit(const SdfNodes::Triangle& n, const SdfNode&, uint32_t, uint32_t slot) {
+        return Leaf("Triangle", std::format("{}, {}, {}", Float2(n.a), Float2(n.b), Float2(n.c)), slot);
+    }
+    SdfSlang Emit(const SdfNodes::Arc& n, const SdfNode&, uint32_t, uint32_t slot) {
+        return Leaf("Arc", std::format("{}, {}, {}", Float2(n.sc), Float(n.radius), Float(n.halfWidth)), slot);
+    }
 
     SdfSlang Emit(const SdfNodes::Transform& n, const SdfNode& node, uint32_t, uint32_t slot) {
         SdfSlang child = Node(node.children[0], slot);
@@ -103,6 +117,12 @@ private:
     }
     SdfSlang Emit(const SdfNodes::Onion& n, const SdfNode& node, uint32_t, uint32_t slot) {
         return Wrap("Onion", Float(n.thickness), Node(node.children[0], slot));
+    }
+    SdfSlang Emit(const SdfNodes::Extrude& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        return Wrap("Extrude", Float(n.halfHeight), Node(node.children[0], slot));
+    }
+    SdfSlang Emit(const SdfNodes::Revolve& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        return Wrap("Revolve", Float(n.offset), Node(node.children[0], slot));
     }
     // A slot has no Slang node: it sets the slot of the primitives below it.
     SdfSlang Emit(const SdfNodes::Slot& n, const SdfNode& node, uint32_t, uint32_t) { return Node(node.children[0], n.index); }
@@ -168,7 +188,8 @@ std::string GenerateSceneModule(const std::vector<Shape>& shapes) {
         "import sdf.core;\n"
         "import sdf.primitives;\n"
         "import sdf.modifiers;\n"
-        "import sdf.operations;\n";
+        "import sdf.operations;\n"
+        "import sdf.profiles;\n";
 
     for (size_t i = 0; i < shapes.size(); ++i) {
         SdfSlang slang = GenerateSdfSlang(shapes[i]);

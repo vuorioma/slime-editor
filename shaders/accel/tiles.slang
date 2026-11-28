@@ -25,6 +25,31 @@ bool insidePlane(float3 normal, float3 lo, float3 hi) {
     return dot(normal, farthest - g_frame.cameraPosition) >= 0.0;
 }
 
+// Whether a box meets the frustum: inside the four side planes, and nearer than the far plane.
+bool inFrustum(float3 lo, float3 hi, float3 planes[4], float3 forward, float maxDistance) {
+    if (dot(forward, select(forward > 0.0, lo, hi) - g_frame.cameraPosition) > maxDistance) return false;
+    for (int i = 0; i < 4; ++i)
+        if (!insidePlane(planes[i], lo, hi)) return false;
+    return true;
+}
+
+// How far the camera is from a box; zero inside it.
+float boxDistanceFromCamera(float3 lo, float3 hi) {
+    return max(sdBox(g_frame.cameraPosition - (lo + hi) * 0.5, (hi - lo) * 0.5), 0.0);
+}
+
+// Adds an Object to the list of a tile, kept sorted by distance, nearest first.
+void addTileObject(inout uint objects[kMaxTileObjects], inout float distances[kMaxTileObjects], inout uint count, uint object,
+                   float distance) {
+    uint at = count++;
+    for (; at > 0 && distances[at - 1] > distance; --at) {
+        objects[at] = objects[at - 1];
+        distances[at] = distances[at - 1];
+    }
+    objects[at] = object;
+    distances[at] = distance;
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void csMain(uint3 id : SV_DispatchThreadID) {
@@ -60,9 +85,7 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     while (stackSize > 0 && !overflow) {
         uint node = stack[--stackSize];
         GpuBvhNode n = nodes[node];
-        bool inside = dot(forward, select(forward > 0.0, n.min, n.max) - g_frame.cameraPosition) <= g_pass.maxDistance;
-        for (int i = 0; i < 4 && inside; ++i) inside = insidePlane(planes[i], n.min, n.max);
-        if (!inside) continue;
+        if (!inFrustum(n.min, n.max, planes, forward, g_pass.maxDistance)) continue;
 
         if (node < leafStart) {
             stack[stackSize++] = n.left;
@@ -73,14 +96,22 @@ void csMain(uint3 id : SV_DispatchThreadID) {
             overflow = true;
             break;
         }
-        float distance = max(sdBox(g_frame.cameraPosition - (n.min + n.max) * 0.5, (n.max - n.min) * 0.5), 0.0);
-        uint at = count++;
-        for (; at > 0 && distances[at - 1] > distance; --at) {
-            objects[at] = objects[at - 1];
-            distances[at] = distances[at - 1];
+        addTileObject(objects, distances, count, n.left, boxDistanceFromCamera(n.min, n.max));
+    }
+
+    // The movable Objects are not in the BVH: each whose box meets the frustum joins the list as well.
+    StructuredBuffer<uint> movable = ResourceDescriptorHeap[g_frame.movableObjectsIndex];
+    StructuredBuffer<GpuObject> gpuObjects = ResourceDescriptorHeap[g_frame.objectsIndex];
+    for (uint m = 0; m < g_frame.movableObjectCount && !overflow; ++m) {
+        GpuObject o = gpuObjects[movable[m]];
+        float3 lo = o.boundsCenter - o.boundsHalfSize;
+        float3 hi = o.boundsCenter + o.boundsHalfSize;
+        if (!inFrustum(lo, hi, planes, forward, g_pass.maxDistance)) continue;
+        if (count == kMaxTileObjects) {
+            overflow = true;
+            break;
         }
-        objects[at] = n.left;
-        distances[at] = distance;
+        addTileObject(objects, distances, count, movable[m], boxDistanceFromCamera(lo, hi));
     }
 
     RWStructuredBuffer<uint> lists = ResourceDescriptorHeap[g_pass.listsIndex];

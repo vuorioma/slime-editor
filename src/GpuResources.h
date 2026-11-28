@@ -50,6 +50,8 @@ public:
     struct Allocation {
         void* cpu;
         D3D12_GPU_VIRTUAL_ADDRESS gpu;
+        ID3D12Resource* resource;  // the ring's buffer, for copy commands
+        uint64_t offset;           // of the allocation within resource
     };
 
     void Init(ID3D12Device* device, uint64_t bytesPerFrame, uint32_t frameCount);

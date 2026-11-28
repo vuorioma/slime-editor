@@ -115,6 +115,16 @@ namespace {
 constexpr float kSqrt3 = 1.7320508f;
 constexpr float kEllipsoidSafety = 0.8f;  // keeps the ellipsoid approximation conservative
 
+// The box around some points of a profile, which lies in the XY plane.
+Aabb Hull2D(std::initializer_list<float2> points) {
+    float3 lo = {Aabb::kHuge, Aabb::kHuge, 0}, hi = {-Aabb::kHuge, -Aabb::kHuge, 0};
+    for (float2 p : points) {
+        lo = Min(lo, {p.x, p.y, 0});
+        hi = Max(hi, {p.x, p.y, 0});
+    }
+    return {lo, hi};
+}
+
 Aabb NodeBounds(const SdfNodeData& data, const std::vector<Aabb>& children) {
     return std::visit(
         [&](const auto& n) -> Aabb {
@@ -131,7 +141,17 @@ Aabb NodeBounds(const SdfNodeData& data, const std::vector<Aabb>& children) {
                 return Aabb::FromCenter({}, {r, n.halfHeight, r});
             } else if constexpr (std::is_same_v<T, Ellipsoid>) return Aabb::FromCenter({}, n.radii);
             else if constexpr (std::is_same_v<T, Plane>) return Aabb::Infinite();
-            else if constexpr (std::is_same_v<T, Transform>) return children[0].Scale(n.scale).Rotate(n.rotation).Translate(n.position);
+            else if constexpr (std::is_same_v<T, Circle>) return Aabb::FromCenter({}, {n.radius, n.radius, 0});
+            else if constexpr (std::is_same_v<T, Rectangle>) return Aabb::FromCenter({}, {n.halfSize.x, n.halfSize.y, 0});
+            else if constexpr (std::is_same_v<T, Segment>) return Hull2D({n.a, n.b});
+            else if constexpr (std::is_same_v<T, Triangle>) return Hull2D({n.a, n.b, n.c});
+            else if constexpr (std::is_same_v<T, Arc>) {
+                // The arc runs from -a to +a around +Y, with a = acos(sc.y) in [0, pi]: its highest point is on +Y, its
+                // lowest is an end at y = radius * cos a, and its widest is at x = radius * sin a, or at the side (90 degrees)
+                // when the aperture passes it. Each end's cap adds the half width.
+                float reach = n.sc.y >= 0 ? n.radius * n.sc.x : n.radius;
+                return {{-reach - n.halfWidth, n.radius * n.sc.y - n.halfWidth, 0}, {reach + n.halfWidth, n.radius + n.halfWidth, 0}};
+            } else if constexpr (std::is_same_v<T, Transform>) return children[0].Scale(n.scale).Rotate(n.rotation).Translate(n.position);
             else if constexpr (std::is_same_v<T, Repeat>) return children[0].Expand(n.spacing * n.count);
             else if constexpr (std::is_same_v<T, RepeatPolar>) return children[0].AnyRotationAbout({0, 1, 0});
             else if constexpr (std::is_same_v<T, Mirror>) return children[0].Mirror(n.x, n.y, n.z);
@@ -142,6 +162,15 @@ Aabb NodeBounds(const SdfNodeData& data, const std::vector<Aabb>& children) {
             else if constexpr (std::is_same_v<T, Round>) return children[0].Expand(n.radius);
             else if constexpr (std::is_same_v<T, Onion>) return children[0].Expand(n.thickness);
             else if constexpr (std::is_same_v<T, Slot>) return children[0];
+            else if constexpr (std::is_same_v<T, Extrude>) {
+                const Aabb& c = children[0];
+                return {{c.min.x, c.min.y, -n.halfHeight}, {c.max.x, c.max.y, n.halfHeight}};
+            } else if constexpr (std::is_same_v<T, Revolve>) {
+                // A profile point at X sits at radius X + offset, so the profile's X range gives the radius.
+                const Aabb& c = children[0];
+                float radius = std::max(std::fabs(c.min.x + n.offset), std::fabs(c.max.x + n.offset));
+                return {{-radius, c.min.y, -radius}, {radius, c.max.y, radius}};
+            }
             else if constexpr (std::is_same_v<T, Union>) {
                 Aabb b = children[0];
                 for (size_t i = 1; i < children.size(); ++i) b = b.Union(children[i]);
@@ -320,7 +349,25 @@ Shape SmoothUnion(float smoothness, std::vector<Shape> shapes) {
     return Shape(SdfNodes::Union{smoothness}, std::move(shapes));
 }
 
+Shape Extrude(const Profile& profile, float height) { return Shape(SdfNodes::Extrude{height * 0.5f}, {profile.AsShape()}); }
+Shape Revolve(const Profile& profile, float offset) { return Shape(SdfNodes::Revolve{offset}, {profile.AsShape()}); }
+
 }  // namespace Sdf
+
+namespace Sdf2D {
+
+Profile Circle(float radius) { return Profile(Shape(SdfNodes::Circle{radius})); }
+Profile Rectangle(float2 size, float rounding) {
+    return Profile(Shape(SdfNodes::Rectangle{{size.x * 0.5f, size.y * 0.5f}, rounding}));
+}
+Profile Segment(float2 a, float2 b) { return Profile(Shape(SdfNodes::Segment{a, b})); }
+Profile Triangle(float2 a, float2 b, float2 c) { return Profile(Shape(SdfNodes::Triangle{a, b, c})); }
+Profile Arc(float radius, float apertureDegrees, float width) {
+    float half = Radians(apertureDegrees * 0.5f);
+    return Profile(Shape(SdfNodes::Arc{{std::sin(half), std::cos(half)}, radius, width * 0.5f}));
+}
+
+}  // namespace Sdf2D
 
 const FlatShape& Shape::Flat() const {
     if (m_node->flat) return *m_node->flat;
@@ -518,6 +565,67 @@ R Shape::Eval(uint32_t index, float3 p, uint32_t slot) const {
                 float3 u = Normalize(Cross(up, n.normal));
                 float3 v = Cross(n.normal, u);
                 return Ops::Leaf(Dot(p, n.normal) - n.height, n.normal, slot, SurfaceUv::Planar({Dot(p, u), Dot(p, v)}));
+            } else if constexpr (std::is_same_v<T, SdfNodes::Circle>) {
+                float r = Length(float2{p.x, p.y});
+                return Ops::Leaf(r - n.radius, UnitOr({p.x, p.y, 0}, {0, 1, 0}), slot, SurfaceUv::Planar({p.x, p.y}));
+            } else if constexpr (std::is_same_v<T, SdfNodes::Rectangle>) {
+                // As the Box above, in two dimensions.
+                float2 q = {std::fabs(p.x) - (n.halfSize.x - n.rounding), std::fabs(p.y) - (n.halfSize.y - n.rounding)};
+                float2 outside = {std::max(q.x, 0.0f), std::max(q.y, 0.0f)};
+                float l = Length(outside);
+                float2 direction = outside;
+                if (l > 0) {
+                    direction = outside * (1.0f / l);
+                } else {
+                    float m = std::max(q.x, q.y);
+                    direction = {q.x == m ? 1.0f : 0.0f, q.y == m ? 1.0f : 0.0f};
+                }
+                float d = l + std::min(std::max(q.x, q.y), 0.0f) - n.rounding;
+                float3 g = {direction.x * SignOf(p.x), direction.y * SignOf(p.y), 0};
+                return Ops::Leaf(d, g, slot, SurfaceUv::Planar({p.x, p.y}));
+            } else if constexpr (std::is_same_v<T, SdfNodes::Segment>) {
+                float2 ba = n.b - n.a, pa = float2{p.x, p.y} - n.a;
+                float h = std::clamp(Dot(pa, ba) / std::max(Dot(ba, ba), 1e-9f), 0.0f, 1.0f);
+                float2 v = pa - ba * h;
+                float l = Length(v);
+                float2 g = l > 1e-9f ? v * (1.0f / l) : float2{0, 1};
+                return Ops::Leaf(l, {g.x, g.y, 0}, slot, SurfaceUv::Planar({p.x, p.y}));
+            } else if constexpr (std::is_same_v<T, SdfNodes::Triangle>) {
+                // Inigo Quilez's exact triangle: the nearest edge gives the length, and the sign comes from the
+                // componentwise minimum of the edges' cross products (the triangle's winding is folded in).
+                float2 q = {p.x, p.y};
+                float2 e0 = n.b - n.a, e1 = n.c - n.b, e2 = n.a - n.c;
+                float2 v0 = q - n.a, v1 = q - n.b, v2 = q - n.c;
+                float2 pq0 = v0 - e0 * std::clamp(Dot(v0, e0) / Dot(e0, e0), 0.0f, 1.0f);
+                float2 pq1 = v1 - e1 * std::clamp(Dot(v1, e1) / Dot(e1, e1), 0.0f, 1.0f);
+                float2 pq2 = v2 - e2 * std::clamp(Dot(v2, e2) / Dot(e2, e2), 0.0f, 1.0f);
+                float s = SignOf(e0.x * e2.y - e0.y * e2.x);
+                float l0 = Dot(pq0, pq0), l1 = Dot(pq1, pq1), l2 = Dot(pq2, pq2);
+                float c0 = s * (v0.x * e0.y - v0.y * e0.x), c1 = s * (v1.x * e1.y - v1.y * e1.x), c2 = s * (v2.x * e2.y - v2.y * e2.x);
+                float2 pq = l0 <= std::min(l1, l2) ? pq0 : (l1 <= l2 ? pq1 : pq2);
+                float side = SignOf(std::min(c0, std::min(c1, c2)));
+                float l = Length(pq);
+                float2 g = l > 1e-9f ? pq * (1.0f / l) : float2{0, 1};
+                g = g * -side;
+                float d = -std::sqrt(std::min(l0, std::min(l1, l2))) * side;
+                return Ops::Leaf(d, {g.x, g.y, 0}, slot, SurfaceUv::Planar(q));
+            } else if constexpr (std::is_same_v<T, SdfNodes::Arc>) {
+                // Inigo Quilez's arc, in the half plane x >= 0. Beyond the aperture the nearer end is the cap at sc * radius;
+                // within it, the distance is to the circle.
+                float2 q = {std::fabs(p.x), p.y};
+                float d;
+                float2 g;
+                if (n.sc.y * q.x > n.sc.x * q.y) {
+                    float2 v = q - n.sc * n.radius;
+                    float l = Length(v);
+                    d = l - n.halfWidth;
+                    g = l > 1e-9f ? v * (1.0f / l) : n.sc;
+                } else {
+                    float l = Length(q);
+                    d = std::fabs(l - n.radius) - n.halfWidth;
+                    g = (l > 1e-9f ? q * (1.0f / l) : float2{0, 1}) * SignOf(l - n.radius);
+                }
+                return Ops::Leaf(d, {g.x * SignOf(p.x), g.y, 0}, slot, SurfaceUv::Planar({p.x, p.y}));
             } else if constexpr (std::is_same_v<T, SdfNodes::Transform>) {
                 // The point is moved by the inverse rotation over the scale, so the gradient turns with the rotation.
                 R r = child(0, ::Rotate(Conjugate(n.rotation), p - n.position) / n.scale);
@@ -585,6 +693,25 @@ R Shape::Eval(uint32_t index, float3 p, uint32_t slot) const {
                 float d = Ops::Dist(r);
                 float sign = SignOf(d);
                 return Ops::Remap(r, std::fabs(d) - n.thickness, Diagonal({sign, sign, sign}), {});
+            } else if constexpr (std::is_same_v<T, SdfNodes::Extrude>) {
+                // The exact distance to the prism of the profile's distance d over |z| <= h: outside both, the length of
+                // (d, w) with w = |z| - h; inside, the larger of the two. The gradient blends the profile's gradient
+                // (weight wp) with the Z direction (weight wc), by the same parts of the length.
+                R r = child(0, {p.x, p.y, 0});
+                float d = Ops::Dist(r);
+                float w = std::fabs(p.z) - n.halfHeight;
+                float2 h = {std::max(d, 0.0f), std::max(w, 0.0f)};
+                float len = Length(h);
+                float wp = len > 0 ? h.x / len : (d > w ? 1.0f : 0.0f);
+                float wc = len > 0 ? h.y / len : (d > w ? 0.0f : 1.0f);
+                return Ops::Remap(r, std::min(std::max(d, w), 0.0f) + len, Diagonal({wp, wp, wp}), {0, 0, SignOf(p.z) * wc});
+            } else if constexpr (std::is_same_v<T, SdfNodes::Revolve>) {
+                // A point at radius r reads the profile at (r - offset, y), and the gradient turns the profile's X to the
+                // radial direction: the transpose of d(q)/dp, with q = (|xz| - offset, y).
+                float r = Length(float2{p.x, p.z});
+                float2 u = r > 0 ? float2{p.x / r, p.z / r} : float2{1, 0};
+                R s = child(0, {r - n.offset, p.y, 0});
+                return Ops::Remap(s, Ops::Dist(s), Matrix3{float3{u.x, 0, 0}, float3{0, 1, 0}, float3{u.y, 0, 0}}, {});
             } else if constexpr (std::is_same_v<T, SdfNodes::Slot>) {
                 return Eval<R>(node.children[0], p, n.index);
             } else if constexpr (std::is_same_v<T, SdfNodes::Union>) {

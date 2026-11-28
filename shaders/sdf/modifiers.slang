@@ -204,3 +204,36 @@ public struct Onion<T : ISdf> : ISdf {
         return r.remap(abs(r.distance()) - thickness, diagonal(float3(turn)), float3(0.0));
     }
 }
+
+// A profile (in XY) spread along Z over |z| <= halfHeight. With d the profile's distance and w = |z| - halfHeight,
+// the distance is min(max(d, w), 0) + the length of (max(d, 0), max(w, 0)), exact outside. The gradient blends the profile's (weight wp) and
+// the Z direction's (weight wc) by the parts of that length; inside, the nearer face's gradient is taken.
+public struct Extrude<T : ISdf> : ISdf {
+    public float halfHeight;
+    public T shape;
+
+    public R eval<R : ISdfValue>(float3 p) {
+        R r = shape.eval<R>(float3(p.x, p.y, 0.0));
+        float d = r.distance();
+        float w = abs(p.z) - halfHeight;
+        float2 h = max(float2(d, w), 0.0);
+        float len = length(h);
+        float wp = len > 0.0 ? h.x / len : (d > w ? 1.0 : 0.0);
+        float wc = len > 0.0 ? h.y / len : (d > w ? 0.0 : 1.0);
+        return r.remap(min(max(d, w), 0.0) + len, diagonal(float3(wp)), float3(0.0, 0.0, signOf(p.z) * wc));
+    }
+}
+
+// A profile (in XY) turned about Y. A point at radius r reads the profile at (r - offset, y); the gradient's X and
+// Z are the profile's X turned to the radial direction, which is the transpose of the map's Jacobian.
+public struct Revolve<T : ISdf> : ISdf {
+    public float offset;
+    public T shape;
+
+    public R eval<R : ISdfValue>(float3 p) {
+        float r = length(p.xz);
+        float2 u = r > 0.0 ? p.xz / r : float2(1.0, 0.0);
+        R s = shape.eval<R>(float3(r - offset, p.y, 0.0));
+        return s.remap(s.distance(), float3x3(u.x, 0.0, 0.0, 0.0, 1.0, 0.0, u.y, 0.0, 0.0), float3(0.0));
+    }
+}

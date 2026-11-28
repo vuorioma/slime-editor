@@ -32,6 +32,14 @@ struct Cone { float halfHeight; float bottomRadius; float topRadius; };  // alon
 struct Ellipsoid { float3 radii; };  // approximate distance, kept conservative
 struct Plane { float3 normal; float height; };  // infinite: dot(p, normal) = height
 
+// Profiles: 2D leaves in the XY plane, centered on the origin. Their distance ignores Z; they become solids
+// only through Extrude or Revolve, which take a Profile (see Sdf2D below).
+struct Circle { float radius; };
+struct Rectangle { float2 halfSize; float rounding = 0; };  // rounding is inside the size
+struct Segment { float2 a; float2 b; };  // round it with Round for a capsule
+struct Triangle { float2 a; float2 b; float2 c; };
+struct Arc { float2 sc; float radius; float halfWidth; };  // sc = (sin, cos) of the half aperture, centered on +Y
+
 // Modifiers: one child.
 struct Transform { float3 position; quat rotation; float scale = 1; };  // scale, then rotate, then move
 struct Repeat { float3 spacing; float3 count; };  // 2 * count + 1 copies per axis; spacing 0 leaves the axis alone
@@ -46,6 +54,10 @@ struct Noise { float amplitude; float frequency; uint32_t octaves; };
 struct Round { float radius; };  // inflates by radius
 struct Onion { float thickness; };  // hollow shell 2 * thickness thick
 struct Slot { uint32_t index; };  // material slot for every primitive below, unless one closer sets its own
+// A Profile's child, in the XY plane, becomes a solid: Extrude along Z, or Revolve about Y. Revolve reads a
+// point at distance r from the axis as profile X = r - offset, so the profile sits at radius X + offset.
+struct Extrude { float halfHeight; };  // full height along Z, centered
+struct Revolve { float offset; };
 
 // Operations: two or more children. Smoothness 0 is the hard version.
 struct Union { float smoothness = 0; };
@@ -54,11 +66,13 @@ struct Intersect { float smoothness = 0; };
 
 }  // namespace SdfNodes
 
-using SdfNodeData = std::variant<SdfNodes::Sphere, SdfNodes::Box, SdfNodes::Capsule, SdfNodes::Cylinder, SdfNodes::Torus,
-                                 SdfNodes::Cone, SdfNodes::Ellipsoid, SdfNodes::Plane, SdfNodes::Transform,
-                                 SdfNodes::Repeat, SdfNodes::RepeatPolar, SdfNodes::Mirror, SdfNodes::Twist,
-                                 SdfNodes::Bend, SdfNodes::Displace, SdfNodes::Noise, SdfNodes::Round, SdfNodes::Onion, SdfNodes::Slot,
-                                 SdfNodes::Union, SdfNodes::Subtract, SdfNodes::Intersect>;
+using SdfNodeData =
+    std::variant<SdfNodes::Sphere, SdfNodes::Box, SdfNodes::Capsule, SdfNodes::Cylinder, SdfNodes::Torus, SdfNodes::Cone,
+                 SdfNodes::Ellipsoid, SdfNodes::Plane, SdfNodes::Circle, SdfNodes::Rectangle, SdfNodes::Segment,
+                 SdfNodes::Triangle, SdfNodes::Arc, SdfNodes::Transform, SdfNodes::Repeat, SdfNodes::RepeatPolar,
+                 SdfNodes::Mirror, SdfNodes::Twist, SdfNodes::Bend, SdfNodes::Displace, SdfNodes::Noise, SdfNodes::Round,
+                 SdfNodes::Onion, SdfNodes::Slot, SdfNodes::Extrude, SdfNodes::Revolve, SdfNodes::Union, SdfNodes::Subtract,
+                 SdfNodes::Intersect>;
 
 // A surface's UV in its primitive's own frame, in meters. Mirrors SurfaceUv in shaders/sdf/core.slang.
 // Where mapped is false the surface is projected triplanar instead. wrap holds, for each axis, the
@@ -169,6 +183,35 @@ private:
     std::shared_ptr<const ShapeNode> m_node;
 };
 
+// A 2D shape in the XY plane: the profile that Extrude and Revolve turn into a solid. It is a Shape whose
+// leaves are the 2D primitives of Sdf2D, so a profile's distance does not depend on Z.
+class Profile {
+public:
+    explicit Profile(Shape shape) : m_shape(std::move(shape)) {}
+
+    const Shape& AsShape() const { return m_shape; }
+
+    Profile Move(float x, float y) const { return Profile(m_shape.Move(x, y, 0)); }
+    Profile Rotate(float degrees) const { return Profile(m_shape.RotateZ(degrees)); }  // about the origin
+    Profile Scale(float scale) const { return Profile(m_shape.Scale(scale)); }
+    Profile Round(float radius) const { return Profile(m_shape.Round(radius)); }
+    Profile Onion(float thickness) const { return Profile(m_shape.Onion(thickness)); }
+
+    Profile Union(const Profile& other) const { return Profile(m_shape.Union(other.m_shape)); }
+    Profile SmoothUnion(const Profile& other, float smoothness) const {
+        return Profile(m_shape.SmoothUnion(other.m_shape, smoothness));
+    }
+    Profile Subtract(const Profile& cutter, float smoothness = 0) const {
+        return Profile(m_shape.Subtract(cutter.m_shape, smoothness));
+    }
+    Profile Intersect(const Profile& other, float smoothness = 0) const {
+        return Profile(m_shape.Intersect(other.m_shape, smoothness));
+    }
+
+private:
+    Shape m_shape;
+};
+
 // Factories. Sizes are full sizes (not half sizes), as in the sdf-demo shape library.
 namespace Sdf {
 
@@ -186,7 +229,22 @@ Shape Plane(float3 normal, float height = 0);
 Shape Union(std::vector<Shape> shapes);
 Shape SmoothUnion(float smoothness, std::vector<Shape> shapes);
 
+// Solids from profiles: Extrude spreads the profile along Z over height; Revolve turns it about Y.
+Shape Extrude(const Profile& profile, float height);
+Shape Revolve(const Profile& profile, float offset = 0);  // see SdfNodes::Revolve
+
 }  // namespace Sdf
+
+// 2D primitives for profiles, in the XY plane. Sizes are full sizes, as for Sdf::Box.
+namespace Sdf2D {
+
+Profile Circle(float radius);
+Profile Rectangle(float2 size, float rounding = 0);
+Profile Segment(float2 a, float2 b);
+Profile Triangle(float2 a, float2 b, float2 c);
+Profile Arc(float radius, float apertureDegrees, float width);  // a stroke centered on +Y, open to apertureDegrees
+
+}  // namespace Sdf2D
 
 // Smooth minimum (Inigo Quilez's quadratic polynomial) and the weight of b in the blend; shared
 // with the Slang nodes.

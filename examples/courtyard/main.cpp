@@ -5,5 +5,11 @@
 #include "Engine.h"
 
 int main(int argc, char** argv) {
-    return RunApp(argc, argv, BuildCourtyard(), {.title = "Courtyard"});
+    Scene scene = BuildCourtyard();
+    // An invisible floor under the whole courtyard: it collides, and nothing draws it.
+    Object ground("Ground", Sdf::Plane({0, 1, 0}, 0));
+    ground.collision = true;
+    ground.visible = false;
+    scene.Add(ground);
+    return RunApp(argc, argv, scene, {.title = "Courtyard"});
 }

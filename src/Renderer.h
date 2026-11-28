@@ -11,6 +11,7 @@
 #include "Upscaler.h"
 #include "common/Shared.h"
 #include "core/Camera.h"
+#include "core/Scene.h"
 
 #include <d3d12.h>
 #include <dxgi1_6.h>
@@ -28,13 +29,23 @@ struct RenderSettings {
     float hitEpsilon = 0.001f;  // relative to the distance travelled
     uint32_t normals = kNormalsAnalytic;  // kNormals*: the analytic gradient, or the tetrahedral finite difference
     float exposure = 0.3f;  // the HDR sky is bright; 0.3 matches the reference look
-    float aoStrength = 1.0f;  // 0 turns ambient occlusion off
+    float aoStrength = 2.0f;  // 0 turns ambient occlusion off; 2 darkens twice as much as 1
     float shadowStrength = 1.0f;  // 0 to 1: how dark the sun's shadows are
     uint32_t skip = 0;  // kSkip* flags, for profiling
     bool jitter = false;  // sub-pixel projection jitter without an upscaler (one always jitters), to look at the inputs
     UpscalerChoice upscaler = UpscalerChoice::Dlss;
     UpscalerQuality quality = UpscalerQuality::Quality;
     float sharpness = 0.5f;  // 0 to 1, FSR only
+
+    // The look, applied by the present pass to the lit image.
+    uint32_t tonemap = kTonemapAces;
+    float fogDensity = 0.001f;  // per meter; 0 turns fog off
+    float fogColor[3] = {1, 1, 1};  // linear HDR
+    float saturation = 1.2f;
+    float contrast = 1.2f;
+    float sharpen = 0.5f;  // 0 turns sharpening off
+    float lift[3] = {0, 0, 0};
+    float gain[3] = {1, 1, 1};
 };
 
 struct FrameView {
@@ -68,6 +79,10 @@ public:
     // frame can be built between BeginFrame and Render.
     void BeginFrame();
     void Render(const FrameView& view);
+
+    // Moves a movable Object of the loaded scene for the next frame (see SceneGpu::PlaceObject).
+    void PlaceObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds) { m_scene.PlaceObject(sceneObject, world, bounds); }
+    void HideObject(uint32_t sceneObject) { m_scene.HideObject(sceneObject); }
 
     const std::vector<GpuProfiler::Timing>& GpuTimings() const { return m_profiler.Timings(); }
     // The last rendered frame's inputs for a temporal upscaler.

@@ -52,6 +52,7 @@ struct InputState {
 namespace ScanCode {
 constexpr uint32_t Q = 0x10, W = 0x11, E = 0x12, A = 0x1E, S = 0x1F, D = 0x20;
 constexpr uint32_t R = 0x13, F = 0x21, Space = 0x39;
+constexpr uint32_t F1 = 0x3B, F2 = 0x3C, F3 = 0x3D, Tab = 0x0F;
 constexpr uint32_t LeftShift = 0x2A, LeftControl = 0x1D;
 constexpr uint32_t Up = 0x148, Down = 0x150, Left = 0x14B, Right = 0x14D;  // arrow keys (extended)
 }  // namespace ScanCode

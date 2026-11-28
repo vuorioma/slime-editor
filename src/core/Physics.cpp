@@ -291,21 +291,36 @@ struct PhysicsWorld::Impl : JoltSetup {
     ObjectLayerPairs objectLayerPairs;
     JPH::PhysicsSystem physics;  // declared last, so it is destroyed before the filters it refers to
     std::vector<JPH::BodyID> capsules;  // the upright capsules, by handle
+    std::vector<JPH::BodyID> objectBodies;  // per scene Object, its static body (invalid for none)
+    CollisionOptions options;
+
+    JPH::BodyID AddStaticBody(const Shape& shape, const Transform& world) {
+        BodyShape body = ToBodyShape(shape, world, options.meshCellSize);
+        JPH::BodyCreationSettings settings(body.shape.GetPtr(), body.position, body.rotation, JPH::EMotionType::Static, Layers::NON_MOVING);
+        JPH::BodyID id = physics.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+        if (id.IsInvalid()) throw std::runtime_error("the physics world is full");
+        return id;
+    }
 };
 
 PhysicsWorld::PhysicsWorld(const Scene& scene, CollisionOptions options) : m_impl(std::make_unique<Impl>()) {
+    m_impl->options = options;
+    m_impl->objectBodies.resize(scene.objects.size());
     std::vector<Transform> world = scene.WorldTransforms();
-    JPH::BodyInterface& bodies = m_impl->physics.GetBodyInterface();
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
-        if (!object.collision || !object.shape) continue;
-
-        BodyShape body = ToBodyShape(object.shape->shape, world[i], options.meshCellSize);
-        JPH::BodyCreationSettings settings(body.shape.GetPtr(), body.position, body.rotation, JPH::EMotionType::Static, Layers::NON_MOVING);
-        if (bodies.CreateAndAddBody(settings, JPH::EActivation::DontActivate).IsInvalid())
-            throw std::runtime_error("the physics world is full");
+        if (object.collision && object.shape) m_impl->objectBodies[i] = m_impl->AddStaticBody(object.shape->shape, world[i]);
     }
     m_impl->physics.OptimizeBroadPhase();
+}
+
+void PhysicsWorld::RebuildBody(const Scene& scene, uint32_t object) {
+    JPH::BodyID& id = m_impl->objectBodies.at(object);
+    if (id.IsInvalid()) return;
+    JPH::BodyInterface& bodies = m_impl->physics.GetBodyInterface();
+    bodies.RemoveBody(id);
+    bodies.DestroyBody(id);
+    id = m_impl->AddStaticBody(scene.objects[object].shape->shape, scene.WorldTransforms()[object]);
 }
 
 PhysicsWorld::~PhysicsWorld() = default;

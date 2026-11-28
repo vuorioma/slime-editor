@@ -1,6 +1,7 @@
 #include "Renderer.h"
 
 #include "common/Shared.h"
+#include "core/SdfCodegen.h"
 
 #include <imgui.h>
 
@@ -65,6 +66,31 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress) {
     m_pipelines.PrecompileCompute("march/march", marchPasses);
     WaitForGpu();
     m_loadingScreen.Release();
+}
+
+void Renderer::ReloadShapes(const Scene& scene) {
+    if (m_reloading) {
+        m_nextReload = scene;
+        return;
+    }
+    m_reloading = scene;
+    m_pipelines.StartRebuild("scene", GenerateSceneModule(scene.shapes), "march/march");
+}
+
+std::optional<Scene> Renderer::FinishReload() {
+    if (!m_pipelines.RebuildReady()) return std::nullopt;
+    // The frames in flight still use the old pipelines.
+    WaitForGpu();
+    m_pipelines.FinishRebuild();
+    m_scene.UpdateShapeBounds(*m_reloading);
+    std::optional<Scene> done = std::move(m_reloading);
+    m_reloading.reset();
+    if (m_nextReload) {
+        Scene next = std::move(*m_nextReload);
+        m_nextReload.reset();
+        ReloadShapes(next);
+    }
+    return done;
 }
 
 void Renderer::RenderLoadingScreen(const std::string& step) {

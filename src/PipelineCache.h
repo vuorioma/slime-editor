@@ -30,9 +30,23 @@ public:
     // A pipeline without depth or blending that draws into one render target.
     ID3D12PipelineState* Graphics(const char* module, const char* vsEntry, const char* psEntry, DXGI_FORMAT rtvFormat);
 
+    // Recompiles the compute pipelines made so far from module, with the generated module generatedModule's
+    // source replaced, on threads of their own. The old pipelines stay in use until FinishRebuild.
+    void StartRebuild(const char* generatedModule, const std::string& source, const char* module);
+    bool Rebuilding() const { return m_rebuild.valid(); }
+    bool RebuildReady() const;
+    // Once RebuildReady: puts the new pipelines in place of the old, which the GPU must be done with.
+    void FinishRebuild();
+
 private:
     ID3D12Device* m_device = nullptr;
     ShaderCompiler m_compiler;
     ComPtr<ID3D12RootSignature> m_rootSignature;
     std::unordered_map<std::string, ComPtr<ID3D12PipelineState>> m_pipelines;
+    struct Rebuild {
+        ShaderCompiler::Rebuilt compiled;
+        std::vector<ComPtr<ID3D12PipelineState>> pipelines;  // per entry of m_rebuildEntries
+    };
+    std::future<Rebuild> m_rebuild;
+    ShaderCompiler::Entries m_rebuildEntries;
 };

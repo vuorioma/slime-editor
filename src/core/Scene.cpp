@@ -1,11 +1,29 @@
 #include "core/Scene.h"
 
+#include <algorithm>
 #include <format>
+#include <unordered_map>
 
-uint32_t Scene::IndexOf(const Shape& shape) {
+namespace {
+
+// The boxes a rigged Object is placed with, one per clip, so a frame's bounds need no work.
+void FitClipBounds(Object& object) {
+    if (!object.shape || !object.rig || !object.rig->asset) return;
+    object.rig->clipBounds.clear();
+    for (uint32_t clip = 0; clip < object.rig->asset->clips.size(); ++clip)
+        object.rig->clipBounds.push_back(ClipBounds(object.shape->shape, *object.rig->asset, clip));
+}
+
+}  // namespace
+
+// Shapes from the same object file with the same parameters share an entry, as copies of one Shape do.
+uint32_t Scene::IndexOf(const ShapeComponent& component) {
+    if (!component.file.empty())
+        for (const Object& object : objects)
+            if (object.shape && object.shape->file == component.file && object.shape->params == component.params) return object.shape->index;
     for (uint32_t i = 0; i < shapes.size(); ++i)
-        if (shapes[i].Id() == shape.Id()) return i;
-    shapes.push_back(shape);
+        if (shapes[i].Id() == component.shape.Id()) return i;
+    shapes.push_back(component.shape);
     return (uint32_t)shapes.size() - 1;
 }
 
@@ -17,6 +35,9 @@ uint32_t Scene::AddMaterial(Material material) {
 Object::Object(std::string name, Shape shape, std::vector<uint32_t> materials)
     : name(std::move(name)), shape(ShapeComponent{std::move(shape), std::move(materials)}) {}
 
+Object::Object(std::string name, const ShapeFile& file, std::vector<uint32_t> materials, ShapeParams params)
+    : name(std::move(name)), shape(ShapeComponent{file.Build(params), std::move(materials), 0, file.Name(), std::move(params)}) {}
+
 Object Object::At(float3 position, float yawDegrees) const {
     Object placed = *this;
     placed.local = {position, AxisAngle({0, 1, 0}, Radians(yawDegrees)), 1.0f};
@@ -24,13 +45,8 @@ Object Object::At(float3 position, float yawDegrees) const {
 }
 
 uint32_t Scene::Add(Object object) {
-    if (object.shape) object.shape->index = IndexOf(object.shape->shape);
-    // The boxes a rigged Object is placed with, one per clip, so a frame's bounds need no work.
-    if (object.shape && object.rig && object.rig->asset) {
-        object.rig->clipBounds.clear();
-        for (uint32_t clip = 0; clip < object.rig->asset->clips.size(); ++clip)
-            object.rig->clipBounds.push_back(ClipBounds(object.shape->shape, *object.rig->asset, clip));
-    }
+    if (object.shape) object.shape->index = IndexOf(*object.shape);
+    FitClipBounds(object);
     objects.push_back(std::move(object));
     return (uint32_t)objects.size() - 1;
 }
@@ -117,4 +133,31 @@ std::vector<std::string> Scene::Validate() const {
         }
     }
     return problems;
+}
+
+std::vector<std::string> Scene::ShapeFiles() const {
+    std::vector<std::string> files;
+    for (const Object& object : objects)
+        if (object.shape && !object.shape->file.empty() && std::find(files.begin(), files.end(), object.shape->file) == files.end())
+            files.push_back(object.shape->file);
+    return files;
+}
+
+Scene Scene::Reloaded(const std::string& file, const ShapeFile& contents) const {
+    Scene scene = *this;
+    std::unordered_map<uint32_t, Shape> built;  // per shape entry: its Objects share one build
+    for (Object& object : scene.objects) {
+        if (!object.shape || object.shape->file != file) continue;
+        ShapeComponent& component = *object.shape;
+        auto it = built.find(component.index);
+        if (it == built.end()) {
+            it = built.emplace(component.index, contents.Build(component.params)).first;
+            scene.shapes[component.index] = it->second;
+        }
+        component.shape = it->second;
+        FitClipBounds(object);
+    }
+    std::vector<std::string> problems = scene.Validate();
+    if (!problems.empty()) throw ShapeFileError(file, 0, 0, problems[0]);
+    return scene;
 }

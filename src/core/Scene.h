@@ -5,6 +5,7 @@
 #include "core/Aabb.h"
 #include "core/Rig.h"
 #include "core/Sdf.h"
+#include "core/ShapeFile.h"
 #include "core/Transform.h"
 
 #include <optional>
@@ -34,6 +35,10 @@ struct ShapeComponent {
     Shape shape;
     std::vector<uint32_t> materials;  // material ID per material slot of the shape
     uint32_t index = 0;               // index into Scene::shapes, set by Scene::Add
+    // For a shape from an object file (core/ShapeFile.h): its path and the parameters it was built with, so it
+    // can be built again when the file changes. Empty for a shape built in C++.
+    std::string file;
+    ShapeParams params;
 };
 
 struct LightComponent {
@@ -54,6 +59,9 @@ struct Object {
     Object() = default;
     // An Object showing shape, with a material ID per material slot of the shape. Place it with At.
     Object(std::string name, Shape shape, std::vector<uint32_t> materials = {});
+    // An Object showing the shape of an object file, built with params. The running program reloads it when
+    // the file changes.
+    Object(std::string name, const ShapeFile& file, std::vector<uint32_t> materials = {}, ShapeParams params = {});
 
     // A copy at position, turned yawDegrees about +Y. Copies share the shape, so build an Object
     // once and place it many times.
@@ -113,6 +121,12 @@ public:
     // Empty when the Scene is consistent; otherwise one line per problem.
     std::vector<std::string> Validate() const;
 
+    // The object files the Objects' shapes come from, each once.
+    std::vector<std::string> ShapeFiles() const;
+    // A copy of the Scene with the shapes from file built again from its new contents, each with its Object's
+    // parameters. Throws ShapeFileError when they do not build, or leave the Scene inconsistent.
+    Scene Reloaded(const std::string& file, const ShapeFile& contents) const;
+
 private:
-    uint32_t IndexOf(const Shape& shape);
+    uint32_t IndexOf(const ShapeComponent& component);
 };

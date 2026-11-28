@@ -18,6 +18,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 // DLSS falls back to FSR 3.1 when it is unavailable; Off renders at the display size.
 enum class UpscalerChoice { Off, Dlss, Fsr, Count };
@@ -88,6 +89,14 @@ public:
         m_scene.PoseObject(sceneObject, world, bounds, pose);
     }
 
+    // Recompiles the shapes of scene, a Scene::Reloaded of the loaded one, on threads of their own; frames go on
+    // drawing the shapes from before until FinishReload. A reload asked for while one compiles waits for it.
+    void ReloadShapes(const Scene& scene);
+    bool Reloading() const { return m_reloading.has_value(); }
+    // Call between frames. When a reload's compile is done, puts its code and the static Objects' new boxes in
+    // place and returns the Scene it was for; otherwise returns nothing.
+    std::optional<Scene> FinishReload();
+
     const std::vector<GpuProfiler::Timing>& GpuTimings() const { return m_profiler.Timings(); }
     // The last rendered frame's inputs for a temporal upscaler.
     const UpscalerInputs& LastUpscalerInputs() const { return m_upscalerInputs; }
@@ -148,6 +157,8 @@ private:
     Gui m_gui;
     LoadingScreen m_loadingScreen;
     SceneGpu m_scene;
+    std::optional<Scene> m_reloading;   // the Scene whose shapes compile now
+    std::optional<Scene> m_nextReload;  // and the one asked for since, which compiles next
 
     // Written by the march pass and read by the present pass, at render size; the upscaled image at display size.
     struct RenderTarget {

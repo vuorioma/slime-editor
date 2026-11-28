@@ -40,6 +40,9 @@ public:
     // Places a rigged Object as PlaceObject does, with its bones in pose (SamplePose in core/Rig.h). Call it
     // every frame: the pose before becomes last frame's, which the motion vectors are taken from.
     void PoseObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds, Pose pose);
+    // After the shapes changed (Scene::Reloaded): takes the static Objects' new boxes, and with them the BVH's and
+    // the scene's. Movable Objects take theirs when next placed.
+    void UpdateShapeBounds(const Scene& scene);
     // Copies the placed Objects into the object table and the posed Objects' bones into the poses buffer,
     // through the upload ring.
     void WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring);

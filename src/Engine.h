@@ -41,8 +41,10 @@ struct Frame {
 using UpdateFunction = std::function<void(Frame&)>;
 
 // Runs scene in a window until it is closed, calling update once per frame. The mouse starts captured: Escape releases it, and Escape again captures it,
-// and returns the process exit code. The scene's shapes are fixed once it starts; update reaches the running
-// copy of the scene through Frame::scene.
+// and returns the process exit code. update reaches the running copy of the scene through Frame::scene. Shapes
+// from object files (Object's ShapeFile constructor) follow their files: a saved change compiles in the
+// background and shows once it is done, while an error is shown on screen and leaves the shape as it was. The
+// baked sun and ambient occlusion of a static Object stay as they were until the next start.
 // The player moves the camera each frame: F1 Source movement (the default), F2 third person, F3 free fly.
 //
 // The command line can override the settings: --size 1920x1080, --vsync, --no-vsync, --debug (D3D12

@@ -1,5 +1,6 @@
 #include "Engine.h"
 #include "Renderer.h"
+#include "core/FileWatcher.h"
 #include "core/Physics.h"
 
 #include <imgui.h>
@@ -510,6 +511,15 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         if (world.objects[i].rig && world.objects[i].shape && world.objects[i].visible) rigged.push_back(i);
     uint32_t frameCount = 0;
 
+    // Object files are watched while the program runs. A changed one is read again into shapesScene, the scene with
+    // the latest shapes asked for, and its shapes compile in the background while the frames draw the old ones.
+    FileWatcher watcher;
+    watcher.Watch(world.ShapeFiles());
+    Scene shapesScene = world;
+    float nextFileCheck = 0.0f;
+    float reloadStart = 0.0f;
+    std::string reloadError;
+
     // The mouse starts captured, until Escape releases it.
     window.focused = GetForegroundWindow() == hwnd;
     window.captured = true;
@@ -545,7 +555,45 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         float time = (float)(now.QuadPart - start.QuadPart) / (float)frequency.QuadPart;
         previous = now;
 
+        if (time >= nextFileCheck) {
+            nextFileCheck = time + 0.25f;
+            for (const std::string& file : watcher.Changed()) {
+                try {
+                    shapesScene = shapesScene.Reloaded(file, ShapeFile::Load(file));
+                    if (!renderer.Reloading()) reloadStart = time;
+                    renderer.ReloadShapes(shapesScene);
+                    reloadError.clear();
+                    printf("Reloading %s\n", file.c_str());
+                } catch (const ShapeFileError& error) {
+                    // The shapes from before stay, until the file is fixed.
+                    reloadError = error.what();
+                    fprintf(stderr, "%s\n", reloadError.c_str());
+                }
+            }
+        }
+        if (std::optional<Scene> reloaded = renderer.FinishReload()) {
+            world.shapes = reloaded->shapes;
+            for (uint32_t i = 0; i < world.objects.size(); ++i) {
+                Object& object = world.objects[i];
+                if (!object.shape) continue;
+                bool changed = object.shape->shape.Id() != reloaded->objects[i].shape->shape.Id();
+                object.shape = reloaded->objects[i].shape;
+                if (object.rig) object.rig->clipBounds = reloaded->objects[i].rig->clipBounds;
+                if (changed && object.collision) physics.RebuildBody(world, i);
+            }
+            printf("Shapes reloaded in %.1f s\n", time - reloadStart);
+            if (renderer.Reloading()) reloadStart = time;
+        }
+
         renderer.BeginFrame();
+
+        if (renderer.Reloading() || !reloadError.empty()) {
+            ImGui::SetNextWindowPos({10, 10});
+            ImGui::Begin("Reload", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
+            if (renderer.Reloading()) ImGui::Text("Compiling shapes... %.0f s", time - reloadStart);
+            if (!reloadError.empty()) ImGui::TextColored({1.0f, 0.4f, 0.3f, 1.0f}, "%s", reloadError.c_str());
+            ImGui::End();
+        }
 
         InputState input = window.input;
         if (ImGui::GetIO().WantCaptureKeyboard) memset(input.keyDown, 0, sizeof(input.keyDown));

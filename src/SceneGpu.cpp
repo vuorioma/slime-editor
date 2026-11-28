@@ -222,6 +222,29 @@ void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, const Aa
     rig.changed = true;
 }
 
+void SceneGpu::UpdateShapeBounds(const Scene& scene) {
+    std::vector<Transform> world = scene.WorldTransforms();
+    m_leafBounds.clear();
+    m_bounds = {{Aabb::kHuge, Aabb::kHuge, Aabb::kHuge}, {-Aabb::kHuge, -Aabb::kHuge, -Aabb::kHuge}};
+    // In Object order, which is the order of the static entries and of their leaves (see Init).
+    for (size_t i = 0; i < scene.objects.size(); ++i) {
+        const Object& object = scene.objects[i];
+        if (!object.shape || !object.visible || object.movable) continue;
+        Aabb bounds = scene.WorldBounds(object, world[i]);
+        m_bounds = m_bounds.Union(bounds);
+        GpuObject& gpu = m_objectsCpu[m_gpuIndex[i]];
+        gpu.boundsCenter = bounds.Center();
+        gpu.boundsHalfSize = bounds.HalfSize();
+        m_leafBounds.push_back(Aabb::FromCenter(gpu.boundsCenter, gpu.boundsHalfSize));
+        m_movedObjects.push_back(m_gpuIndex[i]);
+    }
+    if (m_objectCount == 0) m_bounds = {};
+    MortonFrame frame = MortonFrameOf(m_leafBounds);
+    m_bvhBuild.centerMin = frame.min;
+    m_bvhBuild.centerScale = frame.scale;
+    m_bvhDirty = true;
+}
+
 void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring) {
     // Buffers are in COMMON between command lists, and the frame's passes read them from there.
     if (!m_movedObjects.empty()) {

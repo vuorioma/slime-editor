@@ -54,17 +54,24 @@ uint64_t HashDirectory(const std::filesystem::path& dir, uint64_t hash) {
 void ShaderCompiler::Init(const char* shaderDir, const std::string& cacheDir) {
     m_shaderDir = shaderDir;
     m_timing = getenv("ENGINE_SHADER_TIMING") != nullptr;
-    m_main = CreateSession();
+    m_main = CreateSession(m_sourceModules);
 
     m_cacheDir = cacheDir;
     if (!m_cacheDir.empty()) {
-        m_inputsHash = Fnv1a(&kShaderCacheVersion, sizeof(kShaderCacheVersion), 0xCBF29CE484222325ull);
-        m_inputsHash = Fnv1a(m_main.global->getBuildTagString(), m_inputsHash);
-        m_inputsHash = HashDirectory(shaderDir, m_inputsHash);
+        m_baseHash = Fnv1a(&kShaderCacheVersion, sizeof(kShaderCacheVersion), 0xCBF29CE484222325ull);
+        m_baseHash = Fnv1a(m_main.global->getBuildTagString(), m_baseHash);
+        m_baseHash = HashDirectory(shaderDir, m_baseHash);
     }
+    m_inputsHash = InputsHash(m_sourceModules);
 }
 
-ShaderCompiler::Session ShaderCompiler::CreateSession() const {
+uint64_t ShaderCompiler::InputsHash(const Modules& modules) const {
+    uint64_t hash = m_baseHash;
+    for (const auto& [name, source] : modules) hash = Fnv1a(source, Fnv1a(name, hash));
+    return hash;
+}
+
+ShaderCompiler::Session ShaderCompiler::CreateSession(const Modules& modules) const {
     Session s;
     if (SLANG_FAILED(slang::createGlobalSession(s.global.writeRef()))) Fatal("Failed to create Slang global session");
 
@@ -84,7 +91,7 @@ ShaderCompiler::Session ShaderCompiler::CreateSession() const {
     // Matches the row-major storage of float4x4 in core/Math.h.
     desc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
     if (SLANG_FAILED(s.global->createSession(desc, s.session.writeRef()))) Fatal("Failed to create Slang session");
-    for (const auto& [name, source] : m_sourceModules) LoadSourceModule(s.session, name, source);
+    for (const auto& [name, source] : modules) LoadSourceModule(s.session, name, source);
     return s;
 }
 
@@ -101,12 +108,12 @@ void ShaderCompiler::LoadSourceModule(slang::ISession* session, const std::strin
 void ShaderCompiler::AddSourceModule(const char* moduleName, const std::string& source) {
     LoadSourceModule(m_main.session, moduleName, source);
     m_sourceModules.emplace_back(moduleName, source);
-    m_inputsHash = Fnv1a(source, Fnv1a(moduleName, m_inputsHash));
+    m_inputsHash = InputsHash(m_sourceModules);
 }
 
-std::string ShaderCompiler::CachePath(const char* moduleName, const char* entryPoint) const {
+std::string ShaderCompiler::CachePath(const char* moduleName, const char* entryPoint, uint64_t inputsHash) const {
     if (m_cacheDir.empty()) return {};
-    uint64_t key = Fnv1a(entryPoint, Fnv1a(moduleName, m_inputsHash));
+    uint64_t key = Fnv1a(entryPoint, Fnv1a(moduleName, inputsHash));
     char name[48];
     snprintf(name, sizeof(name), "%016llx.dxil", (unsigned long long)key);
     return (std::filesystem::path(m_cacheDir) / "shaders" / name).string();
@@ -136,12 +143,38 @@ std::vector<uint8_t> ShaderCompiler::Compile(const char* moduleName, const char*
     return CompileAll({{moduleName, entryPoint}})[0];
 }
 
-std::vector<std::vector<uint8_t>> ShaderCompiler::CompileAll(const std::vector<std::pair<std::string, std::string>>& entries) {
+std::vector<std::vector<uint8_t>> ShaderCompiler::CompileAll(const Entries& entries) {
+    return CompileEntries(entries, m_sourceModules, m_inputsHash, m_main.session);
+}
+
+std::future<ShaderCompiler::Rebuilt> ShaderCompiler::StartRebuild(const std::string& moduleName, const std::string& source,
+                                                                  const Entries& entries) const {
+    Modules modules = m_sourceModules;
+    for (auto& [name, text] : modules)
+        if (name == moduleName) text = source;
+    return std::async(std::launch::async, [this, modules = std::move(modules), entries] {
+        Rebuilt rebuilt;
+        rebuilt.modules = modules;
+        rebuilt.inputsHash = InputsHash(modules);
+        rebuilt.main = CreateSession(modules);
+        rebuilt.codes = CompileEntries(entries, modules, rebuilt.inputsHash, rebuilt.main.session);
+        return rebuilt;
+    });
+}
+
+void ShaderCompiler::Adopt(Rebuilt rebuilt) {
+    m_sourceModules = std::move(rebuilt.modules);
+    m_inputsHash = rebuilt.inputsHash;
+    m_main = std::move(rebuilt.main);
+}
+
+std::vector<std::vector<uint8_t>> ShaderCompiler::CompileEntries(const Entries& entries, const Modules& modules, uint64_t inputsHash,
+                                                                 slang::ISession* main) const {
     std::vector<std::vector<uint8_t>> codes(entries.size());
     std::vector<size_t> missing;
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& [moduleName, entryPoint] = entries[i];
-        if (!m_timing && ReadCached(CachePath(moduleName.c_str(), entryPoint.c_str()), codes[i]))
+        if (!m_timing && ReadCached(CachePath(moduleName.c_str(), entryPoint.c_str(), inputsHash), codes[i]))
             printf("Shader %s:%s read from the cache\n", moduleName.c_str(), entryPoint.c_str());
         else
             missing.push_back(i);
@@ -152,20 +185,20 @@ std::vector<std::vector<uint8_t>> ShaderCompiler::CompileAll(const std::vector<s
         auto start = std::chrono::steady_clock::now();
         codes[i] = CompileWith(session, moduleName.c_str(), entryPoint.c_str());
         double seconds = SecondsSince(start);
-        WriteCached(CachePath(moduleName.c_str(), entryPoint.c_str()), codes[i]);
+        WriteCached(CachePath(moduleName.c_str(), entryPoint.c_str(), inputsHash), codes[i]);
         printf("Shader %s:%s compiled in %.2f s%s\n", moduleName.c_str(), entryPoint.c_str(), seconds, m_cacheDir.empty() ? "" : ", cached");
     };
     // One on this thread with the main session; any others each on a thread with a new one. In timing mode all
     // on this thread, one after another, so their times do not overlap.
     if (m_timing) {
-        for (size_t i : missing) compile(i, m_main.session);
+        for (size_t i : missing) compile(i, main);
     } else if (missing.size() == 1) {
-        compile(missing[0], m_main.session);
+        compile(missing[0], main);
     } else if (!missing.empty()) {
         std::vector<std::thread> threads;
         for (size_t i : missing)
             threads.emplace_back([&, i] {
-                Session session = CreateSession();
+                Session session = CreateSession(modules);
                 compile(i, session.session);
             });
         for (std::thread& thread : threads) thread.join();

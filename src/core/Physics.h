@@ -35,6 +35,9 @@ public:
 
     uint32_t BodyCount() const;
 
+    // Builds the static body of a collision Object again from its shape, after the shape changed (Scene::Reloaded).
+    void RebuildBody(const Scene& scene, uint32_t object);
+
     // Distance along a ray to the first collision surface within maxDistance, or nothing when the ray
     // hits none. direction has unit length. The capsule ignoredBody, if given, is passed through.
     std::optional<float> Raycast(float3 origin, float3 direction, float maxDistance, std::optional<uint32_t> ignoredBody = {}) const;

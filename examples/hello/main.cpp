@@ -36,8 +36,8 @@ int main(int argc, char** argv) {
     scene.Add(lampPost.At({2.5f, 0, -2}));
     scene.AddPointLight({2.5f, Shapes::kLampPostBulbHeight, -2}, {2.2f, 1.6f, 1.0f}, 6, Shapes::kLampPostBulbRadius);
 
-    // A shape from an object file (core/ShapeFile.h), which needs no C++ build to change.
-    Object table("Table", ShapeFile::Load(ENGINE_ROOT_DIR "/content/shapes/table.sdf").Build(), {red, darkMetal});
+    // A shape from an object file (core/ShapeFile.h). Edit and save the file while this runs, and the table changes.
+    Object table("Table", ShapeFile::Load(ENGINE_ROOT_DIR "/content/shapes/table.sdf"), {red, darkMetal});
     scene.Add(table.At({-2.5f, 0, -2}, 20));
 
     scene.AddCamera({0, 1.6f, 6}, {0, 0.8f, 0});

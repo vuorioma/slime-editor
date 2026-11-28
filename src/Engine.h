@@ -20,6 +20,7 @@ struct AppSettings {
     uint32_t width = 2560;  // window client size
     uint32_t height = 1920;
     bool vsync = true;
+    bool captureMouse = true;  // whether the mouse starts captured; false starts it released, for a UI (Escape toggles)
 };
 
 // One turn of the game loop, handed to the update function before the frame renders.
@@ -43,7 +44,8 @@ struct Frame {
 
 using UpdateFunction = std::function<void(Frame&)>;
 
-// Runs scene in a window until it is closed, calling update once per frame. The mouse starts captured: Escape releases it, and Escape again captures it,
+// Runs scene in a window until it is closed, calling update once per frame. The mouse starts captured (unless
+// AppSettings::captureMouse is false): Escape releases it, and Escape again captures it,
 // and returns the process exit code. update reaches the running copy of the scene through Frame::scene. Shapes
 // follow their .slang files: a saved change compiles in the
 // background and shows once it is done, while an error is shown on screen and leaves the shape as it was. The

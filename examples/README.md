@@ -10,6 +10,7 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 - `gallery`: every primitive, modifier, operation and profile (extrusions and revolutions), each on its own station on a concrete floor.
 - `city`: a downtown of box buildings, all one shape with a side, a height and a kind.
 - `materials`: a grid of cubes, one per texture set and variant.
+- `viewer`: one object of the library (`content/objects`) at a time, on a checkered floor, picked from a dropdown, with the camera orbiting it.
 
 ## Adding one
 

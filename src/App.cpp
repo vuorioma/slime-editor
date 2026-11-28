@@ -527,9 +527,9 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         appliedColliders[i] = world.objects[i].colliders;
     }
 
-    // The mouse starts captured, until Escape releases it.
+    // The mouse starts captured, until Escape releases it, unless the settings start it released.
     window.focused = GetForegroundWindow() == hwnd;
-    window.captured = frameLimit == 0;
+    window.captured = frameLimit == 0 && appSettings.captureMouse;
     ApplyCursor(hwnd, &window);
 
     LARGE_INTEGER frequency, start, previous;

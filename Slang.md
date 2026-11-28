@@ -1,5 +1,8 @@
 # Shapes in Slang
 
+Status: steps 1 to 6 are built (2026-11-28). Step 7, the editor demo, is not. "What was built" at the end lists
+where the result differs from the plan below.
+
 A plan to replace the C++ node tree (`Sdf`, `Shapes::`, `.sdf` object files) with shapes written in Slang.
 Every Shape names one `.slang` file. That file holds the shape's distance function and its bounds, and it
 can use any shader math. C++ still builds the scene, places Objects (= Shape + Materials + Transform), gives slots their materials and sets
@@ -127,7 +130,7 @@ The contract (`IShape` in `shaders/sdf/core.slang`):
    and pick one.
 6. **Port everything.** `Shapes::`, the examples, the rigs. Then delete the node tree and its CPU code, and
    rewrite the tests against the GPU, rendering captures and reading bounds back.
-7. A demo for the live shader editor.
+7. A demo for the live shader editor. Not built yet.
 
 ## Open questions
 
@@ -140,3 +143,39 @@ The contract (`IShape` in `shaders/sdf/core.slang`):
   them the ability to follow params.
   Answer:This is a later step but we could add a bake step for the distance field, then pass it to Jolt as a triangle mesh.
   But i'd rather start by restricting to bounding box primitives in jolt.
+
+## What was built
+
+Where the result differs from the plan above, or settles something it left open:
+
+- **The C++ side.** A `Shape` is the file. An Object is made from a `ShapeComponent`: the Shape, the values of
+  its `Params` (`shape->params["radius"] = 0.6f`) and its bone bindings. `content/shapes/Shapes.h` has a
+  function per library shape that names the file and fills in the values (`Shapes::Box({20, 1, 20})`).
+- **Reading Params.** There is no generic `loadParams<P>()`. The glue has a generated function per file that
+  reads each field from the params buffer, in declaration order, one 32-bit value per component. Fields are
+  `float`, `int`, `uint`, `float2` to `float4` and `Bone`.
+- **Modifiers.** A modifier that moves the point gives a `Frame` (`rotatedY`, `mirrored`, `repeatedPolar`,
+  `twisted` and so on): evaluate the part at `f.p`, then `f.apply(r)`, as `bonePoint` does. Moving a part is
+  `p - offset`. The generic node structs (`Transform<T>`, `Union<A, B>`) are gone, and the leaf structs are
+  internal, so a shape file is free to call its struct `Box`.
+- **Imports.** A shape file can import a file beside it or one of `content/shapes` by name
+  (`import fluted_column;`). The engine reads those files itself, so they are watched and cached like the rest.
+- **Rigs.** Bones are `Bone` fields of `Params`, bound to joints by name in C++
+  (`shape->Bind("hips", "mixamorig:Hips")`). A `Bone` gives its rest position and its matrices; the rest poses
+  ride in the poses buffer after the two frames' matrices.
+- **Colliders.** `object.colliders = {Collider::Box(size, center, rotation)}`, boxes only.
+- **Bounds on the CPU.** For a movable Object the CPU reads back the box in the shape's own space, a few
+  frames late, and places it with the Object's current transform, grown by a tenth and 5 cm. A static
+  Object's box is read back when it is computed.
+- **Slots.** The scene cannot know which slots a shape's code paints with, so it no longer checks them: a
+  slot past the Object's materials shows its last one.
+- **Scripted runs.** With `--frames`, a run steps a fixed sixtieth of a second, takes no input and flies the
+  camera, so its captures repeat. The picture test (`tests/CaptureTests.cpp`) relies on it.
+- **Tests.** `tests/GpuShapes.h` evaluates shapes on the GPU for the tests: distances, slots, gradients
+  against finite differences, bone parts, and that every shape's bounds hold its surface.
+
+Not verified: hello matches its node-tree captures exactly, but the pictures and frame times of the other
+ported examples (hall, courtyard, city, gallery, rig, materials) were not compared with the old ones. Two
+differences are known. The courtyard wings' battlements are left out: the old scene never showed them, as they
+were mirrored from the wrong side of the plane. The bookshelf's books are picked by a hash in the shader
+instead of `std::mt19937`, so they are not the same books.

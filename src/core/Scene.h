@@ -4,8 +4,7 @@
 
 #include "core/Aabb.h"
 #include "core/Rig.h"
-#include "core/Sdf.h"
-#include "core/SlangShape.h"
+#include "core/Shape.h"
 #include "core/Transform.h"
 
 #include <optional>
@@ -14,7 +13,7 @@
 
 // How a surface looks: glTF-style metallic-roughness. Textures are projected triplanar, one repeat
 // every textureScale meters, unless the primitive the surface belongs to carries its own UV (box,
-// cylinder and sphere: see SurfaceUv in core/Sdf.h), which is then used instead. A base color texture, when set, is multiplied by baseColor. An ORM
+// cylinder and sphere: see SurfaceUv in shaders/sdf/core.slang), which is then used instead. A base color texture, when set, is multiplied by baseColor. An ORM
 // texture (R occlusion, G roughness, B metalness) multiplies roughness and metallic, and its
 // occlusion darkens the ambient light. A normal map perturbs the shading normal.
 struct Material {
@@ -31,18 +30,16 @@ struct Material {
 
 static constexpr uint32_t kMaxMaterials = 256;  // material IDs are 8-bit
 
+// What an Object shows: a shape, the values of its Params, and a material per slot. The update function may change
+// the values, which takes effect the next frame without a compile.
 struct ShapeComponent {
-    // The shape built in C++. For a shape from a file, a unit box that stands in for it where the CPU still asks
-    // for a shape; its bounds come from the GPU (SceneGpu::WorldBounds).
     Shape shape;
+    ShapeParams params;               // a value for every field of the shape's Params but its Bones
+    BoneBindings bones;               // the joint of the Object's rig that each Bone field follows
     std::vector<uint32_t> materials;  // material ID per material slot of the shape
-    uint32_t index = 0;               // index into Scene::shapes, or into Scene::files for a shape from a file; set by Scene::Add
-    // For a shape written in Slang (core/SlangShape.h): its file, the values of its Params, and the joints its
-    // Bone fields follow in the Object's rig. The update function may change the values, which takes effect the
-    // next frame without a compile.
-    std::optional<SlangShape> file;
-    ShapeParams params;
-    BoneBindings bones;
+    uint32_t index = 0;               // index into Scene::shapes, set by Scene::Add
+
+    ShapeComponent(Shape shape, ShapeParams params = {}) : shape(std::move(shape)), params(std::move(params)) {}
 
     // The Bone field of the shape's Params follows the joint of this name in the Object's rig.
     void Bind(std::string field, std::string joint) { bones[std::move(field)] = std::move(joint); }
@@ -75,11 +72,10 @@ struct Collider {
 
 struct Object {
     Object() = default;
-    // An Object showing shape, with a material ID per material slot of the shape. Place it with At.
-    Object(std::string name, Shape shape, std::vector<uint32_t> materials = {});
-    // An Object showing a shape written in Slang, with the values of its Params. The running program compiles it
-    // again when the file changes.
-    Object(std::string name, const SlangShape& file, std::vector<uint32_t> materials = {}, ShapeParams params = {});
+    // An Object showing shape, with a material ID per material slot of the shape. Place it with At. A Shape alone
+    // will do for one without Params; with them, {shape, {{"radius", 0.5f}}}, or one of the Shapes:: of
+    // content/shapes/Shapes.h. The running program compiles the shape again when its file changes.
+    Object(std::string name, ShapeComponent shape, std::vector<uint32_t> materials = {});
 
     // A copy at position, turned yawDegrees about +Y. Copies share the shape, so build an Object
     // once and place it many times.
@@ -91,7 +87,8 @@ struct Object {
     std::optional<ShapeComponent> shape;
     std::optional<LightComponent> light;  // directional lights shine along the Object's -Z
     std::optional<CameraComponent> camera;  // looks along the Object's -Z
-    // The shape's bone parts (Sdf::BoneTransform) follow this rig's clip. Set it before Scene::Add. Needs movable.
+    // The shape's bone parts follow this rig's clip: the Bone fields of its Params are bound to the rig's joints
+    // (ShapeComponent::Bind). Needs movable.
     std::optional<Rig> rig;
     // Moves at run time: left out of baked data (sun visibility), so its shadow is traced live.
     bool movable = false;
@@ -115,17 +112,14 @@ struct Environment {
 
 class Scene {
 public:
-    // The placed shapes: one per distinct Shape built in C++, however many Objects use it, and one per shape file,
-    // whatever the values its Objects give it. Filled by Add.
+    // The placed shapes: one per shape file, however many Objects show it and whatever values they give it.
+    // Filled by Add.
     std::vector<Shape> shapes;
-    std::vector<SlangShape> files;
     std::vector<Material> materials;
     std::vector<Object> objects;
     Environment environment;
 
     uint32_t AddMaterial(Material material);
-    // Placing the same Shape (or a copy of it) again reuses its entry in shapes, so keep a shape in
-    // a variable to place it many times.
     uint32_t Add(Object object);
 
     // Shorthands for the common cases.
@@ -136,17 +130,12 @@ public:
     // World transform of every Object, in Object order.
     std::vector<Transform> WorldTransforms() const;
 
-    // World-space box around the shape of an Object built in C++, given its world transform. For a rigged Object it
-    // holds every pose of the rig's current clip. A shape file's box comes from the GPU (SceneGpu::WorldBounds).
-    Aabb WorldBounds(const Object& object, const Transform& world) const;
-
     // Empty when the Scene is consistent; otherwise one line per problem.
     std::vector<std::string> Validate() const;
 
-    // The shape of an Object's component as the scene module numbers them: the shapes built in C++, then the files.
-    uint32_t ShapeIndex(const ShapeComponent& component) const { return component.file ? (uint32_t)shapes.size() + component.index : component.index; }
-    // The Slang modules of the shape files: each file and the files it imports from its folder (CollectShapeModules).
-    std::vector<ShapeModule> ShapeModules() const { return CollectShapeModules(files); }
+    // The Slang modules of the shapes: each file and the files it imports, from its folder or the shape library
+    // (CollectShapeModules).
+    std::vector<ShapeModule> ShapeModules() const { return CollectShapeModules(shapes, {ShapeLibraryFolder()}); }
     // Reads every shape file again. Throws ShapeError when one cannot be read.
     void ReloadFiles();
 

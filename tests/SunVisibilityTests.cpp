@@ -1,5 +1,5 @@
-#include "Hall.h"
 #include "core/SunVisibility.h"
+#include "shapes/Shapes.h"
 
 #include <doctest/doctest.h>
 
@@ -10,7 +10,7 @@ namespace {
 Scene TwoBoxes() {
     Scene scene;
     scene.AddMaterial({});
-    Object box("Box", Sdf::Box(1, 1, 1), {0});
+    Object box("Box", Shapes::Box(1, 1, 1), {0});
     scene.Add(box.At({0, 0.5f, 0}));
     scene.Add(box.At({4, 0.5f, 0}));
     return scene;
@@ -18,24 +18,16 @@ Scene TwoBoxes() {
 
 }  // namespace
 
-TEST_CASE("the sun visibility grid covers the static Objects with a voxel to spare") {
-    Scene scene = TwoBoxes();
-    Aabb bounds = StaticBounds(scene);
-    CHECK(bounds.min.x == doctest::Approx(-0.5f));
-    CHECK(bounds.max.x == doctest::Approx(4.5f));
-
+TEST_CASE("the sun visibility grid covers its bounds with a voxel to spare") {
+    Aabb bounds = {{-0.5f, 0, -0.5f}, {4.5f, 1, 0.5f}};
     SunVisibilityGrid grid = SunVisibilityGridFor(bounds, 0.1f);
     CHECK(grid.origin.x == doctest::Approx(-0.6f));
     CHECK(grid.size.x == 52);  // 5.2 m
     CHECK(grid.size.y == 12);
     CHECK(grid.origin.x + grid.size.x * grid.voxelSize >= bounds.max.x + 0.1f - 1e-5f);
-
-    // A movable Object is not in the bake.
-    scene.objects[1].movable = true;
-    CHECK(StaticBounds(scene).max.x == doctest::Approx(0.5f));
 }
 
-TEST_CASE("the sun visibility key follows static Objects and the sun, not movable ones") {
+TEST_CASE("the sun visibility key follows static Objects, their values and the sun, not movable ones") {
     Scene scene = TwoBoxes();
     float3 sun = Normalize(float3{0.3f, 1, 0.2f});
     uint64_t key = SunVisibilityKey(scene, sun, 0.025f);
@@ -46,6 +38,9 @@ TEST_CASE("the sun visibility key follows static Objects and the sun, not movabl
     Scene moved = TwoBoxes();
     moved.objects[1].local.position.x += 0.01f;
     CHECK(key != SunVisibilityKey(moved, sun, 0.025f));
+    Scene rounded = TwoBoxes();
+    rounded.objects[1].shape->params["rounding"] = 0.1f;
+    CHECK(key != SunVisibilityKey(rounded, sun, 0.025f));
 
     // Moving a movable Object does not invalidate the bake.
     Scene withMovable = TwoBoxes();
@@ -88,12 +83,4 @@ TEST_CASE("sun visibility files round-trip and reject other bakes") {
     CHECK(!ReadSunVisibility(path, 42, read, error));
     CHECK(error == "truncated");
     std::filesystem::remove(path);
-}
-
-TEST_CASE("the hall's sun visibility grid fits a 3D texture") {
-    SunVisibilityGrid grid = SunVisibilityGridFor(StaticBounds(BuildHall()), kSunVisibilityVoxelSize);
-    CHECK(grid.size.x <= 2048);
-    CHECK(grid.size.y <= 2048);
-    CHECK(grid.size.z <= 2048);
-    MESSAGE("hall sun visibility grid: " << grid.size.x << " x " << grid.size.y << " x " << grid.size.z);
 }

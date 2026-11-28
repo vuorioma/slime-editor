@@ -1,5 +1,7 @@
 #include "core/Rig.h"
 
+#include "core/Aabb.h"
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -15,8 +17,6 @@
 namespace {
 
 constexpr float kScaleTolerance = 1e-3f;  // exporters leave scales a few ulps off 1
-constexpr float kBoundsSampleRate = 30.0f;  // poses per second that ClipBounds samples
-constexpr float kBoundsMargin = 0.02f;      // meters, for the motion between its samples
 
 [[noreturn]] void Fail(const std::filesystem::path& path, const std::string& problem) {
     throw std::runtime_error(std::format("{}: {}", path.string(), problem));
@@ -231,12 +231,4 @@ std::vector<Transform> SamplePose(const RigAsset& asset, uint32_t clipIndex, flo
     std::vector<Transform> rest = skeleton.RestWorld();
     for (size_t i = 0; i < pose.size(); ++i) pose[i] = pose[i] * rest[i].Inverse();
     return pose;
-}
-
-Aabb ClipBounds(const Shape& shape, const RigAsset& asset, uint32_t clip) {
-    float duration = asset.clips[clip].duration;
-    uint32_t steps = (uint32_t)std::ceil(duration * kBoundsSampleRate);
-    Aabb bounds = shape.Bounds(SamplePose(asset, clip, 0));
-    for (uint32_t i = 1; i <= steps; ++i) bounds = bounds.Union(shape.Bounds(SamplePose(asset, clip, duration * (float)i / (float)steps)));
-    return bounds.Expand(kBoundsMargin);
 }

@@ -9,6 +9,8 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 - `rig`: a mannequin whose parts follow the bones of a glTF rig (`Armature.glb`), playing its clip on two Objects.
 - `rawmath`: a wall of blobs written with their own math, to compare the ways of getting their normals (`--kind library|raw|autodiff`).
 - `gallery`: every primitive, modifier, operation and profile (extrusions and revolutions), each on its own station on a concrete floor.
+- `city`: a downtown of box buildings, all one shape with a side, a height and a kind.
+- `materials`: a grid of cubes, one per texture set and variant.
 
 ## Adding one
 
@@ -20,7 +22,7 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
    int main(int argc, char** argv) {
        Scene scene;
        uint32_t grass = scene.AddMaterial({.name = "Grass", .baseColor = {0.2f, 0.5f, 0.1f}});
-       Object ground("Ground", Sdf::Box(20, 1, 20), {grass});
+       Object ground("Ground", Shapes::Box({20, 1, 20}), {grass});
        scene.Add(ground.At({0, -0.5f, 0}));
        scene.AddCamera({0, 1.6f, 5}, {0, 0, 0});
        return RunApp(argc, argv, scene, {.title = "Garden"}, [](Frame& frame) {
@@ -32,6 +34,9 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 
 2. Add `add_example(garden)` to `examples/CMakeLists.txt`.
 3. Build with `scripts\build.cmd release garden` and run `build\release\bin\garden.exe`.
+
+An example's own shapes are `.slang` files in a `shapes/` folder beside its `main.cpp`, loaded with
+`Shape::Load(ENGINE_ROOT_DIR "/examples/garden/shapes/pond.slang")`; see `Slang.md` for what such a file holds.
 
 Every example takes the same command-line options (`--size`, `--vsync`, `--frames`, ...), listed
 in `src/Engine.h`.

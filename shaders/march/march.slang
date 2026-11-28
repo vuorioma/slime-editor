@@ -46,8 +46,8 @@ Pose objectPose(GpuObject o) {
     if (o.poseOffset != kInvalidIndex) {
         pose.buffer = g_frame.posesIndex;
         pose.offset = o.poseOffset;
-        pose.previousOffset = o.previousPoseOffset;
-        pose.restOffset = o.restPoseOffset;
+        pose.previousOffset = o.poseOffset + o.jointCount;
+        pose.restOffset = o.poseOffset + 2 * o.jointCount;
     }
     if (o.paramsOffset != kInvalidIndex) {
         pose.params = g_frame.paramsIndex;
@@ -560,7 +560,8 @@ MaterialSet surfaceMaterials(GpuObject o, float3 local, out SurfaceUv uv, out fl
     mapMaterial(o.shape, local, objectPose(o), slots, uv, motion);
     StructuredBuffer<uint> table = ResourceDescriptorHeap[g_frame.objectMaterialsIndex];
     MaterialSet ids = MaterialSet.empty();
-    for (uint i = 0; i < slots.count; ++i) ids.add(table[o.materialsOffset + slots.ids[i]], slots.weights[i]);
+    // A slot the Object gives no material shows its last one.
+    for (uint i = 0; i < slots.count; ++i) ids.add(table[o.materialsOffset + min(slots.ids[i], o.materialCount - 1)], slots.weights[i]);
     ids.normalize();
     return ids;
 }

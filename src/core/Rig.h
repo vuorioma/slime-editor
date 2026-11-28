@@ -1,17 +1,18 @@
 #pragma once
 
 // Rigs: a skeleton and its animation clips, loaded from a glTF file, and the component that plays one clip on
-// an Object. A rigged Object's shape assigns parts to bones with Sdf::BoneTransform (core/Sdf.h); each frame the
-// clip is sampled into a pose, one Transform per joint: the joint's displacement from the rest pose, which is
-// what moves its parts. See docs/rigged-objects.md.
+// an Object. A rigged Object's shape has Bone fields in its Params, which the Object binds to joints by name
+// (ShapeComponent::Bind), and its parts follow them (bonePoint in shaders/sdf/modifiers.slang). Each frame the clip
+// is sampled into a pose, one Transform per joint: the joint's displacement from the rest pose, which is what
+// moves its parts. See docs/rigged-objects.md.
 
-#include "core/Aabb.h"
-#include "core/Sdf.h"
+#include "core/Math.h"
 #include "core/Transform.h"
 
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,7 +27,7 @@ struct Joint {
 struct Skeleton {
     std::vector<Joint> joints;
 
-    // The index of the joint with this name: the bone index of Sdf::BoneTransform.
+    // The index of the joint with this name.
     std::optional<uint32_t> Find(std::string_view name) const;
     // Each joint's rest pose in object space, where a rigged shape's parts are authored.
     std::vector<Transform> RestWorld() const;
@@ -68,8 +69,8 @@ RigAsset LoadRigGltf(const std::filesystem::path& path);
 // worldPose * inverse(worldRest). At rest every joint's is the identity.
 std::vector<Transform> SamplePose(const RigAsset& asset, uint32_t clip, float time);
 
-// A box around shape in every pose of the clip, from poses sampled along it, with a small margin.
-Aabb ClipBounds(const Shape& shape, const RigAsset& asset, uint32_t clip);
+// A rig's pose: per joint, its displacement from the rest pose (SamplePose).
+using Pose = std::span<const Transform>;
 
 // The rig component of an Object: which clip of an asset its shape follows, and where in it. The game loop owns
 // the clock: it advances time each frame (and wraps it by the clip's duration), and the engine samples the
@@ -77,6 +78,5 @@ Aabb ClipBounds(const Shape& shape, const RigAsset& asset, uint32_t clip);
 struct Rig {
     const RigAsset* asset = nullptr;
     uint32_t clip = 0;
-    float time = 0;               // seconds into the clip
-    std::vector<Aabb> clipBounds;  // per clip, around the Object's shape; set by Scene::Add
+    float time = 0;  // seconds into the clip
 };

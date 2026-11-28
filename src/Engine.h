@@ -9,7 +9,7 @@
 #include "core/Camera.h"
 #include "core/Rig.h"
 #include "core/Scene.h"
-#include "core/SlangShape.h"
+#include "core/Shape.h"
 
 #include <functional>
 #include <string>
@@ -30,9 +30,9 @@ struct Frame {
     const InputState& previousInput;
     // The running scene. After update, the engine reads every movable Object again: where it is, and for a rigged
     // one its rig's clip and time, so update moves the Object by its transform and plays a clip by advancing its
-    // time. It also reads the values of the Params of every shape from a file (ShapeComponent::params), which show
-    // the next frame, and every Object's colliders. Nothing else changed here reaches the frame: the other shapes,
-    // the materials and the static Objects' places are fixed.
+    // time. It also reads the values of every shape's Params (ShapeComponent::params), which show the next frame,
+    // and every Object's colliders. Nothing else changed here reaches the frame: the materials and the static
+    // Objects' places are fixed.
     Scene& scene;
 
     // Keys by scan code (ScanCode::W and so on), so they sit in the same place on every layout.
@@ -44,7 +44,7 @@ using UpdateFunction = std::function<void(Frame&)>;
 
 // Runs scene in a window until it is closed, calling update once per frame. The mouse starts captured: Escape releases it, and Escape again captures it,
 // and returns the process exit code. update reaches the running copy of the scene through Frame::scene. Shapes
-// written in Slang (Object's SlangShape constructor) follow their files: a saved change compiles in the
+// follow their .slang files: a saved change compiles in the
 // background and shows once it is done, while an error is shown on screen and leaves the shape as it was. The
 // baked sun and ambient occlusion of a static Object stay as they were until the next start.
 // The player moves the camera each frame: F1 Source movement (the default), F2 third person, F3 free fly.

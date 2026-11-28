@@ -1,12 +1,13 @@
 #pragma once
 
-// Shapes written in Slang (see Slang.md). A shape is one .slang file that declares a struct with Params, bounds
-// and eval (IShape in shaders/sdf/core.slang). C++ names the file, places Objects that show it, gives each slot its
-// material and sets the values of Params per Object. Nothing here evaluates a shape: that only happens on the GPU.
+// Shapes: what an Object looks like. A shape is written in Slang (see Slang.md): one .slang file that declares a
+// struct with Params, bounds and eval (IShape in shaders/sdf/core.slang). C++ names the file, places Objects that
+// show it, gives each slot its material and sets the values of Params per Object. Nothing here evaluates a shape:
+// that only happens on the GPU.
 //
-// The parts shared with the tests, which need no compiler: the file and the files it imports (ShapeModule), the
-// values of an Object's Params and how they are packed for the params buffer (ShapeLayout, which Slang reflection
-// fills in: ShaderCompiler::ReflectShape).
+// This is the part that needs no compiler: the file and the files it imports (ShapeModule), the values of an
+// Object's Params and how they are packed for the params buffer (ShapeLayout, which Slang reflection fills in:
+// ShaderCompiler::ReflectShape).
 
 #include "core/Math.h"
 
@@ -51,12 +52,12 @@ using ShapeParams = std::map<std::string, ParamValue, std::less<>>;
 using BoneBindings = std::map<std::string, std::string, std::less<>>;
 
 // A shape's file, with its text as it was read. Copies share it.
-class SlangShape {
+class Shape {
 public:
     // Throws ShapeError when the file cannot be read.
-    static SlangShape Load(const std::string& path);
+    static Shape Load(const std::string& path);
     // A shape from text; path is what errors call it and where its imports are looked for.
-    static SlangShape FromSource(std::string path, std::string source);
+    static Shape FromSource(std::string path, std::string source);
 
     const std::string& Path() const { return m_file->path; }
     const std::string& Source() const { return m_file->source; }
@@ -79,10 +80,13 @@ struct ShapeModule {
 };
 
 // The modules files need, each after the ones it imports: the files themselves and, read from disk, the files they
-// import from their own folders (import pointed_arch; beside the importing file is pointed_arch.slang). Imports
-// found nowhere there are the engine's (import sdf;). Throws ShapeError when two files share a module name or a
-// file imports itself through others.
-std::vector<ShapeModule> CollectShapeModules(const std::vector<SlangShape>& files);
+// import (import pointed_arch; is pointed_arch.slang beside the importing file, or else in one of libraryFolders).
+// Imports found in neither are the engine's (import sdf;). Throws ShapeError when two files share a module name or
+// a file imports itself through others.
+std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, const std::vector<std::string>& libraryFolders = {});
+
+// The folder of the shape library, content/shapes: its files can be imported from any shape file.
+const std::string& ShapeLibraryFolder();
 
 // One field of a shape's Params.
 struct ParamField {

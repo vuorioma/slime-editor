@@ -25,13 +25,13 @@ Scene BuildHall() {
     uint32_t bulbWarm = scene.AddMaterial(Materials::BulbWarm());
     uint32_t bulbCool = scene.AddMaterial(Materials::BulbCool());
 
-    Object floor("Floor", Sdf::Box(24, 1, 24), {floorTiles});
+    Object floor("Floor", Shapes::Box(24, 1, 24), {floorTiles});
     floor.colliders = {Collider::Box({24, 1, 24})};
     scene.Add(floor.At({0, -0.5f, 0}));
 
     // Outer walls, 3.25 m tall.
-    Object wallX("Wall", Sdf::Box(24.6f, 3.25f, 0.3f), {plaster});
-    Object wallZ("Wall", Sdf::Box(0.3f, 3.25f, 24), {plaster});
+    Object wallX("Wall", Shapes::Box(24.6f, 3.25f, 0.3f), {plaster});
+    Object wallZ("Wall", Shapes::Box(0.3f, 3.25f, 24), {plaster});
     scene.Add(wallX.At({0, 1.625f, -12.15f}));
     scene.Add(wallX.At({0, 1.625f, 12.15f}));
     scene.Add(wallZ.At({-12.15f, 1.625f, 0}));
@@ -42,31 +42,31 @@ Scene BuildHall() {
     scene.Add(partition);
 
     // Roof beams resting on the walls.
-    Object beam("Beam", Sdf::Box(24, 0.25f, 0.24f, 0.01f), {beamWood});
+    Object beam("Beam", Shapes::Box(24, 0.25f, 0.24f, 0.01f), {beamWood});
     for (float z : {-6.0f, 0.0f, 6.0f}) scene.Add(beam.At({0, 3.125f, z}));
 
     // Platforms, each a jump higher than the last; from the top one the partition is in reach.
     const std::pair<Object, float3> platforms[] = {
-        {Object("Platform", Sdf::Box(2, 0.4f, 2, 0.05f), {metalOrange}), {9.5f, 0.2f, -4}},
-        {Object("Platform", Sdf::Box(2, 0.9f, 2, 0.05f), {metalOrange}), {10.5f, 0.45f, -6.5f}},
-        {Object("Platform", Sdf::Box(2.4f, 1.4f, 1.6f, 0.05f), {metalOrange}), {8, 0.7f, -7.8f}},
-        {Object("Platform", Sdf::Box(2, 0.3f, 1.6f, 0.05f), {metalBlue}), {5, 1.8f, -7.8f}},
-        {Object("Platform", Sdf::Box(1.6f, 0.24f, 1.6f, 0.05f), {metalBlue}), {2, 2.4f, -9.5f}},
+        {Object("Platform", Shapes::Box(2, 0.4f, 2, 0.05f), {metalOrange}), {9.5f, 0.2f, -4}},
+        {Object("Platform", Shapes::Box(2, 0.9f, 2, 0.05f), {metalOrange}), {10.5f, 0.45f, -6.5f}},
+        {Object("Platform", Shapes::Box(2.4f, 1.4f, 1.6f, 0.05f), {metalOrange}), {8, 0.7f, -7.8f}},
+        {Object("Platform", Shapes::Box(2, 0.3f, 1.6f, 0.05f), {metalBlue}), {5, 1.8f, -7.8f}},
+        {Object("Platform", Shapes::Box(1.6f, 0.24f, 1.6f, 0.05f), {metalBlue}), {2, 2.4f, -9.5f}},
     };
     for (const auto& [platform, pos] : platforms) scene.Add(platform.At(pos));
 
     // Statue on a pedestal; crates and barrels by the east wall.
-    Object pedestal("Pedestal", Sdf::Box(0.8f, 0.8f, 0.8f, 0.02f), {concrete});
-    Object statue("Statue", Sdf::Sphere(0.45f), {marble});
+    Object pedestal("Pedestal", Shapes::Box(0.8f, 0.8f, 0.8f, 0.02f), {concrete});
+    Object statue("Statue", Shapes::Sphere(0.45f), {marble});
     scene.Add(pedestal.At({5.5f, 0.4f, 1.5f}));
     scene.Add(statue.At({5.5f, 1.25f, 1.5f}));
-    Shape crateShape = Shapes::Crate();
+    ShapeComponent crateShape = Shapes::Crate();
     Object crate("Crate", crateShape, {crateWood});
     Object darkCrate("Crate", crateShape, {crateDark});
     scene.Add(crate.At({11, 0.35f, 3}));
     scene.Add(darkCrate.At({10.15f, 0.35f, 2.55f}, 20));
     scene.Add(crate.At({10.9f, 1.05f, 3.1f}, -8));
-    Shape barrelShape = Shapes::Barrel();
+    ShapeComponent barrelShape = Shapes::Barrel();
     Object barrel("Barrel", barrelShape, {crateWood, iron});
     Object darkBarrel("Barrel", barrelShape, {crateDark, iron});
     scene.Add(darkBarrel.At({11.2f, 0, 4.4f}));
@@ -77,9 +77,9 @@ Scene BuildHall() {
     for (float3 pos : {float3{4, 0, -6}, float3{8, 0, -6}, float3{4, 0, 6}, float3{8, 0, 6}}) scene.Add(column.At(pos));
 
     // West hall: two dining sets, each a table with a chair on every side and a lamp above.
-    Object table("Table", Shapes::Table(), {tableWood});
+    Object table("Table", Shapes::DiningTable(), {tableWood});
     Object chair("Chair", Shapes::Chair(), {darkWood});
-    Object ball("Ball", Sdf::Sphere(0.08f), {redPaint});
+    Object ball("Ball", Shapes::Sphere(0.08f), {redPaint});
     Object hangingLamp("HangingLamp", Shapes::HangingLamp(0.75f), {cord, bulbWarm});
     for (float z : {-6.0f, 6.0f}) {
         float3 center = {-5, 0, z};
@@ -112,7 +112,7 @@ Scene BuildHall() {
     scene.AddPointLight({-12 + Shapes::kWallLightBulbOffset, 2, 0}, {2.0f, 1.6f, 1.1f}, 5, Shapes::kWallLightBulbRadius);
 
     // East hall lamp posts.
-    Shape lampPost = Shapes::LampPost();
+    ShapeComponent lampPost = Shapes::LampPost();
     Object warmPost("LampPost", lampPost, {metalDark, bulbWarm});
     Object coolPost("LampPost", lampPost, {metalDark, bulbCool});
     struct Post {

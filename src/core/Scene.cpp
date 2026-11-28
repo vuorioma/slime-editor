@@ -4,27 +4,9 @@
 #include <format>
 #include <unordered_map>
 
-namespace {
-
-// The boxes a rigged Object is placed with, one per clip, so a frame's bounds need no work.
-void FitClipBounds(Object& object) {
-    if (!object.shape || !object.rig || !object.rig->asset) return;
-    object.rig->clipBounds.clear();
-    for (uint32_t clip = 0; clip < object.rig->asset->clips.size(); ++clip)
-        object.rig->clipBounds.push_back(ClipBounds(object.shape->shape, *object.rig->asset, clip));
-}
-
-}  // namespace
-
 uint32_t Scene::IndexOf(const ShapeComponent& component) {
-    if (component.file) {
-        for (uint32_t i = 0; i < files.size(); ++i)
-            if (files[i].Path() == component.file->Path()) return i;
-        files.push_back(*component.file);
-        return (uint32_t)files.size() - 1;
-    }
     for (uint32_t i = 0; i < shapes.size(); ++i)
-        if (shapes[i].Id() == component.shape.Id()) return i;
+        if (shapes[i].Path() == component.shape.Path()) return i;
     shapes.push_back(component.shape);
     return (uint32_t)shapes.size() - 1;
 }
@@ -34,11 +16,9 @@ uint32_t Scene::AddMaterial(Material material) {
     return (uint32_t)materials.size() - 1;
 }
 
-Object::Object(std::string name, Shape shape, std::vector<uint32_t> materials)
-    : name(std::move(name)), shape(ShapeComponent{std::move(shape), std::move(materials)}) {}
-
-Object::Object(std::string name, const SlangShape& file, std::vector<uint32_t> materials, ShapeParams params)
-    : name(std::move(name)), shape(ShapeComponent{Sdf::Box(1, 1, 1), std::move(materials), 0, file, std::move(params)}) {}
+Object::Object(std::string name, ShapeComponent component, std::vector<uint32_t> materials) : name(std::move(name)), shape(std::move(component)) {
+    shape->materials = std::move(materials);
+}
 
 Object Object::At(float3 position, float yawDegrees) const {
     Object placed = *this;
@@ -47,7 +27,6 @@ Object Object::At(float3 position, float yawDegrees) const {
 }
 
 uint32_t Scene::Add(Object object) {
-    FitClipBounds(object);
     objects.push_back(std::move(object));
     uint32_t index = (uint32_t)objects.size() - 1;
     if (objects[index].shape) objects[index].shape->index = IndexOf(*objects[index].shape);
@@ -92,13 +71,6 @@ std::vector<Transform> Scene::WorldTransforms() const {
     return world;
 }
 
-Aabb Scene::WorldBounds(const Object& object, const Transform& world) const {
-    if (!object.shape) return {world.position, world.position};
-    const Aabb& local = object.rig && object.rig->clip < object.rig->clipBounds.size() ? object.rig->clipBounds[object.rig->clip]
-                                                                                     : object.shape->shape.Bounds();
-    return local.Scale(world.scale).Rotate(world.rotation).Translate(world.position);
-}
-
 std::vector<std::string> Scene::Validate() const {
     std::vector<std::string> problems;
     if (materials.size() > kMaxMaterials) problems.push_back(std::format("{} materials, at most {}", materials.size(), kMaxMaterials));
@@ -114,31 +86,26 @@ std::vector<std::string> Scene::Validate() const {
             if (!rig.asset) problems.push_back(std::format("object {} ({}) has a rig without an asset", i, object.name));
             else if (rig.clip >= rig.asset->clips.size())
                 problems.push_back(std::format("object {} ({}) plays missing clip {}", i, object.name, rig.clip));
-            else if (object.shape && rig.clipBounds.size() != rig.asset->clips.size())
-                problems.push_back(std::format("object {} ({}) got its rig after Scene::Add; set it before", i, object.name));
         }
         if (!object.shape) continue;
-        std::vector<uint32_t> bones = object.shape->shape.Bones();
-        if (!bones.empty() && !object.rig) problems.push_back(std::format("object {} ({}) has bone parts but no rig", i, object.name));
-        if (!bones.empty() && object.rig && object.rig->asset && bones.back() >= object.rig->asset->skeleton.joints.size())
-            problems.push_back(std::format("object {} ({}) uses missing bone {}", i, object.name, bones.back()));
-        if (object.shape->index >= (object.shape->file ? files.size() : shapes.size())) {
+        if (!object.shape->bones.empty() && !object.rig)
+            problems.push_back(std::format("object {} ({}) binds bones but has no rig", i, object.name));
+        if (object.shape->index >= shapes.size()) {
             problems.push_back(std::format("object {} ({}) uses missing shape {}", i, object.name, object.shape->index));
             continue;
         }
         if (!object.visible) continue;  // an invisible Object is never drawn, so it needs no materials
-        for (uint32_t slot : object.shape->shape.Slots()) {
-            if (slot >= object.shape->materials.size())
-                problems.push_back(std::format("object {} ({}) has no material for slot {}", i, object.name, slot));
-            else if (object.shape->materials[slot] >= materials.size())
-                problems.push_back(std::format("object {} ({}) uses missing material {}", i, object.name, object.shape->materials[slot]));
-        }
+        // Which slots a shape paints with is in its code: the scene only knows that it needs one material at least,
+        // and a slot past the Object's list shows its last material.
+        if (object.shape->materials.empty()) problems.push_back(std::format("object {} ({}) has no materials", i, object.name));
+        for (uint32_t material : object.shape->materials)
+            if (material >= materials.size()) problems.push_back(std::format("object {} ({}) uses missing material {}", i, object.name, material));
     }
     return problems;
 }
 
 void Scene::ReloadFiles() {
-    for (SlangShape& file : files) file = SlangShape::Load(file.Path());
+    for (Shape& shape : shapes) shape = Shape::Load(shape.Path());
     for (Object& object : objects)
-        if (object.shape && object.shape->file) object.shape->file = files[object.shape->index];
+        if (object.shape) object.shape->shape = shapes[object.shape->index];
 }

@@ -15,37 +15,36 @@ int main(int argc, char** argv) {
     uint32_t darkMetal = scene.AddMaterial({.name = "Dark metal", .baseColor = {0.1f, 0.1f, 0.11f}, .metallic = 1, .roughness = 0.5f});
     uint32_t bulb = scene.AddMaterial({.name = "Bulb", .baseColor = {1, 1, 1}, .emissive = {8, 6.5f, 4.5f}});
 
-    // Objects: a shape built from primitives, with its materials. Declare one, then add it to the
-    // scene where it goes; add the same Object again to place it many times.
-    Object floor("Floor", Sdf::Box(20, 1, 20), {stone});
+    // Objects: a shape with its materials. A shape is a .slang file; Shapes:: names the ones of the library in
+    // content/shapes/ and gives their parameters values. Declare an Object, then add it to the scene where it
+    // goes; add the same Object again to place it many times.
+    Object floor("Floor", Shapes::Box({20, 1, 20}), {stone});
     floor.colliders = {Collider::Box({20, 1, 20})};
     scene.Add(floor.At({0, -0.5f, 0}));
 
-    // A stone sphere melted into a red rounded box: a shape written in Slang, with the values of its Params. Slot
-    // numbers pick from the materials list when it is placed. Movable, as update changes its shape every frame
-    // (see below).
-    Object blob("Blob", SlangShape::Load(ENGINE_ROOT_DIR "/content/shapes/blob.slang"), {red, stone}, {{"radius", 0.6f}, {"blend", 0.2f}});
+    // A stone sphere melted into a red rounded box. Slot numbers pick from the materials list when it is placed.
+    // Movable, as update changes its shape every frame (see below).
+    Object blob("Blob", Shapes::Blob(0.6f, 0.2f), {red, stone});
     blob.movable = true;
     uint32_t blobObject = scene.Add(blob.At({-1.5f, 0, 0}));
 
-    // A torus standing on its edge.
-    Object ring("Ring", Sdf::Torus(0.6f, 0.15f).RotateX(90).Move(0, 0.75f, 0), {gold});
-    scene.Add(ring.At({1.5f, 0, 0}));
+    // A torus standing on its edge: an Object's transform turns it as well as places it.
+    Object ring("Ring", Shapes::Torus(0.6f, 0.15f), {gold});
+    ring.local = {{1.5f, 0.75f, 0}, AxisAngle({1, 0, 0}, Radians(90)), 1.0f};
+    scene.Add(ring);
 
-    // Shapes from the library in content/shapes/Shapes.h.
     Object column("Column", Shapes::FlutedColumn(0.3f, 3), {stone});
     Object lampPost("LampPost", Shapes::LampPost(), {darkMetal, bulb});
     scene.Add(column.At({0, 0, -2.5f}));
     scene.Add(lampPost.At({2.5f, 0, -2}));
     scene.AddPointLight({2.5f, Shapes::kLampPostBulbHeight, -2}, {2.2f, 1.6f, 1.0f}, 6, Shapes::kLampPostBulbRadius);
 
-    // Another shape written in Slang (core/SlangShape.h). Edit and save the file while this runs, and the table changes.
-    Object table("Table", SlangShape::Load(ENGINE_ROOT_DIR "/content/shapes/table.slang"), {red, darkMetal});
+    // Edit and save content/shapes/table.slang while this runs, and the table changes.
+    Object table("Table", Shapes::Table(), {red, darkMetal});
     scene.Add(table.At({-2.5f, 0, -2}, 20));
 
     scene.AddCamera({0, 1.6f, 6}, {0, 0.8f, 0});
 
-    
     // The game loop: runs once per frame, before the frame is drawn.
     bool orbiting = false;
     float angle = 0;
@@ -57,7 +56,7 @@ int main(int argc, char** argv) {
             frame.camera.yaw = angle;  // keeps the origin straight ahead
             frame.camera.pitch = Radians(-12);
         }
-        // The ball breathes. radius is read from the params buffer, so this needs no compile.
+        // The ball breathes. The values of a shape's Params are read from a buffer, so this needs no compile.
         frame.scene.objects[blobObject].shape->params["radius"] = 0.6f + 0.15f * std::sin(2 * frame.time);
     };
 

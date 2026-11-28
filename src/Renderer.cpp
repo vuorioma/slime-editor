@@ -1,7 +1,7 @@
 #include "Renderer.h"
 
 #include "common/Shared.h"
-#include "core/SdfCodegen.h"
+#include "core/SceneModule.h"
 
 #include <imgui.h>
 
@@ -32,15 +32,15 @@ ShaderCompiler::Modules FileModules(const Scene& scene) {
 // when a file holds no shape, or the values an Object gives do not fit its shape's Params.
 std::vector<ShapeLayout> ReflectLayouts(slang::ISession* session, const Scene& scene) {
     std::vector<ShapeLayout> layouts;
-    for (const SlangShape& file : scene.files) layouts.push_back(ShaderCompiler::ReflectShape(session, file.Module()));
+    for (const Shape& shape : scene.shapes) layouts.push_back(ShaderCompiler::ReflectShape(session, shape.Module()));
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
-        if (!object.shape || !object.shape->file) continue;
+        if (!object.shape) continue;
         try {
             PackParams(layouts[object.shape->index], object.shape->params, object.shape->bones,
                        object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
         } catch (const ShapeError& error) {
-            throw ShaderError(std::format("{}: object {} ({}): {}", object.shape->file->Path(), i, object.name, error.what()));
+            throw ShaderError(std::format("{}: object {} ({}): {}", object.shape->shape.Path(), i, object.name, error.what()));
         }
     }
     return layouts;
@@ -89,7 +89,7 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress) {
         ShaderCompiler::Modules files = FileModules(scene);
         for (const ShaderCompiler::Module& file : files) compiler.AddSourceModule(file.name, file.source, file.path);
         layouts = compiler.ReflectScene([&](slang::ISession* session) { return ReflectLayouts(session, scene); });
-        compiler.AddSourceModule("scene", GenerateSceneModule(scene.shapes, layouts));
+        compiler.AddSourceModule("scene", GenerateSceneModule(layouts));
     } catch (const std::exception& error) {
         Fatal("%s", error.what());
     }
@@ -113,7 +113,7 @@ void Renderer::ReloadShapes(const Scene& scene) {
     // Runs on the compile's thread, with a session that holds the files' modules.
     auto generate = [scene, layouts = reload.layouts](slang::ISession* session) {
         *layouts = ReflectLayouts(session, scene);
-        return ShaderCompiler::Modules{{"scene", GenerateSceneModule(scene.shapes, *layouts), {}}};
+        return ShaderCompiler::Modules{{"scene", GenerateSceneModule(*layouts), {}}};
     };
     // Every pass that the scene module is compiled into.
     m_pipelines.StartRebuild(FileModules(scene), generate, {"march/march", "accel/bounds"});
@@ -708,7 +708,8 @@ void Renderer::DrawStatsWindow() {
 void Renderer::WriteCapture() {
     const D3D12_SUBRESOURCE_FOOTPRINT& footprint = m_captureFootprint.Footprint;
     uint8_t* data = nullptr;
-    D3D12_RANGE range = {0, (SIZE_T)footprint.RowPitch * footprint.Height};
+    // The last row is not padded to the row pitch.
+    D3D12_RANGE range = {0, (SIZE_T)footprint.RowPitch * (footprint.Height - 1) + (SIZE_T)footprint.Width * 4};
     CHECK_HR(m_captureReadback->Map(0, &range, (void**)&data));
 
     // Bottom-up BGR rows, each padded to 4 bytes.

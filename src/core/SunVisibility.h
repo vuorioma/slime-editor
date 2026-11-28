@@ -33,11 +33,8 @@ SunVisibilityGrid SunVisibilityGridFor(const Aabb& bounds, float voxelSize);
 // The same with voxelSize, or with the finest larger voxels whose grid takes at most maxBytes.
 SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, uint64_t maxBytes);
 
-// The box around the static Objects' shapes, those with finite bounds; empty (min > max) for none.
-Aabb StaticBounds(const Scene& scene);
-
-// Identifies a bake: the static Objects (their shapes, by generated code, and world transforms), the
-// sun direction, the voxel size and kSunVisibilityVersion.
+// Identifies a bake: the static Objects (their shapes, by the text of the shape files and what they import, the
+// values of their Params and their world transforms), the sun direction, the voxel size and kSunVisibilityVersion.
 uint64_t SunVisibilityKey(const Scene& scene, float3 sunDirection, float voxelSize);
 
 struct SunVisibility {

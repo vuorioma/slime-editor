@@ -1,5 +1,6 @@
 #include "core/Rig.h"
 #include "core/Scene.h"
+#include "shapes/Shapes.h"
 
 #include <doctest/doctest.h>
 
@@ -13,13 +14,6 @@ const RigAsset& Armature() {
 }
 
 bool Near(float3 a, float3 b, float tolerance) { return Length(a - b) <= tolerance; }
-
-// A pose of joints joints at rest, but for one.
-std::vector<Transform> PoseWith(size_t joints, size_t joint, Transform displacement) {
-    std::vector<Transform> pose(joints);
-    pose[joint] = displacement;
-    return pose;
-}
 
 }  // namespace
 
@@ -101,69 +95,12 @@ TEST_CASE("a sampled pose is each joint's rigid displacement from rest") {
     CHECK(Near(between, (a + b) * 0.5f, 1e-3f));
 }
 
-TEST_CASE("a bone part's distance and gradient follow a hand-computed rotation") {
-    // A box 0.4 long on +X of the origin, on bone 1 of 2.
-    Shape part = Sdf::BoneTransform(1, Sdf::Box(0.4f, 0.2f, 0.2f).Move(0.2f, 0, 0));
-    // At rest, with or without a pose that reaches the bone.
-    CHECK(part.Distance({0.9f, 0, 0}) == doctest::Approx(0.5f));
-    CHECK(part.Distance({0.9f, 0, 0}, std::vector<Transform>(1)) == doctest::Approx(0.5f));
-
-    // The bone turns 90 degrees about Z, which takes +X to +Y, and moves up 1: the box now runs from
-    // (0, 1, 0) to (0, 1.4, 0), 0.1 thick around that line.
-    std::vector<Transform> pose = PoseWith(2, 1, {{0, 1, 0}, AxisAngle({0, 0, 1}, Radians(90)), 1.0f});
-    CHECK(part.Distance({0, 1.9f, 0}, pose) == doctest::Approx(0.5f));
-    CHECK(part.Distance({0.6f, 1.2f, 0}, pose) == doctest::Approx(0.5f));
-    CHECK(part.Distance({0, 1.2f, 0}, pose) == doctest::Approx(-0.1f));
-    CHECK(part.Distance({0.9f, 0, 0}, pose) > 0.9f);  // no longer where it was at rest
-
-    SdfGradient above = part.Gradient({0, 1.9f, 0}, pose);
-    CHECK(above.distance == doctest::Approx(0.5f));
-    CHECK(Near(above.gradient, {0, 1, 0}, 1e-5f));
-    CHECK(Near(part.Gradient({0.6f, 1.2f, 0}, pose).gradient, {1, 0, 0}, 1e-5f));
-    CHECK(part.Sample({0, 1.9f, 0}, pose).distance == doctest::Approx(0.5f));
-
-    // The posed bounds are the rest bounds moved with the bone.
-    Aabb bounds = part.Bounds(pose);
-    CHECK(Near(bounds.min, {-0.1f, 1.0f, -0.1f}, 1e-5f));
-    CHECK(Near(bounds.max, {0.1f, 1.4f, 0.1f}, 1e-5f));
-    CHECK(Near(part.Bounds().max, {0.4f, 0.1f, 0.1f}, 1e-5f));
-}
-
-TEST_CASE("parts of two bones join smoothly and each keeps its own bone") {
-    Shape a = Sdf::BoneTransform(0, Sdf::Sphere(0.2f));
-    Shape b = Sdf::BoneTransform(1, Sdf::Sphere(0.2f).Move(1, 0, 0));
-    Shape both = a.SmoothUnion(b, 0.05f);
-    CHECK(both.Bones() == std::vector<uint32_t>{0, 1});
-    CHECK(Sdf::Sphere(1).Bones().empty());
-
-    std::vector<Transform> pose = PoseWith(2, 1, {{0, 2, 0}, {}, 1.0f});
-    CHECK(both.Distance({0.5f, 0, 0}, pose) == doctest::Approx(0.3f));     // the first sphere, still at the origin
-    CHECK(both.Distance({1, 2.5f, 0}, pose) == doctest::Approx(0.3f));     // the second, moved up 2
-    Aabb bounds = both.Bounds(pose);
-    CHECK(bounds.max.y >= 2.2f);
-    CHECK(bounds.min.y <= -0.2f);
-}
-
-TEST_CASE("a clip's bounds hold the shape in every pose") {
-    const RigAsset& asset = Armature();
-    uint32_t hand = *asset.skeleton.Find("mixamorig:LeftHand");
-    float3 at = asset.skeleton.RestWorld()[hand].position;
-    Shape shape = Sdf::BoneTransform(hand, Sdf::Sphere(0.05f).Move(at));
-    Aabb bounds = ClipBounds(shape, asset, 0);
-    for (int i = 0; i <= 200; ++i) {
-        std::vector<Transform> pose = SamplePose(asset, 0, asset.clips[0].duration * (float)i / 200.0f);
-        Aabb posed = shape.Bounds(pose);
-        CHECK(bounds.Contains(posed.min));
-        CHECK(bounds.Contains(posed.max));
-    }
-}
-
 TEST_CASE("a scene checks its rigged Objects") {
     const RigAsset& asset = Armature();
-    Shape shape = Sdf::BoneTransform(3, Sdf::Sphere(0.1f));
     auto problems = [&](auto change) {
         Scene scene;
-        Object object("Hero", shape, {scene.AddMaterial({})});
+        Object object("Hero", Shapes::Sphere(0.1f), {scene.AddMaterial({})});
+        object.shape->Bind("hips", "mixamorig:Hips");
         object.movable = true;
         object.rig = Rig{&asset, 0};
         change(object);
@@ -172,23 +109,7 @@ TEST_CASE("a scene checks its rigged Objects") {
     };
     CHECK(problems([](Object&) {}).empty());
     CHECK(problems([](Object& o) { o.movable = false; }).size() == 1);
-    CHECK(problems([](Object& o) { o.rig.reset(); }).size() == 1);
+    CHECK(problems([](Object& o) { o.rig.reset(); }).size() == 1);  // it binds a bone
     CHECK(problems([](Object& o) { o.rig->clip = 1; }).size() == 1);
     CHECK(problems([](Object& o) { o.rig->asset = nullptr; }).size() == 1);
-    CHECK(problems([&](Object& o) { o.shape->shape = Sdf::BoneTransform(65, Sdf::Sphere(0.1f)); }).size() == 1);
-
-    // A rigged Object's bounds are its clip's: they hold the moving shape, wherever the Object is.
-    Scene scene;
-    Object object("Hero", shape, {scene.AddMaterial({})});
-    object.movable = true;
-    object.rig = Rig{&asset, 0};
-    uint32_t index = scene.Add(object.At({10, 0, 0}));
-    const Object& added = scene.objects[index];
-    REQUIRE(added.rig->clipBounds.size() == 1);
-    Aabb world = scene.WorldBounds(added, added.local);
-    Aabb posed = shape.Bounds(SamplePose(asset, 0, 0.4f));
-    CHECK(world.Contains(posed.min + float3{10, 0, 0}));
-    CHECK(world.Contains(posed.max + float3{10, 0, 0}));
 }
-
-TEST_CASE("loading a missing rig fails") { CHECK_THROWS(LoadRigGltf(ENGINE_ROOT_DIR "/no-such-rig.glb")); }

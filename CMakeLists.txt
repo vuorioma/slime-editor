@@ -190,11 +190,13 @@ FetchContent_Declare(jolt
 FetchContent_MakeAvailable(jolt)
 
 # --- Engine core (no D3D12; shared by the engine and the tests) ------------------
-# core/: math, SdfTrees, scenes, Slang generation, collision. content/: predefined objects, materials and shapes.
+# core/: math, scenes, shapes and the scene module's generation, collision. content/: predefined materials and shapes.
 file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h content/*.cpp content/*.h)
 add_library(engine_core STATIC ${CORE_SOURCES})
 target_include_directories(engine_core PUBLIC src content shaders)
 target_compile_options(engine_core PUBLIC /W4 /permissive- /utf-8 /Zc:__cplusplus)
+# The shape library's files (content/shapes/*.slang) are read from the source tree at run time.
+target_compile_definitions(engine_core PUBLIC ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}")
 # Jolt's headers are only included by core/Physics.cpp, so they stay out of the public include path.
 target_link_libraries(engine_core PRIVATE Jolt)
 target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}" "${cgltf_SOURCE_DIR}")
@@ -248,15 +250,17 @@ endfunction()
 add_subdirectory(examples)
 
 # --- Tests ----------------------------------------------------------------------
-# CPU only. The shader compiler is included so the tests can check generated Slang compiles, and the
-# hall example's scene so they can build it.
+# The CPU tests, and the tests that ask the GPU what the shapes are (tests/GpuShapes.h): those need a D3D12 device,
+# so the tests link the engine and carry the Agility SDK's exports like the examples. The hall example's scene is
+# included so they can build it.
 enable_testing()
-file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
-add_executable(sdf_engine_tests ${TEST_SOURCES} src/ShaderCompiler.cpp examples/hall/Hall.cpp)
+file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp tests/*.h)
+add_executable(sdf_engine_tests ${TEST_SOURCES} examples/hall/Hall.cpp src/entry/AgilitySdk.cpp)
 add_dependencies(sdf_engine_tests runtime_dlls)
+target_include_directories(sdf_engine_tests BEFORE PRIVATE "${AGILITY_SDK_DIR}/build/native/include")
 target_include_directories(sdf_engine_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}")
 target_include_directories(sdf_engine_tests PRIVATE "${slang_SOURCE_DIR}/include" examples/hall)
 # Include the standard headers instead of doctest's forward declarations, which newer MSVC rejects (C5285).
-target_compile_definitions(sdf_engine_tests PRIVATE ${ENGINE_DEFINITIONS} DOCTEST_CONFIG_USE_STD_HEADERS)
-target_link_libraries(sdf_engine_tests PRIVATE engine_core "${slang_SOURCE_DIR}/lib/slang.lib")
+target_compile_definitions(sdf_engine_tests PRIVATE ${ENGINE_DEFINITIONS} DOCTEST_CONFIG_USE_STD_HEADERS AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION})
+target_link_libraries(sdf_engine_tests PRIVATE sdf_engine)
 add_test(NAME sdf_engine_tests COMMAND sdf_engine_tests)

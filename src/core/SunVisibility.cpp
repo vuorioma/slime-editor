@@ -1,7 +1,5 @@
 #include "core/SunVisibility.h"
 
-#include "core/SdfCodegen.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -20,13 +18,6 @@ uint64_t Fnv1a(const void* data, size_t size, uint64_t hash) {
 template <class T>
 uint64_t Hash(const T& value, uint64_t hash) {
     return Fnv1a(&value, sizeof(T), hash);
-}
-
-// A shape by its generated Slang: the same code, the same shape.
-uint64_t HashShape(const Shape& shape, uint64_t hash) {
-    SdfSlang slang = GenerateSdfSlang(shape);
-    hash = Fnv1a(slang.type.data(), slang.type.size(), hash);
-    return Fnv1a(slang.value.data(), slang.value.size(), hash);
 }
 
 }  // namespace
@@ -54,18 +45,6 @@ SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, u
     return grid;
 }
 
-Aabb StaticBounds(const Scene& scene) {
-    std::vector<Transform> world = scene.WorldTransforms();
-    Aabb bounds = {{Aabb::kHuge, Aabb::kHuge, Aabb::kHuge}, {-Aabb::kHuge, -Aabb::kHuge, -Aabb::kHuge}};
-    for (size_t i = 0; i < scene.objects.size(); ++i) {
-        const Object& object = scene.objects[i];
-        if (!object.shape || !object.visible || object.movable) continue;
-        Aabb box = scene.WorldBounds(object, world[i]);
-        if (box.IsFinite()) bounds = bounds.Union(box);
-    }
-    return bounds;
-}
-
 uint64_t SunVisibilityKey(const Scene& scene, float3 sunDirection, float voxelSize) {
     uint64_t hash = Hash(kSunVisibilityVersion, 0xCBF29CE484222325ull);
     hash = Hash(voxelSize, hash);
@@ -76,11 +55,8 @@ uint64_t SunVisibilityKey(const Scene& scene, float3 sunDirection, float voxelSi
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         if (!object.shape || !object.visible || object.movable) continue;
-        hash = HashShape(object.shape->shape, hash);
-        if (object.shape->file) {
-            hash = Hash(object.shape->index, hash);
-            for (const auto& [name, value] : object.shape->params) hash = Hash(value, Fnv1a(name.data(), name.size(), hash));
-        }
+        hash = Hash(object.shape->index, hash);
+        for (const auto& [name, value] : object.shape->params) hash = Hash(value, Fnv1a(name.data(), name.size(), hash));
         hash = Hash(world[i].position, hash);
         hash = Hash(world[i].rotation, hash);
         hash = Hash(world[i].scale, hash);

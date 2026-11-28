@@ -1,0 +1,250 @@
+// What the shapes are, asked of the GPU (GpuShapes.h): distances, slots, gradients and bounds.
+
+#include "GpuShapes.h"
+#include "shapes/Shapes.h"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <string>
+
+namespace {
+
+ShapeComponent ExampleShape(const std::string& example, const std::string& name, ShapeParams params = {}) {
+    return {Shape::Load(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes/" + name + ".slang"), std::move(params)};
+}
+
+bool Near(float3 a, float3 b, float tolerance) { return Length(a - b) <= tolerance; }
+
+// n points per axis across box.
+std::vector<float3> Grid(const Aabb& box, int n) {
+    std::vector<float3> points;
+    for (int k = 0; k < n; ++k)
+        for (int j = 0; j < n; ++j)
+            for (int i = 0; i < n; ++i) {
+                float3 t = {(i + 0.5f) / n, (j + 0.5f) / n, (k + 0.5f) / n};
+                points.push_back(box.min + (box.max - box.min) * t);
+            }
+    return points;
+}
+
+// The points of a grid a quarter larger than the shape's box that are inside the shape but outside the box: none,
+// when the box holds the surface.
+size_t PointsOutsideBounds(GpuShapes& gpu, uint32_t index, Pose pose = {}) {
+    Aabb bounds = gpu.Bounds(index, pose);
+    std::vector<float3> points = Grid(bounds.Expand(bounds.HalfSize() * 0.25f + float3{0.05f, 0.05f, 0.05f}), 28);
+    std::vector<ShapeValue> values = gpu.Eval(index, points, pose);
+    size_t outside = 0;
+    for (size_t i = 0; i < points.size(); ++i)
+        if (values[i].distance < 0 && !bounds.Contains(points[i], 1e-3f)) ++outside;
+    return outside;
+}
+
+const RigAsset& Armature() {
+    static const RigAsset asset = LoadRigGltf(ENGINE_ROOT_DIR "/Armature.glb");
+    return asset;
+}
+
+// A box 0.4 long that starts at the rest position of bone 1 and runs along +X, following the bone.
+const char* kBoneBox = R"(
+import sdf;
+
+public struct BoneBox : IShape {
+    public struct Params {
+        public Bone bone;
+    }
+    public static Aabb bounds(Params prm) {
+        float3 a = prm.bone.apply(prm.bone.rest()), b = prm.bone.apply(prm.bone.rest() + float3(0.4, 0, 0));
+        return Aabb.around(a, b, 0.15);
+    }
+    public static R eval<R : ISdfValue>(float3 p, Params prm) {
+        BonePoint b = bonePoint(prm.bone, p);
+        return b.apply(sdfBox<R>(b.p - prm.bone.rest() - float3(0.2, 0, 0), float3(0.2, 0.1, 0.1), 0, 0));
+    }
+}
+)";
+
+}  // namespace
+
+TEST_CASE("library shapes stand where their comments say") {
+    GpuShapes gpu({Shapes::DiningTable(), Shapes::Chair(), Shapes::LampPost(), Shapes::HangingLamp(0.75f), Shapes::WallWithDoorway(24, 3.25f, 0.3f, 3, 2.5f),
+                   Shapes::Box({2, 1, 4}, 0.1f), Shapes::Table()});
+    CHECK(gpu.Eval(0, {0, 0.78f, 0}).distance == doctest::Approx(0).epsilon(1e-5));
+    CHECK(gpu.Eval(1, {0, 0.49f, 0}).distance == doctest::Approx(0).epsilon(1e-5));
+    ShapeValue bulb = gpu.Eval(2, {0, Shapes::kLampPostBulbHeight, 0});
+    CHECK(bulb.slot == 1);
+    CHECK(bulb.slotWeight == doctest::Approx(1));
+    CHECK(gpu.Eval(3, float3{}).distance == doctest::Approx(-Shapes::kHangingLampBulbRadius));
+    // The doorway is open: the middle of it is outside the wall (a subtraction's distance is a lower bound there).
+    CHECK(gpu.Eval(4, {0, 1, 0}).distance > 0.0f);
+    CHECK(gpu.Eval(4, {0, 1, 5}).distance < 0.0f);
+    // A box's sizes are full sizes, and its distance and gradient are exact outside a face.
+    ShapeValue beside = gpu.Eval(5, {1.5f, 0, 0});
+    CHECK(beside.distance == doctest::Approx(0.5f));
+    CHECK(Near(beside.gradient, {1, 0, 0}, 1e-5f));
+    CHECK(beside.hasUv);
+    CHECK_FALSE(beside.gradientUnknown);
+    // The small table's legs are its second slot.
+    CHECK(gpu.Eval(6, {0.52f, 0.2f, 0.27f}).slot == 1);
+    CHECK(gpu.Eval(6, {0, 0.73f, 0}).slot == 0);
+}
+
+TEST_CASE("a shape follows the values of its Params, and Objects of one file keep their own") {
+    GpuShapes gpu({Shapes::Blob(0.6f, 0.2f), Shapes::Blob(0.3f, 0.2f)});
+    // Above the ball, whose center is 1.1 m up.
+    CHECK(gpu.Eval(0, {0, 2.1f, 0}).distance == doctest::Approx(0.4f));
+    CHECK(gpu.Eval(1, {0, 2.1f, 0}).distance == doctest::Approx(0.7f));
+    CHECK(gpu.Bounds(0).max.y > gpu.Bounds(1).max.y);
+    gpu.SetParams(1, {{"radius", 0.5f}, {"blend", 0.2f}});
+    CHECK(gpu.Eval(1, {0, 2.1f, 0}).distance == doctest::Approx(0.5f));
+    CHECK(gpu.Eval(0, {0, 2.1f, 0}).distance == doctest::Approx(0.4f));
+}
+
+TEST_CASE("every shape's bounds hold its surface") {
+    std::vector<std::pair<std::string, ShapeComponent>> shapes = {
+        {"box", Shapes::Box({1, 2, 3}, 0.1f)},
+        {"sphere", Shapes::Sphere(0.4f)},
+        {"capsule", Shapes::Capsule(0.25f, 0.9f)},
+        {"cylinder", Shapes::Cylinder(0.35f, 0.8f, 0.02f)},
+        {"torus", Shapes::Torus(0.35f, 0.12f)},
+        {"cone", Shapes::Cone(0.8f, 0.4f, 0.1f)},
+        {"ellipsoid", Shapes::Ellipsoid({0.45f, 0.3f, 0.35f})},
+        {"blob", Shapes::Blob(0.75f, 0.3f)},
+        {"table", Shapes::Table()},
+        {"dining table", Shapes::DiningTable()},
+        {"chair", Shapes::Chair()},
+        {"bookshelf", Shapes::Bookshelf(1)},
+        {"fluted column", Shapes::FlutedColumn(0.3f, 3)},
+        {"wall with doorway", Shapes::WallWithDoorway(24, 3.25f, 0.3f, 3, 2.5f, true)},
+        {"crate", Shapes::Crate()},
+        {"barrel", Shapes::Barrel()},
+        {"hanging lamp", Shapes::HangingLamp(0.75f)},
+        {"lamp post", Shapes::LampPost()},
+        {"wall light", Shapes::WallLight()},
+        {"urn", Shapes::Urn()},
+        {"lawn", ExampleShape("courtyard", "lawn", {{"origin", float3{9.75f, 0, 9.75f}}, {"side", 1.0f}})},
+        {"small tree", ExampleShape("courtyard", "tree", {{"kind", 0}})},
+        {"big tree", ExampleShape("courtyard", "tree", {{"kind", 1}})},
+        {"fountain", ExampleShape("courtyard", "fountain")},
+        {"water", ExampleShape("courtyard", "water", {{"radius", 2.9f}, {"thickness", 0.04f}, {"height", 0.55f}, {"ripple", 0.012f}, {"frequency", 9.0f}})},
+        {"wing", ExampleShape("courtyard", "wing", {{"gallery", 0}})},
+        {"wing with gallery", ExampleShape("courtyard", "wing", {{"gallery", 1}})},
+        {"gatehouse", ExampleShape("courtyard", "gatehouse")},
+        {"tower", ExampleShape("courtyard", "tower")},
+        {"building", ExampleShape("city", "building", {{"side", 16.0f}, {"height", 40.0f}, {"curtainWall", 0}})},
+        {"curtain wall", ExampleShape("city", "building", {{"side", 16.0f}, {"height", 90.0f}, {"curtainWall", 1}})},
+    };
+    for (uint32_t part = 0; part < 6; ++part)
+        shapes.emplace_back("hedge " + std::to_string(part), ExampleShape("courtyard", "hedge", {{"origin", float3{}}, {"side", -1.0f}, {"part", part}}));
+    for (uint32_t station = 0; station < 34; ++station)
+        shapes.emplace_back("station " + std::to_string(station), ExampleShape("gallery", "stations", {{"station", station}}));
+
+    std::vector<ShapeComponent> components;
+    for (const auto& [name, shape] : shapes) components.push_back(shape);
+    GpuShapes gpu(components);
+    for (uint32_t i = 0; i < shapes.size(); ++i) {
+        CAPTURE(shapes[i].first);
+        CHECK(PointsOutsideBounds(gpu, i) == 0);
+    }
+}
+
+TEST_CASE("the library's gradients are the slopes of its distances") {
+    // The gallery's stations use every leaf, modifier and operation. At points around each, the gradient it gives
+    // is compared with central differences of its distance. Edges and seams, where the distance has a kink, are
+    // where the two may differ: nearly all points must agree.
+    std::vector<ShapeComponent> stations;
+    for (uint32_t station = 0; station < 34; ++station) stations.push_back(ExampleShape("gallery", "stations", {{"station", station}}));
+    GpuShapes gpu(stations);
+    const float h = 1e-3f;
+    for (uint32_t station = 0; station < 34; ++station) {
+        CAPTURE(station);
+        Aabb bounds = gpu.Bounds(station);
+        std::vector<float3> points;
+        // Off center, so the points miss the planes a symmetric shape has its kinks on.
+        Aabb around = {bounds.min - float3{0.07f, 0.11f, 0.05f}, bounds.max + float3{0.13f, 0.06f, 0.09f}};
+        for (float3 p : Grid(around, 9))
+            for (float3 offset : {float3{}, float3{h, 0, 0}, float3{-h, 0, 0}, float3{0, h, 0}, float3{0, -h, 0}, float3{0, 0, h}, float3{0, 0, -h}}) points.push_back(p + offset);
+        std::vector<ShapeValue> values = gpu.Eval(station, points);
+        size_t agree = 0, total = 0;
+        for (size_t i = 0; i < values.size(); i += 7) {
+            float3 slope = float3{values[i + 1].distance - values[i + 2].distance, values[i + 3].distance - values[i + 4].distance,
+                                  values[i + 5].distance - values[i + 6].distance} / (2 * h);
+            ++total;
+            if (Near(values[i].gradient, slope, 0.05f)) ++agree;
+        }
+        CHECK(agree >= total * 9 / 10);
+    }
+}
+
+TEST_CASE("a distance from a file's own math has no gradient, unless automatic differentiation gives it") {
+    ShapeParams values = {{"radius", 0.6f}, {"blend", 0.2f}};
+    GpuShapes gpu({ExampleShape("rawmath", "lib_blob", values), ExampleShape("rawmath", "raw_blob", values), ExampleShape("rawmath", "ad_blob", values)});
+    for (float3 p : {float3{0.9f, 0.4f, 0.2f}, float3{0.3f, 1.9f, -0.2f}, float3{0.55f, 1.05f, 0.1f}}) {
+        ShapeValue library = gpu.Eval(0, p), raw = gpu.Eval(1, p), autodiff = gpu.Eval(2, p);
+        CHECK(raw.distance == doctest::Approx(library.distance).epsilon(1e-4));
+        CHECK(autodiff.distance == doctest::Approx(library.distance).epsilon(1e-4));
+        CHECK_FALSE(library.gradientUnknown);
+        CHECK(raw.gradientUnknown);
+        CHECK_FALSE(autodiff.gradientUnknown);
+        CHECK(Near(autodiff.gradient, library.gradient, 1e-3f));
+        CHECK(raw.slot == library.slot);
+    }
+}
+
+TEST_CASE("a bone part's distance, gradient, motion and bounds follow its bone") {
+    Skeleton skeleton;
+    skeleton.joints.resize(2);
+    skeleton.joints[1].name = "Arm";
+    skeleton.joints[1].parent = 0;
+    skeleton.joints[1].rest.position = {0, 0.5f, 0};  // where the part is authored
+    ShapeComponent part = Shape::FromSource("bone_box.slang", kBoneBox);
+    part.Bind("bone", "Arm");
+    GpuShapes gpu({part}, &skeleton);
+
+    // At rest the box runs from (0, 0.5, 0) to (0.4, 0.5, 0), 0.1 thick around that line.
+    std::vector<Transform> rest(2);
+    CHECK(gpu.Eval(0, {0.9f, 0.5f, 0}, rest).distance == doctest::Approx(0.5f));
+
+    // The bone turns 90 degrees about Z, which takes +X to +Y, and moves up 1: a rest point (x, y) goes to
+    // (-y, x + 1), so the box now runs from (-0.5, 1, 0) to (-0.5, 1.4, 0).
+    std::vector<Transform> pose(2);
+    pose[1] = {{0, 1, 0}, AxisAngle({0, 0, 1}, Radians(90)), 1.0f};
+    ShapeValue above = gpu.Eval(0, {-0.5f, 1.9f, 0}, pose, rest);
+    CHECK(above.distance == doctest::Approx(0.5f));
+    CHECK(Near(above.gradient, {0, 1, 0}, 1e-5f));
+    CHECK(gpu.Eval(0, {0.1f, 1.2f, 0}, pose, rest).distance == doctest::Approx(0.5f));
+    CHECK(gpu.Eval(0, {-0.5f, 1.2f, 0}, pose, rest).distance == doctest::Approx(-0.1f));
+    CHECK(gpu.Eval(0, {0.9f, 0.5f, 0}, pose, rest).distance > 0.9f);  // no longer where it was at rest
+    // Last frame the bone was at rest: the surface at (-0.5, 1.4) was at the rest point (0.4, 0.5).
+    CHECK(Near(gpu.Eval(0, {-0.5f, 1.4f, 0}, pose, rest).motion, float3{0.4f, 0.5f, 0} - float3{-0.5f, 1.4f, 0}, 1e-5f));
+
+    Aabb bounds = gpu.Bounds(0, pose);
+    CHECK(Near(bounds.min, {-0.65f, 0.85f, -0.15f}, 1e-4f));
+    CHECK(Near(bounds.max, {-0.35f, 1.55f, 0.15f}, 1e-4f));
+    CHECK(PointsOutsideBounds(gpu, 0, pose) == 0);
+}
+
+TEST_CASE("the mannequin's bounds hold it in every pose of its clip") {
+    const RigAsset& asset = Armature();
+    ShapeComponent mannequin = ExampleShape("rig", "mannequin");
+    const std::pair<const char*, const char*> bones[] = {
+        {"hips", "Hips"}, {"spine", "Spine"}, {"spine1", "Spine1"}, {"spine2", "Spine2"}, {"neck", "Neck"}, {"head", "Head"}, {"headTop", "HeadTop_End"}};
+    for (auto [field, joint] : bones) mannequin.Bind(field, std::string("mixamorig:") + joint);
+    const std::pair<const char*, const char*> sideBones[] = {
+        {"Shoulder", "Shoulder"}, {"Arm", "Arm"}, {"ForeArm", "ForeArm"}, {"Hand", "Hand"}, {"HandMiddle", "HandMiddle1"},
+        {"UpLeg", "UpLeg"},       {"Leg", "Leg"}, {"Foot", "Foot"},       {"ToeBase", "ToeBase"}, {"ToeEnd", "Toe_End"}};
+    for (auto [field, joint] : sideBones) {
+        mannequin.Bind(std::string("left") + field, std::string("mixamorig:Left") + joint);
+        mannequin.Bind(std::string("right") + field, std::string("mixamorig:Right") + joint);
+    }
+    GpuShapes gpu({mannequin}, &asset.skeleton);
+    for (float time : {0.0f, 0.3f, 0.7f}) {
+        CAPTURE(time);
+        std::vector<Transform> pose = SamplePose(asset, 0, time);
+        CHECK(PointsOutsideBounds(gpu, 0, pose) == 0);
+        // It stands about 1.8 m tall on the ground.
+        Aabb bounds = gpu.Bounds(0, pose);
+        CHECK(bounds.max.y > 1.5f);
+        CHECK(bounds.max.y < 2.1f);
+    }
+}

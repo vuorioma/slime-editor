@@ -19,8 +19,8 @@
 #include <thread>
 
 // A Scene's data on the GPU: buffers of Objects, materials and point lights, with the base color textures the
-// materials use, the values of the shapes' Params (laid out as layouts say, one per shape file: what reflection
-// found in it), and the Object BVH over the Objects' boxes, and the static Objects' sun visibility (cached in
+// materials use, the values of the shapes' Params (laid out as layouts say, one per shape of the Scene: what
+// reflection found in its file), and the Object BVH over the Objects' boxes, and the static Objects' sun visibility (cached in
 // cacheDir). The shapes themselves are the generated `scene` Slang module, which the Renderer adds.
 class SceneGpu {
 public:
@@ -34,13 +34,13 @@ public:
     void FillFrameConstants(FrameConstants& constants) const;
 
     // Moves a movable Object of the scene to world, for the frame WriteMovedObjects records. Only movable Objects
-    // move. bounds is the box around a shape built in C++ (Scene::WorldBounds); a shape file's is the GPU's.
-    void PlaceObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds);
+    // move.
+    void PlaceObject(uint32_t sceneObject, const Transform& world);
     // Takes a movable Object out of the frame: it moves far away and no longer counts toward the scene bounds.
     void HideObject(uint32_t sceneObject);
     // Places a rigged Object as PlaceObject does, with its bones in pose (SamplePose in core/Rig.h). Call it
     // every frame: the pose before becomes last frame's, which the motion vectors are taken from.
-    void PoseObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds, Pose pose);
+    void PoseObject(uint32_t sceneObject, const Transform& world, Pose pose);
     // After the shape files changed: takes their new layouts, every Object's shape entry and values, and the static
     // Objects' new boxes, and with them the BVH's and the scene's. Movable Objects take theirs when next placed.
     // Where the layouts changed, the GPU must be done with the frames before.
@@ -52,8 +52,7 @@ public:
     // through the upload ring.
     void WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring);
 
-    // The boxes of the Objects whose shapes are files come from the GPU, which calls each shape's bounds function
-    // (shaders/accel/bounds.slang).
+    // The Objects' boxes come from the GPU, which calls each shape's bounds function (shaders/accel/bounds.slang).
     // Every Object's, now: runs the pass, waits for it and reads the boxes back, then takes the static Objects'
     // into the BVH and the scene's bounds. Init does this; so must the frame after the values of a static Object's
     // Params changed (BoundsStale). The GPU must be done with the frames before.
@@ -66,7 +65,7 @@ public:
     void RecordMovableBounds(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler, uint32_t frameSlot);
     void ReadMovableBounds(uint32_t frameSlot);
     // The box around an Object in the world as the CPU has it: exact for a static Object, a little large and a
-    // few frames late for a movable one whose shape is a file. Empty for an Object that is not drawn.
+    // few frames late for a movable one. Empty for an Object that is not drawn.
     Aabb WorldBounds(uint32_t sceneObject) const;
 
     // Records the Object BVH build (shaders/accel/bvh.slang) if the Objects changed since the last
@@ -136,7 +135,6 @@ private:
     std::vector<uint32_t> m_gpuIndex;     // per scene Object, its entry in the object table (kInvalidIndex: no shape)
     std::vector<GpuObject> m_objectsCpu; // the object table as uploaded, with the placements applied
     std::vector<Transform> m_world;      // per entry of the object table, where the Object is
-    std::vector<bool> m_fromFile;        // per entry: its shape is a file, so the GPU gives its box
 
     // The bounds pass: the object table as the pass writes it, each entry's box in its shape's space as the pass
     // gives it and as last read back, and the readbacks: one of every box for ComputeBounds, and per frame in
@@ -157,7 +155,6 @@ private:
         bool written = false;  // by a frame, and not read since
     };
     std::vector<MovableReadback> m_movableReadback;
-    uint32_t m_firstFileShape = 0;  // the scene module's shapes before this one are built in C++
     bool m_boundsStale = false;
     std::vector<uint32_t> m_movedObjects;  // entries placed since the last WriteMovedObjects
     // Per movable Object: whether it is placed in the frame, and where. The scene bounds grow to hold them.
@@ -169,7 +166,7 @@ private:
     // The values of the Objects' shapes' Params, each Object's in its shape's layout order (PackParams). Returns
     // whether the offsets differ from the ones m_params holds. Throws ShapeError for values that do not fit.
     bool LayOutParams(const Scene& scene);
-    std::vector<ShapeLayout> m_layouts;  // per shape file of the Scene
+    std::vector<ShapeLayout> m_layouts;  // per shape of the Scene
     ComPtr<ID3D12Resource> m_params;
     uint32_t m_paramsSrv = 0;
     std::vector<uint32_t> m_paramsCpu;

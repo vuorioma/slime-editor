@@ -2,7 +2,6 @@
 
 #include "Dds.h"
 #include "core/Bvh.h"
-#include "core/SdfCodegen.h"
 #include "core/SunVisibility.h"
 
 #include <DirectXPackedVector.h>
@@ -35,7 +34,7 @@ constexpr uint32_t kSunBakeSlicesPerFrame = 8;
 // The sun visibility's state when shading reads it.
 constexpr D3D12_RESOURCE_STATES kSunVisibilityReadState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
-// The box around a shape's local box placed by world, with the arithmetic of Scene::WorldBounds.
+// The box around a shape's local box placed by world: scaled, then turned, then moved.
 Aabb WorldBox(const Aabb& local, const Transform& world) { return local.Scale(world.scale).Rotate(world.rotation).Translate(world.position); }
 
 // The CPU learns a movable Object's local box a few frames after the GPU does, so the box it works with is grown
@@ -59,9 +58,8 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_heap = &heap;
     m_uploader = &uploader;
     m_environment = scene.environment;
-    m_shapeCount = (uint32_t)(scene.shapes.size() + scene.files.size());
+    m_shapeCount = (uint32_t)scene.shapes.size();
     m_layouts = layouts;
-    m_firstFileShape = (uint32_t)scene.shapes.size();
 
     std::vector<std::string> problems = scene.Validate();
     if (!problems.empty()) Fatal("Invalid scene: %s", problems[0].c_str());
@@ -109,25 +107,21 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     std::vector<GpuLight> lights;
     std::vector<GpuBoneMatrix> poses;
     m_rigIndex.assign(scene.objects.size(), kInvalidIndex);
-    m_fromFile.assign(nextMovable, false);
     m_world.assign(nextMovable, Transform{});
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         const Transform& transform = world[i];
         if (object.shape && object.visible) {
-            // The box of a shape built in C++; a shape file's comes from the GPU (ComputeBounds).
-            Aabb bounds = scene.WorldBounds(object, transform);
-            m_fromFile[m_gpuIndex[i]] = object.shape->file.has_value();
             m_world[m_gpuIndex[i]] = transform;
             GpuObject gpu = {};
             gpu.position = transform.position;
             gpu.scale = transform.scale;
             gpu.rotation = {transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w};
-            gpu.boundsCenter = bounds.Center();
-            gpu.boundsHalfSize = bounds.HalfSize();
-            gpu.shape = scene.ShapeIndex(*object.shape);
+            // Its box comes from the GPU, which calls the shape's bounds function (ComputeBounds).
+            gpu.shape = object.shape->index;
             gpu.materialsOffset = (uint32_t)objectMaterials.size();
-            gpu.poseOffset = gpu.previousPoseOffset = gpu.restPoseOffset = gpu.paramsOffset = kInvalidIndex;
+            gpu.materialCount = (uint32_t)object.shape->materials.size();
+            gpu.poseOffset = gpu.paramsOffset = kInvalidIndex;
             if (object.rig) {
                 // At rest until it is posed: identity matrices, for this frame and the last. Then the rest pose.
                 RigSpan rig;
@@ -137,8 +131,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
                 poses.insert(poses.end(), rig.matrices.begin(), rig.matrices.end());
                 for (const Transform& rest : object.rig->asset->skeleton.RestWorld()) poses.push_back(BoneMatrix(rest));
                 gpu.poseOffset = rig.offset;
-                gpu.previousPoseOffset = rig.offset + rig.jointCount;
-                gpu.restPoseOffset = rig.offset + 2 * rig.jointCount;
+                gpu.jointCount = rig.jointCount;
                 m_rigIndex[i] = (uint32_t)m_rigs.size();
                 m_rigs.push_back(std::move(rig));
             }
@@ -202,16 +195,16 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
            materials.size(), (uint32_t)m_textures.size(), m_lightCount);
 }
 
-void SceneGpu::PlaceObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds) {
+void SceneGpu::PlaceObject(uint32_t sceneObject, const Transform& world) {
     uint32_t index = sceneObject < m_gpuIndex.size() ? m_gpuIndex[sceneObject] : kInvalidIndex;
     if (index == kInvalidIndex || index < m_bvhCount) throw std::invalid_argument("only a movable Object with a shape can be placed");
     GpuObject& gpu = m_objectsCpu[index];
     gpu.position = world.position;
     gpu.scale = world.scale;
     gpu.rotation = {world.rotation.x, world.rotation.y, world.rotation.z, world.rotation.w};
-    // A shape file's box is the GPU's to give: the bounds pass writes it into the frame's entry, and the CPU works
-    // with the last one it read back, placed where the Object is now.
-    Aabb box = m_fromFile[index] ? Grown(WorldBox(m_localBounds[index], world)) : bounds;
+    // The box is the GPU's to give: the bounds pass writes it into the frame's entry, and the CPU works with the
+    // last one it read back, placed where the Object is now.
+    Aabb box = Grown(WorldBox(m_localBounds[index], world));
     gpu.boundsCenter = box.Center();
     gpu.boundsHalfSize = box.HalfSize();
     m_world[index] = world;
@@ -222,17 +215,17 @@ void SceneGpu::PlaceObject(uint32_t sceneObject, const Transform& world, const A
 
 void SceneGpu::HideObject(uint32_t sceneObject) {
     Transform farAway = {{0, -1e5f, 0}, quat{}, 1.0f};
-    PlaceObject(sceneObject, farAway, Aabb::FromCenter(farAway.position, {0.5f, 0.5f, 0.5f}));
+    PlaceObject(sceneObject, farAway);
     uint32_t index = m_gpuIndex[sceneObject];
     m_placed[index - m_bvhCount] = false;
 }
 
-void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds, Pose pose) {
+void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, Pose pose) {
     uint32_t index = sceneObject < m_rigIndex.size() ? m_rigIndex[sceneObject] : kInvalidIndex;
     if (index == kInvalidIndex) throw std::invalid_argument("only an Object with a rig can be posed");
     RigSpan& rig = m_rigs[index];
     if (pose.size() != rig.jointCount) throw std::invalid_argument("the pose does not have the rig's joints");
-    PlaceObject(sceneObject, world, bounds);
+    PlaceObject(sceneObject, world);
 
     // Before the first pose there is no last frame: the surface was where it is.
     if (!rig.posed) {
@@ -256,13 +249,13 @@ bool SceneGpu::LayOutParams(const Scene& scene) {
     std::vector<uint32_t> values, offsets(scene.objects.size(), kInvalidIndex);
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
-        if (!object.shape || !object.shape->file) continue;
+        if (!object.shape) continue;
         std::vector<uint32_t> packed;
         try {
             packed = PackParams(m_layouts[object.shape->index], object.shape->params, object.shape->bones,
                                 object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
         } catch (const ShapeError& error) {
-            throw ShapeError(std::format("{}: object {} ({}): {}", object.shape->file->Path(), i, object.name, error.what()));
+            throw ShapeError(std::format("{}: object {} ({}): {}", object.shape->shape.Path(), i, object.name, error.what()));
         }
         if (packed.empty()) continue;
         offsets[i] = (uint32_t)values.size();
@@ -273,14 +266,14 @@ bool SceneGpu::LayOutParams(const Scene& scene) {
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         if (!scene.objects[i].shape || m_gpuIndex[i] == kInvalidIndex) continue;
         GpuObject& gpu = m_objectsCpu[m_gpuIndex[i]];
-        gpu.shape = scene.ShapeIndex(*scene.objects[i].shape);
+        gpu.shape = scene.objects[i].shape->index;
         gpu.paramsOffset = m_paramsOffset[i];
     }
     return m_paramsOffset != before;
 }
 
 void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
-    if (!object.shape || !object.shape->file) return;
+    if (!object.shape) return;
     std::vector<uint32_t> packed = PackParams(m_layouts[object.shape->index], object.shape->params, object.shape->bones,
                                               object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
     if (packed.empty()) return;
@@ -293,12 +286,10 @@ void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
 
 void SceneGpu::UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts, PipelineCache& pipelines) {
     m_layouts = layouts;
-    m_firstFileShape = (uint32_t)scene.shapes.size();
-    m_firstFileShape = (uint32_t)scene.shapes.size();
     // A new layout needs a buffer of its own; the frames before still read the old one.
     if (LayOutParams(scene)) m_paramsSrv = CreateStructuredBuffer(m_paramsCpu, m_params);
     else m_paramsChanged = true;
-    m_shapeCount = (uint32_t)(scene.shapes.size() + scene.files.size());
+    m_shapeCount = (uint32_t)scene.shapes.size();
     ComputeBounds(pipelines);
 }
 
@@ -330,7 +321,6 @@ void SceneGpu::DispatchBounds(ID3D12GraphicsCommandList* cmd, ID3D12PipelineStat
     pass.paramsIndex = m_paramsSrv;
     pass.first = first;
     pass.count = count;
-    pass.firstFileShape = m_firstFileShape;
     cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
     cmd->SetPipelineState(pipeline);
     cmd->Dispatch((count + 63) / 64, 1, 1);
@@ -344,16 +334,14 @@ void SceneGpu::ReadLocalBounds(ID3D12Resource* readback, uint32_t first, uint32_
     GpuLocalBounds* boxes = nullptr;
     D3D12_RANGE range = {0, (SIZE_T)count * sizeof(GpuLocalBounds)};
     CHECK_HR(readback->Map(0, &range, (void**)&boxes));
-    for (uint32_t i = 0; i < count; ++i)
-        if (m_fromFile[first + i]) m_localBounds[first + i] = {boxes[i].lo, boxes[i].hi};
+    for (uint32_t i = 0; i < count; ++i) m_localBounds[first + i] = {boxes[i].lo, boxes[i].hi};
     D3D12_RANGE noWrite = {};
     readback->Unmap(0, &noWrite);
 }
 
 void SceneGpu::ComputeBounds(PipelineCache& pipelines) {
     m_boundsStale = false;
-    bool anyFile = std::find(m_fromFile.begin(), m_fromFile.end(), true) != m_fromFile.end();
-    if (anyFile) {
+    if (m_objectCount > 0) {
         // The pass reads each Object's entry and values as they are now.
         m_uploader->UploadBuffer(m_objects.Get(), m_objectsCpu.data(), m_objectsCpu.size() * sizeof(GpuObject));
         if (!m_paramsCpu.empty()) m_uploader->UploadBuffer(m_params.Get(), m_paramsCpu.data(), m_paramsCpu.size() * sizeof(uint32_t));
@@ -371,7 +359,6 @@ void SceneGpu::ComputeBounds(PipelineCache& pipelines) {
         // The static Objects' boxes in the world are the CPU's: the BVH is checked against them. A movable Object's
         // is the GPU's every frame, and this one serves until then.
         for (uint32_t i = 0; i < m_objectCount; ++i) {
-            if (!m_fromFile[i]) continue;
             Aabb box = WorldBox(m_localBounds[i], m_world[i]);
             if (i >= m_bvhCount) {
                 box = Grown(box);
@@ -380,14 +367,14 @@ void SceneGpu::ComputeBounds(PipelineCache& pipelines) {
             m_objectsCpu[i].boundsCenter = box.Center();
             m_objectsCpu[i].boundsHalfSize = box.HalfSize();
         }
+        m_uploader->UploadBuffer(m_objects.Get(), m_objectsCpu.data(), m_objectsCpu.size() * sizeof(GpuObject));
     }
-    if (m_objectCount > 0) m_uploader->UploadBuffer(m_objects.Get(), m_objectsCpu.data(), m_objectsCpu.size() * sizeof(GpuObject));
     RebuildStaticBounds();
 }
 
 void SceneGpu::RecordMovableBounds(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler, uint32_t frameSlot) {
     uint32_t movable = m_objectCount - m_bvhCount;
-    if (std::find(m_fromFile.begin() + m_bvhCount, m_fromFile.end(), true) == m_fromFile.end()) return;
+    if (movable == 0) return;
     GpuScope scope(profiler, cmd, "Bounds");
     DispatchBounds(cmd, pipelines.Compute("accel/bounds", "csMain"), m_bvhCount, movable);
 

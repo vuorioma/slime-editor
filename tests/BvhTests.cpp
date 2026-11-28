@@ -1,4 +1,3 @@
-#include "Hall.h"
 #include "core/Bvh.h"
 #include "core/Scene.h"
 
@@ -64,17 +63,6 @@ TEST_CASE("boxes with equal Morton codes split by position, not into a chain") {
     std::vector<Aabb> boxes(256, Aabb::FromCenter({0, 0, 0}, {1, 1, 1}));
     boxes.push_back(Aabb::FromCenter({10, 0, 0}, {1, 1, 1}));
     CheckValid(BuildBvh(boxes), boxes);
-}
-
-TEST_CASE("the hall's objects build a valid BVH") {
-    Scene hall = BuildHall();
-    std::vector<Transform> world = hall.WorldTransforms();
-    std::vector<Aabb> boxes;
-    for (size_t i = 0; i < hall.objects.size(); ++i)
-        if (hall.objects[i].shape) boxes.push_back(hall.WorldBounds(hall.objects[i], world[i]));
-    std::vector<GpuBvhNode> nodes = BuildBvh(boxes);
-    CHECK(nodes.size() == 2 * boxes.size() - 1);
-    CheckValid(nodes, boxes);
 }
 
 TEST_CASE("validation finds broken trees") {

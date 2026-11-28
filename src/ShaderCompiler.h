@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Common.h"
-#include "core/SlangShape.h"
+#include "core/Shape.h"
 
 #include <slang-com-ptr.h>
 #include <slang.h>

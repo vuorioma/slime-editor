@@ -1,4 +1,4 @@
-// The boxes of the Objects whose shapes are written in Slang: one thread per Object calls its shape's bounds
+// The Objects' boxes: one thread per Object calls its shape's bounds
 // function (mapBounds in the generated `scene` module) with the Object's Params and pose bound, and writes the box
 // in the shape's space to the local bounds buffer and the box around it in the world into the Object's entry.
 //
@@ -25,15 +25,12 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     uint index = g_pass.first + id.x;
     RWStructuredBuffer<GpuObject> objects = ResourceDescriptorHeap[g_pass.objectsIndex];
     GpuObject o = objects[index];
-    // A shape built in C++ keeps the box the CPU gave it.
-    if (o.shape < g_pass.firstFileShape) return;
-
     Pose pose = Pose.rest();
     if (o.poseOffset != kInvalidIndex) {
         pose.buffer = g_pass.posesIndex;
         pose.offset = o.poseOffset;
-        pose.previousOffset = o.previousPoseOffset;
-        pose.restOffset = o.restPoseOffset;
+        pose.previousOffset = o.poseOffset + o.jointCount;
+        pose.restOffset = o.poseOffset + 2 * o.jointCount;
     }
     if (o.paramsOffset != kInvalidIndex) {
         pose.params = g_pass.paramsIndex;

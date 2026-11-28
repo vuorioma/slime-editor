@@ -1,4 +1,4 @@
-#include "core/SlangShape.h"
+#include "core/Shape.h"
 
 #include "core/Rig.h"
 
@@ -56,17 +56,22 @@ uint32_t Bits(float v) {
 
 }  // namespace
 
-SlangShape SlangShape::Load(const std::string& path) { return FromSource(path, ReadText(path)); }
+Shape Shape::Load(const std::string& path) { return FromSource(path, ReadText(path)); }
 
-SlangShape SlangShape::FromSource(std::string path, std::string source) {
-    SlangShape shape;
+Shape Shape::FromSource(std::string path, std::string source) {
+    Shape shape;
     shape.m_file = std::make_shared<const File>(File{Canonical(path), std::move(source)});
     return shape;
 }
 
-std::string SlangShape::Module() const { return Stem(m_file->path); }
+std::string Shape::Module() const { return Stem(m_file->path); }
 
-std::vector<ShapeModule> CollectShapeModules(const std::vector<SlangShape>& files) {
+const std::string& ShapeLibraryFolder() {
+    static const std::string folder = ENGINE_ROOT_DIR "/content/shapes";
+    return folder;
+}
+
+std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, const std::vector<std::string>& libraryFolders) {
     enum class State { Visiting, Done };
     std::vector<ShapeModule> modules;
     std::unordered_map<std::string, std::pair<std::string, State>> seen;  // module name to its file and state
@@ -80,18 +85,23 @@ std::vector<ShapeModule> CollectShapeModules(const std::vector<SlangShape>& file
             if (it->second.second == State::Visiting) throw ShapeError(std::format("{}: the file imports itself", path));
             return;
         }
-        std::filesystem::path folder = std::filesystem::path(path).parent_path();
+        std::vector<std::filesystem::path> folders = {std::filesystem::path(path).parent_path()};
+        folders.insert(folders.end(), libraryFolders.begin(), libraryFolders.end());
         for (const std::string& import : Imports(source)) {
-            std::filesystem::path sibling = folder / (import + ".slang");
-            std::error_code error;
-            if (!std::filesystem::is_regular_file(sibling, error)) continue;  // one of the engine's
-            std::string siblingPath = Canonical(sibling.string());
-            self(self, siblingPath, ReadText(siblingPath));
+            // Beside the file first, then in the libraries; found in neither, it is one of the engine's.
+            for (const std::filesystem::path& folder : folders) {
+                std::filesystem::path imported = folder / (import + ".slang");
+                std::error_code error;
+                if (!std::filesystem::is_regular_file(imported, error)) continue;
+                std::string importedPath = Canonical(imported.string());
+                self(self, importedPath, ReadText(importedPath));
+                break;
+            }
         }
         seen[name].second = State::Done;
         modules.push_back({name, path, source});
     };
-    for (const SlangShape& file : files) visit(visit, file.Path(), file.Source());
+    for (const Shape& file : files) visit(visit, file.Path(), file.Source());
     return modules;
 }
 

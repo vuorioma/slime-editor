@@ -1,26 +1,26 @@
 // Profiles: 2D leaves in the XY plane, centered on the origin, each painted with one material slot. Their distance
-// ignores Z and their gradient has no Z component; Extrude and Revolve (modifiers.slang) turn them into solids. UV:
-// planar in their own XY. Mirrors the profile nodes in src/core/Sdf.h, and the gradients mirror src/core/Sdf.cpp.
+// ignores Z and their gradient has no Z component; extruded and revolved (modifiers.slang) turn them into solids. UV:
+// planar in their own XY. A shape file calls them through the function forms at the end (sdfCircle<R> and so on).
 
 import sdf.core;
 
-public struct Circle : ISdf {
-    public float radius;
-    public uint slot;
+struct Circle {
+    float radius;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float r = length(p.xy);
         return R.leafGrad(r - radius, unitOr(float3(p.x, p.y, 0.0), float3(0, 1, 0)), slot, SurfaceUv.planar(p.xy));
     }
 }
 
 // Edges rounded by rounding, inside the size. The box form of Box (primitives.slang), in two dimensions.
-public struct Rectangle : ISdf {
-    public float2 halfSize;
-    public float rounding;
-    public uint slot;
+struct Rectangle {
+    float2 halfSize;
+    float rounding;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float2 q = abs(p.xy) - (halfSize - rounding);
         float2 outside = max(q, 0.0);
         float l = length(outside);
@@ -38,12 +38,12 @@ public struct Rectangle : ISdf {
 }
 
 // The segment from a to b. Its gradient is the direction from the segment to p; on the segment it is +Y.
-public struct Segment : ISdf {
-    public float2 a;
-    public float2 b;
-    public uint slot;
+struct Segment {
+    float2 a;
+    float2 b;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float2 ba = b - a;
         float2 pa = p.xy - a;
         float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-9), 0.0, 1.0);
@@ -56,13 +56,13 @@ public struct Segment : ISdf {
 
 // Inigo Quilez's exact triangle: the nearest edge gives the length, and the sign comes from the componentwise minimum
 // of the edges' cross products (the winding is folded into each one).
-public struct Triangle : ISdf {
-    public float2 a;
-    public float2 b;
-    public float2 c;
-    public uint slot;
+struct Triangle {
+    float2 a;
+    float2 b;
+    float2 c;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float2 q = p.xy;
         float2 e0 = b - a, e1 = c - b, e2 = a - c;
         float2 v0 = q - a, v1 = q - b, v2 = q - c;
@@ -86,13 +86,13 @@ public struct Triangle : ISdf {
 // A stroke of half-width halfWidth along the circle of the given radius, centered on the origin and open to the
 // half aperture sc = (sin, cos), so it runs from -aperture/2 to +aperture/2 around +Y, with rounded ends. Inigo
 // Quilez's arc, in the half plane x >= 0 (the gradient's X is turned back by the sign of p.x).
-public struct Arc : ISdf {
-    public float2 sc;
-    public float radius;
-    public float halfWidth;
-    public uint slot;
+struct Arc {
+    float2 sc;
+    float radius;
+    float halfWidth;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float2 q = float2(abs(p.x), p.y);
         float d;
         float2 g;

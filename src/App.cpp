@@ -272,10 +272,10 @@ float LerpAngle(float from, float to, float t) { return from + std::remainder(to
 class Player {
 public:
     // avatarObject is the movable Object of the scene that draws the body in third person.
-    Player(const Scene& scene, uint32_t avatarObject, PhysicsWorld& physics, const Camera& camera)
-        : m_scene(scene), m_avatarObject(avatarObject), m_physics(physics),
+    Player(uint32_t avatarObject, PhysicsWorld& physics, const Camera& camera, PlayerMode mode)
+        : m_avatarObject(avatarObject), m_physics(physics),
           m_spawn(camera.position - float3{0, kEyeOffset, 0}),
-          m_body(physics.AddUprightCapsule(m_spawn, kCapsuleRadius, kCapsuleHalfHeight)), m_bodyYaw(camera.yaw) {}
+          m_body(physics.AddUprightCapsule(m_spawn, kCapsuleRadius, kCapsuleHalfHeight)), m_mode(mode), m_bodyYaw(camera.yaw) {}
 
     PlayerMode Mode() const { return m_mode; }
 
@@ -321,7 +321,7 @@ public:
             std::optional<float> hit = m_physics.Raycast(eyes, back, kThirdPersonDistance, m_body);
             camera.position = eyes + back * (hit ? std::max(*hit - 0.2f, 0.0f) : kThirdPersonDistance);
             avatar = Transform{body, AxisAngle({0, 1, 0}, m_bodyYaw), 1.0f};
-            renderer.PlaceObject(m_avatarObject, avatar, m_scene.WorldBounds(m_scene.objects[m_avatarObject], avatar));
+            renderer.PlaceObject(m_avatarObject, avatar);
         } else {
             if (m_mode == PlayerMode::Source) camera.position = eyes;
             renderer.HideObject(m_avatarObject);
@@ -386,12 +386,11 @@ private:
         velocity.z = ground.z;
     }
 
-    const Scene& m_scene;
     uint32_t m_avatarObject;
     PhysicsWorld& m_physics;
     float3 m_spawn;
     uint32_t m_body;
-    PlayerMode m_mode = PlayerMode::Source;
+    PlayerMode m_mode;
     float m_bodyYaw;
 };
 
@@ -487,7 +486,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     // The scene plus the player's avatar: a movable capsule, placed every frame.
     Scene world = scene;
     uint32_t avatarMaterial = world.AddMaterial({.name = "Avatar", .baseColor = {0.9f, 0.45f, 0.15f}, .roughness = 0.5f});
-    Object avatar("Avatar", Sdf::Capsule(kCapsuleRadius, 2 * (kCapsuleHalfHeight + kCapsuleRadius)), {avatarMaterial});
+    Object avatar("Avatar", Shapes::Capsule(kCapsuleRadius, 2 * (kCapsuleHalfHeight + kCapsuleRadius)), {avatarMaterial});
     avatar.movable = true;
     uint32_t avatarObject = world.Add(avatar);
 
@@ -503,7 +502,8 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     }
     // The player starts where the camera does, standing on the scene's floors.
     PhysicsWorld physics(world);
-    Player player(world, avatarObject, physics, camera);
+    // A scripted run flies, so its camera stays where it was put.
+    Player player(avatarObject, physics, camera, frameLimit ? PlayerMode::FreeFly : PlayerMode::Source);
     FreeFlyController controller;
     InputState previousInput;
     std::vector<uint32_t> rigged;  // the Objects posed every frame
@@ -597,11 +597,11 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         std::string compileError;
         if (std::optional<Scene> reloaded = renderer.FinishReload(compileError)) {
             reloadError.clear();
-            world.files = reloaded->files;
+            world.shapes = reloaded->shapes;
             for (uint32_t i = 0; i < world.objects.size(); ++i) {
                 Object& object = world.objects[i];
-                if (!object.shape || !object.shape->file) continue;
-                object.shape->file = world.files[object.shape->index];
+                if (!object.shape) continue;
+                object.shape->shape = world.shapes[object.shape->index];
                 // The values as update has them now, which may have moved on while the shapes compiled.
                 appliedParams[i] = reloaded->objects[i].shape->params;
             }
@@ -641,7 +641,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
                 physics.RebuildBody(world, i);
                 appliedColliders[i] = object.colliders;
             }
-            if (!object.shape || !object.shape->file || object.shape->params == appliedParams[i]) continue;
+            if (!object.shape || object.shape->params == appliedParams[i]) continue;
             try {
                 renderer.SetParams(i, object);
             } catch (const ShapeError& error) {
@@ -650,17 +650,16 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             appliedParams[i] = object.shape->params;
             shapesScene.objects[i].shape->params = object.shape->params;
         }
-        // The movable Objects, where update left them, with boxes around their shapes as they are now; the rigged
-        // ones with each clip sampled at its time.
+        // The movable Objects, where update left them; the rigged ones with each clip sampled at its time.
         if (!rigged.empty() || !moving.empty()) {
             std::vector<Transform> transforms = world.WorldTransforms();
-            for (uint32_t index : moving) renderer.PlaceObject(index, transforms[index], world.WorldBounds(world.objects[index], transforms[index]));
+            for (uint32_t index : moving) renderer.PlaceObject(index, transforms[index]);
             for (uint32_t index : rigged) {
                 const Object& object = world.objects[index];
                 const Rig& rig = *object.rig;
                 uint32_t clip = std::min(rig.clip, (uint32_t)rig.asset->clips.size() - 1);
                 std::vector<Transform> pose = SamplePose(*rig.asset, clip, rig.time);
-                renderer.PoseObject(index, transforms[index], world.WorldBounds(object, transforms[index]), pose);
+                renderer.PoseObject(index, transforms[index], pose);
             }
         }
         camera.yaw += Radians(turn);

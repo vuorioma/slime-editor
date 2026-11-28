@@ -96,19 +96,19 @@ struct GpuObject {
     uint shape;
     float3 boundsHalfSize;
     uint materialsOffset;  // objectMaterials[materialsOffset + slot] is the material ID of a slot
-    // A rigged Object's bones in the poses buffer, one GpuBoneMatrix per joint: this frame's, last frame's for
-    // motion vectors, and the joints' rest poses. kInvalidIndex for an Object without a rig.
+    // A rigged Object's bones in the poses buffer, jointCount GpuBoneMatrix each: this frame's from poseOffset,
+    // then last frame's for motion vectors, then the joints' rest poses. kInvalidIndex for an Object without a rig.
     uint poseOffset;
-    uint previousPoseOffset;
-    // The values of the Params of the Object's shape (core/SlangShape.h) in the params buffer, in the order of
-    // the shape's layout. kInvalidIndex for an Object without any.
+    uint jointCount;
+    // The values of the Params of the Object's shape (core/Shape.h) in the params buffer, in the order of the
+    // shape's layout. kInvalidIndex for an Object without any.
     uint paramsOffset;
-    uint restPoseOffset;
+    uint materialCount;  // the slots the Object gives a material: a slot past them shows the last
 };
 SHARED_CHECK_SIZE(GpuObject, 80);
 
 // One bone of a rigged Object, as the rows of a 3x4 matrix in the Object's space. This frame's is the joint's
-// displacement from the rest pose, which moves the bone's parts (BoneTransform in shaders/sdf/modifiers.slang).
+// displacement from the rest pose, which moves the bone's parts (bonePoint in shaders/sdf/modifiers.slang).
 // Last frame's maps a rest position to where the surface was, in the space the Object has this frame, so it
 // carries the Object's own movement too. A rest pose is the joint's own transform in the Object's space, where the
 // shape's parts are authored.
@@ -158,8 +158,8 @@ struct BoundsConstants {
     uint paramsIndex;       // StructuredBuffer<uint>, as in FrameConstants
     uint first;
     uint count;
-    uint firstFileShape;    // the shapes before this one are built in C++, and their Objects are left alone
     uint pad0;
+    uint pad1;
 };
 SHARED_CHECK_SIZE(BoundsConstants, 32);
 

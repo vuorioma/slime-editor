@@ -1,18 +1,18 @@
 // Primitives: leaves of a shape, each in its own local space, centered on the origin, and
 // painted with one material slot. Each one also gives its surface a UV in its own frame, in meters
 // (SurfaceUv in core.slang), and the gradient of its distance (the derivatives with respect to the point,
-// which is the surface normal where the distance is smooth). Mirrors SdfNodes in src/core/Sdf.h, and the
-// gradients mirror src/core/Sdf.cpp.
+// which is the surface normal where the distance is smooth). A shape file calls them through the function forms
+// at the end (sdfSphere<R> and so on); the structs hold the math.
 
 import sdf.core;
 
 // UV: latitude and longitude, in meters along the surface, so the equator's arc length wraps around.
 // The poles pinch the texture.
-public struct Sphere : ISdf {
-    public float radius;
-    public uint slot;
+struct Sphere {
+    float radius;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float r = length(p);
         float2 uv = float2(atan2(p.z, p.x) * radius, asin(clamp(p.y / max(r, 1e-6), -1.0, 1.0)) * radius);
         // The gradient is the radial direction.
@@ -22,12 +22,12 @@ public struct Sphere : ISdf {
 
 // Edges rounded by rounding, inside the size. UV: each face is planar, on the two axes it spans. The
 // face is the one the point is furthest out on, relative to the half size.
-public struct Box : ISdf {
-    public float3 halfSize;
-    public float rounding;
-    public uint slot;
+struct Box {
+    float3 halfSize;
+    float rounding;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float3 face = abs(p) / max(halfSize, 1e-6);
         float2 uv = face.x >= max(face.y, face.z) ? p.zy : (face.y >= face.z ? p.xz : p.xy);
         // Outside, the gradient points from the box's core to p; inside, along the face the point is nearest. Either way
@@ -50,12 +50,12 @@ public struct Box : ISdf {
 
 // Along Y: the segment from -halfLength to +halfLength, swept by a sphere. UV: the body wraps with u
 // as arc length and v as the height, and the caps continue v as latitude, so the seams meet.
-public struct Capsule : ISdf {
-    public float radius;
-    public float halfLength;
-    public uint slot;
+struct Capsule {
+    float radius;
+    float halfLength;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float end = clamp(p.y, -halfLength, halfLength);
         float3 q = float3(p.x, p.y - end, p.z);
         float2 uv = float2(atan2(p.z, p.x) * radius, end + asin(clamp(q.y / max(length(q), 1e-6), -1.0, 1.0)) * radius);
@@ -66,13 +66,13 @@ public struct Capsule : ISdf {
 
 // Along Y, with optionally rounded rims. UV: the side wraps around with u as arc length and v as the
 // height; the caps are planar on X and Z. The side is the surface when it is the nearer of the two.
-public struct Cylinder : ISdf {
-    public float radius;
-    public float halfHeight;
-    public float rounding;
-    public uint slot;
+struct Cylinder {
+    float radius;
+    float halfHeight;
+    float rounding;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float radial = length(p.xz);
         float2 d = float2(radial - radius + rounding, abs(p.y) - halfHeight + rounding);
         SurfaceUv uv = radial - radius > abs(p.y) - halfHeight
@@ -94,12 +94,12 @@ public struct Cylinder : ISdf {
 
 // A ring in the XZ plane. UV: u goes around the ring and v around the tube, both as arc length, so
 // both axes wrap.
-public struct Torus : ISdf {
-    public float majorRadius;
-    public float minorRadius;
-    public uint slot;
+struct Torus {
+    float majorRadius;
+    float minorRadius;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float ring = length(p.xz);
         float2 uv = float2(atan2(p.z, p.x) * majorRadius, atan2(p.y, ring - majorRadius) * minorRadius);
         float2 wrap = float2(2.0 * 3.14159265 * majorRadius, 2.0 * 3.14159265 * minorRadius);
@@ -115,13 +115,13 @@ public struct Torus : ISdf {
 // UV: the side unrolls flat into a sector of a disc centred on the apex, so the texture is not
 // stretched; the sector's seam is a cut, which is what unrolling a cone looks like. Cylinder-like cones
 // (near-equal radii) wrap like a cylinder instead. The caps are planar on X and Z.
-public struct Cone : ISdf {
-    public float halfHeight;
-    public float bottomRadius;
-    public float topRadius;
-    public uint slot;
+struct Cone {
+    float halfHeight;
+    float bottomRadius;
+    float topRadius;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float2 q = float2(length(p.xz), p.y);
         float2 k1 = float2(topRadius, halfHeight);
         float2 k2 = float2(topRadius - bottomRadius, 2.0 * halfHeight);
@@ -166,11 +166,11 @@ public struct Cone : ISdf {
 // inside: (k0 - 1) times the smallest radius, which is always a bound. UV: latitude and longitude of
 // the ellipsoid, with u scaled by the equator's perimeter (Ramanujan's approximation) and v by the
 // polar radius. Close to arc length, not exact.
-public struct Ellipsoid : ISdf {
-    public float3 radii;
-    public uint slot;
+struct Ellipsoid {
+    float3 radii;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         // With b = p / r^2, k0 = |p / r| has gradient b / k0, and k1 = |b| has gradient (b / r^2) / k1.
         float k0 = length(p / radii);
         float3 b = p / (radii * radii);
@@ -199,12 +199,12 @@ public struct Ellipsoid : ISdf {
 
 // Infinite: dot(p, normal) = height, the half-space on the side the normal points away from. UV: the
 // plane's own two axes, so a bounded piece of it maps flat.
-public struct Plane : ISdf {
-    public float3 normal;
-    public float height;
-    public uint slot;
+struct Plane {
+    float3 normal;
+    float height;
+    uint slot;
 
-    public R eval<R : ISdfValue>(float3 p) {
+    R eval<R : ISdfValue>(float3 p) {
         float3 up = abs(normal.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0);
         float3 u = normalize(cross(up, normal));
         float3 v = cross(normal, u);

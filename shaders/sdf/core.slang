@@ -1,16 +1,11 @@
-// The interfaces every SDF node implements, and the two values a node can evaluate to.
+// What a shape is (IShape, at the end) and the values it can evaluate to.
 //
-// A node is a struct implementing ISdf: primitives are plain structs, modifiers and operations
-// are generic over their children (Transform<Box>, Union<A, B>). A shape becomes one nested
-// type plus a constant of that type (see core/SdfCodegen.cpp), and the compiler specializes it.
-//
-// eval<R> is written once per node and serves every use:
+// A shape's eval<R> is written once and serves every use:
 //   eval<float>      the distance alone, for marching and shadows (mapDist)
 //   eval<SdfSample>  the distance, the MaterialSet, the SurfaceUv and the surface's motion, once per hit (mapMaterial)
 //   eval<SdfGrad>    the distance and its gradient, for normals (mapGradient)
-// The bone parts of a rigged shape (BoneTransform in modifiers.slang) also read the Pose of the Object being
-// evaluated, which is bound before eval (bindPose) rather than handed down through every node.
-// Mirrors SdfOps in src/core/Sdf.cpp.
+// The bone parts of a rigged shape (bonePoint in modifiers.slang) and a shape's Params are read from the Pose of the
+// Object being evaluated, which the generated scene module binds before it calls the shape (bindPose).
 
 public static const float kSdfFar = 1e9;
 
@@ -98,7 +93,7 @@ public struct Bone {
 }
 
 // Up to four (id, weight) pairs, weights summing to 1. Ids are material slots inside a shape and
-// material IDs once mapped through an Object. Mirrors src/core/MaterialSet.h.
+// material IDs once mapped through an Object.
 public struct MaterialSet {
     public static const uint kMaxEntries = 4;
 
@@ -176,8 +171,7 @@ public float smoothMin(float a, float b, float k) {
     return smoothMin(a, b, k, unused);
 }
 
-// A surface's UV in its primitive's own frame, in meters, for the primitives that have one. Mirrors
-// SurfaceUv in src/core/Sdf.h. Where mapped is 0 the surface is projected triplanar instead. wrap holds,
+// A surface's UV in its primitive's own frame, in meters, for the primitives that have one. Where mapped is 0 the surface is projected triplanar instead. wrap holds,
 // for each axis, the length it takes once around a circle (0 when the axis does not wrap), so the
 // texture can take a whole number of repeats round.
 public struct SurfaceUv {
@@ -210,7 +204,7 @@ public struct SurfaceUv {
     }
 }
 
-// What a node evaluates to. The operations combine two children's values. A leaf gives its distance and its
+// What a shape evaluates to. The operations combine two parts' values. A leaf gives its distance and its
 // gradient (SdfGrad ignores the UV, the other two ignore the gradient). A modifier that moves the point maps the
 // child's value back with remap: the new distance, and the child's gradient transformed by m, plus offset.
 // A bone part sets the surface's motion (withMotion): where it was last frame, relative to the point. Only
@@ -322,14 +316,13 @@ public struct SdfSample : ISdfValue {
 }
 
 // The weight of b in the gradient of smoothMin(a, b, k): its derivative with respect to b, which is h / 2 where a
-// is the smaller and 1 - h / 2 where b is (SmoothMinGradientWeight in src/core/Sdf.cpp).
+// is the smaller and 1 - h / 2 where b is.
 public float smoothMinGradientWeight(float a, float b, float k) {
     float h = max(k - abs(a - b), 0.0) / k;
     return a < b ? h * 0.5 : 1.0 - h * 0.5;
 }
 
-// The distance and its gradient: the partial derivatives of the distance with respect to the point. Mirrors
-// SdfGradient in src/core/Sdf.h. Hard operations take the gradient of the child they pick, and smooth ones blend
+// The distance and its gradient: the partial derivatives of the distance with respect to the point. Hard operations take the gradient of the child they pick, and smooth ones blend
 // the children's gradients by the derivative of the distance (the weights of smoothMinGradientWeight).
 // A distance from a file's own math has no gradient to give (sdfRaw): it marks the value as unknown, the mark
 // follows the value through everything that keeps a part of it, and whoever wanted the gradient takes it by
@@ -409,10 +402,6 @@ public float3 unitOr(float3 v, float3 fallback) {
 }
 
 public float3x3 diagonal(float3 s) { return float3x3(s.x, 0, 0, 0, s.y, 0, 0, 0, s.z); }
-
-public interface ISdf {
-    R eval<R : ISdfValue>(float3 p);
-}
 
 // Distance to a box centered on the origin; also used for bounds tests.
 public float sdBox(float3 p, float3 halfSize) {

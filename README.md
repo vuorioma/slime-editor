@@ -1,7 +1,8 @@
 # SDF Engine
 
 A real-time renderer for scenes made of signed distance fields (SDFs), on Windows and Direct3D 12.
-Scenes are built in C++ from primitives combined with smooth unions, subtractions and modifiers. The renderer sphere-traces them in compute shaders, shades
+Shapes are written in Slang, from primitives combined with smooth unions, subtractions and modifiers or from any shader math, and scenes are
+built from them in C++. The renderer sphere-traces them in compute shaders, shades
 them with physically based materials under an HDR sky, and upscales the result with DLSS or FSR.
 
 ![The Hall example](ss3.png)
@@ -35,7 +36,7 @@ A program builds a `Scene` and hands it to `RunApp`:
 int main(int argc, char** argv) {
     Scene scene;
     uint32_t red = scene.AddMaterial({.name = "Red", .baseColor = {0.8f, 0.1f, 0.1f}});
-    Object blob("Blob", Sdf::Box(1, 1, 1, 0.1f).SmoothUnion(Sdf::Sphere(0.6f).Move(0, 0.6f, 0), 0.2f), {red});
+    Object blob("Blob", Shapes::Blob(0.6f, 0.2f), {red, red});  // content/shapes/blob.slang, with values for its parameters
     scene.Add(blob);
     scene.AddCamera({0, 1.5f, 4}, {0, 0.5f, 0});
     return RunApp(argc, argv, scene, {.title = "Blob"}, [](Frame&) { /* once per frame */ });
@@ -46,29 +47,31 @@ int main(int argc, char** argv) {
 
 - **Scene** (`src/core/Scene.h`): Objects in a hierarchy. An Object has a transform and optional
   components: a **Shape** with a material per slot, a **Light** or a **Camera**.
-- **Shapes** (`src/core/Sdf.h`): `Shape` values built with a fluent API. A shape flattens
-  itself into a node array on first use; the scene keeps each distinct shape once, however many
-  Objects use it.
-- **Code generation** (`src/core/SdfCodegen.cpp`): every shape in the scene becomes a nested Slang type
-  built from the node structs in `shaders/sdf/`, so Slang compiles each shape into specialized
-  shader code rather than interpreting a node buffer.
-- **Rendering** (`src/Renderer.cpp`, `shaders/`): a GPU-built BVH over Object bounds, per-tile
+- **Shapes** (`src/core/Shape.h`, [`Slang.md`](Slang.md)): a shape is a `.slang` file that declares a struct with
+  `Params`, a `bounds` function and an `eval` function (`IShape` in `shaders/sdf/core.slang`), built from the library
+  in `shaders/sdf/` or from its own math. C++ names the file and sets the values of `Params` per Object; changing a
+  value never compiles. Nothing evaluates a shape on the CPU.
+- **Scene module** (`src/core/SceneModule.cpp`): Slang reflection finds each file's struct and the fields of its
+  `Params`, and the generated `scene` module is the glue: an import and a case per file. A saved file compiles in
+  the background while the program runs, and an error shows on screen and leaves the shapes as they were.
+- **Rendering** (`src/Renderer.cpp`, `shaders/`): Object bounds from each shape's `bounds` function, run on the
+  GPU; a GPU-built BVH over them, per-tile
   Object lists and start depths, sphere tracing, PBR shading with baked sun shadows and ambient
   occlusion for static Objects, then DLSS or FSR 3.1 upscaling.
 - **Rigs** (`src/core/Rig.h`, [`docs/rigged-objects.md`](docs/rigged-objects.md)): a skeleton and clips from a glTF file. A shape's parts follow
-  bones with `Sdf::BoneTransform`, and the game loop advances the clip's time.
-- **Collision** (`src/core/Physics.h`): an Object with `collision` set becomes a static Jolt body. A box, sphere,
-  capsule, cylinder or plane shape maps to the matching Jolt primitive; any other shape is baked into a triangle mesh
-  from its distance field.
+  bones with `bonePoint`: its `Params` have `Bone` fields, which the Object binds to joints by name. The game loop
+  advances the clip's time.
+- **Collision** (`src/core/Physics.h`): an Object collides as the boxes in `Object::colliders`, which become a static
+  Jolt body. They are declared in C++, not taken from the shape.
 - **App** (`src/Engine.h`, `src/App.cpp`): window, input and the game loop behind `RunApp`.
 
 ## Layout
 
 ```
-src/core/      scene, shapes, math, codegen; no D3D12, shared with the tests
-content/       predefined content: objects/, materials/ (shared materials), shapes/ (shape library)
+src/core/      scene, shapes, math, the scene module's generation; no D3D12
+content/       predefined content: materials/ (shared materials), shapes/ (the shape library, .slang files)
 src/           renderer, GPU resources, upscalers, app (the sdf_engine library)
-shaders/       Slang: sdf/ nodes, march/, accel/, shade/, post/; common/Shared.h is shared with C++
+shaders/       Slang: sdf/ (what shape files are written with), march/, accel/, shade/, post/; common/Shared.h is shared with C++
 examples/      programs built on the engine
-tests/         CPU tests (doctest): bin\sdf_engine_tests.exe
+tests/         tests (doctest), some of which ask the GPU what the shapes are: bin\sdf_engine_tests.exe
 ```

@@ -20,12 +20,12 @@ int main(int argc, char** argv) {
     uint32_t stone = scene.AddMaterial({.name = "Stone", .baseColor = {0.55f, 0.53f, 0.5f}, .roughness = 0.8f});
     uint32_t red = scene.AddMaterial({.name = "Red", .baseColor = {0.8f, 0.12f, 0.08f}, .roughness = 0.35f});
 
-    Object floor("Floor", Sdf::Box(20, 1, 20), {stone});
+    Object floor("Floor", Shapes::Box(20, 1, 20), {stone});
     floor.colliders = {Collider::Box({20, 1, 20})};
     scene.Add(floor.At({0, -0.5f, 0}));
 
-    Object blob("Blob", SlangShape::Load(std::string(ENGINE_ROOT_DIR "/examples/rawmath/shapes/") + file + ".slang"), {red, stone},
-                {{"radius", 0.6f}, {"blend", 0.2f}});
+    Shape shape = Shape::Load(std::string(ENGINE_ROOT_DIR "/examples/rawmath/shapes/") + file + ".slang");
+    Object blob("Blob", {shape, {{"radius", 0.6f}, {"blend", 0.2f}}}, {red, stone});
     for (int row = 0; row < 3; ++row)
         for (int column = -3; column <= 3; ++column) scene.Add(blob.At({column * 1.3f, 0, -row * 1.4f}, 20.0f * column));
 

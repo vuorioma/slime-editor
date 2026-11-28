@@ -31,8 +31,8 @@ struct Frame {
     // The running scene. After update, the engine reads every movable Object again: where it is, and for a rigged
     // one its rig's clip and time, so update moves the Object by its transform and plays a clip by advancing its
     // time. It also reads the values of the Params of every shape from a file (ShapeComponent::params), which show
-    // the next frame. Nothing else changed here reaches the frame: the other shapes, the materials and the static
-    // Objects' places are fixed.
+    // the next frame, and every Object's colliders. Nothing else changed here reaches the frame: the other shapes,
+    // the materials and the static Objects' places are fixed.
     Scene& scene;
 
     // Keys by scan code (ScanCode::W and so on), so they sit in the same place on every layout.

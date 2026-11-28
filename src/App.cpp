@@ -530,10 +530,13 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     float nextFileCheck = 0.0f;
     float reloadStart = 0.0f;
     std::string reloadError;
-    // Per Object, the values of its shape's Params that the renderer has.
+    // Per Object, the values of its shape's Params that the renderer has, and the colliders its body is made of.
     std::vector<ShapeParams> appliedParams(world.objects.size());
-    for (uint32_t i = 0; i < world.objects.size(); ++i)
+    std::vector<std::vector<Collider>> appliedColliders(world.objects.size());
+    for (uint32_t i = 0; i < world.objects.size(); ++i) {
         if (world.objects[i].shape) appliedParams[i] = world.objects[i].shape->params;
+        appliedColliders[i] = world.objects[i].colliders;
+    }
 
     // The mouse starts captured, until Escape releases it.
     window.focused = GetForegroundWindow() == hwnd;
@@ -631,9 +634,13 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             Frame frame{dt, time, camera, input, previousInput, world};
             update(frame);
         }
-        // The values of Params that update changed reach the next frame.
+        // The colliders and the values of Params that update changed reach the next frame.
         for (uint32_t i = 0; i < world.objects.size(); ++i) {
             Object& object = world.objects[i];
+            if (object.colliders != appliedColliders[i]) {
+                physics.RebuildBody(world, i);
+                appliedColliders[i] = object.colliders;
+            }
             if (!object.shape || !object.shape->file || object.shape->params == appliedParams[i]) continue;
             try {
                 renderer.SetParams(i, object);

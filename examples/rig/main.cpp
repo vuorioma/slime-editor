@@ -74,7 +74,7 @@ int main(int argc, char** argv) {
     uint32_t skin = scene.AddMaterial({.name = "Skin", .baseColor = {0.8f, 0.6f, 0.5f}, .roughness = 0.5f});
 
     Object floor("Floor", Sdf::Box(20, 1, 20), {stone});
-    floor.collision = true;
+    floor.colliders = {Collider::Box({20, 1, 20})};
     scene.Add(floor.At({0, -0.5f, 0}));
 
     // Two Objects share the shape and the rig; each has its own place in the clip.

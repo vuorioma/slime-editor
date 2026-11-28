@@ -2,24 +2,22 @@
 
 #include <doctest/doctest.h>
 
-#include <algorithm>
-#include <cmath>
-#include <map>
 #include <utility>
 
 namespace {
 
-// A scene with one Object, which is the floor: its top is at y = 0 when it sits at the origin.
+// A scene with one Object, which is the floor.
 Scene SceneWith(Object object) {
     Scene scene;
-    scene.AddMaterial({});
     scene.Add(std::move(object));
     return scene;
 }
 
-Object Floor(Shape shape) {
-    Object floor("Floor", std::move(shape), {0});
-    floor.collision = true;
+// An Object without a shape that collides as a 10 x 1 x 10 m box centered on it.
+Object Floor(float3 center = {}) {
+    Object floor;
+    floor.name = "Floor";
+    floor.colliders = {Collider::Box({10, 1, 10}, center)};
     return floor;
 }
 
@@ -31,8 +29,8 @@ std::optional<float> DropDistance(const Scene& scene) {
 
 }  // namespace
 
-TEST_CASE("a box floor becomes a box body, placed by its Object") {
-    Object floor = Floor(Sdf::Box(10, 1, 10));
+TEST_CASE("a box collider becomes a body, placed by its Object") {
+    Object floor = Floor();
     floor.local.position = {0, -0.5f, 0};
     Scene scene = SceneWith(floor);
 
@@ -43,15 +41,21 @@ TEST_CASE("a box floor becomes a box body, placed by its Object") {
     CHECK(*hit == doctest::Approx(5.0f));
 }
 
-TEST_CASE("a floor moved inside its shape is still a primitive body") {
-    Scene scene = SceneWith(Floor(Sdf::Box(10, 1, 10).Move(0, -0.5f, 0)));
-    std::optional<float> hit = DropDistance(scene);
+TEST_CASE("a collider is placed by its own center and rotation inside its Object") {
+    std::optional<float> hit = DropDistance(SceneWith(Floor({0, -0.5f, 0})));
     REQUIRE(hit);
     CHECK(*hit == doctest::Approx(5.0f));
+
+    // A 4 x 1 x 1 m beam turned to stand on end reaches 2 m up.
+    Object post;
+    post.colliders = {Collider::Box({4, 1, 1}, {}, AxisAngle({0, 0, 1}, Radians(90)))};
+    hit = DropDistance(SceneWith(post));
+    REQUIRE(hit);
+    CHECK(*hit == doctest::Approx(3.0f));
 }
 
-TEST_CASE("a scaled Object scales its body") {
-    Object floor = Floor(Sdf::Box(10, 1, 10));
+TEST_CASE("a scaled Object scales its colliders") {
+    Object floor = Floor();
     floor.local.position = {0, -1, 0};
     floor.local.scale = 2;  // the top is at -1 + 2 * 0.5 = 0
     std::optional<float> hit = DropDistance(SceneWith(floor));
@@ -59,59 +63,46 @@ TEST_CASE("a scaled Object scales its body") {
     CHECK(*hit == doctest::Approx(5.0f));
 }
 
-TEST_CASE("a plane floor becomes a plane body") {
-    std::optional<float> hit = DropDistance(SceneWith(Floor(Sdf::Plane({0, 1, 0}, 0))));
-    REQUIRE(hit);
-    CHECK(*hit == doctest::Approx(5.0f));
-}
-
-TEST_CASE("a rounded floor is baked into a mesh that still stands at the same height") {
-    Scene scene = SceneWith(Floor(Sdf::Box(10, 1, 10, 0.2f).Move(0, -0.5f, 0)));
+TEST_CASE("an Object's colliders are one body, and a thin one still stands") {
+    Object steps;
+    steps.colliders = {Collider::Box({10, 0.02f, 10}, {0, -0.01f, 0}), Collider::Box({1, 1, 1}, {3, 0.5f, 0})};
+    Scene scene = SceneWith(steps);
     PhysicsWorld world(scene);
     CHECK(world.BodyCount() == 1);
-    std::optional<float> hit = world.Raycast({0, 5, 0}, {0, -1, 0}, 10);
-    REQUIRE(hit);
-    CHECK(*hit == doctest::Approx(5.0f).epsilon(0.02));
+    CHECK(world.Raycast({0, 5, 0}, {0, -1, 0}, 10).value_or(0) == doctest::Approx(5.0f));
+    CHECK(world.Raycast({3, 5, 0}, {0, -1, 0}, 10).value_or(0) == doctest::Approx(4.0f));
 }
 
-TEST_CASE("an Object without the collision flag has no body") {
-    Object floor = Floor(Sdf::Box(10, 1, 10));
-    floor.collision = false;
-    Scene scene = SceneWith(floor);
+TEST_CASE("an Object without colliders has no body, whatever its shape") {
+    Scene scene;
+    scene.AddMaterial({});
+    scene.Add(Object("Box", Sdf::Box(10, 1, 10), {0}));
     PhysicsWorld world(scene);
     CHECK(world.BodyCount() == 0);
     CHECK_FALSE(world.Raycast({0, 5, 0}, {0, -1, 0}, 10));
 }
 
-TEST_CASE("the baked sphere is closed, on its surface and faces out") {
-    TriangleMesh mesh = BakeMesh(Sdf::Sphere(1), 0.1f);
-    REQUIRE(!mesh.triangles.empty());
+TEST_CASE("a body follows its Object's colliders when it is built again") {
+    Scene scene = SceneWith(Floor({0, -0.5f, 0}));
+    PhysicsWorld world(scene);
+    scene.objects[0].colliders = {Collider::Box({10, 3, 10}, {0, -0.5f, 0})};
+    world.RebuildBody(scene, 0);
+    CHECK(world.BodyCount() == 1);
+    CHECK(world.Raycast({0, 5, 0}, {0, -1, 0}, 10).value_or(0) == doctest::Approx(4.0f));
 
-    float worstError = 0;
-    for (float3 v : mesh.vertices) worstError = std::max(worstError, std::abs(Length(v) - 1.0f));
-    CHECK(worstError < 0.02f);
-
-    bool facesOut = true;
-    std::map<std::pair<uint32_t, uint32_t>, int> edgeUses;
-    for (size_t t = 0; t < mesh.triangles.size(); t += 3) {
-        uint32_t a = mesh.triangles[t], b = mesh.triangles[t + 1], c = mesh.triangles[t + 2];
-        float3 normal = Cross(mesh.vertices[b] - mesh.vertices[a], mesh.vertices[c] - mesh.vertices[a]);
-        float3 centroid = (mesh.vertices[a] + mesh.vertices[b] + mesh.vertices[c]) * (1.0f / 3.0f);
-        if (Dot(normal, centroid) <= 0) facesOut = false;
-        for (auto [from, to] : {std::pair{a, b}, std::pair{b, c}, std::pair{c, a}}) edgeUses[{std::min(from, to), std::max(from, to)}]++;
-    }
-    CHECK(facesOut);
-    for (const auto& [edge, uses] : edgeUses) CHECK(uses == 2);
+    scene.objects[0].colliders.clear();
+    world.RebuildBody(scene, 0);
+    CHECK(world.BodyCount() == 0);
 }
 
-TEST_CASE("a movable collider fails validation") {
-    Object floor = Floor(Sdf::Box(10, 1, 10));
+TEST_CASE("a movable Object with colliders fails validation") {
+    Object floor = Floor();
     floor.movable = true;
     CHECK_FALSE(SceneWith(floor).Validate().empty());
 }
 
 TEST_CASE("the physics world steps without changing static floors") {
-    Scene scene = SceneWith(Floor(Sdf::Box(10, 1, 10)));
+    Scene scene = SceneWith(Floor());
     PhysicsWorld world(scene);
     world.Step(1.0f / 60.0f);
     CHECK(world.BodyCount() == 1);
@@ -119,7 +110,7 @@ TEST_CASE("the physics world steps without changing static floors") {
 }
 
 TEST_CASE("an upright capsule falls onto a floor, stands on it and walks sideways") {
-    Scene scene = SceneWith(Floor(Sdf::Box(10, 1, 10).Move(0, -0.5f, 0)));
+    Scene scene = SceneWith(Floor({0, -0.5f, 0}));
     PhysicsWorld world(scene);
     uint32_t player = world.AddUprightCapsule({0, 3, 0}, 0.3f, 0.6f);
 
@@ -138,7 +129,7 @@ TEST_CASE("an upright capsule falls onto a floor, stands on it and walks sideway
 }
 
 TEST_CASE("a raycast can pass through the capsule it starts from, and teleporting stops the capsule") {
-    Scene scene = SceneWith(Floor(Sdf::Box(10, 1, 10).Move(0, -0.5f, 0)));
+    Scene scene = SceneWith(Floor({0, -0.5f, 0}));
     PhysicsWorld world(scene);
     uint32_t player = world.AddUprightCapsule({0, 3, 0}, 0.3f, 0.6f);
     // Straight down from above the capsule: it is hit first unless it is ignored.

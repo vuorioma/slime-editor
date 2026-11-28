@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     // Objects: a shape built from primitives, with its materials. Declare one, then add it to the
     // scene where it goes; add the same Object again to place it many times.
     Object floor("Floor", Sdf::Box(20, 1, 20), {stone});
-    floor.collision = true;
+    floor.colliders = {Collider::Box({20, 1, 20})};
     scene.Add(floor.At({0, -0.5f, 0}));
 
     // A stone sphere melted into a red rounded box: a shape written in Slang, with the values of its Params. Slot

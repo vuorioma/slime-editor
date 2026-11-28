@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     uint32_t red = scene.AddMaterial(Plain("Red", {0.8f, 0.12f, 0.08f}, 0.35f));
 
     Object floor("Floor", Sdf::Box(20, 1, 20), {concrete});
-    floor.collision = true;
+    floor.colliders = {Collider::Box({20, 1, 20})};
     scene.Add(floor.At({0, -0.5f, 0}));
 
     // Stations are four to a row, and each section starts on a new row. The floor's top is at y = 0, and a shape

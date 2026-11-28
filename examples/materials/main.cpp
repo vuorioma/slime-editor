@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
     }
 
     Object floor("Floor", Sdf::Box(30, 1, 12), {scene.AddMaterial(Plain("Floor", {0.12f, 0.12f, 0.13f}, 0.8f))});
-    floor.collision = true;
+    floor.colliders = {Collider::Box({30, 1, 12})};
     scene.Add(floor.At({0, -1.0f, -2.5f}));
 
     // One cube per cell. Each cell's Object is named by its position so the scene keeps them apart.

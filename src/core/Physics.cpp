@@ -11,10 +11,7 @@
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
-#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
-#include <Jolt/Physics/Collision/Shape/MeshShape.h>
-#include <Jolt/Physics/Collision/Shape/PlaneShape.h>
-#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/RegisterTypes.h>
 
@@ -25,8 +22,6 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
-#include <unordered_map>
-#include <variant>
 
 // --- Jolt setup -------------------------------------------------------------------
 
@@ -99,178 +94,23 @@ JPH::Quat ToJolt(quat q) { return JPH::Quat(q.x, q.y, q.z, q.w); }
 
 // --- Collision shapes -----------------------------------------------------------
 
-// The Jolt shape of one collision Object, and the pose it sits at.
-struct BodyShape {
-    JPH::ShapeRefC shape;
-    JPH::RVec3 position;
-    JPH::Quat rotation;
-};
-
-// Finds the primitive at the bottom of a shape's chain of transforms, and the transform that places it in the
-// shape. False for anything else: unions, other modifiers, and rounded boxes and cylinders.
-bool FindPrimitive(const Shape& shape, Transform& placement, SdfNodeData& leaf) {
-    const ShapeNode& node = shape.Node();
-    if (auto transform = std::get_if<SdfNodes::Transform>(&node.data)) {
-        if (node.children.size() != 1) return false;
-        placement = placement * Transform{transform->position, transform->rotation, transform->scale};
-        return FindPrimitive(node.children[0], placement, leaf);
+// The Jolt shape of an Object's colliders in the world, so the body itself sits at the origin: its boxes, each
+// placed by the Object and then by its own center and rotation, and sized by the Object's scale.
+JPH::ShapeRefC BodyShape(const std::vector<Collider>& colliders, const Transform& world) {
+    JPH::StaticCompoundShapeSettings compound;
+    for (const Collider& collider : colliders) {
+        Transform at = world * Transform{collider.center, collider.rotation, 1.0f};
+        float3 half = collider.size * (0.5f * world.scale);
+        // Jolt rounds a box's edges by its convex radius, which has to fit inside the box.
+        float convexRadius = std::min(JPH::cDefaultConvexRadius, std::min(half.x, std::min(half.y, half.z)));
+        compound.AddShape(ToJolt(at.position), ToJolt(at.rotation), new JPH::BoxShape(JPH::Vec3(half.x, half.y, half.z), convexRadius));
     }
-    if (auto box = std::get_if<SdfNodes::Box>(&node.data)) {
-        if (box->rounding != 0) return false;
-    } else if (auto cylinder = std::get_if<SdfNodes::Cylinder>(&node.data)) {
-        if (cylinder->rounding != 0) return false;
-    } else if (!std::holds_alternative<SdfNodes::Sphere>(node.data) && !std::holds_alternative<SdfNodes::Capsule>(node.data) &&
-               !std::holds_alternative<SdfNodes::Plane>(node.data)) {
-        return false;
-    }
-    leaf = node.data;
-    return true;
-}
-
-// A sphere, box, capsule or cylinder, sized by scale, centered on the body's origin.
-JPH::ShapeRefC PrimitiveShape(const SdfNodeData& leaf, float scale) {
-    if (auto sphere = std::get_if<SdfNodes::Sphere>(&leaf)) return JPH::ShapeRefC(new JPH::SphereShape(sphere->radius * scale));
-    if (auto box = std::get_if<SdfNodes::Box>(&leaf)) return JPH::ShapeRefC(new JPH::BoxShape(ToJolt(box->halfSize * scale)));
-    if (auto capsule = std::get_if<SdfNodes::Capsule>(&leaf))
-        return JPH::ShapeRefC(new JPH::CapsuleShape(capsule->halfLength * scale, capsule->radius * scale));
-    auto cylinder = std::get<SdfNodes::Cylinder>(leaf);
-    return JPH::ShapeRefC(new JPH::CylinderShape(cylinder.halfHeight * scale, cylinder.radius * scale));
-}
-
-// A plane, facing its normal in the world, as Jolt's PlaneShape.
-BodyShape PlaneBody(const SdfNodes::Plane& plane, const Transform& world) {
-    float3 normal = Rotate(world.rotation, plane.normal);
-    float3 point = world.Apply(plane.normal * plane.height);
-    JPH::Plane surface(ToJolt(normal), -Dot(normal, point));
-    return {JPH::ShapeRefC(new JPH::PlaneShape(surface)), JPH::RVec3::sZero(), JPH::Quat::sIdentity()};
-}
-
-// A triangle mesh, with its vertices moved into the world, so the body itself sits at the origin.
-JPH::ShapeRefC MeshShape(const TriangleMesh& mesh, const Transform& world) {
-    JPH::VertexList vertices;
-    for (float3 v : mesh.vertices) {
-        float3 w = world.Apply(v);
-        vertices.push_back(JPH::Float3(w.x, w.y, w.z));
-    }
-    JPH::IndexedTriangleList triangles;
-    for (size_t t = 0; t < mesh.triangles.size(); t += 3)
-        triangles.push_back(JPH::IndexedTriangle(mesh.triangles[t], mesh.triangles[t + 1], mesh.triangles[t + 2]));
-
-    JPH::MeshShapeSettings settings(vertices, triangles);
-    JPH::ShapeSettings::ShapeResult result = settings.Create();
+    JPH::ShapeSettings::ShapeResult result = compound.Create();
     if (result.HasError()) throw std::runtime_error(result.GetError().c_str());
     return result.Get();
 }
 
-BodyShape ToBodyShape(const Shape& shape, const Transform& world, float meshCellSize) {
-    Transform placement;
-    SdfNodeData leaf;
-    if (FindPrimitive(shape, placement, leaf)) {
-        Transform at = world * placement;
-        if (auto plane = std::get_if<SdfNodes::Plane>(&leaf)) return PlaneBody(*plane, at);
-        return {PrimitiveShape(leaf, at.scale), ToJolt(at.position), ToJolt(at.rotation)};
-    }
-    return {MeshShape(BakeMesh(shape, meshCellSize), world), JPH::RVec3::sZero(), JPH::Quat::sIdentity()};
-}
-
 }  // namespace
-
-// --- Triangle meshes --------------------------------------------------------------
-
-namespace {
-
-// Each cell is cut into six tetrahedra along its main diagonal, corner 0 to corner 6. Every cell is cut the same
-// way, so the triangles of neighboring cells meet edge to edge.
-constexpr int kCorners[8][3] = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1}};
-constexpr int kTetrahedra[6][4] = {{0, 5, 1, 6}, {0, 1, 2, 6}, {0, 2, 3, 6}, {0, 3, 7, 6}, {0, 7, 4, 6}, {0, 4, 5, 6}};
-
-constexpr size_t kMaxSamples = size_t(1) << 26;
-
-}  // namespace
-
-TriangleMesh BakeMesh(const Shape& shape, float cellSize) {
-    Aabb bounds = shape.Bounds();
-    if (!bounds.IsFinite()) throw std::invalid_argument("a shape with infinite bounds has no triangle mesh");
-
-    // One cell of padding on every side, so the whole surface lies inside the grid.
-    float3 origin = bounds.min - float3{cellSize, cellSize, cellSize};
-    float3 extent = bounds.max - bounds.min + float3{2 * cellSize, 2 * cellSize, 2 * cellSize};
-    int nx = (int)std::ceil(extent.x / cellSize) + 1;
-    int ny = (int)std::ceil(extent.y / cellSize) + 1;
-    int nz = (int)std::ceil(extent.z / cellSize) + 1;
-    size_t count = (size_t)nx * ny * nz;
-    if (count > kMaxSamples) throw std::invalid_argument("the mesh needs too many samples: use a larger meshCellSize");
-
-    auto index = [&](int i, int j, int k) { return (k * ny + j) * nx + i; };
-    auto point = [&](int id) { return origin + float3{(id % nx) * cellSize, ((id / nx) % ny) * cellSize, (id / (nx * ny)) * cellSize}; };
-
-    std::vector<float> distance(count);
-    for (int k = 0; k < nz; ++k)
-        for (int j = 0; j < ny; ++j)
-            for (int i = 0; i < nx; ++i) distance[index(i, j, k)] = shape.Distance(point(index(i, j, k)));
-
-    TriangleMesh mesh;
-
-    // Vertices are shared by key, so neighboring triangles meet at the same index: one per grid edge where the
-    // surface crosses it, or one per grid sample where the surface passes exactly through the sample.
-    std::unordered_map<uint64_t, uint32_t> vertexByKey;
-    auto vertexAt = [&](uint64_t key, float3 position) {
-        auto [it, inserted] = vertexByKey.try_emplace(key, (uint32_t)mesh.vertices.size());
-        if (inserted) mesh.vertices.push_back(position);
-        return it->second;
-    };
-    // The vertex where the surface crosses the grid edge between samples a and b, which have opposite signs.
-    auto vertexOn = [&](int a, int b) {
-        constexpr uint64_t kSampleBit = uint64_t(1) << 63;
-        for (int sample : {a, b})
-            if (distance[sample] == 0) return vertexAt(kSampleBit | (uint64_t)sample, point(sample));
-        uint64_t key = ((uint64_t)std::min(a, b) << 32) | (uint32_t)std::max(a, b);
-        float da = distance[a], db = distance[b];
-        float3 pa = point(a);
-        return vertexAt(key, pa + (point(b) - pa) * (da / (da - db)));
-    };
-
-    auto addTriangle = [&](uint32_t a, uint32_t b, uint32_t c) {
-        // Two corners on one vertex make a sliver with no area, which the surface does not need.
-        if (a == b || b == c || c == a) return;
-        float3 p = mesh.vertices[a], q = mesh.vertices[b], r = mesh.vertices[c];
-        // Wind the triangle so it faces the way the distance grows, out of the shape.
-        if (Dot(Cross(q - p, r - p), shape.Gradient((p + q + r) * (1.0f / 3.0f)).gradient) < 0) std::swap(b, c);
-        mesh.triangles.insert(mesh.triangles.end(), {a, b, c});
-    };
-
-    for (int k = 0; k + 1 < nz; ++k)
-        for (int j = 0; j + 1 < ny; ++j)
-            for (int i = 0; i + 1 < nx; ++i) {
-                int corner[8];
-                for (int c = 0; c < 8; ++c) corner[c] = index(i + kCorners[c][0], j + kCorners[c][1], k + kCorners[c][2]);
-
-                for (const auto& tetrahedron : kTetrahedra) {
-                    int inside[4], outside[4];
-                    int insideCount = 0, outsideCount = 0;
-                    for (int v = 0; v < 4; ++v) {
-                        int id = corner[tetrahedron[v]];
-                        if (distance[id] < 0)
-                            inside[insideCount++] = id;
-                        else
-                            outside[outsideCount++] = id;
-                    }
-
-                    if (insideCount == 1) {
-                        addTriangle(vertexOn(inside[0], outside[0]), vertexOn(inside[0], outside[1]), vertexOn(inside[0], outside[2]));
-                    } else if (insideCount == 3) {
-                        addTriangle(vertexOn(outside[0], inside[0]), vertexOn(outside[0], inside[1]), vertexOn(outside[0], inside[2]));
-                    } else if (insideCount == 2) {
-                        // A quad across the four crossing edges, split into two triangles.
-                        uint32_t e00 = vertexOn(inside[0], outside[0]), e01 = vertexOn(inside[0], outside[1]);
-                        uint32_t e10 = vertexOn(inside[1], outside[0]), e11 = vertexOn(inside[1], outside[1]);
-                        addTriangle(e00, e01, e11);
-                        addTriangle(e00, e11, e10);
-                    }
-                }
-            }
-    return mesh;
-}
 
 // --- Physics world ----------------------------------------------------------------
 
@@ -292,35 +132,36 @@ struct PhysicsWorld::Impl : JoltSetup {
     JPH::PhysicsSystem physics;  // declared last, so it is destroyed before the filters it refers to
     std::vector<JPH::BodyID> capsules;  // the upright capsules, by handle
     std::vector<JPH::BodyID> objectBodies;  // per scene Object, its static body (invalid for none)
-    CollisionOptions options;
 
-    JPH::BodyID AddStaticBody(const Shape& shape, const Transform& world) {
-        BodyShape body = ToBodyShape(shape, world, options.meshCellSize);
-        JPH::BodyCreationSettings settings(body.shape.GetPtr(), body.position, body.rotation, JPH::EMotionType::Static, Layers::NON_MOVING);
+    JPH::BodyID AddStaticBody(const std::vector<Collider>& colliders, const Transform& world) {
+        JPH::ShapeRefC shape = BodyShape(colliders, world);
+        JPH::BodyCreationSettings settings(shape.GetPtr(), JPH::RVec3::sZero(), JPH::Quat::sIdentity(), JPH::EMotionType::Static, Layers::NON_MOVING);
         JPH::BodyID id = physics.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
         if (id.IsInvalid()) throw std::runtime_error("the physics world is full");
         return id;
     }
 };
 
-PhysicsWorld::PhysicsWorld(const Scene& scene, CollisionOptions options) : m_impl(std::make_unique<Impl>()) {
-    m_impl->options = options;
+PhysicsWorld::PhysicsWorld(const Scene& scene) : m_impl(std::make_unique<Impl>()) {
     m_impl->objectBodies.resize(scene.objects.size());
     std::vector<Transform> world = scene.WorldTransforms();
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
-        if (object.collision && object.shape) m_impl->objectBodies[i] = m_impl->AddStaticBody(object.shape->shape, world[i]);
+        if (!object.colliders.empty()) m_impl->objectBodies[i] = m_impl->AddStaticBody(object.colliders, world[i]);
     }
     m_impl->physics.OptimizeBroadPhase();
 }
 
 void PhysicsWorld::RebuildBody(const Scene& scene, uint32_t object) {
     JPH::BodyID& id = m_impl->objectBodies.at(object);
-    if (id.IsInvalid()) return;
     JPH::BodyInterface& bodies = m_impl->physics.GetBodyInterface();
-    bodies.RemoveBody(id);
-    bodies.DestroyBody(id);
-    id = m_impl->AddStaticBody(scene.objects[object].shape->shape, scene.WorldTransforms()[object]);
+    if (!id.IsInvalid()) {
+        bodies.RemoveBody(id);
+        bodies.DestroyBody(id);
+        id = JPH::BodyID();
+    }
+    const std::vector<Collider>& colliders = scene.objects[object].colliders;
+    if (!colliders.empty()) id = m_impl->AddStaticBody(colliders, scene.WorldTransforms()[object]);
 }
 
 PhysicsWorld::~PhysicsWorld() = default;

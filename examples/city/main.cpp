@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
 
     // The street: one slab under everything, its top at y = 0.
     Object street("Street", Sdf::Box(kSize, 1, kSize), {asphalt});
-    street.collision = true;
+    street.colliders = {Collider::Box({kSize, 1, kSize})};
     scene.Add(street.At({0, -0.5f, 0}));
 
     // One lamp post, placed at a corner of every block.
@@ -164,7 +164,7 @@ int main(int argc, char** argv) {
 
             // A sidewalk slab under the whole block.
             Object sidewalk("Sidewalk " + cell, Sdf::Box(kBlock, kPavement, kBlock), {pavement});
-            sidewalk.collision = true;
+            sidewalk.colliders = {Collider::Box({kBlock, kPavement, kBlock})};
             scene.Add(sidewalk.At({x, kPavement / 2, z}));
 
             float corner = kBlock / 2 - 0.3f;

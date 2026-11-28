@@ -62,6 +62,17 @@ struct CameraComponent {
     float nearZ = 0.05f;
 };
 
+// A box that an Object collides as, in the Object's space: size is its full size, and it is turned by rotation
+// and then moved to center. The Object's transform places it in the world, scale included.
+struct Collider {
+    float3 size;
+    float3 center;
+    quat rotation;
+
+    static Collider Box(float3 size, float3 center = {}, quat rotation = {}) { return {size, center, rotation}; }
+    bool operator==(const Collider& o) const { return size == o.size && center == o.center && rotation == o.rotation; }
+};
+
 struct Object {
     Object() = default;
     // An Object showing shape, with a material ID per material slot of the shape. Place it with At.
@@ -84,8 +95,10 @@ struct Object {
     std::optional<Rig> rig;
     // Moves at run time: left out of baked data (sun visibility), so its shadow is traced live.
     bool movable = false;
-    // Collides: a static body in the physics world, built from the shape (see core/Physics.h).
-    bool collision = false;
+    // What the Object collides as: a static body in the physics world, made of these boxes (see core/Physics.h).
+    // They are declared here and not taken from the shape, so they follow the shape only where the program sets
+    // both. The update function may change them.
+    std::vector<Collider> colliders;
     // Drawn, and in the sun visibility bake. Off: left out of both, but it still collides.
     bool visible = true;
 };

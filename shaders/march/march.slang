@@ -356,20 +356,27 @@ float3 tetrahedronCorner(uint i) {
     return float3(i == 0 || i == 3 ? 1.0 : -1.0, i >= 2 ? 1.0 : -1.0, i == 1 || i == 3 ? 1.0 : -1.0);
 }
 
-// The normal of one Object at local, in world space: the analytic gradient of its distance (mapGradient), or with
-// kNormalsTetrahedral the tetrahedral gradient of its distance over the step h. The tetrahedral one takes one tap
-// per pass of a loop, so the shape code is compiled once rather than four times.
+// The normal of one Object at local, in world space: the analytic gradient of its distance (mapGradient). Where
+// the shape has none to give there (a distance from a file's own math: sdfRaw), or with kNormalsTetrahedral, the
+// tetrahedral gradient of its distance over the step h. The tetrahedral one takes one tap per pass of a loop, so
+// the shape code is compiled once rather than four times.
 float3 objectNormal(GpuObject o, float3 local, float h) {
-    if (g_pass.normalMode == kNormalsTetrahedral) {
-        float3 n = 0;
+    float3 n = 0;
+    bool finite = g_pass.normalMode == kNormalsTetrahedral;
+    if (!finite) {
+        SdfGrad gradient = mapGradient(o.shape, local, objectPose(o));
+        n = gradient.g;
+        finite = gradient.unknown;
+    }
+    if (finite) {
+        n = 0;
         [loop]
         for (uint i = 0; i < 4; ++i) {
             float3 k = tetrahedronCorner(i);
             n += k * mapDist(o.shape, local + k * h, objectPose(o));
         }
-        return normalize(rotate(o.rotation, n));
     }
-    return normalize(rotate(o.rotation, mapGradient(o.shape, local, objectPose(o)).g));
+    return normalize(rotate(o.rotation, n));
 }
 
 // --- Lighting (ported from sdf-demo/sdf/SdfShader.cs) ----------------------------

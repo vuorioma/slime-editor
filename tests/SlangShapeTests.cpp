@@ -189,6 +189,15 @@ TEST_CASE("the scene module reads each file's Params and calls its shape after t
     CHECK(compiler.Compile("scene_test", "csMain").size() > 0);
 }
 
+TEST_CASE("shapes written with their own math compile, with unknown gradients or automatic differentiation's") {
+    std::string folder = std::string(ENGINE_ROOT_DIR) + "/examples/rawmath/shapes/";
+    ShaderCompiler compiler;
+    AddFiles(compiler, {SlangShape::Load(folder + "raw_blob.slang"), SlangShape::Load(folder + "ad_blob.slang")});
+    compiler.AddSourceModule("scene", GenerateSceneModule({}, {compiler.ReflectShape("raw_blob"), compiler.ReflectShape("ad_blob")}));
+    compiler.AddSourceModule("scene_test", kSceneTestShader);
+    CHECK(compiler.Compile("scene_test", "csMain").size() > 0);
+}
+
 TEST_CASE("Objects of one shape file share its entry, whatever their values") {
     Scene scene;
     uint32_t material = scene.AddMaterial({});

@@ -72,8 +72,23 @@ The contract (`IShape` in `shaders/sdf/core.slang`):
   - Rigged shapes evaluate `bounds` with the pose bound. That replaces clip-bounds fitting.
   - The CPU uses the last readback for scene-wide bounds such as the shadow range, padded.
 - **Gradients**: the library leaves give analytic gradients through `SdfGrad`, as today. Raw math in a file
-  needs another source. The candidates, to measure, are Slang autodiff on `eval<float>` with buffer reads
-  marked `no_diff`, and tetrahedral normals (`--normals tetrahedral` already exists).
+  goes through `sdfRaw<R>(d, slot)`, which marks the gradient unknown. The mark follows the value through
+  every operation and modifier, and where a hit's gradient is unknown the march takes the normal by
+  tetrahedral finite differences of the distance. Measured in step 5 (`examples/rawmath`, 21 blobs filling
+  the frame at 2560 x 1920, RTX 4070):
+
+  | Normals for raw math | March | `csMain` cold compile | Normals view against the library's |
+  |---|---|---|---|
+  | library leaves (analytic, the reference) | 1.05 to 1.12 ms | 0.52 s | |
+  | `sdfRaw`, finite differences | 1.07 to 1.15 ms | 0.42 s | mean difference 0.15 of 255 |
+  | Slang autodiff (`bwd_diff` per part) | 1.01 to 1.11 ms | 0.60 s | identical |
+
+  The frame times are the same within the noise of a run: normals are taken once per pixel, and the march
+  is what a frame costs. Finite differences were picked as what the engine does, because they need nothing
+  from the author and work for any math. Autodiff needs every distance written as a `[Differentiable]`
+  function of the point with its other arguments `no_diff`, and grows the code by a sixth. It stays open
+  to a file that wants exact gradients: the file calls `bwd_diff` itself and gives the result to
+  `R.leafGrad`, as `examples/rawmath/shapes/ad_blob.slang` does, and the engine needs to know nothing of it.
 - **Rigs**: a library helper maps the point into a bone's rest frame and sets the motion
   (`BonePoint b = bonePoint(i, p); ... r = b.apply(r);`), replacing `BoneTransform`.
 - **Hot reload**: unchanged from step 2b. The FileWatcher, the background compile, the pipeline swap and

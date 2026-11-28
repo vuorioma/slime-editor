@@ -217,6 +217,7 @@ public struct SurfaceUv {
 // SdfSample keeps it, and the modifiers that turn or scale their child turn it with them (turnMotion).
 public interface ISdfValue {
     static This leafGrad(float d, float3 g, uint slot, SurfaceUv uv);
+    static This leafRaw(float d, uint slot);  // a distance whose gradient is not known (sdfRaw)
     float distance();
     This withDistance(float d);
     This remap(float d, float3x3 m, float3 offset);
@@ -233,6 +234,7 @@ public interface ISdfValue {
 
 public extension float : ISdfValue {
     public static float leafGrad(float d, float3 g, uint slot, SurfaceUv uv) { return d; }
+    public static float leafRaw(float d, uint slot) { return d; }
     public float distance() { return this; }
     public float withDistance(float d) { return d; }
     public float remap(float d, float3x3 m, float3 offset) { return d; }
@@ -267,6 +269,7 @@ public struct SdfSample : ISdfValue {
         return s;
     }
     public static SdfSample leafGrad(float d, float3 g, uint slot, SurfaceUv uv) { return leafUv(d, slot, uv); }
+    public static SdfSample leafRaw(float d, uint slot) { return leaf(d, slot); }
     public SdfSample remap(float distance, float3x3 m, float3 offset) { return withDistance(distance); }
     public SdfSample withMotion(float3 motion) {
         SdfSample s = this;
@@ -328,14 +331,26 @@ public float smoothMinGradientWeight(float a, float b, float k) {
 // The distance and its gradient: the partial derivatives of the distance with respect to the point. Mirrors
 // SdfGradient in src/core/Sdf.h. Hard operations take the gradient of the child they pick, and smooth ones blend
 // the children's gradients by the derivative of the distance (the weights of smoothMinGradientWeight).
+// A distance from a file's own math has no gradient to give (sdfRaw): it marks the value as unknown, the mark
+// follows the value through everything that keeps a part of it, and whoever wanted the gradient takes it by
+// finite differences of the distance instead (objectNormal in march/march.slang).
 public struct SdfGrad : ISdfValue {
     public float d;
     public float3 g;
+    public bool unknown;
 
     public static SdfGrad leafGrad(float d, float3 g, uint slot, SurfaceUv uv) {
         SdfGrad s;
         s.d = d;
         s.g = g;
+        s.unknown = false;
+        return s;
+    }
+    public static SdfGrad leafRaw(float d, uint slot) {
+        SdfGrad s;
+        s.d = d;
+        s.g = 0.0;
+        s.unknown = true;
         return s;
     }
     public float distance() { return d; }
@@ -348,6 +363,7 @@ public struct SdfGrad : ISdfValue {
         SdfGrad s;
         s.d = distance;
         s.g = mul(m, g) + offset;
+        s.unknown = unknown;
         return s;
     }
     public SdfGrad withMotion(float3 motion) { return this; }
@@ -358,12 +374,14 @@ public struct SdfGrad : ISdfValue {
         SdfGrad s;
         s.d = distance;
         s.g = a.g * (1.0 - wb) + b.g * wb;
+        s.unknown = (a.unknown && wb < 1.0) || (b.unknown && wb > 0.0);
         return s;
     }
     static SdfGrad negated(SdfGrad a) {
         SdfGrad s;
         s.d = -a.d;
         s.g = -a.g;
+        s.unknown = a.unknown;
         return s;
     }
 
@@ -401,6 +419,12 @@ public float sdBox(float3 p, float3 halfSize) {
     float3 q = abs(p) - halfSize;
     return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
 }
+
+// The value of a distance d that a shape file works out with its own math, painted with a material slot. Its
+// surface has no UV (it is textured triplanar), and its normal is taken by finite differences of the distance,
+// which costs four more evaluations of the shape per pixel it covers. A file that knows the gradient of its math
+// gives it with R.leafGrad instead, and Slang can work it out (bwd_diff of a [Differentiable] function of p).
+public R sdfRaw<R : ISdfValue>(float d, uint slot) { return R.leafRaw(d, slot); }
 
 // The value of no surface at all: what a union of parts starts from.
 public R sdfNone<R : ISdfValue>() { return R.leafGrad(kSdfFar, float3(0, 1, 0), 0, SurfaceUv.none()); }

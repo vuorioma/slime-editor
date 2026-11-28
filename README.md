@@ -25,6 +25,7 @@ Programs built on the engine live in [`examples/`](examples/README.md), one fold
 - `hello`: a few shapes and a lamp, with a game loop that orbits the camera.
 - `hall`: the reference scene, a furnished 24 x 24 m hall.
 - `courtyard`: a castle courtyard in the sun, 40 x 40 m inside four wings with corner towers.
+- `rig`: a mannequin of SDF parts that follows a glTF skeleton and its clip.
 
 A program builds a `Scene` and hands it to `RunApp`:
 
@@ -54,6 +55,8 @@ int main(int argc, char** argv) {
 - **Rendering** (`src/Renderer.cpp`, `shaders/`): a GPU-built BVH over Object bounds, per-tile
   Object lists and start depths, sphere tracing, PBR shading with baked sun shadows and ambient
   occlusion for static Objects, then DLSS or FSR 3.1 upscaling.
+- **Rigs** (`src/core/Rig.h`, [`docs/rigged-objects.md`](docs/rigged-objects.md)): a skeleton and clips from a glTF file. A shape's parts follow
+  bones with `Sdf::BoneTransform`, and the game loop advances the clip's time.
 - **Collision** (`src/core/Physics.h`): an Object with `collision` set becomes a static Jolt body. A box, sphere,
   capsule, cylinder or plane shape maps to the matching Jolt primitive; any other shape is baked into a triangle mesh
   from its distance field.

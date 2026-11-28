@@ -24,7 +24,25 @@ public struct Transform<T : ISdf> : ISdf {
     public R eval<R : ISdfValue>(float3 p) {
         R r = shape.eval<R>(mul(inverseRotation, p - position) / scale);
         // The distance is scaled, and the gradient turns back with the rotation: transpose(inverseRotation).
-        return r.remap(r.distance() * scale, transpose(inverseRotation), float3(0.0));
+        return r.remap(r.distance() * scale, transpose(inverseRotation), float3(0.0)).turnMotion(transpose(inverseRotation) * scale);
+    }
+}
+
+// The child follows a bone of the Object's rig: it is evaluated where the point was in the rest pose. The bone's
+// matrix is rigid, so the distance is kept and the gradient turns with the bone, as in Transform. Last frame's
+// matrix gives where the surface was, for motion vectors. Without a pose the child stays at rest.
+public struct BoneTransform<T : ISdf> : ISdf {
+    public uint bone;
+    public T shape;
+
+    public R eval<R : ISdfValue>(float3 p) {
+        Pose pose = Pose.bound();
+        if (!pose.posed()) return shape.eval<R>(p);
+        BoneMatrix m = pose.bone(bone);
+        float3x3 rotation = m.linear();
+        float3 rest = mul(transpose(rotation), p - m.translation());
+        R r = shape.eval<R>(rest);
+        return r.remap(r.distance(), rotation, float3(0.0)).withMotion(pose.previousBone(bone).apply(rest) - p);
     }
 }
 
@@ -55,7 +73,8 @@ public struct RepeatPolar<T : ISdf> : ISdf {
         // The copy is the point turned about Y by delta = a - theta, a constant within a sector.
         float c = cos(a - theta), s = sin(a - theta);
         R copy = shape.eval<R>(float3(cos(a) * r, p.y, sin(a) * r));
-        return copy.remap(copy.distance(), float3x3(c, 0, s, 0, 1, 0, -s, 0, c), float3(0.0));
+        float3x3 turn = float3x3(c, 0, s, 0, 1, 0, -s, 0, c);
+        return copy.remap(copy.distance(), turn, float3(0.0)).turnMotion(turn);
     }
 }
 
@@ -67,7 +86,7 @@ public struct Mirror<T : ISdf> : ISdf {
     public R eval<R : ISdfValue>(float3 p) {
         R copy = shape.eval<R>(select(axes != 0, abs(p), p));
         float3 turn = float3(axes.x != 0 ? signOf(p.x) : 1.0, axes.y != 0 ? signOf(p.y) : 1.0, axes.z != 0 ? signOf(p.z) : 1.0);
-        return copy.remap(copy.distance(), diagonal(turn), float3(0.0));
+        return copy.remap(copy.distance(), diagonal(turn), float3(0.0)).turnMotion(diagonal(turn));
     }
 }
 

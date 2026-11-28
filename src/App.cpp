@@ -505,6 +505,9 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     Player player(world, avatarObject, physics, camera);
     FreeFlyController controller;
     InputState previousInput;
+    std::vector<uint32_t> rigged;  // the Objects posed every frame
+    for (uint32_t i = 0; i < world.objects.size(); ++i)
+        if (world.objects[i].rig && world.objects[i].shape && world.objects[i].visible) rigged.push_back(i);
     uint32_t frameCount = 0;
 
     // The mouse starts captured, until Escape releases it.
@@ -552,8 +555,19 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         physics.Step(std::min(dt, 1.0f / 20.0f));
         player.Follow(camera, renderer);
         if (update) {
-            Frame frame{dt, time, camera, input, previousInput};
+            Frame frame{dt, time, camera, input, previousInput, world};
             update(frame);
+        }
+        // The rigged Objects, where update left them: each clip sampled at its time.
+        if (!rigged.empty()) {
+            std::vector<Transform> transforms = world.WorldTransforms();
+            for (uint32_t index : rigged) {
+                const Object& object = world.objects[index];
+                const Rig& rig = *object.rig;
+                uint32_t clip = std::min(rig.clip, (uint32_t)rig.asset->clips.size() - 1);
+                std::vector<Transform> pose = SamplePose(*rig.asset, clip, rig.time);
+                renderer.PoseObject(index, transforms[index], world.WorldBounds(object, transforms[index]), pose);
+            }
         }
         camera.yaw += Radians(turn);
         previousInput = input;

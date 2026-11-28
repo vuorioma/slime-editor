@@ -83,6 +83,10 @@ public:
     // Moves a movable Object of the loaded scene for the next frame (see SceneGpu::PlaceObject).
     void PlaceObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds) { m_scene.PlaceObject(sceneObject, world, bounds); }
     void HideObject(uint32_t sceneObject) { m_scene.HideObject(sceneObject); }
+    // Places a rigged Object with its bones in pose, every frame (see SceneGpu::PoseObject).
+    void PoseObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds, Pose pose) {
+        m_scene.PoseObject(sceneObject, world, bounds, pose);
+    }
 
     const std::vector<GpuProfiler::Timing>& GpuTimings() const { return m_profiler.Timings(); }
     // The last rendered frame's inputs for a temporal upscaler.

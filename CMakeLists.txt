@@ -73,7 +73,13 @@ FetchContent_Declare(doctest
     URL "https://github.com/doctest/doctest/archive/refs/tags/v${DOCTEST_VERSION}.tar.gz"
     DOWNLOAD_EXTRACT_TIMESTAMP FALSE
     SOURCE_SUBDIR _none)
-FetchContent_MakeAvailable(imgui doctest)
+# cgltf reads the rigs (core/Rig.cpp): one header.
+set(CGLTF_VERSION 1.15)
+FetchContent_Declare(cgltf
+    URL "https://github.com/jkuhlmann/cgltf/archive/refs/tags/v${CGLTF_VERSION}.tar.gz"
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+    SOURCE_SUBDIR _none)
+FetchContent_MakeAvailable(imgui doctest cgltf)
 
 add_library(imgui STATIC
     "${imgui_SOURCE_DIR}/imgui.cpp"
@@ -191,7 +197,7 @@ target_include_directories(engine_core PUBLIC src content shaders)
 target_compile_options(engine_core PUBLIC /W4 /permissive- /utf-8 /Zc:__cplusplus)
 # Jolt's headers are only included by core/Physics.cpp, so they stay out of the public include path.
 target_link_libraries(engine_core PRIVATE Jolt)
-target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}")
+target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}" "${cgltf_SOURCE_DIR}")
 
 # --- Engine -------------------------------------------------------------------
 # The renderer and the window and game loop behind RunApp (src/Engine.h), as a library that the
@@ -214,6 +220,7 @@ set(ENGINE_DEFINITIONS
     UNICODE _UNICODE
     ENGINE_SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders"
     ENGINE_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources"
+    ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
     ENGINE_CACHE_DIR="${CMAKE_BINARY_DIR}/cache")
 target_compile_definitions(sdf_engine PRIVATE ${ENGINE_DEFINITIONS})
 
@@ -232,7 +239,7 @@ function(add_example name)
     add_executable(${name} ${sources} "${CMAKE_SOURCE_DIR}/src/entry/AgilitySdk.cpp" "${CMAKE_SOURCE_DIR}/src/entry/TextureDir.cpp")
     target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/examples/${name}")
     target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION}
-        EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures")
+        EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures" ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}")
     target_link_libraries(${name} PRIVATE sdf_engine)
     add_example_textures(${name} ${texture_source})
     add_dependencies(${name} ${name}_textures)

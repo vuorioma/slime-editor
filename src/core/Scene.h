@@ -3,21 +3,13 @@
 // A Scene: Objects in a hierarchy, stored as a flat array with parent indices.
 
 #include "core/Aabb.h"
+#include "core/Rig.h"
 #include "core/Sdf.h"
+#include "core/Transform.h"
 
 #include <optional>
 #include <string>
 #include <vector>
-
-// Scale, then rotate, then translate.
-struct Transform {
-    float3 position;
-    quat rotation;
-    float scale = 1.0f;
-
-    float3 Apply(float3 p) const { return position + Rotate(rotation, p * scale); }
-    Transform operator*(const Transform& child) const;  // this applied after child
-};
 
 // How a surface looks: glTF-style metallic-roughness. Textures are projected triplanar, one repeat
 // every textureScale meters, unless the primitive the surface belongs to carries its own UV (box,
@@ -73,6 +65,8 @@ struct Object {
     std::optional<ShapeComponent> shape;
     std::optional<LightComponent> light;  // directional lights shine along the Object's -Z
     std::optional<CameraComponent> camera;  // looks along the Object's -Z
+    // The shape's bone parts (Sdf::BoneTransform) follow this rig's clip. Set it before Scene::Add. Needs movable.
+    std::optional<Rig> rig;
     // Moves at run time: left out of baked data (sun visibility), so its shadow is traced live.
     bool movable = false;
     // Collides: a static body in the physics world, built from the shape (see core/Physics.h).
@@ -112,7 +106,8 @@ public:
     // World transform of every Object, in Object order.
     std::vector<Transform> WorldTransforms() const;
 
-    // World-space box around an Object's shape, given its world transform.
+    // World-space box around an Object's shape, given its world transform. For a rigged Object it holds every
+    // pose of the rig's current clip.
     Aabb WorldBounds(const Object& object, const Transform& world) const;
 
     // Empty when the Scene is consistent; otherwise one line per problem.

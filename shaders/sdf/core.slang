@@ -4,12 +4,64 @@
 // are generic over their children (Transform<Box>, Union<A, B>). A shape becomes one nested
 // type plus a constant of that type (see core/SdfCodegen.cpp), and the compiler specializes it.
 //
-// eval<R> is written once per node and serves both uses:
-//   eval<float>      the distance alone, for marching, normals and shadows (mapDist)
-//   eval<SdfSample>  the distance, the MaterialSet and the SurfaceUv, once per hit (mapMaterial)
+// eval<R> is written once per node and serves every use:
+//   eval<float>      the distance alone, for marching and shadows (mapDist)
+//   eval<SdfSample>  the distance, the MaterialSet, the SurfaceUv and the surface's motion, once per hit (mapMaterial)
+//   eval<SdfGrad>    the distance and its gradient, for normals (mapGradient)
+// The bone parts of a rigged shape (BoneTransform in modifiers.slang) also read the Pose of the Object being
+// evaluated, which is bound before eval (bindPose) rather than handed down through every node.
 // Mirrors SdfOps in src/core/Sdf.cpp.
 
 public static const float kSdfFar = 1e9;
+
+// One bone's displacement from the rest pose, as the rows of a 3x4 matrix: p' = rotation p + translation.
+// Mirrors GpuBoneMatrix in shaders/common/Shared.h.
+public struct BoneMatrix {
+    public float4 row0;
+    public float4 row1;
+    public float4 row2;
+
+    public float3x3 linear() { return float3x3(row0.xyz, row1.xyz, row2.xyz); }
+    public float3 translation() { return float3(row0.w, row1.w, row2.w); }
+    public float3 apply(float3 p) { return mul(linear(), p) + translation(); }
+}
+
+// Where the Object being evaluated has its bones: a span of the poses buffer for this frame, and one for where
+// the bones were last frame, for motion vectors. A shape is shared by its Objects, so the pose is not part of
+// it: the generated mapDist, mapMaterial and mapGradient bind it (bindPose) before they evaluate a shape with
+// bone parts, and BoneTransform reads the bound one. At rest (no pose) bone parts stay where they were authored.
+public struct Pose {
+    public static const uint kNone = 0xFFFFFFFF;
+
+    public uint buffer;          // descriptor heap index of a StructuredBuffer<BoneMatrix>, kNone at rest
+    public uint offset;          // the Object's first bone in it
+    public uint previousOffset;  // and the first of last frame's, which map rest positions to where the surface was
+
+    public static Pose rest() {
+        Pose pose;
+        pose.buffer = kNone;
+        pose.offset = 0;
+        pose.previousOffset = 0;
+        return pose;
+    }
+
+    public bool posed() { return buffer != kNone; }
+    public BoneMatrix bone(uint index) {
+        StructuredBuffer<BoneMatrix> bones = ResourceDescriptorHeap[buffer];
+        return bones[offset + index];
+    }
+    public BoneMatrix previousBone(uint index) {
+        StructuredBuffer<BoneMatrix> bones = ResourceDescriptorHeap[buffer];
+        return bones[previousOffset + index];
+    }
+
+    public static Pose bound() { return s_boundPose; }
+}
+
+// The pose of the Object being evaluated, for this shader invocation. Only the generated scene module binds it,
+// in the same statement that evaluates the shape, so no path to a bone part can miss it.
+static Pose s_boundPose;
+public void bindPose(Pose pose) { s_boundPose = pose; }
 
 // Up to four (id, weight) pairs, weights summing to 1. Ids are material slots inside a shape and
 // material IDs once mapped through an Object. Mirrors src/core/MaterialSet.h.
@@ -127,11 +179,15 @@ public struct SurfaceUv {
 // What a node evaluates to. The operations combine two children's values. A leaf gives its distance and its
 // gradient (SdfGrad ignores the UV, the other two ignore the gradient). A modifier that moves the point maps the
 // child's value back with remap: the new distance, and the child's gradient transformed by m, plus offset.
+// A bone part sets the surface's motion (withMotion): where it was last frame, relative to the point. Only
+// SdfSample keeps it, and the modifiers that turn or scale their child turn it with them (turnMotion).
 public interface ISdfValue {
     static This leafGrad(float d, float3 g, uint slot, SurfaceUv uv);
     float distance();
     This withDistance(float d);
     This remap(float d, float3x3 m, float3 offset);
+    This withMotion(float3 motion);
+    This turnMotion(float3x3 m);
 
     static This opUnion(This a, This b);
     static This opSmoothUnion(This a, This b, float k);
@@ -146,6 +202,8 @@ public extension float : ISdfValue {
     public float distance() { return this; }
     public float withDistance(float d) { return d; }
     public float remap(float d, float3x3 m, float3 offset) { return d; }
+    public float withMotion(float3 motion) { return this; }
+    public float turnMotion(float3x3 m) { return this; }
 
     public static float opUnion(float a, float b) { return min(a, b); }
     public static float opSmoothUnion(float a, float b, float k) { return smoothMin(a, b, k); }
@@ -159,12 +217,14 @@ public struct SdfSample : ISdfValue {
     public float d;
     public MaterialSet m;
     public SurfaceUv uv;
+    public float3 motion;  // where the surface was last frame, relative to the point; zero unless a bone moves it
 
     public static SdfSample leaf(float d, uint slot) {
         SdfSample s;
         s.d = d;
         s.m = MaterialSet.single(slot);
         s.uv = SurfaceUv.none();
+        s.motion = 0.0;
         return s;
     }
     public static SdfSample leafUv(float d, uint slot, SurfaceUv uv) {
@@ -174,6 +234,12 @@ public struct SdfSample : ISdfValue {
     }
     public static SdfSample leafGrad(float d, float3 g, uint slot, SurfaceUv uv) { return leafUv(d, slot, uv); }
     public SdfSample remap(float distance, float3x3 m, float3 offset) { return withDistance(distance); }
+    public SdfSample withMotion(float3 motion) {
+        SdfSample s = this;
+        s.motion = motion;
+        return s;
+    }
+    public SdfSample turnMotion(float3x3 m) { return withMotion(mul(m, motion)); }
     public float distance() { return d; }
     public SdfSample withDistance(float distance) {
         SdfSample s = this;
@@ -189,6 +255,8 @@ public struct SdfSample : ISdfValue {
         s.d = smoothMin(a.d, b.d, k, t);
         s.m = MaterialSet.blend(a.m, b.m, t);
         s.uv = t < 0.5 ? a.uv : b.uv;
+        // Across a joint the two bones' motions blend like their materials.
+        s.motion = lerp(a.motion, b.motion, t);
         return s;
     }
     public static SdfSample opIntersect(SdfSample a, SdfSample b) { return a.d > b.d ? a : b; }
@@ -198,6 +266,7 @@ public struct SdfSample : ISdfValue {
         s.d = -smoothMin(-a.d, -b.d, k, t);
         s.m = MaterialSet.blend(a.m, b.m, t);
         s.uv = t < 0.5 ? a.uv : b.uv;
+        s.motion = lerp(a.motion, b.motion, t);
         return s;
     }
     // The carved faces keep the first child's materials. Its walls are the cutter's own surface, so
@@ -247,6 +316,8 @@ public struct SdfGrad : ISdfValue {
         s.g = mul(m, g) + offset;
         return s;
     }
+    public SdfGrad withMotion(float3 motion) { return this; }
+    public SdfGrad turnMotion(float3x3 m) { return this; }
 
     // a weighted by 1 - wb plus b by wb, at the distance given.
     static SdfGrad blendGrad(SdfGrad a, SdfGrad b, float wb, float distance) {

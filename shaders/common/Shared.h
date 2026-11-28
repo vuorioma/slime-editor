@@ -63,7 +63,7 @@ struct FrameConstants {
     uint materialsIndex;  // StructuredBuffer<GpuMaterial>
     uint lightsIndex;     // StructuredBuffer<GpuLight>
     uint bvhNodesIndex;   // StructuredBuffer<GpuBvhNode>, the Object BVH over objectCount leaves
-    uint pad0;
+    uint posesIndex;      // StructuredBuffer<GpuBoneMatrix>, the rigged Objects' bones
     uint pad1;
 
     // Baked sun visibility and ambient occlusion distance of the static Objects (core/SunVisibility.h):
@@ -96,8 +96,25 @@ struct GpuObject {
     uint shape;
     float3 boundsHalfSize;
     uint materialsOffset;  // objectMaterials[materialsOffset + slot] is the material ID of a slot
+    // A rigged Object's bones in the poses buffer, one GpuBoneMatrix per joint: this frame's, and last frame's
+    // for motion vectors. kInvalidIndex for an Object without a rig.
+    uint poseOffset;
+    uint previousPoseOffset;
+    uint pad0;
+    uint pad1;
 };
-SHARED_CHECK_SIZE(GpuObject, 64);
+SHARED_CHECK_SIZE(GpuObject, 80);
+
+// One bone of a rigged Object, as the rows of a 3x4 matrix in the Object's space. This frame's is the joint's
+// displacement from the rest pose, which moves the bone's parts (BoneTransform in shaders/sdf/modifiers.slang).
+// Last frame's maps a rest position to where the surface was, in the space the Object has this frame, so it
+// carries the Object's own movement too.
+struct GpuBoneMatrix {
+    float4 row0;
+    float4 row1;
+    float4 row2;
+};
+SHARED_CHECK_SIZE(GpuBoneMatrix, 48);
 
 struct GpuMaterial {
     float3 baseColor;

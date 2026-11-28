@@ -37,7 +37,11 @@ public:
     void PlaceObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds);
     // Takes a movable Object out of the frame: it moves far away and no longer counts toward the scene bounds.
     void HideObject(uint32_t sceneObject);
-    // Copies the placed Objects into the object table, through the upload ring.
+    // Places a rigged Object as PlaceObject does, with its bones in pose (SamplePose in core/Rig.h). Call it
+    // every frame: the pose before becomes last frame's, which the motion vectors are taken from.
+    void PoseObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds, Pose pose);
+    // Copies the placed Objects into the object table and the posed Objects' bones into the poses buffer,
+    // through the upload ring.
     void WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring);
 
     // Records the Object BVH build (shaders/accel/bvh.slang) if the Objects changed since the last
@@ -111,6 +115,22 @@ private:
     std::vector<Aabb> m_placedBounds;
     uint32_t m_lightCount = 0;
     uint32_t m_shapeCount = 0;
+
+    // The rigged Objects' bones. Each has a span of the poses buffer: its joints' matrices for this frame, then
+    // as many for last frame (GpuBoneMatrix in Shared.h).
+    struct RigSpan {
+        uint32_t offset = 0;      // into the poses buffer
+        uint32_t jointCount = 0;
+        bool posed = false;       // PoseObject has been called: world and pose hold the last call's
+        bool changed = false;     // since the last WriteMovedObjects
+        Transform world;
+        std::vector<Transform> pose;
+        std::vector<GpuBoneMatrix> matrices;  // the span as uploaded
+    };
+    ComPtr<ID3D12Resource> m_poses;
+    uint32_t m_posesSrv = 0;
+    std::vector<RigSpan> m_rigs;
+    std::vector<uint32_t> m_rigIndex;  // per scene Object, its entry in m_rigs (kInvalidIndex: no rig)
 
     // The Object BVH, its build's scratch buffers, and the build's constants. Leaf boxes are kept
     // for checking the GPU's tree.

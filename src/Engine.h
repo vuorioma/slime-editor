@@ -7,6 +7,7 @@
 #include "materials/Materials.h"
 #include "shapes/Shapes.h"
 #include "core/Camera.h"
+#include "core/Rig.h"
 #include "core/Scene.h"
 
 #include <functional>
@@ -26,6 +27,10 @@ struct Frame {
     Camera& camera;  // the player sets it before update runs, so a change made here lasts until the next frame
     const InputState& input;
     const InputState& previousInput;
+    // The running scene. After update, the engine reads every rigged Object again: its rig's clip and time, and
+    // where the Object is, so update plays a clip by advancing its time and moves the Object by its transform.
+    // Nothing else changed here reaches the frame: the shapes, materials and other Objects are fixed.
+    Scene& scene;
 
     // Keys by scan code (ScanCode::W and so on), so they sit in the same place on every layout.
     bool KeyDown(uint32_t scanCode) const { return input.keyDown[scanCode]; }
@@ -35,7 +40,8 @@ struct Frame {
 using UpdateFunction = std::function<void(Frame&)>;
 
 // Runs scene in a window until it is closed, calling update once per frame. The mouse starts captured: Escape releases it, and Escape again captures it,
-// and returns the process exit code. The scene's shapes are fixed once it starts.
+// and returns the process exit code. The scene's shapes are fixed once it starts; update reaches the running
+// copy of the scene through Frame::scene.
 // The player moves the camera each frame: F1 Source movement (the default), F2 third person, F3 free fly.
 //
 // The command line can override the settings: --size 1920x1080, --vsync, --no-vsync, --debug (D3D12

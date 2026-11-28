@@ -21,7 +21,9 @@ constexpr size_t kFlatUnionLimit = 4;
 
 class Generator {
 public:
-    explicit Generator(const Shape& shape) : m_shape(shape) {}
+    Generator(const Shape& shape, const std::string& aliasPrefix) : m_shape(shape), m_aliasPrefix(aliasPrefix) {}
+
+    const std::string& Declarations() const { return m_declarations; }
 
     SdfSlang Node(uint32_t index, uint32_t slot) {
         const SdfNode& node = m_shape.Nodes()[index];
@@ -40,7 +42,16 @@ private:
 
     SdfSlang Pair(const char* type, const std::string& params, const SdfSlang& a, const SdfSlang& b) {
         std::string prefix = params.empty() ? "" : params + ", ";
-        return {std::format("{}<{}, {}>", type, a.type, b.type), std::format("{{ {}{}, {} }}", prefix, a.value, b.value)};
+        return {Alias(std::format("{}<{}, {}>", type, a.type, b.type)), std::format("{{ {}{}, {} }}", prefix, a.value, b.value)};
+    }
+
+    // The operations are what nest deep (a union of n children is n - 1 of them, one inside the next), so their
+    // types are the ones declared apart. See GenerateSdfSlang in the header.
+    std::string Alias(std::string type) {
+        if (m_aliasPrefix.empty()) return type;
+        std::string name = std::format("{}{}", m_aliasPrefix, m_aliasCount++);
+        m_declarations += std::format("typealias {} = {};\n", name, type);
+        return name;
     }
 
     SdfSlang Emit(const SdfNodes::Sphere& n, const SdfNode&, uint32_t, uint32_t slot) { return Leaf("Sphere", Float(n.radius), slot); }
@@ -124,11 +135,16 @@ private:
     SdfSlang Emit(const SdfNodes::Revolve& n, const SdfNode& node, uint32_t, uint32_t slot) {
         return Wrap("Revolve", Float(n.offset), Node(node.children[0], slot));
     }
+    // The pose is not part of the type or the constant: the scene module binds it (Pose in shaders/sdf/core.slang).
+    SdfSlang Emit(const SdfNodes::BoneTransform& n, const SdfNode& node, uint32_t, uint32_t slot) {
+        return Wrap("BoneTransform", std::format("{}u", n.bone), Node(node.children[0], slot));
+    }
     // A slot has no Slang node: it sets the slot of the primitives below it.
     SdfSlang Emit(const SdfNodes::Slot& n, const SdfNode& node, uint32_t, uint32_t) { return Node(node.children[0], n.index); }
 
-    SdfSlang Emit(const SdfNodes::Union& n, const SdfNode& node, uint32_t, uint32_t slot) {
-        if (n.smoothness <= 0 && node.children.size() > kFlatUnionLimit) return Group(node.children, slot).slang;
+    SdfSlang Emit(const SdfNodes::Union& n, const SdfNode& node, uint32_t index, uint32_t slot) {
+        // The hierarchy's boxes are fixed in the code, so it is left out where bone parts move the children.
+        if (n.smoothness <= 0 && node.children.size() > kFlatUnionLimit && !m_shape.Posed(index)) return Group(node.children, slot).slang;
         SdfSlang result = Node(node.children[0], slot);
         for (size_t i = 1; i < node.children.size(); ++i) {
             SdfSlang next = Node(node.children[i], slot);
@@ -175,11 +191,19 @@ private:
     }
 
     const Shape& m_shape;
+    std::string m_aliasPrefix;
+    std::string m_declarations;
+    uint32_t m_aliasCount = 0;
 };
 
 }  // namespace
 
-SdfSlang GenerateSdfSlang(const Shape& shape) { return Generator(shape).Node(shape.Root(), 0); }
+SdfSlang GenerateSdfSlang(const Shape& shape, const std::string& aliasPrefix) {
+    Generator generator(shape, aliasPrefix);
+    SdfSlang slang = generator.Node(shape.Root(), 0);
+    slang.declarations = generator.Declarations();
+    return slang;
+}
 
 std::string GenerateSceneModule(const std::vector<Shape>& shapes) {
     std::string source =
@@ -192,23 +216,27 @@ std::string GenerateSceneModule(const std::vector<Shape>& shapes) {
         "import sdf.profiles;\n";
 
     for (size_t i = 0; i < shapes.size(); ++i) {
-        SdfSlang slang = GenerateSdfSlang(shapes[i]);
-        source += std::format("\ntypealias Shape{} = {};\nstatic const Shape{} kShape{} = {};\n", i, slang.type, i, i, slang.value);
+        SdfSlang slang = GenerateSdfSlang(shapes[i], std::format("Shape{}_", i));
+        source += std::format("\n{}typealias Shape{} = {};\nstatic const Shape{} kShape{} = {};\n", slang.declarations, i, slang.type, i, i,
+                              slang.value);
     }
 
-    source += "\npublic float mapDist(uint shape, float3 p) {\n    switch (shape) {\n";
-    for (size_t i = 0; i < shapes.size(); ++i) source += std::format("    case {}: return kShape{}.eval<float>(p);\n", i, i);
+    // Only the shapes with bone parts read the pose, so only their cases bind it.
+    auto bind = [&](size_t i) { return shapes[i].Bones().empty() ? "" : "bindPose(pose); "; };
+
+    source += "\npublic float mapDist(uint shape, float3 p, Pose pose) {\n    switch (shape) {\n";
+    for (size_t i = 0; i < shapes.size(); ++i) source += std::format("    case {}: {}return kShape{}.eval<float>(p);\n", i, bind(i), i);
     source += "    }\n    return kSdfFar;\n}\n";
 
     source +=
-        "\npublic float mapMaterial(uint shape, float3 p, out MaterialSet m, out SurfaceUv uv) {\n"
+        "\npublic float mapMaterial(uint shape, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion) {\n"
         "    SdfSample s = SdfSample.leaf(kSdfFar, 0);\n"
         "    switch (shape) {\n";
-    for (size_t i = 0; i < shapes.size(); ++i) source += std::format("    case {}: s = kShape{}.eval<SdfSample>(p); break;\n", i, i);
-    source += "    }\n    m = s.m;\n    uv = s.uv;\n    return s.d;\n}\n";
+    for (size_t i = 0; i < shapes.size(); ++i) source += std::format("    case {}: {}s = kShape{}.eval<SdfSample>(p); break;\n", i, bind(i), i);
+    source += "    }\n    m = s.m;\n    uv = s.uv;\n    motion = s.motion;\n    return s.d;\n}\n";
 
-    source += "\npublic SdfGrad mapGradient(uint shape, float3 p) {\n    switch (shape) {\n";
-    for (size_t i = 0; i < shapes.size(); ++i) source += std::format("    case {}: return kShape{}.eval<SdfGrad>(p);\n", i, i);
+    source += "\npublic SdfGrad mapGradient(uint shape, float3 p, Pose pose) {\n    switch (shape) {\n";
+    for (size_t i = 0; i < shapes.size(); ++i) source += std::format("    case {}: {}return kShape{}.eval<SdfGrad>(p);\n", i, bind(i), i);
     source += "    }\n    return SdfGrad.leafGrad(kSdfFar, float3(0, 1, 0), 0, SurfaceUv.none());\n}\n";
     return source;
 }

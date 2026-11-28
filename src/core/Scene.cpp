@@ -2,10 +2,6 @@
 
 #include <format>
 
-Transform Transform::operator*(const Transform& child) const {
-    return {Apply(child.position), Normalize(rotation * child.rotation), scale * child.scale};
-}
-
 uint32_t Scene::IndexOf(const Shape& shape) {
     for (uint32_t i = 0; i < shapes.size(); ++i)
         if (shapes[i].Id() == shape.Id()) return i;
@@ -29,6 +25,12 @@ Object Object::At(float3 position, float yawDegrees) const {
 
 uint32_t Scene::Add(Object object) {
     if (object.shape) object.shape->index = IndexOf(object.shape->shape);
+    // The boxes a rigged Object is placed with, one per clip, so a frame's bounds need no work.
+    if (object.shape && object.rig && object.rig->asset) {
+        object.rig->clipBounds.clear();
+        for (uint32_t clip = 0; clip < object.rig->asset->clips.size(); ++clip)
+            object.rig->clipBounds.push_back(ClipBounds(object.shape->shape, *object.rig->asset, clip));
+    }
     objects.push_back(std::move(object));
     return (uint32_t)objects.size() - 1;
 }
@@ -73,7 +75,9 @@ std::vector<Transform> Scene::WorldTransforms() const {
 
 Aabb Scene::WorldBounds(const Object& object, const Transform& world) const {
     if (!object.shape) return {world.position, world.position};
-    return object.shape->shape.Bounds().Scale(world.scale).Rotate(world.rotation).Translate(world.position);
+    const Aabb& local = object.rig && object.rig->clip < object.rig->clipBounds.size() ? object.rig->clipBounds[object.rig->clip]
+                                                                                     : object.shape->shape.Bounds();
+    return local.Scale(world.scale).Rotate(world.rotation).Translate(world.position);
 }
 
 std::vector<std::string> Scene::Validate() const {
@@ -85,7 +89,21 @@ std::vector<std::string> Scene::Validate() const {
         if (object.collision && !object.shape) problems.push_back(std::format("object {} ({}) collides but has no shape", i, object.name));
         if (object.collision && object.movable)
             problems.push_back(std::format("object {} ({}) is movable and collides; only static collision is supported", i, object.name));
+        if (object.rig) {
+            const Rig& rig = *object.rig;
+            if (!object.shape) problems.push_back(std::format("object {} ({}) has a rig but no shape", i, object.name));
+            if (!object.movable) problems.push_back(std::format("object {} ({}) has a rig but is not movable", i, object.name));
+            if (!rig.asset) problems.push_back(std::format("object {} ({}) has a rig without an asset", i, object.name));
+            else if (rig.clip >= rig.asset->clips.size())
+                problems.push_back(std::format("object {} ({}) plays missing clip {}", i, object.name, rig.clip));
+            else if (object.shape && rig.clipBounds.size() != rig.asset->clips.size())
+                problems.push_back(std::format("object {} ({}) got its rig after Scene::Add; set it before", i, object.name));
+        }
         if (!object.shape) continue;
+        std::vector<uint32_t> bones = object.shape->shape.Bones();
+        if (!bones.empty() && !object.rig) problems.push_back(std::format("object {} ({}) has bone parts but no rig", i, object.name));
+        if (!bones.empty() && object.rig && object.rig->asset && bones.back() >= object.rig->asset->skeleton.joints.size())
+            problems.push_back(std::format("object {} ({}) uses missing bone {}", i, object.name, bones.back()));
         if (object.shape->index >= shapes.size()) {
             problems.push_back(std::format("object {} ({}) uses missing shape {}", i, object.name, object.shape->index));
             continue;

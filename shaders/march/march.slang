@@ -40,8 +40,19 @@ float3 toLocal(GpuObject o, float3 p) {
     return rotateInverse(o.rotation, p - o.position) / o.scale;
 }
 
+// Where a rigged Object's bones are; at rest for every other Object.
+Pose objectPose(GpuObject o) {
+    Pose pose = Pose.rest();
+    if (o.poseOffset != kInvalidIndex) {
+        pose.buffer = g_frame.posesIndex;
+        pose.offset = o.poseOffset;
+        pose.previousOffset = o.previousPoseOffset;
+    }
+    return pose;
+}
+
 float objectDistance(GpuObject o, float3 p) {
-    return mapDist(o.shape, toLocal(o, p)) * o.scale;
+    return mapDist(o.shape, toLocal(o, p), objectPose(o)) * o.scale;
 }
 
 float boxDistance(float3 p, float3 lo, float3 hi) {
@@ -349,11 +360,11 @@ float3 objectNormal(GpuObject o, float3 local, float h) {
         [loop]
         for (uint i = 0; i < 4; ++i) {
             float3 k = tetrahedronCorner(i);
-            n += k * mapDist(o.shape, local + k * h);
+            n += k * mapDist(o.shape, local + k * h, objectPose(o));
         }
         return normalize(rotate(o.rotation, n));
     }
-    return normalize(rotate(o.rotation, mapGradient(o.shape, local).g));
+    return normalize(rotate(o.rotation, mapGradient(o.shape, local, objectPose(o)).g));
 }
 
 // --- Lighting (ported from sdf-demo/sdf/SdfShader.cs) ----------------------------
@@ -530,10 +541,11 @@ float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, float ji
 
 // --- Materials -----------------------------------------------------------------------
 
-// The hit's MaterialSet with slots mapped to the Object's material IDs, and its UV.
-MaterialSet surfaceMaterials(GpuObject o, float3 local, out SurfaceUv uv) {
+// The hit's MaterialSet with slots mapped to the Object's material IDs, its UV, and its motion: where a bone
+// had the surface last frame, relative to local (zero off a rig).
+MaterialSet surfaceMaterials(GpuObject o, float3 local, out SurfaceUv uv, out float3 motion) {
     MaterialSet slots;
-    mapMaterial(o.shape, local, slots, uv);
+    mapMaterial(o.shape, local, objectPose(o), slots, uv, motion);
     StructuredBuffer<uint> table = ResourceDescriptorHeap[g_frame.objectMaterialsIndex];
     MaterialSet ids = MaterialSet.empty();
     for (uint i = 0; i < slots.count; ++i) ids.add(table[o.materialsOffset + slots.ids[i]], slots.weights[i]);
@@ -776,13 +788,14 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         float3 n = objectNormal(o, local, max(g_pass.hitEpsilon * t, 1e-4) / o.scale);
         float3 localNormal = rotateInverse(o.rotation, n);
         SurfaceUv uv;
-        MaterialSet materials = surfaceMaterials(o, local, uv);
+        float3 localMotion;
+        MaterialSet materials = surfaceMaterials(o, local, uv, localMotion);
         // The UV is in the shape's meters; the Object's scale makes them world meters, as triplanar uses.
         uv.uv *= o.scale;
         uv.wrap *= o.scale;
         float4 clip = mul(g_frame.viewProjection, float4(p, 1.0));
         depth = clip.z / clip.w;
-        motion = motionVector(float4(previousWorldPosition(nearest, local), 1.0), float4(p, 1.0));
+        motion = motionVector(float4(previousWorldPosition(nearest, local + localMotion), 1.0), float4(p, 1.0));
 
         float3 v = -direction;
         // The pixel's footprint grows with distance and with how obliquely the ray meets the surface.

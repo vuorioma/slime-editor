@@ -18,6 +18,15 @@
 
 namespace {
 
+// A transform as the rows of its matrix.
+GpuBoneMatrix BoneMatrix(const Transform& transform) {
+    float4x4 m = RotationMatrix(transform.rotation);
+    auto row = [&](int i, float translation) {
+        return float4{m.m[i][0] * transform.scale, m.m[i][1] * transform.scale, m.m[i][2] * transform.scale, translation};
+    };
+    return {row(0, transform.position.x), row(1, transform.position.y), row(2, transform.position.z)};
+}
+
 // Slices of the sun visibility grid a frame bakes while it is pending: few enough that the frame
 // stays quick, as most voxels are far from surfaces and skip their shadow ray.
 constexpr uint32_t kSunBakeSlicesPerFrame = 8;
@@ -87,6 +96,8 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     std::vector<GpuObject> staticGpu, movableGpu;  // the BVH holds the static ones; the movable ones are listed
     std::vector<uint32_t> objectMaterials;
     std::vector<GpuLight> lights;
+    std::vector<GpuBoneMatrix> poses;
+    m_rigIndex.assign(scene.objects.size(), kInvalidIndex);
     m_bounds = {{Aabb::kHuge, Aabb::kHuge, Aabb::kHuge}, {-Aabb::kHuge, -Aabb::kHuge, -Aabb::kHuge}};
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
@@ -104,6 +115,19 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             if (!object.movable) m_leafBounds.push_back(Aabb::FromCenter(gpu.boundsCenter, gpu.boundsHalfSize));
             gpu.shape = object.shape->index;
             gpu.materialsOffset = (uint32_t)objectMaterials.size();
+            gpu.poseOffset = gpu.previousPoseOffset = kInvalidIndex;
+            if (object.rig) {
+                // At rest until it is posed: identity matrices, for this frame and the last.
+                RigSpan rig;
+                rig.offset = (uint32_t)poses.size();
+                rig.jointCount = (uint32_t)object.rig->asset->skeleton.joints.size();
+                rig.matrices.assign(2 * rig.jointCount, BoneMatrix(Transform{}));
+                poses.insert(poses.end(), rig.matrices.begin(), rig.matrices.end());
+                gpu.poseOffset = rig.offset;
+                gpu.previousPoseOffset = rig.offset + rig.jointCount;
+                m_rigIndex[i] = (uint32_t)m_rigs.size();
+                m_rigs.push_back(std::move(rig));
+            }
             objectMaterials.insert(objectMaterials.end(), object.shape->materials.begin(), object.shape->materials.end());
             (object.movable ? movableGpu : staticGpu).push_back(gpu);
         }
@@ -139,6 +163,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_objectMaterialsSrv = CreateStructuredBuffer(objectMaterials, m_objectMaterials);
     m_materialsSrv = CreateStructuredBuffer(materials, m_materials);
     m_lightsSrv = CreateStructuredBuffer(lights, m_lights);
+    m_posesSrv = CreateStructuredBuffer(poses, m_poses);
     m_staticObjectsSrv = CreateStructuredBuffer(staticObjects, m_staticObjects);
     m_movableObjectsSrv = CreateStructuredBuffer(movableObjects, m_movableObjects);
     m_staticObjectCount = (uint32_t)staticObjects.size();
@@ -173,17 +198,56 @@ void SceneGpu::HideObject(uint32_t sceneObject) {
     m_placed[index - m_bvhCount] = false;
 }
 
-void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring) {
-    if (m_movedObjects.empty()) return;
-    // Buffers are in COMMON between command lists, and the frame's passes read them from there.
-    Barriers().Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
-    for (uint32_t index : m_movedObjects) {
-        UploadRing::Allocation upload = ring.Allocate(sizeof(GpuObject));
-        memcpy(upload.cpu, &m_objectsCpu[index], sizeof(GpuObject));
-        cmd->CopyBufferRegion(m_objects.Get(), (uint64_t)index * sizeof(GpuObject), upload.resource, upload.offset, sizeof(GpuObject));
+void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, const Aabb& bounds, Pose pose) {
+    uint32_t index = sceneObject < m_rigIndex.size() ? m_rigIndex[sceneObject] : kInvalidIndex;
+    if (index == kInvalidIndex) throw std::invalid_argument("only an Object with a rig can be posed");
+    RigSpan& rig = m_rigs[index];
+    if (pose.size() != rig.jointCount) throw std::invalid_argument("the pose does not have the rig's joints");
+    PlaceObject(sceneObject, world, bounds);
+
+    // Before the first pose there is no last frame: the surface was where it is.
+    if (!rig.posed) {
+        rig.world = world;
+        rig.pose.assign(pose.begin(), pose.end());
     }
-    Barriers().Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON).Flush(cmd);
-    m_movedObjects.clear();
+    // A point at rest was at previousWorld * previousPose; in the Object's space of this frame, that is:
+    Transform sinceLast = world.Inverse() * rig.world;
+    for (uint32_t joint = 0; joint < rig.jointCount; ++joint) {
+        rig.matrices[joint] = BoneMatrix(pose[joint]);
+        rig.matrices[rig.jointCount + joint] = BoneMatrix(sinceLast * rig.pose[joint]);
+    }
+    rig.world = world;
+    rig.pose.assign(pose.begin(), pose.end());
+    rig.posed = true;
+    rig.changed = true;
+}
+
+void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring) {
+    // Buffers are in COMMON between command lists, and the frame's passes read them from there.
+    if (!m_movedObjects.empty()) {
+        Barriers().Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
+        for (uint32_t index : m_movedObjects) {
+            UploadRing::Allocation upload = ring.Allocate(sizeof(GpuObject));
+            memcpy(upload.cpu, &m_objectsCpu[index], sizeof(GpuObject));
+            cmd->CopyBufferRegion(m_objects.Get(), (uint64_t)index * sizeof(GpuObject), upload.resource, upload.offset, sizeof(GpuObject));
+        }
+        Barriers().Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON).Flush(cmd);
+        m_movedObjects.clear();
+    }
+
+    bool posed = false;
+    for (const RigSpan& rig : m_rigs) posed = posed || rig.changed;
+    if (!posed) return;
+    Barriers().Transition(m_poses.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
+    for (RigSpan& rig : m_rigs) {
+        if (!rig.changed) continue;
+        rig.changed = false;
+        uint64_t size = rig.matrices.size() * sizeof(GpuBoneMatrix);
+        UploadRing::Allocation upload = ring.Allocate(size);
+        memcpy(upload.cpu, rig.matrices.data(), size);
+        cmd->CopyBufferRegion(m_poses.Get(), (uint64_t)rig.offset * sizeof(GpuBoneMatrix), upload.resource, upload.offset, size);
+    }
+    Barriers().Transition(m_poses.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON).Flush(cmd);
 }
 
 template <class T>
@@ -496,6 +560,7 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.materialsIndex = m_materialsSrv;
     constants.lightsIndex = m_lightsSrv;
     constants.bvhNodesIndex = m_bvhNodesSrv;
+    constants.posesIndex = m_posesSrv;
     constants.staticObjectsIndex = m_staticObjectsSrv;
     constants.staticObjectCount = m_staticObjectCount;
     constants.movableObjectsIndex = m_movableObjectsSrv;

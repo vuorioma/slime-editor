@@ -42,6 +42,7 @@ inline std::vector<CatalogShape> ShapeCatalog() {
         {"round", box.Round(0.1f)},
         {"onion", Sdf::Sphere(0.6f).Onion(0.05f)},
         {"slot", Sdf::Sphere(0.3f).Slot(2)},
+        {"bone transform", Sdf::BoneTransform(0, box.Move(0.2f, 0, 0)).SmoothUnion(Sdf::BoneTransform(1, Sdf::Sphere(0.4f)), 0.1f)},
         {"union", Sdf::Union({box, Sdf::Sphere(0.3f).Move(0.8f, 0, 0).Slot(1)})},
         {"union many", Sdf::Union({Sdf::Sphere(0.2f).Move(-1, 0, 0), Sdf::Sphere(0.2f).Move(-0.5f, 0, 0), Sdf::Sphere(0.2f),
                                    Sdf::Sphere(0.2f).Move(0.5f, 0, 0).Slot(1), Sdf::Sphere(0.2f).Move(1, 0, 0).Slot(2),

@@ -125,7 +125,8 @@ Aabb Hull2D(std::initializer_list<float2> points) {
     return {lo, hi};
 }
 
-Aabb NodeBounds(const SdfNodeData& data, const std::vector<Aabb>& children) {
+// The box around a node given its children's. Bone parts are where pose puts them: at rest without one.
+Aabb NodeBounds(const SdfNodeData& data, const std::vector<Aabb>& children, Pose pose = {}) {
     return std::visit(
         [&](const auto& n) -> Aabb {
             using T = std::decay_t<decltype(n)>;
@@ -151,7 +152,7 @@ Aabb NodeBounds(const SdfNodeData& data, const std::vector<Aabb>& children) {
                 // when the aperture passes it. Each end's cap adds the half width.
                 float reach = n.sc.y >= 0 ? n.radius * n.sc.x : n.radius;
                 return {{-reach - n.halfWidth, n.radius * n.sc.y - n.halfWidth, 0}, {reach + n.halfWidth, n.radius + n.halfWidth, 0}};
-            } else if constexpr (std::is_same_v<T, Transform>) return children[0].Scale(n.scale).Rotate(n.rotation).Translate(n.position);
+            } else if constexpr (std::is_same_v<T, SdfNodes::Transform>) return children[0].Scale(n.scale).Rotate(n.rotation).Translate(n.position);
             else if constexpr (std::is_same_v<T, Repeat>) return children[0].Expand(n.spacing * n.count);
             else if constexpr (std::is_same_v<T, RepeatPolar>) return children[0].AnyRotationAbout({0, 1, 0});
             else if constexpr (std::is_same_v<T, Mirror>) return children[0].Mirror(n.x, n.y, n.z);
@@ -162,6 +163,10 @@ Aabb NodeBounds(const SdfNodeData& data, const std::vector<Aabb>& children) {
             else if constexpr (std::is_same_v<T, Round>) return children[0].Expand(n.radius);
             else if constexpr (std::is_same_v<T, Onion>) return children[0].Expand(n.thickness);
             else if constexpr (std::is_same_v<T, Slot>) return children[0];
+            else if constexpr (std::is_same_v<T, BoneTransform>) {
+                if (n.bone >= pose.size()) return children[0];
+                return children[0].Rotate(pose[n.bone].rotation).Translate(pose[n.bone].position);
+            }
             else if constexpr (std::is_same_v<T, Extrude>) {
                 const Aabb& c = children[0];
                 return {{c.min.x, c.min.y, -n.halfHeight}, {c.max.x, c.max.y, n.halfHeight}};
@@ -283,12 +288,12 @@ Shape::Shape(SdfNodeData data, std::vector<Shape> children)
 Shape Shape::Transformed(float3 position, quat rotation, float scale) const {
     rotation = Normalize(rotation);
     // Merge with a transform directly below: outer(inner(x)) is one scale, rotation and offset.
-    if (auto inner = std::get_if<Transform>(&m_node->data)) {
-        Transform merged = {position + ::Rotate(rotation, inner->position) * scale, Normalize(rotation * inner->rotation),
+    if (auto inner = std::get_if<SdfNodes::Transform>(&m_node->data)) {
+        SdfNodes::Transform merged = {position + ::Rotate(rotation, inner->position) * scale, Normalize(rotation * inner->rotation),
                             scale * inner->scale};
         return Shape(merged, m_node->children);
     }
-    return Shape(Transform{position, rotation, scale}, {*this});
+    return Shape(SdfNodes::Transform{position, rotation, scale}, {*this});
 }
 
 Shape Shape::Move(float3 offset) const { return Transformed(offset, {}, 1.0f); }
@@ -349,6 +354,8 @@ Shape SmoothUnion(float smoothness, std::vector<Shape> shapes) {
     return Shape(SdfNodes::Union{smoothness}, std::move(shapes));
 }
 
+Shape BoneTransform(uint32_t bone, const Shape& part) { return Shape(SdfNodes::BoneTransform{bone}, {part}); }
+
 Shape Extrude(const Profile& profile, float height) { return Shape(SdfNodes::Extrude{height * 0.5f}, {profile.AsShape()}); }
 Shape Revolve(const Profile& profile, float offset) { return Shape(SdfNodes::Revolve{offset}, {profile.AsShape()}); }
 
@@ -379,12 +386,15 @@ const FlatShape& Shape::Flat() const {
         if (auto it = indices.find(shape.Id()); it != indices.end()) return it->second;
         SdfNode node = {shape.Node().data, {}};
         std::vector<Aabb> childBounds;
+        bool posed = std::holds_alternative<SdfNodes::BoneTransform>(node.data);
         for (const Shape& child : shape.Node().children) {
             uint32_t index = self(self, child);
             node.children.push_back(index);
             childBounds.push_back(flat->bounds[index]);
+            posed = posed || flat->posed[index];
         }
         flat->bounds.push_back(NodeBounds(node.data, childBounds));
+        flat->posed.push_back(posed);
         flat->nodes.push_back(std::move(node));
         uint32_t index = (uint32_t)flat->nodes.size() - 1;
         indices[shape.Id()] = index;
@@ -417,13 +427,30 @@ float Shape::DistanceFactor(uint32_t index) const {
     return 1.0f;
 }
 
-float Shape::Distance(float3 p) const { return Eval<float>(Root(), p, 0); }
+float Shape::Distance(float3 p, Pose pose) const { return Eval<float>(Root(), p, 0, pose); }
 
-SdfSample Shape::Sample(float3 p) const { return Eval<SdfSample>(Root(), p, 0); }
+SdfSample Shape::Sample(float3 p, Pose pose) const { return Eval<SdfSample>(Root(), p, 0, pose); }
+
+Aabb Shape::Bounds(Pose pose) const {
+    const std::vector<SdfNode>& nodes = Nodes();
+    std::vector<Aabb> bounds(nodes.size());
+    std::vector<Aabb> children;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        // Only what is above a bone part moves.
+        if (!Posed((uint32_t)i)) {
+            bounds[i] = Bounds((uint32_t)i);
+            continue;
+        }
+        children.clear();
+        for (uint32_t child : nodes[i].children) children.push_back(bounds[child]);
+        bounds[i] = NodeBounds(nodes[i].data, children, pose);
+    }
+    return bounds.back();
+}
 
 // The gradients are derived node by node, each in the frame of its own children: a modifier that moves the point
 // by a map J (q = q(p), J = dq/dp) turns the child's gradient g into J^T g, and scales it with the distance.
-SdfGradient Shape::Gradient(float3 p) const { return Eval<SdfGradient>(Root(), p, 0); }
+SdfGradient Shape::Gradient(float3 p, Pose pose) const { return Eval<SdfGradient>(Root(), p, 0, pose); }
 
 std::vector<uint32_t> Shape::Slots() const {
     std::set<uint32_t> slots;
@@ -437,11 +464,18 @@ std::vector<uint32_t> Shape::Slots() const {
     return {slots.begin(), slots.end()};
 }
 
+std::vector<uint32_t> Shape::Bones() const {
+    std::set<uint32_t> bones;
+    for (const SdfNode& node : Nodes())
+        if (auto bone = std::get_if<SdfNodes::BoneTransform>(&node.data)) bones.insert(bone->bone);
+    return {bones.begin(), bones.end()};
+}
+
 template <class R>
-R Shape::Eval(uint32_t index, float3 p, uint32_t slot) const {
+R Shape::Eval(uint32_t index, float3 p, uint32_t slot, Pose pose) const {
     using Ops = SdfOps<R>;
     const SdfNode& node = Nodes()[index];
-    auto child = [&](size_t i, float3 q) { return Eval<R>(node.children[i], q, slot); };
+    auto child = [&](size_t i, float3 q) { return Eval<R>(node.children[i], q, slot, pose); };
 
     return std::visit(
         [&](const auto& n) -> R {
@@ -713,7 +747,14 @@ R Shape::Eval(uint32_t index, float3 p, uint32_t slot) const {
                 R s = child(0, {r - n.offset, p.y, 0});
                 return Ops::Remap(s, Ops::Dist(s), Matrix3{float3{u.x, 0, 0}, float3{0, 1, 0}, float3{u.y, 0, 0}}, {});
             } else if constexpr (std::is_same_v<T, SdfNodes::Slot>) {
-                return Eval<R>(node.children[0], p, n.index);
+                return Eval<R>(node.children[0], p, n.index, pose);
+            } else if constexpr (std::is_same_v<T, SdfNodes::BoneTransform>) {
+                // The child is evaluated where the point was at rest. The bone's motion is rigid, so the distance is
+                // kept and the gradient turns with the bone.
+                if (n.bone >= pose.size()) return child(0, p);
+                const ::Transform& bone = pose[n.bone];
+                R r = child(0, ::Rotate(Conjugate(bone.rotation), p - bone.position));
+                return Ops::Remap(r, Ops::Dist(r), TurnMatrix(bone.rotation), {});
             } else if constexpr (std::is_same_v<T, SdfNodes::Union>) {
                 R r = child(0, p);
                 for (size_t i = 1; i < node.children.size(); ++i) r = Ops::Union(r, child(i, p), n.smoothness);

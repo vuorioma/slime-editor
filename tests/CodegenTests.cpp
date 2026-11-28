@@ -23,8 +23,12 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     float3 p = float3(id) * 0.01;
     MaterialSet m;
     SurfaceUv uv;
-    float d = mapMaterial(id.y, p, m, uv);
-    g_output[id.x] = float4(mapDist(id.y, p), d, float(m.ids.x), m.weights.x);
+    float3 motion;
+    // Posed, so the bone parts read their matrices.
+    Pose pose = Pose.rest();
+    pose.buffer = id.z;
+    float d = mapMaterial(id.y, p, pose, m, uv, motion);
+    g_output[id.x] = float4(mapDist(id.y, p, pose) + mapGradient(id.y, p, pose).g.x, d + motion.x, float(m.ids.x), m.weights.x);
 }
 )";
 
@@ -86,12 +90,33 @@ TEST_CASE("unions of many parts get a bounding hierarchy") {
     CHECK(Generate(Sdf::Union({parts[0], parts[1], parts[2]})).type.starts_with("Union<"));
 }
 
+TEST_CASE("a bone part becomes a BoneTransform with its bone index") {
+    SdfSlang slang = Generate(Sdf::BoneTransform(7, Sdf::Sphere(1)));
+    CHECK(slang.type == "BoneTransform<Sphere>");
+    CHECK(slang.value == "{ 7u, { 1.0, 0 } }");
+}
+
+TEST_CASE("unions of bone parts get no bounding hierarchy: its boxes would not follow the pose") {
+    std::vector<Shape> parts;
+    for (int i = 0; i < 8; ++i) parts.push_back(Sdf::BoneTransform(i, Sdf::Sphere(0.1f).Move((float)i, 0, 0)));
+    CHECK(Generate(Sdf::Union(parts)).type.starts_with("Union<Union<"));
+}
+
 TEST_CASE("the scene module switches over its shapes") {
-    std::vector<Shape> shapes = {Sdf::Sphere(1), Sdf::Box(1, 1, 1)};
+    std::vector<Shape> shapes = {Sdf::Sphere(1), Sdf::Box(1, 1, 1), Sdf::BoneTransform(2, Sdf::Sphere(1))};
     std::string source = GenerateSceneModule(shapes);
     CHECK(source.find("typealias Shape1 = Box;") != std::string::npos);
     CHECK(source.find("case 1: return kShape1.eval<float>(p);") != std::string::npos);
     CHECK(source.find("case 0: s = kShape0.eval<SdfSample>(p); break;") != std::string::npos);
+    // The operations' types are declared one by one, so none is written out inside the next.
+    std::string chain = GenerateSceneModule({Sdf::SmoothUnion(0.1f, {Sdf::Sphere(1), Sdf::Box(1, 1, 1), Sdf::Sphere(2)})});
+    CHECK(chain.find("typealias Shape0_0 = SmoothUnion<Sphere, Box>;\n"
+                     "typealias Shape0_1 = SmoothUnion<Shape0_0, Sphere>;\n"
+                     "typealias Shape0 = Shape0_1;") != std::string::npos);
+    // Only a shape with bone parts binds the Object's pose.
+    CHECK(source.find("case 2: bindPose(pose); return kShape2.eval<float>(p);") != std::string::npos);
+    CHECK(source.find("case 2: bindPose(pose); s = kShape2.eval<SdfSample>(p); break;") != std::string::npos);
+    CHECK(source.find("case 2: bindPose(pose); return kShape2.eval<SdfGrad>(p);") != std::string::npos);
 }
 
 TEST_CASE("every node kind compiles through Slang to DXIL") {

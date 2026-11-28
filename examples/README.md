@@ -6,6 +6,7 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 - `hello`: a few shapes, materials and a lamp, with an update function that orbits the camera.
 - `hall`: the reference scene built in `Hall.cpp`.
 - `courtyard`: a castle courtyard in the sun, built in `Courtyard.cpp`.
+- `rig`: a mannequin whose parts follow the bones of a glTF rig (`Armature.glb`), playing its clip on two Objects.
 - `gallery`: every primitive, modifier, operation and profile (extrusions and revolutions), each on its own station on a concrete floor.
 
 ## Adding one

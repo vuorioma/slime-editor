@@ -11,10 +11,12 @@
 #include "core/Aabb.h"
 #include "core/MaterialSet.h"
 #include "core/Math.h"
+#include "core/Transform.h"
 
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
+#include <span>
 #include <variant>
 #include <vector>
 
@@ -54,6 +56,10 @@ struct Noise { float amplitude; float frequency; uint32_t octaves; };
 struct Round { float radius; };  // inflates by radius
 struct Onion { float thickness; };  // hollow shell 2 * thickness thick
 struct Slot { uint32_t index; };  // material slot for every primitive below, unless one closer sets its own
+// The child follows a bone of the Object's rig (core/Rig.h): it is authored in the rig's rest pose and moved by
+// the joint's displacement from rest, which is rigid, so the distance stays exact. bone is the joint's index in
+// the Skeleton. Twist and Bend above it are not supported: their distance factor comes from the rest bounds.
+struct BoneTransform { uint32_t bone; };
 // A Profile's child, in the XY plane, becomes a solid: Extrude along Z, or Revolve about Y. Revolve reads a
 // point at distance r from the axis as profile X = r - offset, so the profile sits at radius X + offset.
 struct Extrude { float halfHeight; };  // full height along Z, centered
@@ -71,7 +77,7 @@ using SdfNodeData =
                  SdfNodes::Ellipsoid, SdfNodes::Plane, SdfNodes::Circle, SdfNodes::Rectangle, SdfNodes::Segment,
                  SdfNodes::Triangle, SdfNodes::Arc, SdfNodes::Transform, SdfNodes::Repeat, SdfNodes::RepeatPolar,
                  SdfNodes::Mirror, SdfNodes::Twist, SdfNodes::Bend, SdfNodes::Displace, SdfNodes::Noise, SdfNodes::Round,
-                 SdfNodes::Onion, SdfNodes::Slot, SdfNodes::Extrude, SdfNodes::Revolve, SdfNodes::Union, SdfNodes::Subtract,
+                 SdfNodes::Onion, SdfNodes::Slot, SdfNodes::BoneTransform, SdfNodes::Extrude, SdfNodes::Revolve, SdfNodes::Union, SdfNodes::Subtract,
                  SdfNodes::Intersect>;
 
 // A surface's UV in its primitive's own frame, in meters. Mirrors SurfaceUv in shaders/sdf/core.slang.
@@ -102,6 +108,10 @@ struct SdfGradient {
     float3 gradient;
 };
 
+// A rig's pose, for the bone parts of a shape: per joint, its displacement from the rest pose (SamplePose in
+// core/Rig.h). Empty is the rest pose, and so is a bone the pose does not reach.
+using Pose = std::span<const Transform>;
+
 // One node of a flattened shape; children are indices of earlier nodes.
 struct SdfNode {
     SdfNodeData data;
@@ -114,7 +124,8 @@ class Shape;
 
 struct FlatShape {
     std::vector<SdfNode> nodes;
-    std::vector<Aabb> bounds;  // per node
+    std::vector<Aabb> bounds;  // per node, in the rest pose
+    std::vector<bool> posed;   // per node: a bone part is at or below it, so its bounds move with the pose
 };
 
 struct ShapeNode {
@@ -160,16 +171,20 @@ public:
 
     // Evaluation, on the flattened shape. Signed distance, negative inside. It may underestimate
     // the true distance but never overestimates it.
-    float Distance(float3 p) const;
-    SdfSample Sample(float3 p) const;
-    SdfGradient Gradient(float3 p) const;
-    const Aabb& Bounds() const { return Flat().bounds.back(); }
+    // Bone parts are evaluated in pose; without one, at rest.
+    float Distance(float3 p, Pose pose = {}) const;
+    SdfSample Sample(float3 p, Pose pose = {}) const;
+    SdfGradient Gradient(float3 p, Pose pose = {}) const;
+    const Aabb& Bounds() const { return Flat().bounds.back(); }  // in the rest pose
+    Aabb Bounds(Pose pose) const;  // with the bone parts where pose puts them
     std::vector<uint32_t> Slots() const;  // every material slot a surface of the shape can report
+    std::vector<uint32_t> Bones() const;  // every bone a part of the shape follows
 
     // The flattened nodes, shared parts once, the root last.
     const std::vector<SdfNode>& Nodes() const { return Flat().nodes; }
     uint32_t Root() const { return (uint32_t)Nodes().size() - 1; }
     const Aabb& Bounds(uint32_t node) const { return Flat().bounds[node]; }
+    bool Posed(uint32_t node) const { return Flat().posed[node]; }
     // Scale applied to the child's distance by distance-warping modifiers (twist, bend,
     // displacement) to keep it a safe bound; 1 for every other node.
     float DistanceFactor(uint32_t node) const;
@@ -178,7 +193,7 @@ private:
     // Not thread-safe on first use: build scenes on one thread.
     const FlatShape& Flat() const;
     template <class R>
-    R Eval(uint32_t node, float3 p, uint32_t slot) const;
+    R Eval(uint32_t node, float3 p, uint32_t slot, Pose pose) const;
 
     std::shared_ptr<const ShapeNode> m_node;
 };
@@ -228,6 +243,10 @@ Shape Plane(float3 normal, float height = 0);
 
 Shape Union(std::vector<Shape> shapes);
 Shape SmoothUnion(float smoothness, std::vector<Shape> shapes);
+
+// part follows the joint at index bone of the Object's rig (see SdfNodes::BoneTransform). Join the parts of
+// neighboring bones with SmoothUnion, so the joint between them shows no seam.
+Shape BoneTransform(uint32_t bone, const Shape& part);
 
 // Solids from profiles: Extrude spreads the profile along Z over height; Revolve turns it about Y.
 Shape Extrude(const Profile& profile, float height);

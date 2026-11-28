@@ -111,3 +111,34 @@ public struct Arc : ISdf {
         return R.leafGrad(d, float3(g.x * signOf(p.x), g.y, 0.0), slot, SurfaceUv.planar(p.xy));
     }
 }
+
+// --- Function forms -------------------------------------------------------------------------------------------
+// The profile at p (its Z is ignored), with the fields of its struct above in order and its material slot last.
+// A profile is evaluated at the point extruded or revolved gives (modifiers.slang).
+
+public R sdfCircle<R : ISdfValue>(float3 p, float radius, uint slot) {
+    Circle n = { radius, slot };
+    return n.eval<R>(p);
+}
+
+public R sdfRectangle<R : ISdfValue>(float3 p, float2 halfSize, float rounding, uint slot) {
+    Rectangle n = { halfSize, rounding, slot };
+    return n.eval<R>(p);
+}
+
+public R sdfSegment<R : ISdfValue>(float3 p, float2 a, float2 b, uint slot) {
+    Segment n = { a, b, slot };
+    return n.eval<R>(p);
+}
+
+public R sdfTriangle<R : ISdfValue>(float3 p, float2 a, float2 b, float2 c, uint slot) {
+    Triangle n = { a, b, c, slot };
+    return n.eval<R>(p);
+}
+
+// A stroke of the given half width along the circle of radius, open to apertureDegrees around +Y.
+public R sdfArc<R : ISdfValue>(float3 p, float radius, float apertureDegrees, float halfWidth, uint slot) {
+    float half = radians(apertureDegrees) * 0.5;
+    Arc n = { float2(sin(half), cos(half)), radius, halfWidth, slot };
+    return n.eval<R>(p);
+}

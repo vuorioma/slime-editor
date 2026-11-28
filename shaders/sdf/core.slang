@@ -37,6 +37,7 @@ public struct Pose {
     public uint buffer;          // descriptor heap index of a StructuredBuffer<BoneMatrix>, kNone at rest
     public uint offset;          // the Object's first bone in it
     public uint previousOffset;  // and the first of last frame's, which map rest positions to where the surface was
+    public uint restOffset;      // and the first of the joints' rest poses in object space, where parts are authored
     public uint params;          // descriptor heap index of a StructuredBuffer<float>, kNone without parameters
     public uint paramsOffset;    // the Object's first value in it
 
@@ -45,6 +46,7 @@ public struct Pose {
         pose.buffer = kNone;
         pose.offset = 0;
         pose.previousOffset = 0;
+        pose.restOffset = 0;
         pose.params = kNone;
         pose.paramsOffset = 0;
         return pose;
@@ -58,6 +60,10 @@ public struct Pose {
     public BoneMatrix previousBone(uint index) {
         StructuredBuffer<BoneMatrix> bones = ResourceDescriptorHeap[buffer];
         return bones[previousOffset + index];
+    }
+    public BoneMatrix restBone(uint index) {
+        StructuredBuffer<BoneMatrix> bones = ResourceDescriptorHeap[buffer];
+        return bones[restOffset + index];
     }
 
     public static Pose bound() { return s_boundPose; }
@@ -74,6 +80,29 @@ public float sdfParam(uint i) {
     if (pose.params == Pose.kNone) return 0.0;
     StructuredBuffer<float> values = ResourceDescriptorHeap[pose.params];
     return values[pose.paramsOffset + i];
+}
+
+// A bone of the rig of the Object being evaluated, as a field of a shape's Params: C++ binds the field to a joint
+// by name (ShapeComponent::Bind). A part is authored where the joint is in the rest pose (rest) and follows the
+// bone with bonePoint (modifiers.slang). On an Object without a pose the bone stays at rest.
+public struct Bone {
+    public uint index;  // the joint's index in the skeleton
+
+    // Where the joint is in the rest pose, in the Object's space.
+    public float3 rest() {
+        Pose pose = Pose.bound();
+        if (!pose.posed()) return float3(0.0);
+        return pose.restBone(index).translation();
+    }
+    // The bone's displacement from the rest pose, this frame and last.
+    public BoneMatrix matrix() { return Pose.bound().bone(index); }
+    public BoneMatrix previousMatrix() { return Pose.bound().previousBone(index); }
+    // Where a point of the rest pose is now.
+    public float3 apply(float3 restPoint) {
+        Pose pose = Pose.bound();
+        if (!pose.posed()) return restPoint;
+        return pose.bone(index).apply(restPoint);
+    }
 }
 
 // Up to four (id, weight) pairs, weights summing to 1. Ids are material slots inside a shape and
@@ -379,4 +408,69 @@ public interface ISdf {
 public float sdBox(float3 p, float3 halfSize) {
     float3 q = abs(p) - halfSize;
     return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+}
+
+// The value of no surface at all: what a union of parts starts from.
+public R sdfNone<R : ISdfValue>() { return R.leafGrad(kSdfFar, float3(0, 1, 0), 0, SurfaceUv.none()); }
+
+// --- Shapes ---------------------------------------------------------------------------------------------------
+
+// An axis-aligned box in a shape's local space: what a shape's bounds function returns. The methods build the box of
+// a shape from the boxes of its parts, the way the parts are combined.
+public struct Aabb {
+    public float3 lo;
+    public float3 hi;
+
+    public __init(float3 lo, float3 hi) {
+        this.lo = lo;
+        this.hi = hi;
+    }
+    public static Aabb centered(float3 center, float3 halfSize) { return Aabb(center - halfSize, center + halfSize); }
+    // The box around the segment from a to b swept by a sphere: a capsule, or a limb.
+    public static Aabb around(float3 a, float3 b, float radius) { return Aabb(min(a, b) - radius, max(a, b) + radius); }
+
+    public float3 center() { return (lo + hi) * 0.5; }
+    public float3 halfSize() { return (hi - lo) * 0.5; }
+
+    public Aabb join(Aabb other) { return Aabb(min(lo, other.lo), max(hi, other.hi)); }
+    public Aabb moved(float3 offset) { return Aabb(lo + offset, hi + offset); }
+    public Aabb grown(float3 amount) { return Aabb(lo - amount, hi + amount); }
+    public Aabb scaled(float k) { return Aabb(min(lo * k, hi * k), max(lo * k, hi * k)); }
+    // The box plus its mirror image across the chosen planes through the origin.
+    public Aabb mirrored(bool x, bool y, bool z) {
+        bool3 axes = bool3(x, y, z);
+        return Aabb(select(axes, min(lo, -hi), lo), select(axes, max(hi, -lo), hi));
+    }
+    // The box around this one turned by a rotation matrix (p' = rotation p): the box around its eight corners.
+    public Aabb turned(float3x3 rotation) {
+        float3 h = halfSize();
+        float3 extent = float3(dot(abs(rotation[0]), h), dot(abs(rotation[1]), h), dot(abs(rotation[2]), h));
+        return Aabb.centered(mul(rotation, center()), extent);
+    }
+    // A box that holds this one at any angle about the Y axis: for copies around Y, and twists.
+    public Aabb aroundY() {
+        float2 far = max(abs(lo.xz), abs(hi.xz));
+        float r = length(far);
+        return Aabb(float3(-r, lo.y, -r), float3(r, hi.y, r));
+    }
+    // A box that holds this one at any rotation about the origin.
+    public Aabb anyRotation() {
+        float r = length(max(abs(lo), abs(hi)));
+        return Aabb(float3(-r), float3(r));
+    }
+}
+
+// A shape: what a .slang shape file declares, as a struct with only static members. C++ names the file, places
+// Objects that show it, gives each slot its material and sets the values of Params per Object.
+//
+//   Params  every value C++ can set. Fields are float, int, uint, float2, float3, float4 or Bone. All of them are
+//           read from the Object's span of the params buffer, so changing one never compiles; a constant that should
+//           fold goes in the code or in a static const.
+//   bounds  the local box that contains the surface at these parameters. It need not be tight.
+//   eval    the value at a local point: the distance alone (float), with the material slots, UV and motion
+//           (SdfSample), or with the gradient (SdfGrad). It must be exact or an underestimate of the distance.
+public interface IShape {
+    associatedtype Params;
+    static Aabb bounds(Params prm);
+    static R eval<R : ISdfValue>(float3 p, Params prm);
 }

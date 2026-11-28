@@ -211,3 +211,57 @@ public struct Plane : ISdf {
         return R.leafGrad(dot(p, normal) - height, normal, slot, SurfaceUv.planar(float2(dot(p, u), dot(p, v))));
     }
 }
+
+// --- Function forms -------------------------------------------------------------------------------------------
+// What a shape file calls: the primitive at p, with the fields of its struct above in order (half sizes, radians),
+// and the material slot it is painted with last.
+
+public R sdfSphere<R : ISdfValue>(float3 p, float radius, uint slot) {
+    Sphere n = { radius, slot };
+    return n.eval<R>(p);
+}
+
+public R sdfBox<R : ISdfValue>(float3 p, float3 halfSize, float rounding, uint slot) {
+    Box n = { halfSize, rounding, slot };
+    return n.eval<R>(p);
+}
+
+public R sdfCapsule<R : ISdfValue>(float3 p, float radius, float halfLength, uint slot) {
+    Capsule n = { radius, halfLength, slot };
+    return n.eval<R>(p);
+}
+
+// The capsule around the segment from a to b.
+public R sdfCapsule<R : ISdfValue>(float3 p, float3 a, float3 b, float radius, uint slot) {
+    float3 ba = b - a;
+    float3 pa = p - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-9), 0.0, 1.0);
+    float3 v = pa - ba * h;
+    return R.leafGrad(length(v) - radius, unitOr(v, float3(0, 1, 0)), slot, SurfaceUv.none());
+}
+
+public R sdfCylinder<R : ISdfValue>(float3 p, float radius, float halfHeight, float rounding, uint slot) {
+    Cylinder n = { radius, halfHeight, rounding, slot };
+    return n.eval<R>(p);
+}
+
+public R sdfTorus<R : ISdfValue>(float3 p, float majorRadius, float minorRadius, uint slot) {
+    Torus n = { majorRadius, minorRadius, slot };
+    return n.eval<R>(p);
+}
+
+public R sdfCone<R : ISdfValue>(float3 p, float halfHeight, float bottomRadius, float topRadius, uint slot) {
+    Cone n = { halfHeight, bottomRadius, topRadius, slot };
+    return n.eval<R>(p);
+}
+
+public R sdfEllipsoid<R : ISdfValue>(float3 p, float3 radii, uint slot) {
+    Ellipsoid n = { radii, slot };
+    return n.eval<R>(p);
+}
+
+// normal has unit length.
+public R sdfPlane<R : ISdfValue>(float3 p, float3 normal, float height, uint slot) {
+    Plane n = { normal, height, slot };
+    return n.eval<R>(p);
+}

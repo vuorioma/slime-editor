@@ -167,12 +167,31 @@ add_custom_target(runtime_dlls ALL
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/"
     VERBATIM)
 
+# --- Jolt Physics (rigid bodies and collision) ----------------------------------
+# Built from the tagged source archive; its Build/ folder holds the CMakeLists.txt. The engine links the static
+# library and uses the dynamic MSVC runtime like the rest of the build; the samples and tests are left out.
+set(JOLT_VERSION 5.6.0)
+set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+set(TARGET_HELLO_WORLD OFF CACHE BOOL "" FORCE)
+set(TARGET_SAMPLES OFF CACHE BOOL "" FORCE)
+set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(TARGET_PERFORMANCE_TEST OFF CACHE BOOL "" FORCE)
+set(TARGET_VIEWER OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(jolt
+    URL "https://github.com/jrouwe/JoltPhysics/archive/refs/tags/v${JOLT_VERSION}.tar.gz"
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+    SOURCE_SUBDIR Build)
+FetchContent_MakeAvailable(jolt)
+
 # --- Engine core (no D3D12; shared by the engine and the tests) ------------------
-# core/: math, SdfTrees, scenes, Slang generation. content/: predefined objects, materials and shapes.
+# core/: math, SdfTrees, scenes, Slang generation, collision. content/: predefined objects, materials and shapes.
 file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h content/*.cpp content/*.h)
 add_library(engine_core STATIC ${CORE_SOURCES})
 target_include_directories(engine_core PUBLIC src content shaders)
 target_compile_options(engine_core PUBLIC /W4 /permissive- /utf-8 /Zc:__cplusplus)
+# Jolt's headers are only included by core/Physics.cpp, so they stay out of the public include path.
+target_link_libraries(engine_core PRIVATE Jolt)
+target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}")
 
 # --- Engine -------------------------------------------------------------------
 # The renderer and the window and game loop behind RunApp (src/Engine.h), as a library that the

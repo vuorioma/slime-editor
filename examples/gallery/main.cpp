@@ -1,12 +1,16 @@
 // A gallery of the engine's shapes on a concrete floor: every primitive, every modifier and every operation, each on its
-// own station. The rows run from the near end to the far end: primitives, then modifiers, then operations. Space
-// switches between flying (right mouse button and WASD) and orbiting the gallery.
+// own station. The rows run from the near end to the far end: primitives, then modifiers, then operations. WASD walks,
+// and holding the right mouse button looks around.
 
 #include "Engine.h"
 #include "core/MaterialBuilders.h"
+#include "core/Physics.h"
 
 #include <imgui.h>
 
+#include <imgui.h>
+
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <vector>
@@ -21,6 +25,7 @@ int main(int argc, char** argv) {
     uint32_t red = scene.AddMaterial(Plain("Red", {0.8f, 0.12f, 0.08f}, 0.35f));
 
     Object floor("Floor", Sdf::Box(20, 1, 20), {concrete});
+floor.collision = true;
     scene.Add(floor.At({0, -0.5f, 0}));
 
     // Stations are four to a row, and each section starts on a new row. The floor's top is at y = 0, and a shape
@@ -104,23 +109,40 @@ int main(int argc, char** argv) {
     scene.AddPointLight({0, 4.0f, 3.5f}, {2.0f, 1.9f, 1.7f}, 16, 0.1f);
     scene.AddCamera({0, 4.5f, 13}, {0, 0.4f, 0});
 
-    // The game loop: runs once per frame, before the frame is drawn.
-    bool orbiting = false;
-    float angle = 0;
+    // The player: an upright capsule 1.8 m tall that falls onto the floor and walks it. Its center is 0.9 m above
+    // the floor when it stands, so the eyes, 1.6 m up, sit 0.7 m above the center.
+    PhysicsWorld physics(scene);
+    uint32_t player = physics.AddUprightCapsule({0, 2, 8}, 0.3f, 0.6f);
+    constexpr float kWalkSpeed = 4.0f;  // meters per second
+    constexpr float kEyeOffset = 0.7f;
+    constexpr float kMouseSensitivity = 0.0025f;  // radians per mouse count, as the free-fly camera
+
+    // The game loop: runs once per frame, before the frame is drawn. WASD walks, the mouse looks while the right
+    // button is held, and the camera rides on the player.
     auto update = [&](Frame& frame) {
-        if (frame.KeyPressed(ScanCode::Space)) orbiting = !orbiting;
-        if (orbiting) {
-            angle += 0.2f * frame.dt;  // radians per second
-            frame.camera.position = {12 * std::sin(angle), 3.6f, 12 * std::cos(angle)};
-            frame.camera.yaw = angle;  // keeps the gallery straight ahead
-            frame.camera.pitch = Radians(-14);
+        Camera& camera = frame.camera;
+        if (frame.input.looking) {
+            constexpr float kMaxPitch = Radians(89.0f);
+            camera.yaw -= frame.input.mouseDelta.x * kMouseSensitivity;
+            camera.pitch = std::clamp(camera.pitch - frame.input.mouseDelta.y * kMouseSensitivity, -kMaxPitch, kMaxPitch);
         }
 
+        // Walk along the flat directions the camera faces, so looking up does not make the player fly.
+        float3 forward = {-std::sin(camera.yaw), 0, -std::cos(camera.yaw)};
+        float3 right = {std::cos(camera.yaw), 0, -std::sin(camera.yaw)};
+        float3 walk = forward * ((frame.KeyDown(ScanCode::W) ? 1.0f : 0.0f) - (frame.KeyDown(ScanCode::S) ? 1.0f : 0.0f)) +
+                      right * ((frame.KeyDown(ScanCode::D) ? 1.0f : 0.0f) - (frame.KeyDown(ScanCode::A) ? 1.0f : 0.0f));
+        if (Dot(walk, walk) > 0) walk = Normalize(walk) * kWalkSpeed;
+        physics.SetSidewaysVelocity(player, walk);
+
+        // Clamped so a long hitch cannot make the simulation jump.
+        physics.Step(std::min(frame.dt, 1.0f / 20.0f));
+        camera.position = physics.Position(player) + float3{0, kEyeOffset, 0};
+
         ImGui::Begin("Gallery");
-        ImGui::Text("Space: %s", orbiting ? "stop orbiting" : "orbit");
         ImGui::Text("Near rows: primitives. Middle: modifiers. Far: operations.");
         ImGui::End();
     };
 
-    return RunApp(argc, argv, scene, {.title = "Gallery"}, update);
+    return RunApp(argc, argv, scene, {.title = "Gallery", .freeFly = false}, update);
 }

@@ -54,6 +54,9 @@ int main(int argc, char** argv) {
 - **Rendering** (`src/Renderer.cpp`, `shaders/`): a GPU-built BVH over Object bounds, per-tile
   Object lists and start depths, sphere tracing, PBR shading with baked sun shadows and ambient
   occlusion for static Objects, then DLSS or FSR 3.1 upscaling.
+- **Collision** (`src/core/Physics.h`): an Object with `collision` set becomes a static Jolt body. A box, sphere,
+  capsule, cylinder or plane shape maps to the matching Jolt primitive; any other shape is baked into a triangle mesh
+  from its distance field.
 - **App** (`src/Engine.h`, `src/App.cpp`): window, input and the game loop behind `RunApp`.
 
 ## Layout

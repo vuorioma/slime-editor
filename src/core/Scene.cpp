@@ -82,6 +82,9 @@ std::vector<std::string> Scene::Validate() const {
     for (size_t i = 0; i < objects.size(); ++i) {
         const Object& object = objects[i];
         if (object.parent >= (int32_t)i) problems.push_back(std::format("object {} ({}) has parent {} after it", i, object.name, object.parent));
+        if (object.collision && !object.shape) problems.push_back(std::format("object {} ({}) collides but has no shape", i, object.name));
+        if (object.collision && object.movable)
+            problems.push_back(std::format("object {} ({}) is movable and collides; only static collision is supported", i, object.name));
         if (!object.shape) continue;
         if (object.shape->index >= shapes.size()) {
             problems.push_back(std::format("object {} ({}) uses missing shape {}", i, object.name, object.shape->index));

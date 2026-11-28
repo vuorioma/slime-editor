@@ -75,6 +75,8 @@ struct Object {
     std::optional<CameraComponent> camera;  // looks along the Object's -Z
     // Moves at run time: left out of baked data (sun visibility), so its shadow is traced live.
     bool movable = false;
+    // Collides: a static body in the physics world, built from the shape (see core/Physics.h).
+    bool collision = false;
 };
 
 // Sky and fog.

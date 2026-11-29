@@ -174,6 +174,12 @@ TEST_CASE("every shape's bounds hold its surface") {
     };
     for (uint32_t part = 0; part < 6; ++part)
         shapes.emplace_back("hedge " + std::to_string(part), ExampleShape("courtyard", "hedge", {{"origin", float3{}}, {"side", -1.0f}, {"part", part}}));
+    shapes.emplace_back("knight body", ExampleShape("knight_split", "knight_body"));
+    shapes.emplace_back("knight helm", ExampleShape("knight_split", "knight_helm"));
+    for (float side : {1.0f, -1.0f})
+        for (uint32_t limb = 0; limb < 4; ++limb)
+            shapes.emplace_back("knight limb " + std::to_string(limb) + (side > 0 ? " left" : " right"),
+                                ExampleShape("knight_split", "knight_limb", {{"side", side}, {"part", limb}}));
     for (uint32_t station = 0; station < 34; ++station)
         shapes.emplace_back("station " + std::to_string(station), ExampleShape("gallery", "stations", {{"station", station}}));
 

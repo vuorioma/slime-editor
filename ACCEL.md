@@ -1,29 +1,103 @@
-# Shape-level acceleration
+# Shape parts
 
-Implement a sparse bricks acceleration for static shapes.
+A shape with many parts costs every ray that comes near it the whole shape, at every step, and every pixel that hits
+it the whole shape four times more: three for the normal (`mapGradient`) and one for the material (`mapMaterial`).
+`reaches` skips a part whose box is farther than the nearest so far, but it runs inside the shape at every step.
 
-Add a toggle to the gui "Bake geometry" and another toggle "Display baked geometry". 
+The plan: a shape may declare **parts**, each with its own box and its own distance. The renderer places an entry
+per part on the GPU, so the BVH, the tile lists, cone marching, shadow ray lists and the box test of
+`objectsDistance` cull parts as they cull Objects today, and a hit evaluates only the part it hit.
 
-### Storage: sparse bricks
+## Why, measured
 
-- Each LOD of a piece is a coarse grid of cells over the piece's box. Each cell holds either a brick index or a
-  conservative distance (the field's minimum over the cell, less its error).
-- Bricks hold 8³ voxels plus a one-voxel apron, so trilinear filtering needs no neighbors. They are stored only
-  where the band |d| < band crosses the cell, in one 3D texture atlas shared by the scene. Distances are 8-bit,
-  normalized to the band. Use 16-bit only if 8 bits band visibly.
-- Baked on the GPU at load and on hot reload: a compute pass per piece calls `mapDist` per voxel, and for the
-  band only.
+`examples/knight_split` (a prototype, removed in step 3) shows the knight as ten Objects that call its part
+functions: the body, the helm, and each side's tassets, pauldron, arm and leg. Its march pass against the knight
+as one Object, 2026-11-29, RTX 4070, 2560 x 1421:
 
-### LODs
+| Camera | One Object | Ten parts |
+|---|---|---|
+| Close-up, shading off, no upscaler | 2.65 ms | 1.69 ms |
+| At an angle, 2.7 m, shading off, no upscaler | 1.47 ms | 1.22 ms |
+| 4 m, shading off, no upscaler | 1.17 ms | 0.89 ms |
+| Close-up, everything on, DLSS | 1.48 ms | 0.87 ms |
+| 4 m, everything on, DLSS | 0.59 ms | 0.52 ms |
 
-- Each level halves the voxel count per axis, down to one brick per piece. A ray picks its level by its cone's
-  footprint at t, the pixel's size there, like a texture mip.
-- **Primary rays:** step with the level whose voxel is at most the footprint. When the baked distance falls under
-  about two voxels plus the level's error, switch to the analytic shape of that one piece. A few steps finish it,
-  then come the normal (`mapGradient`) and the material (`mapMaterial`), as now.
-- **When the voxel is smaller than the pixel:** a far Object, or a coarse quality setting. The baked level alone is
-  accurate enough to stop on. The normal is the tetrahedral gradient of the field (four fetches). The material is
-  still analytic, once at the hit: a far Object covers few pixels.
-- **Shadow rays and occlusion samples:** a coarse level only, never the analytic shape. Soft shadows and AO are
-  blurry by nature. This makes the live sun shadow of movable Objects affordable again, so it returns, and the
-  live point-light shadows get cheaper too.
+Tried before and dropped: sparse baked bricks of the distance (each step's fetches cost more than the shape), and a
+hand-written conservative outline per shape (no faster: cone marching and `reaches` already skip the open space it
+skips, and it does nothing for the steps near the surface or for normals and materials).
+
+## The model: Object, shape, part
+
+- An **Object** places a shape, gives its Params values and maps its material slots to materials. Unchanged.
+- A **shape** is a `.slang` file. Unchanged for C++: C++ never names a part.
+- A **part** is how the shape file divides itself for culling. It is the shape author's choice, like `reaches`
+  today, and it replaces the top-level `reaches` calls.
+- **Material slots belong to the shape**, as now: every part paints with the shape's slots, and every entry of an
+  Object reads the Object's one material table (`materialsOffset`). Nothing about materials changes.
+- **The shape is the union of its parts**, a hard one (`min`). A smooth blend, a carve or a decal across two parts
+  is not possible: what blends goes in one part. Where two parts meet, the nearer one's material shows, as with
+  `R.opUnion`.
+- A shape without parts is one part: its `bounds` and `eval`, as now.
+
+## A shape file with parts
+
+```slang
+public struct Knight : IShape {
+    public struct Params {}
+    public static const uint kParts = 10;  // read by reflection
+
+    // In the shape's space; each must hold its part's surface.
+    public static Aabb partBounds(uint part, Params prm) { ... }
+
+    [Differentiable]
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
+        switch (part) { case 0: return body<R>(p); case 1: return helm<R>(p); ... }
+    }
+}
+```
+
+- `kParts` is a constant, so C++ knows how many entries an Object takes without running the shape. Reflection reads
+  it (step 1 checks that Slang's reflection gives the value of a static const; a `uint partCount()` attribute or
+  a generated query pass is the fallback).
+- `bounds` and `eval` of the whole shape come from the parts (the generated module joins the boxes and takes the
+  minimum), so a shape with parts does not write them. Other shapes still import its part functions, as
+  `walking_knight` imports the knight's.
+- Mirrored parts are two parts: `evalPart` takes the side from the part number.
+
+## The renderer
+
+- An Object takes one `GpuObject` per part: its transform, Params, pose and materials, and its `part` and the index
+  of its `object`. `GpuObject` grows from 80 bytes to 96.
+- Everything that walks Objects walks entries: the bounds pass (`mapBounds(shape, part, pose)`), the BVH over the
+  static ones, the movable list, tile lists, ray lists, the sun visibility bake and its key.
+- The generated `mapDist`, `mapMaterial`, `mapGradient` and `mapBounds` take the part and pass it on. A shape
+  without parts ignores it.
+- What is per Object stays per Object: the Object IDs view and anything that reports a hit's Object use `object`;
+  colliders, `params` and `movable` are the Object's.
+- Motion vectors read last frame's entry, as they read last frame's Object now: entries keep their order between
+  frames.
+
+## Steps
+
+1. **Slang and the scene module.** `kParts`, `partBounds`, `evalPart`; reflection; the generated functions take a
+   part, with the whole shape's box and distance generated from the parts. Shapes without parts compile as before.
+   Tests: reflection, the generated source, every shape file still compiles.
+2. **Entries.** One `GpuObject` per part in `SceneGpu`, `object` for what is per Object, the bounds pass, BVH,
+   lists and bake over entries. Nothing has parts yet, so every picture is unchanged.
+3. **The knight in parts.** Its top-level `reaches` become parts. Its arm and leg boxes grow to hold their padding
+   (the shoulder's reaches y = 1.49, over the box's 1.46; the hip's 1.075, over 1.03). The bounds test checks each
+   part. Measure against the table above; then delete `examples/knight_split`.
+4. **Rigged shapes in parts.** `walking_knight` and the `rig` mannequin, whose part boxes follow their bones every
+   frame (README: "culling inside rigged shapes"). Measure.
+5. **The other many-part shapes** where it measures faster (the courtyard's buildings, the sports car), and the
+   README.
+
+## Risks
+
+- **Movable entries are scanned, not culled by a BVH.** Two 22-part mannequins are 44 entries in the movable list,
+  which shadow ray lists, AO and overflowing tiles walk linearly. Tile lists still filter primary rays. If it
+  shows, the movable entries get a BVH of their own, rebuilt each frame.
+- **Tile lists hold 63 entries.** A tile that sees more falls back to the BVH. A scene of 50 Objects at 10 parts
+  each is 500 entries, but a tile sees few of them.
+- **Seams**: a part's box that does not hold its surface cuts the surface off, where `reaches` only made it a little
+  wrong. The bounds test catches it per part.

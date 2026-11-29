@@ -466,3 +466,16 @@ public interface IShape {
     static Aabb bounds(Params prm);
     [Differentiable] static R eval<R : ISdfValue>(float3 p, Params prm);
 }
+
+// A shape in parts: what a shape with many parts declares instead of IShape, so that the renderer culls its parts
+// one by one, as it culls Objects, and a hit evaluates only the part it hit. The shape is the union of its parts, so
+// what blends, carves or paints across parts goes in one part. Every part paints with the shape's material slots.
+//
+//   kParts      how many parts: a static const uint of the struct, which reflection reads
+//   partBounds  the box in the shape's space that contains part's surface at these parameters
+//   evalPart    the value of part at a local point, as eval's (exact or an underestimate; [Differentiable])
+public interface IShapeParts {
+    associatedtype Params;
+    static Aabb partBounds(uint part, Params prm);
+    [Differentiable] static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm);
+}

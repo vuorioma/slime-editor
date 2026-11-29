@@ -33,15 +33,17 @@ std::vector<float3> Grid(const Aabb& box, int n) {
     return points;
 }
 
-// The points of a grid a quarter larger than the shape's box that are inside the shape but outside the box: none,
-// when the box holds the surface.
+// The points of a grid a quarter larger than each part's box that are inside the part but outside its box: none,
+// when every box holds its surface.
 size_t PointsOutsideBounds(GpuShapes& gpu, uint32_t index, Pose pose = {}) {
-    Aabb bounds = gpu.Bounds(index, pose);
-    std::vector<float3> points = Grid(bounds.Expand(bounds.HalfSize() * 0.25f + float3{0.05f, 0.05f, 0.05f}), 28);
-    std::vector<ShapeValue> values = gpu.Eval(index, points, pose);
     size_t outside = 0;
-    for (size_t i = 0; i < points.size(); ++i)
-        if (values[i].distance < 0 && !bounds.Contains(points[i], 1e-3f)) ++outside;
+    for (uint32_t part = 0; part < gpu.PartCount(index); ++part) {
+        Aabb bounds = gpu.PartBounds(index, part, pose);
+        std::vector<float3> points = Grid(bounds.Expand(bounds.HalfSize() * 0.25f + float3{0.05f, 0.05f, 0.05f}), 28);
+        std::vector<ShapeValue> values = gpu.EvalPart(index, part, points, pose);
+        for (size_t i = 0; i < points.size(); ++i)
+            if (values[i].distance < 0 && !bounds.Contains(points[i], 1e-3f)) ++outside;
+    }
     return outside;
 }
 
@@ -190,6 +192,36 @@ TEST_CASE("every shape's bounds hold its surface") {
         CAPTURE(shapes[i].first);
         CHECK(PointsOutsideBounds(gpu, i) == 0);
     }
+}
+
+TEST_CASE("a shape in parts is the nearest of its parts, each in its own box") {
+    const char* pair = R"(
+import sdf;
+
+public struct Pair : IShapeParts {
+    public struct Params {
+        public float radius;
+    }
+    public static const uint kParts = 2;
+    public static Aabb partBounds(uint part, Params prm) { return Aabb.centered(float3(part == 0 ? -1.0 : 1.0, 0, 0), float3(prm.radius)); }
+    [Differentiable]
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
+        return sdfSphere<R>(p - float3(part == 0 ? -1.0 : 1.0, 0, 0), prm.radius, part);
+    }
+}
+)";
+    GpuShapes gpu({Object("Pair", Shape::FromSource("pair.slang", pair), {{"radius", 0.5f}}, {0, 1})});
+    REQUIRE(gpu.PartCount(0) == 2);
+    // Each part alone, then the shape, whose value is its nearer part's: its distance, slot and gradient.
+    CHECK(gpu.EvalPart(0, 1, {float3{-1, 0, 0}})[0].distance == doctest::Approx(1.5f));
+    ShapeValue right = gpu.Eval(0, float3{1, 0.8f, 0});
+    CHECK(right.distance == doctest::Approx(0.3f));
+    CHECK(right.slot == 1);
+    CHECK(Near(right.gradient, {0, 1, 0}, 1e-4f));
+    CHECK(gpu.Eval(0, float3{-1.6f, 0, 0}).slot == 0);
+    CHECK(Near(gpu.PartBounds(0, 1).min, {0.5f, -0.5f, -0.5f}, 1e-5f));
+    CHECK(Near(gpu.Bounds(0).min, {-1.5f, -0.5f, -0.5f}, 1e-5f));
+    CHECK(Near(gpu.Bounds(0).max, {1.5f, 0.5f, 0.5f}, 1e-5f));
 }
 
 TEST_CASE("the library's gradients are the slopes of its distances") {

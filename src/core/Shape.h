@@ -112,7 +112,11 @@ struct ShapeLayout {
     std::string module;
     std::string type;
     std::vector<ParamField> fields;
+    // The kParts of a shape in parts (IShapeParts in slang/sdf/core.slang); 0 for a shape that is one, its bounds
+    // and eval.
+    uint32_t parts = 0;
 
+    uint32_t PartCount() const { return parts == 0 ? 1 : parts; }
     uint32_t Size() const { return fields.empty() ? 0 : fields.back().offset + fields.back().components; }
     bool Rigged() const;  // has a Bone field
     const ParamField* Find(std::string_view name) const;

@@ -36,7 +36,7 @@ void csMain(uint3 id : SV_DispatchThreadID) {
         pose.params = g_pass.paramsIndex;
         pose.paramsOffset = o.paramsOffset;
     }
-    Aabb box = mapBounds(o.shape, pose);
+    Aabb box = mapBounds(o.shape, 0, pose);
 
     RWStructuredBuffer<GpuLocalBounds> local = ResourceDescriptorHeap[g_pass.localBoundsIndex];
     GpuLocalBounds bounds;

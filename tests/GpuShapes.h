@@ -28,12 +28,16 @@ public:
     explicit GpuShapes(std::vector<Object> objects, const Skeleton* skeleton = nullptr);
     ~GpuShapes();
 
-    // Shape index's value at each point, in the shape's own space. pose places its bones, and previous is where they
-    // were last frame (both at rest when empty).
+    // Shape index's value at each point, in the shape's own space: of a shape in parts, its nearest part's. pose
+    // places its bones, and previous is where they were last frame (both at rest when empty).
     std::vector<ShapeValue> Eval(uint32_t index, const std::vector<float3>& points, Pose pose = {}, Pose previous = {});
     ShapeValue Eval(uint32_t index, float3 point, Pose pose = {}, Pose previous = {}) { return Eval(index, std::vector<float3>{point}, pose, previous)[0]; }
-    // What the shape's bounds function gives.
+    // One part's value (part 0 of a shape that is one).
+    std::vector<ShapeValue> EvalPart(uint32_t index, uint32_t part, const std::vector<float3>& points, Pose pose = {}, Pose previous = {});
+    // What the shape's bounds function gives; of a shape in parts, the box around its parts' boxes.
     Aabb Bounds(uint32_t index, Pose pose = {});
+    Aabb PartBounds(uint32_t index, uint32_t part, Pose pose = {});
+    uint32_t PartCount(uint32_t index) const;  // 1 for a shape that is one
 
     // The values of a shape's Params change: they are packed again for the next Eval or Bounds.
     void SetParams(uint32_t index, ShapeParams params);

@@ -37,6 +37,23 @@ public struct Thing : IShape {
 }
 )";
 
+// A shape in parts: two balls, the second painted with slot 1.
+const char* kInParts = R"(
+import sdf;
+
+public struct Pair : IShapeParts {
+    public struct Params {
+        public float radius;
+    }
+    public static const uint kParts = 2;
+    public static Aabb partBounds(uint part, Params prm) { return Aabb.centered(float3(part == 0 ? -1.0 : 1.0, 0, 0), float3(prm.radius)); }
+    [Differentiable]
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
+        return sdfSphere<R>(p - float3(part == 0 ? -1.0 : 1.0, 0, 0), prm.radius, part);
+    }
+}
+)";
+
 // A compiler holding files and the modules they import, as the renderer adds them.
 void AddFiles(ShaderCompiler& compiler, const std::vector<Shape>& files) {
     compiler.Init(ENGINE_SHADER_DIR);
@@ -61,8 +78,9 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     Pose pose = Pose.rest();
     pose.buffer = id.z;
     pose.params = id.z + 1;
-    float d = mapMaterial(id.y, p, pose, m, uv, motion);
-    g_output[id.x] = float4(mapDist(id.y, p, pose) + mapGradient(id.y, p, pose).x, d + motion.x, float(m.ids.x), m.weights.x + mapBounds(id.y, pose).hi.x);
+    float d = mapMaterial(id.y, id.z, p, pose, m, uv, motion);
+    g_output[id.x] = float4(mapDist(id.y, id.z, p, pose) + mapGradient(id.y, id.z, p, pose).x, d + motion.x, float(m.ids.x),
+                            m.weights.x + mapBounds(id.y, id.z, pose).hi.x);
 }
 )";
 
@@ -74,6 +92,8 @@ TEST_CASE("reflection finds a shape file's struct and the fields of its Params")
 
     ShapeLayout blob = compiler.ReflectShape("blob");
     CHECK(blob.type == "Blob");
+    CHECK(blob.parts == 0);
+    CHECK(blob.PartCount() == 1);
     REQUIRE(blob.fields.size() == 2);
     CHECK(blob.fields[0].name == "radius");
     CHECK(blob.fields[1].name == "blend");
@@ -97,6 +117,17 @@ TEST_CASE("reflection finds a shape file's struct and the fields of its Params")
     CHECK(thing.fields[4].offset == 7);
     CHECK(thing.Size() == 8);
     CHECK(thing.Rigged());
+}
+
+TEST_CASE("reflection finds how many parts a shape in parts has") {
+    ShaderCompiler compiler;
+    AddFiles(compiler, {Shape::FromSource("pair.slang", kInParts),
+                        Shape::FromSource("none.slang", std::string(kInParts).replace(std::string(kInParts).find("kParts = 2"), 10, "kParts = 0"))});
+    ShapeLayout pair = compiler.ReflectShape("pair");
+    CHECK(pair.type == "Pair");
+    CHECK(pair.parts == 2);
+    CHECK(pair.PartCount() == 2);
+    CHECK_THROWS_WITH_AS(compiler.ReflectShape("none"), doctest::Contains("Pair.kParts is 0"), ShaderError);
 }
 
 TEST_CASE("a file that holds no shape, or a field that cannot be set, is refused") {
@@ -176,9 +207,15 @@ TEST_CASE("a shape file's modules include the files it imports from its folder, 
 
 TEST_CASE("the scene module reads each file's Params and calls its shape") {
     ShaderCompiler compiler;
-    AddFiles(compiler, {ContentShape("blob"), ContentShape("table"), Shape::FromSource("thing.slang", kEveryField)});
-    std::vector<ShapeLayout> layouts = {compiler.ReflectShape("blob"), compiler.ReflectShape("table"), compiler.ReflectShape("thing")};
+    AddFiles(compiler, {ContentShape("blob"), ContentShape("table"), Shape::FromSource("thing.slang", kEveryField),
+                        Shape::FromSource("pair.slang", kInParts)});
+    std::vector<ShapeLayout> layouts = {compiler.ReflectShape("blob"), compiler.ReflectShape("table"), compiler.ReflectShape("thing"),
+                                        compiler.ReflectShape("pair")};
     std::string source = GenerateSceneModule(layouts);
+    // A shape in parts is called with the part.
+    CHECK(source.find("case 3: bindPose(pose); return Pair.evalPart<float>(part, p, loadParams3());") != std::string::npos);
+    CHECK(source.find("case 3: bindPose(pose); d = fwd_diff(Pair.evalPart<float>)(part, dp, loadParams3()).d; break;") != std::string::npos);
+    CHECK(source.find("case 3: bindPose(pose); return Pair.partBounds(part, loadParams3());") != std::string::npos);
     CHECK(source.find("import blob;") != std::string::npos);
     CHECK(source.find("    prm.blend = asfloat(values[at + 1]);") != std::string::npos);
     CHECK(source.find("case 0: bindPose(pose); return Blob.eval<float>(p, loadParams0());") != std::string::npos);

@@ -47,42 +47,50 @@ std::string GenerateSceneModule(const std::vector<ShapeLayout>& shapes) {
     }
     for (size_t i = 0; i < shapes.size(); ++i) source += "\n" + LoadParams(shapes[i], i);
 
-    // What each function does with shape i: bind the Object's pose and values, then call the shape with them.
-    auto cases = [&](const char* before, const char* call, const char* after) {
+    // What each function does with shape i: bind the Object's pose and values, then call the shape with them, and
+    // with the part for a shape in parts (whole names the function of a shape that is one, partwise of one in parts).
+    auto call = [&](size_t i, const char* whole, const char* partwise, const char* arguments) {
+        if (shapes[i].parts == 0) return std::format("{}.{}({}loadParams{}())", shapes[i].type, whole, arguments, i);
+        return std::format("{}.{}(part, {}loadParams{}())", shapes[i].type, partwise, arguments, i);
+    };
+    auto cases = [&](const char* before, const char* whole, const char* partwise, const char* arguments, const char* after) {
         std::string text;
         for (size_t i = 0; i < shapes.size(); ++i)
-            text += std::format("    case {}: bindPose(pose); {}{}.{}loadParams{}()){}\n", i, before, shapes[i].type, call, i, after);
+            text += std::format("    case {}: bindPose(pose); {}{}{}\n", i, before, call(i, whole, partwise, arguments), after);
         return text;
     };
 
-    source += "\npublic float mapDist(uint shape, float3 p, Pose pose) {\n    switch (shape) {\n";
-    source += cases("return ", "eval<float>(p, ", ";");
+    source += "\npublic float mapDist(uint shape, uint part, float3 p, Pose pose) {\n    switch (shape) {\n";
+    source += cases("return ", "eval<float>", "evalPart<float>", "p, ", ";");
     source += "    }\n    return kSdfFar;\n}\n";
 
     source +=
-        "\npublic float mapMaterial(uint shape, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion) {\n"
+        "\npublic float mapMaterial(uint shape, uint part, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion) {\n"
         "    SdfSample s = SdfSample.leaf(kSdfFar, 0);\n"
         "    switch (shape) {\n";
-    source += cases("s = ", "eval<SdfSample>(p, ", "; break;");
+    source += cases("s = ", "eval<SdfSample>", "evalPart<SdfSample>", "p, ", "; break;");
     source += "    }\n    m = s.m;\n    uv = s.uv;\n    motion = s.motion;\n    return s.d;\n}\n";
 
     // The gradient is the derivative of the distance with respect to p, by forward differentiation along one axis per
     // pass of a loop, so the shape code is compiled once. It measured as fast as one backward pass (bwd_diff), which
     // took twice as long to compile.
     source +=
-        "\npublic float3 mapGradient(uint shape, float3 p, Pose pose) {\n"
+        "\npublic float3 mapGradient(uint shape, uint part, float3 p, Pose pose) {\n"
         "    float3 g = 0;\n"
         "    [loop]\n"
         "    for (uint axis = 0; axis < 3; ++axis) {\n"
         "        DifferentialPair<float3> dp = diffPair(p, float3(axis == 0 ? 1.0 : 0.0, axis == 1 ? 1.0 : 0.0, axis == 2 ? 1.0 : 0.0));\n"
         "        float d = 0;\n"
         "        switch (shape) {\n";
-    for (size_t i = 0; i < shapes.size(); ++i)
-        source += std::format("        case {}: bindPose(pose); d = fwd_diff({}.eval<float>)(dp, loadParams{}()).d; break;\n", i, shapes[i].type, i);
+    for (size_t i = 0; i < shapes.size(); ++i) {
+        std::string differentiated = std::format("fwd_diff({}.{})", shapes[i].type, shapes[i].parts == 0 ? "eval<float>" : "evalPart<float>");
+        source += std::format("        case {}: bindPose(pose); d = {}({}dp, loadParams{}()).d; break;\n", i, differentiated,
+                              shapes[i].parts == 0 ? "" : "part, ", i);
+    }
     source += "        }\n        g[axis] = d;\n    }\n    return g;\n}\n";
 
-    source += "\npublic Aabb mapBounds(uint shape, Pose pose) {\n    switch (shape) {\n";
-    source += cases("return ", "bounds(", ";");
+    source += "\npublic Aabb mapBounds(uint shape, uint part, Pose pose) {\n    switch (shape) {\n";
+    source += cases("return ", "bounds", "partBounds", "", ";");
     source += "    }\n    return Aabb(float3(0.0), float3(0.0));\n}\n";
     return source;
 }

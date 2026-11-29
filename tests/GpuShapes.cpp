@@ -15,7 +15,8 @@
 
 namespace {
 
-// Runs the scene module's functions for one shape at a list of points, or asks for its bounds.
+// Runs the scene module's functions for one shape at a list of points, or asks for a part's bounds. At each point
+// it takes one part, or with kWholeShape the shape's nearest part, which is the shape's value there.
 const char* kProbeShader = R"(
 import scene;
 import sdf;
@@ -29,8 +30,11 @@ struct ProbeConstants {
     uint paramsOffset;
     uint jointCount;    // 0: no rig
     uint count;
-    uint bounds;        // 1: write the shape's bounds into the first value instead
+    uint bounds;        // 1: write the part's bounds into the first value instead
+    uint part;          // kWholeShape: the nearest of parts
+    uint parts;
 };
+static const uint kWholeShape = 0xFFFFFFFF;
 ConstantBuffer<ProbeConstants> g_pass : register(b0);
 
 struct ProbeValue {
@@ -56,7 +60,7 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     RWStructuredBuffer<ProbeValue> output = ResourceDescriptorHeap[g_pass.outputIndex];
     ProbeValue value;
     if (g_pass.bounds != 0) {
-        Aabb box = mapBounds(g_pass.shape, pose);
+        Aabb box = mapBounds(g_pass.shape, g_pass.part, pose);
         value.distanceAndGradient = float4(box.lo, 0);
         value.slotWeightUv = float4(box.hi, 0);
         value.motion = 0;
@@ -66,15 +70,28 @@ void csMain(uint3 id : SV_DispatchThreadID) {
 
     StructuredBuffer<float4> points = ResourceDescriptorHeap[g_pass.pointsIndex];
     float3 p = points[id.x].xyz;
-    float3 gradient = mapGradient(g_pass.shape, p, pose);
+    uint part = g_pass.part;
+    float distance = kSdfFar;
+    if (part == kWholeShape) {
+        for (uint i = 0; i < g_pass.parts; ++i) {
+            float d = mapDist(g_pass.shape, i, p, pose);
+            if (d < distance) {
+                distance = d;
+                part = i;
+            }
+        }
+    } else {
+        distance = mapDist(g_pass.shape, part, p, pose);
+    }
+    float3 gradient = mapGradient(g_pass.shape, part, p, pose);
     MaterialSet slots;
     SurfaceUv uv;
     float3 motion;
-    mapMaterial(g_pass.shape, p, pose, slots, uv, motion);
+    mapMaterial(g_pass.shape, part, p, pose, slots, uv, motion);
     uint best = 0;
     for (uint i = 1; i < slots.count; ++i)
         if (slots.weights[i] > slots.weights[best]) best = i;
-    value.distanceAndGradient = float4(mapDist(g_pass.shape, p, pose), gradient);
+    value.distanceAndGradient = float4(distance, gradient);
     value.slotWeightUv = float4(float(slots.ids[best]), slots.weights[best], 0, float(uv.mapped));
     value.motion = float4(motion, 0);
     output[id.x] = value;
@@ -82,8 +99,10 @@ void csMain(uint3 id : SV_DispatchThreadID) {
 )";
 
 struct ProbeConstants {
-    uint32_t pointsIndex, outputIndex, paramsIndex, posesIndex, shape, paramsOffset, jointCount, count, bounds;
+    uint32_t pointsIndex, outputIndex, paramsIndex, posesIndex, shape, paramsOffset, jointCount, count, bounds, part, parts;
 };
+
+constexpr uint32_t kWholeShape = 0xFFFFFFFF;
 
 struct ProbeValue {
     float4 distanceAndGradient, slotWeightUv, motion;
@@ -138,7 +157,7 @@ struct GpuShapes::Impl {
         if (params.empty()) params.push_back(0);
     }
 
-    std::vector<ProbeValue> Run(uint32_t index, const std::vector<float3>& points, bool bounds, Pose pose, Pose previous) {
+    std::vector<ProbeValue> Run(uint32_t index, uint32_t part, const std::vector<float3>& points, bool bounds, Pose pose, Pose previous) {
         std::vector<float4> padded;
         for (float3 p : points) padded.push_back({p.x, p.y, p.z, 0});
         if (padded.empty()) padded.push_back({});
@@ -162,8 +181,9 @@ struct GpuShapes::Impl {
         CreateStructuredUav(device.Get(), output.resource.Get(), count, sizeof(ProbeValue), heap.Cpu(output.view));
         ComPtr<ID3D12Resource> readback = CreateBuffer(device.Get(), (uint64_t)count * sizeof(ProbeValue), D3D12_HEAP_TYPE_READBACK);
 
-        ProbeConstants pass = {pointsBuffer.view,   output.view, paramsBuffer.view, posesBuffer.view, scene.objects[index].shapeIndex,
-                               paramsOffset[index], joints,      count,             bounds ? 1u : 0u};
+        uint32_t shape = scene.objects[index].shapeIndex;
+        ProbeConstants pass = {pointsBuffer.view,   output.view, paramsBuffer.view, posesBuffer.view, shape, paramsOffset[index], joints,
+                               count,               bounds ? 1u : 0u, part, layouts[shape].PartCount()};
         ID3D12PipelineState* pipeline = pipelines.Compute("probe", "csMain");
         uploader.Run([&](ID3D12GraphicsCommandList* cmd) {
             ID3D12DescriptorHeap* heaps[] = {heap.Get(), samplers.Get()};
@@ -216,9 +236,13 @@ GpuShapes::GpuShapes(std::vector<Object> objects, const Skeleton* skeleton) : m_
 GpuShapes::~GpuShapes() = default;
 
 std::vector<ShapeValue> GpuShapes::Eval(uint32_t index, const std::vector<float3>& points, Pose pose, Pose previous) {
+    return EvalPart(index, kWholeShape, points, pose, previous);
+}
+
+std::vector<ShapeValue> GpuShapes::EvalPart(uint32_t index, uint32_t part, const std::vector<float3>& points, Pose pose, Pose previous) {
     std::vector<ShapeValue> values;
     if (points.empty()) return values;
-    for (const ProbeValue& v : m_impl->Run(index, points, false, pose, previous)) {
+    for (const ProbeValue& v : m_impl->Run(index, part, points, false, pose, previous)) {
         ShapeValue value;
         value.distance = v.distanceAndGradient.x;
         value.gradient = {v.distanceAndGradient.y, v.distanceAndGradient.z, v.distanceAndGradient.w};
@@ -232,8 +256,18 @@ std::vector<ShapeValue> GpuShapes::Eval(uint32_t index, const std::vector<float3
 }
 
 Aabb GpuShapes::Bounds(uint32_t index, Pose pose) {
-    ProbeValue v = m_impl->Run(index, {}, true, pose, pose)[0];
+    Aabb box = PartBounds(index, 0, pose);
+    for (uint32_t part = 1; part < PartCount(index); ++part) box = box.Union(PartBounds(index, part, pose));
+    return box;
+}
+
+Aabb GpuShapes::PartBounds(uint32_t index, uint32_t part, Pose pose) {
+    ProbeValue v = m_impl->Run(index, part, {}, true, pose, pose)[0];
     return {{v.distanceAndGradient.x, v.distanceAndGradient.y, v.distanceAndGradient.z}, {v.slotWeightUv.x, v.slotWeightUv.y, v.slotWeightUv.z}};
+}
+
+uint32_t GpuShapes::PartCount(uint32_t index) const {
+    return m_impl->layouts[m_impl->scene.objects[index].shapeIndex].PartCount();
 }
 
 void GpuShapes::SetParams(uint32_t index, ShapeParams params) {

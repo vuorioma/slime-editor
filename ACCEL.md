@@ -42,7 +42,7 @@ skips, and it does nothing for the steps near the surface or for normals and mat
 ## A shape file with parts
 
 ```slang
-public struct Knight : IShape {
+public struct Knight : IShapeParts {
     public struct Params {}
     public static const uint kParts = 10;  // read by reflection
 
@@ -57,11 +57,11 @@ public struct Knight : IShape {
 ```
 
 - `kParts` is a constant, so C++ knows how many entries an Object takes without running the shape. Reflection reads
-  it (step 1 checks that Slang's reflection gives the value of a static const; a `uint partCount()` attribute or
-  a generated query pass is the fallback).
-- `bounds` and `eval` of the whole shape come from the parts (the generated module joins the boxes and takes the
-  minimum), so a shape with parts does not write them. Other shapes still import its part functions, as
-  `walking_knight` imports the knight's.
+  it (`getDefaultValueBlob`).
+- A shape in parts implements `IShapeParts` instead of `IShape`: it has no `bounds` or `eval` of the whole, which
+  nothing needs. The tests take the nearest part as the shape's value. Other shapes still import its part
+  functions, as `walking_knight` imports the knight's.
+- A change to `kParts` while the program runs needs a restart: the reload says so and keeps the shapes from before.
 - Mirrored parts are two parts: `evalPart` takes the side from the part number.
 
 ## The renderer
@@ -79,9 +79,9 @@ public struct Knight : IShape {
 
 ## Steps
 
-1. **Slang and the scene module.** `kParts`, `partBounds`, `evalPart`; reflection; the generated functions take a
-   part, with the whole shape's box and distance generated from the parts. Shapes without parts compile as before.
-   Tests: reflection, the generated source, every shape file still compiles.
+1. **Slang and the scene module.** `IShapeParts` (`kParts`, `partBounds`, `evalPart`); reflection; the generated
+   functions take a part, which the passes give as 0 until step 2. Shapes without parts compile as before. Tests:
+   reflection, the generated source, a shape in parts on the GPU, every shape file still compiles.
 2. **Entries.** One `GpuObject` per part in `SceneGpu`, `object` for what is per Object, the bounds pass, BVH,
    lists and bake over entries. Nothing has parts yet, so every picture is unchanged.
 3. **The knight in parts.** Its top-level `reaches` become parts. Its arm and leg boxes grow to hold their padding

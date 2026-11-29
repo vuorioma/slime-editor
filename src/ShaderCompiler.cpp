@@ -133,17 +133,29 @@ ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::st
     if (!module) Fail(std::format("the shape module {} is not loaded", moduleName), diagnostics);
     std::string file = module->getFilePath() ? module->getFilePath() : moduleName + ".slang";
 
-    // The shape is the struct with a Params struct in it.
+    // The shape is the struct with a Params struct in it. A shape in parts has kParts as well.
     ShapeLayout layout;
     layout.module = moduleName;
     slang::DeclReflection* params = nullptr;
     for (slang::DeclReflection* decl : module->getModuleReflection()->getChildren()) {
         if (decl->getKind() != slang::DeclReflection::Kind::Struct || (!type.empty() && type != decl->getName())) continue;
+        slang::DeclReflection* found = nullptr;
+        slang::VariableReflection* parts = nullptr;
         for (slang::DeclReflection* member : decl->getChildren()) {
-            if (member->getKind() != slang::DeclReflection::Kind::Struct || std::string(member->getName()) != "Params") continue;
-            if (params) throw ShaderError(std::format("{}: {} and {} both have Params: a file holds one shape", file, layout.type, decl->getName()));
-            layout.type = decl->getName();
-            params = member;
+            std::string name = member->getName() ? member->getName() : "";
+            if (member->getKind() == slang::DeclReflection::Kind::Struct && name == "Params") found = member;
+            if (member->getKind() == slang::DeclReflection::Kind::Variable && name == "kParts") parts = member->asVariable();
+        }
+        if (!found) continue;
+        if (params) throw ShaderError(std::format("{}: {} and {} both have Params: a file holds one shape", file, layout.type, decl->getName()));
+        layout.type = decl->getName();
+        params = found;
+        if (parts) {
+            Slang::ComPtr<ISlangBlob> value;
+            if (SLANG_FAILED(parts->getDefaultValueBlob(value.writeRef())) || !value || value->getBufferSize() != 4)
+                throw ShaderError(std::format("{}: {}.kParts is not a static const uint with a value", file, layout.type));
+            layout.parts = *(const uint32_t*)value->getBufferPointer();
+            if (layout.parts == 0) throw ShaderError(std::format("{}: {}.kParts is 0: a shape in parts has one at least", file, layout.type));
         }
     }
     if (!params && !type.empty()) throw ShaderError(std::format("{}: no shape {} in the module", file, type));

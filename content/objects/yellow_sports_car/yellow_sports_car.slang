@@ -1,11 +1,19 @@
 // A mid-engine sports car 4.8 m long, 2.15 m wide at the mirrors and 1.44 m tall at the wing, with an open cockpit
 // behind its windows. Origin on the ground under the middle of the car; the nose is on +Z, the driver on +X. Slot 0
 // paint, 1 black trim, 2 glass, 3 tires, 4 wheel metal, 5 headlights, 6 taillights, 7 interior, 8 vent mesh,
-// 9 mirror chrome.
+// 9 mirror chrome. It is in nine parts, each culled by its own box: the body, the interior, the rear wing, the
+// left and right mirrors, and the front left, front right, rear left and rear right wheels.
 import sdf;
 
-public struct YellowSportsCar : IShape {
+public struct YellowSportsCar : IShapeParts {
     public struct Params {}
+
+    public static const uint kParts = 9;
+    static const uint kBody = 0;
+    static const uint kInterior = 1;
+    static const uint kWing = 2;
+    static const uint kMirror = 3;  // left, then right
+    static const uint kWheel = 5;   // front left, front right, rear left, rear right
 
     static const uint kPaint = 0;
     static const uint kTrim = 1;
@@ -14,7 +22,7 @@ public struct YellowSportsCar : IShape {
     static const uint kMetal = 4;
     static const uint kHeadlight = 5;
     static const uint kTaillight = 6;
-    static const uint kInterior = 7;
+    static const uint kInteriorSlot = 7;
     static const uint kMesh = 8;
     static const uint kChrome = 9;
 
@@ -30,6 +38,23 @@ public struct YellowSportsCar : IShape {
     static const float3 kHeadlightOut = float3(0.25, 0.55, 0.8);
 
     public static Aabb bounds(Params prm) { return Aabb(float3(-1.08, 0, -2.46), float3(1.08, 1.44, 2.46)); }
+
+    // A box of the left side (x >= 0), on the right side for a part number past the left's.
+    static Aabb onSide(Aabb box, bool right) {
+        return right ? Aabb(float3(-box.hi.x, box.lo.y, box.lo.z), float3(-box.lo.x, box.hi.y, box.hi.z)) : box;
+    }
+
+    public static Aabb partBounds(uint part, Params prm) {
+        if (part == kBody) return Aabb(float3(-1.02, 0, -2.46), float3(1.02, 1.25, 2.46));
+        if (part == kInterior) return Aabb(float3(-0.72, 0.25, -0.58), float3(0.72, 1.24, 0.86));
+        if (part == kWing) return Aabb(float3(-1.0, 0.95, -2.35), float3(1.0, 1.44, -1.9));
+        if (part < kWheel) return onSide(Aabb(float3(0.78, 0.84, 0.58), float3(1.08, 1.04, 0.82)), part == kMirror + 1);
+        uint wheel = part - kWheel;
+        // The front tire bulges past its half width.
+        Aabb front = Aabb.centered(float3(kFrontTrack, kFrontWheel.y, kFrontWheel.x), float3(kFrontWheel.z + 0.015, kFrontWheel.y, kFrontWheel.y));
+        Aabb rear = Aabb.centered(float3(kRearTrack, kRearWheel.y, kRearWheel.x), float3(kRearWheel.z, kRearWheel.y, kRearWheel.y));
+        return onSide(wheel < 2 ? front : rear, wheel % 2 == 1);
+    }
 
     // a with b carved out, the cut faces painted with b's material.
     [Differentiable]
@@ -95,7 +120,7 @@ public struct YellowSportsCar : IShape {
         fenders = R.opUnion(fenders, sdfRoundCone<R>(m, float3(0.68, 0.60, -2.05), float3(0.68, 0.60, -0.30), 0.35, 0.2, kPaint));
         r = R.opSmoothUnion(r, fenders, 0.2);
         r = R.opSmoothIntersect(r, outline.withDistance(outline.distance() + 0.03), 0.06);
-        r = carve(r, cockpit<R>(m, 1.21, kInterior));
+        r = carve(r, cockpit<R>(m, 1.21, kInteriorSlot));
 
         // The hood sits lower than the fenders, following the nose down at 12 degrees, with a V of slatted vents
         // across it, and three louvers on top of each front fender behind the wheel.
@@ -163,7 +188,7 @@ public struct YellowSportsCar : IShape {
         // Narrowing toward the roof: 0.8 m each side at y = 0.8, 0.56 m at y = 1.25.
         outer = R.opSmoothIntersect(outer, sdfIsoscelesTrapezoid<R>(float3(m.x, m.y - 1.025, 0), 0.80, 0.56, 0.225, kGlass), 0.06);
         // Lined inside with the interior's material.
-        R r = carve(outer, R.opUnion(outer.withDistance(outer.distance() + 0.025), cockpit<R>(m, 0.9, kInterior)));
+        R r = carve(outer, R.opUnion(outer.withDistance(outer.distance() + 0.025), cockpit<R>(m, 0.9, kInteriorSlot)));
 
         // The panels are the outer part of the shell grown a little, where a region holds them.
         float skin = max(outer.distance() - 0.004, -outer.distance() - 0.02);
@@ -190,34 +215,34 @@ public struct YellowSportsCar : IShape {
         // Two bucket seats, each with bolsters along its cushion and back and a painted stripe down the back.
         Frame seats = mirrored(p, true, false, false);
         float3 s = seats.p - float3(0.38, 0, 0);
-        R seat = sdfBox<R>(s - float3(0, 0.38, -0.05), float3(0.21, 0.06, 0.23), 0.05, kInterior);
+        R seat = sdfBox<R>(s - float3(0, 0.38, -0.05), float3(0.21, 0.06, 0.23), 0.05, kInteriorSlot);
         Frame back = rotatedX(s - float3(0, 0.70, -0.30), -14);
-        seat = R.opSmoothUnion(seat, back.apply(sdfBox<R>(back.p, float3(0.20, 0.30, 0.06), 0.05, kInterior)), 0.05);
+        seat = R.opSmoothUnion(seat, back.apply(sdfBox<R>(back.p, float3(0.20, 0.30, 0.06), 0.05, kInteriorSlot)), 0.05);
         Frame edge = mirrored(back.p, true, false, false);
-        seat = R.opUnion(seat, back.apply(edge.apply(sdfCapsule<R>(edge.p, float3(0.19, -0.22, 0.05), float3(0.19, 0.18, 0.05), 0.045, kInterior))));
+        seat = R.opUnion(seat, back.apply(edge.apply(sdfCapsule<R>(edge.p, float3(0.19, -0.22, 0.05), float3(0.19, 0.18, 0.05), 0.045, kInteriorSlot))));
         seat = R.opUnion(seat, back.apply(sdfBox<R>(back.p - float3(0, 0.05, 0.062), float3(0.03, 0.2, 0.006), 0.003, kPaint)));
         Frame cushion = mirrored(s, true, false, false);
-        seat = R.opUnion(seat, cushion.apply(sdfCapsule<R>(cushion.p, float3(0.19, 0.44, 0.15), float3(0.19, 0.44, -0.22), 0.045, kInterior)));
+        seat = R.opUnion(seat, cushion.apply(sdfCapsule<R>(cushion.p, float3(0.19, 0.44, 0.15), float3(0.19, 0.44, -0.22), 0.045, kInteriorSlot)));
         R r = seats.apply(seat);
 
         // The console between the seats, the dashboard with the instruments' hood over the driver's side and a
         // screen in the middle, and the bulkhead.
-        r = R.opUnion(r, sdfBox<R>(p - float3(0, 0.45, 0.25), float3(0.10, 0.16, 0.42), 0.04, kInterior));
-        r = R.opUnion(r, sdfBox<R>(p - float3(0, 0.78, 0.70), float3(0.70, 0.09, 0.16), 0.06, kInterior));
-        r = R.opUnion(r, sdfBox<R>(p - float3(0.38, 0.87, 0.60), float3(0.17, 0.035, 0.07), 0.03, kInterior));
+        r = R.opUnion(r, sdfBox<R>(p - float3(0, 0.45, 0.25), float3(0.10, 0.16, 0.42), 0.04, kInteriorSlot));
+        r = R.opUnion(r, sdfBox<R>(p - float3(0, 0.78, 0.70), float3(0.70, 0.09, 0.16), 0.06, kInteriorSlot));
+        r = R.opUnion(r, sdfBox<R>(p - float3(0.38, 0.87, 0.60), float3(0.17, 0.035, 0.07), 0.03, kInteriorSlot));
         Frame screen = rotatedX(p - float3(0, 0.84, 0.56), -20);
         r = R.opUnion(r, screen.apply(sdfBox<R>(screen.p, float3(0.10, 0.06, 0.008), 0.004, kGlass)));
-        r = R.opUnion(r, sdfBox<R>(p - float3(0, 0.75, -0.52), float3(0.72, 0.47, 0.03), 0.02, kInterior));
+        r = R.opUnion(r, sdfBox<R>(p - float3(0, 0.75, -0.52), float3(0.72, 0.47, 0.03), 0.02, kInteriorSlot));
 
         // The steering wheel, facing the driver 20 degrees back from upright, on its column.
         float3 hub = float3(0.38, 0.74, 0.42);
         Frame steer = rotatedX(p - hub, -70);
-        R wheel = sdfTorus<R>(steer.p, 0.17, 0.018, kInterior);
-        wheel = R.opUnion(wheel, sdfBox<R>(steer.p, float3(0.16, 0.012, 0.02), 0.008, kInterior));
-        wheel = R.opUnion(wheel, sdfBox<R>(steer.p + float3(0, 0, 0.08), float3(0.02, 0.012, 0.08), 0.008, kInterior));
-        wheel = R.opUnion(wheel, sdfCylinder<R>(steer.p, 0.05, 0.02, 0.01, kInterior));
+        R wheel = sdfTorus<R>(steer.p, 0.17, 0.018, kInteriorSlot);
+        wheel = R.opUnion(wheel, sdfBox<R>(steer.p, float3(0.16, 0.012, 0.02), 0.008, kInteriorSlot));
+        wheel = R.opUnion(wheel, sdfBox<R>(steer.p + float3(0, 0, 0.08), float3(0.02, 0.012, 0.08), 0.008, kInteriorSlot));
+        wheel = R.opUnion(wheel, sdfCylinder<R>(steer.p, 0.05, 0.02, 0.01, kInteriorSlot));
         r = R.opUnion(r, steer.apply(wheel));
-        return R.opUnion(r, sdfCapsule<R>(p, hub, float3(0.38, 0.80, 0.66), 0.03, kInterior));
+        return R.opUnion(r, sdfCapsule<R>(p, hub, float3(0.38, 0.80, 0.66), 0.03, kInteriorSlot));
     }
 
     // The surface of r painted with slot, a layer thick, where the 2D distance d is inside.
@@ -304,7 +329,7 @@ public struct YellowSportsCar : IShape {
         return R.opUnion(r, housing.apply(shell));
     }
 
-    // One side of the car, x >= 0.
+    // The body of one side of the car, x >= 0: all but the parts of their own.
     [Differentiable]
     static R side<R : ISdfValue>(float3 m) {
         R r = R.opUnion(body<R>(m), cabin<R>(m));
@@ -328,33 +353,37 @@ public struct YellowSportsCar : IShape {
             r = R.opUnion(r, carve(pipe, sdfCylinder<R>(m, float3(x, 0.52, -2.32), float3(x, 0.52, -2.5), 0.042, 0, kTrim)));
         }
 
-        if (reaches(m, Aabb(float3(0.78, 0.84, 0.58), float3(1.08, 1.04, 0.82)), r)) r = R.opUnion(r, mirror<R>(m));
-
-        // The rear wing: an upright, the blade and its end plate.
-        if (reaches(m, Aabb(float3(0, 0.95, -2.35), float3(1.0, 1.44, -1.9)), r)) {
-            Frame upright = rotatedX(m - float3(0.55, 1.17, -2.06), 10);
-            r = R.opUnion(r, upright.apply(sdfBox<R>(upright.p, float3(0.012, 0.17, 0.05), 0.005, kTrim)));
-            Frame wing = rotatedX(m - float3(0, 1.36, -2.14), -6);
-            r = R.opUnion(r, wing.apply(sdfBox<R>(wing.p, float3(0.98, 0.012, 0.15), 0.008, kTrim)));
-            r = R.opUnion(r, sdfBox<R>(m - float3(0.98, 1.33, -2.14), float3(0.008, 0.08, 0.18), 0.005, kTrim));
-        }
-
-        // Wheels, in a frame turned so the axle is along Y: (z, x, y) of the offset from the hub.
-        float3 front = m - float3(kFrontTrack, kFrontWheel.y, kFrontWheel.x);
-        if (reaches(front, Aabb.centered(float3(0), float3(kFrontWheel.z, kFrontWheel.y, kFrontWheel.y)), r))
-            r = R.opUnion(r, wheel<R>(float3(front.z, front.x, front.y), kFrontWheel.y, kFrontWheel.z));
-        float3 rear = m - float3(kRearTrack, kRearWheel.y, kRearWheel.x);
-        if (reaches(rear, Aabb.centered(float3(0), float3(kRearWheel.z, kRearWheel.y, kRearWheel.y)), r))
-            r = R.opUnion(r, wheel<R>(float3(rear.z, rear.x, rear.y), kRearWheel.y, kRearWheel.z));
         return r;
     }
 
+    // The rear wing: an upright, the blade and its end plate.
     [Differentiable]
-    public static R eval<R : ISdfValue>(float3 p, Params prm) {
-        Frame f = mirrored(p, true, false, false);
-        R r = f.apply(side<R>(f.p));
+    static R rearWing<R : ISdfValue>(float3 m) {
+        Frame upright = rotatedX(m - float3(0.55, 1.17, -2.06), 10);
+        R r = upright.apply(sdfBox<R>(upright.p, float3(0.012, 0.17, 0.05), 0.005, kTrim));
+        Frame wing = rotatedX(m - float3(0, 1.36, -2.14), -6);
+        r = R.opUnion(r, wing.apply(sdfBox<R>(wing.p, float3(0.98, 0.012, 0.15), 0.008, kTrim)));
+        return R.opUnion(r, sdfBox<R>(m - float3(0.98, 1.33, -2.14), float3(0.008, 0.08, 0.18), 0.005, kTrim));
+    }
+
+    [Differentiable]
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
         // The interior is not the same on both sides, so it is left out of the mirror.
-        if (reaches(p, Aabb(float3(-0.72, 0.25, -0.58), float3(0.72, 1.0, 0.86)), r)) r = R.opUnion(r, interior<R>(p));
-        return r;
+        if (part == kInterior) return interior<R>(p);
+        if (part == kBody || part == kWing) {
+            Frame f = mirrored(p, true, false, false);
+            return f.apply(part == kBody ? side<R>(f.p) : rearWing<R>(f.p));
+        }
+        // A part of the left side, or the right side's mirror image of it.
+        bool right = part < kWheel ? part == kMirror + 1 : (part - kWheel) % 2 == 1;
+        float3 m = float3(right ? -p.x : p.x, p.y, p.z);
+        if (part < kWheel) return mirror<R>(m);
+        // Wheels, in a frame turned so the axle is along Y: (z, x, y) of the offset from the hub.
+        if (part - kWheel < 2) {
+            float3 front = m - float3(kFrontTrack, kFrontWheel.y, kFrontWheel.x);
+            return wheel<R>(float3(front.z, front.x, front.y), kFrontWheel.y, kFrontWheel.z);
+        }
+        float3 rear = m - float3(kRearTrack, kRearWheel.y, kRearWheel.x);
+        return wheel<R>(float3(rear.z, rear.x, rear.y), kRearWheel.y, kRearWheel.z);
     }
 }

@@ -163,6 +163,7 @@ TEST_CASE("every shape's bounds hold its surface") {
         {"wall light", Objects::WallLight(library)},
         {"urn", Objects::Urn(library)},
         {"knight", Objects::Knight(library)},
+        {"yellow sports car", Objects::YellowSportsCar(library)},
         {"lawn", ExampleShape("courtyard", "lawn", {{"origin", float3{9.75f, 0, 9.75f}}, {"side", 1.0f}})},
         {"small tree", ExampleShape("courtyard", "tree", {{"kind", 0}})},
         {"big tree", ExampleShape("courtyard", "tree", {{"kind", 1}})},

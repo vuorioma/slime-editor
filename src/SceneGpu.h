@@ -90,7 +90,10 @@ public:
 
     ~SceneGpu();
 
-    uint32_t ObjectCount() const { return m_objectCount; }
+    uint32_t ObjectCount() const { return m_drawnObjectCount; }  // the Objects drawn
+    uint32_t EntryCount() const { return m_objectCount; }        // their entries: one per part of each one's shape
+    // What reflection found in each shape file, as the entries are laid out by.
+    const std::vector<ShapeLayout>& Layouts() const { return m_layouts; }
     uint32_t ShapeCount() const { return m_shapeCount; }
     uint32_t TextureCount() const { return (uint32_t)m_textures.size(); }
     uint64_t SunVisibilityBytes() const { return m_sunVisibilityBytes; }
@@ -130,9 +133,11 @@ private:
     uint32_t m_materialsSrv = 0;
     uint32_t m_lightsSrv = 0;
     uint32_t m_skySrv = 0;
-    uint32_t m_objectCount = 0;
-    uint32_t m_bvhCount = 0;  // the static Objects: the BVH leaves, the first m_bvhCount of the objects
-    std::vector<uint32_t> m_gpuIndex;     // per scene Object, its entry in the object table (kInvalidIndex: no shape)
+    uint32_t m_objectCount = 0;  // entries of the object table
+    uint32_t m_drawnObjectCount = 0;
+    uint32_t m_bvhCount = 0;  // the static Objects' entries: the BVH leaves, the first m_bvhCount of the objects
+    std::vector<uint32_t> m_gpuIndex;     // per scene Object, its first entry in the object table (kInvalidIndex: no shape)
+    std::vector<uint32_t> m_partCount;    // per scene Object, its entries there: its shape's parts
     std::vector<GpuObject> m_objectsCpu; // the object table as uploaded, with the placements applied
     std::vector<Transform> m_world;      // per entry of the object table, where the Object is
 

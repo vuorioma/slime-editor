@@ -57,7 +57,7 @@ Pose objectPose(GpuObject o) {
 }
 
 float objectDistance(GpuObject o, float3 p) {
-    return mapDist(o.shape, 0, toLocal(o, p), objectPose(o)) * o.scale;
+    return mapDist(o.shape, o.part, toLocal(o, p), objectPose(o)) * o.scale;
 }
 
 float boxDistance(float3 p, float3 lo, float3 hi) {
@@ -362,12 +362,12 @@ float3 tetrahedronCorner(uint i) {
 float3 objectNormal(GpuObject o, float3 local, float h) {
     float3 n = 0;
     if (g_pass.normalMode != kNormalsTetrahedral) {
-        n = mapGradient(o.shape, 0, local, objectPose(o));
+        n = mapGradient(o.shape, o.part, local, objectPose(o));
     } else {
         [loop]
         for (uint i = 0; i < 4; ++i) {
             float3 k = tetrahedronCorner(i);
-            n += k * mapDist(o.shape, 0, local + k * h, objectPose(o));
+            n += k * mapDist(o.shape, o.part, local + k * h, objectPose(o));
         }
     }
     return normalize(rotate(o.rotation, n));
@@ -548,7 +548,7 @@ float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, float ji
 // had the surface last frame, relative to local (zero off a rig).
 MaterialSet surfaceMaterials(GpuObject o, float3 local, out SurfaceUv uv, out float3 motion) {
     MaterialSet slots;
-    mapMaterial(o.shape, 0, local, objectPose(o), slots, uv, motion);
+    mapMaterial(o.shape, o.part, local, objectPose(o), slots, uv, motion);
     StructuredBuffer<uint> table = ResourceDescriptorHeap[g_frame.objectMaterialsIndex];
     MaterialSet ids = MaterialSet.empty();
     // A slot the Object gives no material shows its last one.
@@ -813,7 +813,7 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         } else if (g_pass.view == kViewMaterials) {
             color = materialColor(materials);
         } else if (g_pass.view == kViewObjects) {
-            color = idColor(nearest);
+            color = idColor(o.object);
         } else {
             // Interleaved gradient noise: a cheap per-pixel value in 0..1 for shadow jitter.
             float jitter = frac(52.9829189 * frac(dot(float2(pixel), float2(0.06711056, 0.00583715))));

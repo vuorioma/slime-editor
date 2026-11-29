@@ -110,9 +110,14 @@ void Renderer::ReloadShapes(const Scene& scene) {
         return;
     }
     Reload reload = {scene, std::make_shared<std::vector<ShapeLayout>>()};
-    // Runs on the compile's thread, with a session that holds the files' modules.
-    auto generate = [scene, layouts = reload.layouts](slang::ISession* session) {
+    // Runs on the compile's thread, with a session that holds the files' modules. An Object's entries are laid out
+    // when the scene loads, one per part, so a shape whose number of parts changed waits for the next start.
+    auto generate = [scene, layouts = reload.layouts, loaded = m_scene.Layouts()](slang::ISession* session) {
         *layouts = ReflectLayouts(session, scene);
+        for (size_t i = 0; i < layouts->size() && i < loaded.size(); ++i)
+            if ((*layouts)[i].PartCount() != loaded[i].PartCount())
+                throw ShaderError(std::format("{}: {} has {} parts now, {} when the program started: restart to see them", scene.shapes[i].Path(),
+                                              (*layouts)[i].type, (*layouts)[i].PartCount(), loaded[i].PartCount()));
         return ShaderCompiler::Modules{{"scene", GenerateSceneModule(*layouts), {}}};
     };
     // Every pass that the scene module is compiled into.
@@ -697,7 +702,8 @@ void Renderer::DrawStatsWindow() {
     ImGui::TextDisabled("Views: Depth, Motion vectors, Reactive mask");
 
     ImGui::SeparatorText("Scene");
-    ImGui::Text("%u objects, %u shapes, %u textures", m_scene.ObjectCount(), m_scene.ShapeCount(), m_scene.TextureCount());
+    ImGui::Text("%u objects in %u entries, %u shapes, %u textures", m_scene.ObjectCount(), m_scene.EntryCount(), m_scene.ShapeCount(),
+                m_scene.TextureCount());
     ImGui::Text("Sun visibility %.1f MB", m_scene.SunVisibilityBytes() / 1048576.0);
 
     ImGui::SeparatorText("Descriptors");

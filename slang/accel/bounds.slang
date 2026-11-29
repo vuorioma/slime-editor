@@ -1,4 +1,4 @@
-// The Objects' boxes: one thread per Object calls its shape's bounds
+// The Objects' boxes: one thread per entry (an Object's, or a part's of one) calls its shape's bounds
 // function (mapBounds in the generated `scene` module) with the Object's Params and pose bound, and writes the box
 // in the shape's space to the local bounds buffer and the box around it in the world into the Object's entry.
 //
@@ -36,7 +36,7 @@ void csMain(uint3 id : SV_DispatchThreadID) {
         pose.params = g_pass.paramsIndex;
         pose.paramsOffset = o.paramsOffset;
     }
-    Aabb box = mapBounds(o.shape, 0, pose);
+    Aabb box = mapBounds(o.shape, o.part, pose);
 
     RWStructuredBuffer<GpuLocalBounds> local = ResourceDescriptorHeap[g_pass.localBoundsIndex];
     GpuLocalBounds bounds;

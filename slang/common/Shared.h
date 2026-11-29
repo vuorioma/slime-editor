@@ -104,8 +104,15 @@ struct GpuObject {
     // shape's layout. kInvalidIndex for an Object without any.
     uint paramsOffset;
     uint materialCount;  // the slots the Object gives a material: a slot past them shows the last
+    // An Object of a shape in parts has an entry per part, one after the other, each with the part's box and the
+    // rest of the Object's. object is the Object's first entry, the same for all its parts: what the Object IDs view
+    // colors by.
+    uint part;
+    uint object;
+    uint pad0;
+    uint pad1;
 };
-SHARED_CHECK_SIZE(GpuObject, 80);
+SHARED_CHECK_SIZE(GpuObject, 96);
 
 // One bone of a rigged Object, as the rows of a 3x4 matrix in the Object's space. This frame's is the joint's
 // displacement from the rest pose, which moves the bone's parts (bonePoint in slang/sdf/modifiers.slang).

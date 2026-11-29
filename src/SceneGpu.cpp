@@ -97,14 +97,25 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     }
 
     // Objects with shapes, then lights.
-    // Where each Object's entry goes: the static ones first, then the movable ones, as built below.
+    // Where each Object's entries go, one per part of its shape, one after the other: the static ones first, then the
+    // movable ones, as built below.
+    auto drawn = [](const Object& object) { return object.shape && object.visible; };
     uint32_t staticCount = 0;
     for (const Object& object : scene.objects)
-        if (object.shape && object.visible && !object.movable) ++staticCount;
+        if (drawn(object) && !object.movable) staticCount += m_layouts[object.shapeIndex].PartCount();
     m_gpuIndex.assign(scene.objects.size(), kInvalidIndex);
+    m_partCount.assign(scene.objects.size(), 0);
     uint32_t nextStatic = 0, nextMovable = staticCount;
-    for (size_t i = 0; i < scene.objects.size(); ++i)
-        if (scene.objects[i].shape && scene.objects[i].visible) m_gpuIndex[i] = scene.objects[i].movable ? nextMovable++ : nextStatic++;
+    m_drawnObjectCount = 0;
+    for (size_t i = 0; i < scene.objects.size(); ++i) {
+        const Object& object = scene.objects[i];
+        if (!drawn(object)) continue;
+        uint32_t& next = object.movable ? nextMovable : nextStatic;
+        m_gpuIndex[i] = next;
+        m_partCount[i] = m_layouts[object.shapeIndex].PartCount();
+        next += m_partCount[i];
+        ++m_drawnObjectCount;
+    }
 
     std::vector<Transform> world = scene.WorldTransforms();
     std::vector<GpuObject> staticGpu, movableGpu;  // the BVH holds the static ones; the movable ones are listed
@@ -116,8 +127,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         const Transform& transform = world[i];
-        if (object.shape && object.visible) {
-            m_world[m_gpuIndex[i]] = transform;
+        if (drawn(object)) {
             GpuObject gpu = {};
             gpu.position = transform.position;
             gpu.scale = transform.scale;
@@ -141,7 +151,12 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
                 m_rigs.push_back(std::move(rig));
             }
             objectMaterials.insert(objectMaterials.end(), object.materials.begin(), object.materials.end());
-            (object.movable ? movableGpu : staticGpu).push_back(gpu);
+            gpu.object = m_gpuIndex[i];
+            for (uint32_t part = 0; part < m_partCount[i]; ++part) {
+                gpu.part = part;
+                m_world[m_gpuIndex[i] + part] = transform;
+                (object.movable ? movableGpu : staticGpu).push_back(gpu);
+            }
         }
     }
     for (const Light& light : scene.lights) {
@@ -195,33 +210,35 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     CreateBvhBuffers();
     InitSunVisibility(scene, cacheDir, progress);
 
-    printf("Scene: %u objects, %u shapes, %zu materials, %u textures, %u point lights\n", m_objectCount, m_shapeCount,
-           materials.size(), (uint32_t)m_textures.size(), m_lightCount);
+    printf("Scene: %u objects in %u entries, %u shapes, %zu materials, %u textures, %u point lights\n", m_drawnObjectCount,
+           m_objectCount, m_shapeCount, materials.size(), (uint32_t)m_textures.size(), m_lightCount);
 }
 
 void SceneGpu::PlaceObject(uint32_t sceneObject, const Transform& world) {
-    uint32_t index = sceneObject < m_gpuIndex.size() ? m_gpuIndex[sceneObject] : kInvalidIndex;
-    if (index == kInvalidIndex || index < m_bvhCount) throw std::invalid_argument("only a movable Object with a shape can be placed");
-    GpuObject& gpu = m_objectsCpu[index];
-    gpu.position = world.position;
-    gpu.scale = world.scale;
-    gpu.rotation = {world.rotation.x, world.rotation.y, world.rotation.z, world.rotation.w};
-    // The box is the GPU's to give: the bounds pass writes it into the frame's entry, and the CPU works with the
-    // last one it read back, placed where the Object is now.
-    Aabb box = Grown(WorldBox(m_localBounds[index], world));
-    gpu.boundsCenter = box.Center();
-    gpu.boundsHalfSize = box.HalfSize();
-    m_world[index] = world;
-    m_movedObjects.push_back(index);
-    m_placed[index - m_bvhCount] = true;
-    m_placedBounds[index - m_bvhCount] = box;
+    uint32_t first = sceneObject < m_gpuIndex.size() ? m_gpuIndex[sceneObject] : kInvalidIndex;
+    if (first == kInvalidIndex || first < m_bvhCount) throw std::invalid_argument("only a movable Object with a shape can be placed");
+    for (uint32_t index = first; index < first + m_partCount[sceneObject]; ++index) {
+        GpuObject& gpu = m_objectsCpu[index];
+        gpu.position = world.position;
+        gpu.scale = world.scale;
+        gpu.rotation = {world.rotation.x, world.rotation.y, world.rotation.z, world.rotation.w};
+        // The box is the GPU's to give: the bounds pass writes it into the frame's entry, and the CPU works with the
+        // last one it read back, placed where the Object is now.
+        Aabb box = Grown(WorldBox(m_localBounds[index], world));
+        gpu.boundsCenter = box.Center();
+        gpu.boundsHalfSize = box.HalfSize();
+        m_world[index] = world;
+        m_movedObjects.push_back(index);
+        m_placed[index - m_bvhCount] = true;
+        m_placedBounds[index - m_bvhCount] = box;
+    }
 }
 
 void SceneGpu::HideObject(uint32_t sceneObject) {
     Transform farAway = {{0, -1e5f, 0}, quat{}, 1.0f};
     PlaceObject(sceneObject, farAway);
-    uint32_t index = m_gpuIndex[sceneObject];
-    m_placed[index - m_bvhCount] = false;
+    uint32_t first = m_gpuIndex[sceneObject];
+    for (uint32_t index = first; index < first + m_partCount[sceneObject]; ++index) m_placed[index - m_bvhCount] = false;
 }
 
 void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, Pose pose) {
@@ -269,9 +286,11 @@ bool SceneGpu::LayOutParams(const Scene& scene) {
     m_paramsOffset = std::move(offsets);
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         if (!scene.objects[i].shape || m_gpuIndex[i] == kInvalidIndex) continue;
-        GpuObject& gpu = m_objectsCpu[m_gpuIndex[i]];
-        gpu.shape = scene.objects[i].shapeIndex;
-        gpu.paramsOffset = m_paramsOffset[i];
+        for (uint32_t part = 0; part < m_partCount[i]; ++part) {
+            GpuObject& gpu = m_objectsCpu[m_gpuIndex[i] + part];
+            gpu.shape = scene.objects[i].shapeIndex;
+            gpu.paramsOffset = m_paramsOffset[i];
+        }
     }
     return m_paramsOffset != before;
 }
@@ -399,9 +418,12 @@ void SceneGpu::ReadMovableBounds(uint32_t frameSlot) {
 }
 
 Aabb SceneGpu::WorldBounds(uint32_t sceneObject) const {
-    uint32_t index = sceneObject < m_gpuIndex.size() ? m_gpuIndex[sceneObject] : kInvalidIndex;
-    if (index == kInvalidIndex) return {};
-    return Aabb::FromCenter(m_objectsCpu[index].boundsCenter, m_objectsCpu[index].boundsHalfSize);
+    uint32_t first = sceneObject < m_gpuIndex.size() ? m_gpuIndex[sceneObject] : kInvalidIndex;
+    if (first == kInvalidIndex) return {};
+    Aabb box = Aabb::FromCenter(m_objectsCpu[first].boundsCenter, m_objectsCpu[first].boundsHalfSize);
+    for (uint32_t index = first + 1; index < first + m_partCount[sceneObject]; ++index)
+        box = box.Union(Aabb::FromCenter(m_objectsCpu[index].boundsCenter, m_objectsCpu[index].boundsHalfSize));
+    return box;
 }
 
 void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring) {

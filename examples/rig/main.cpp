@@ -13,8 +13,8 @@
 namespace {
 
 // The mannequin, with each Bone of its Params bound to the Mixamo joint it follows. Slot 0 is the suit, slot 1 the skin.
-ShapeComponent Mannequin() {
-    ShapeComponent mannequin = Shape::Load(ENGINE_ROOT_DIR "/examples/rig/shapes/mannequin.slang");
+Object Mannequin(std::vector<uint32_t> materials) {
+    Object mannequin("Hero", Shape::Load(ENGINE_ROOT_DIR "/examples/rig/shapes/mannequin.slang"), std::move(materials));
     auto bind = [&](const std::string& field, const std::string& joint) { mannequin.Bind(field, "mixamorig:" + joint); };
     bind("hips", "Hips");
     bind("spine", "Spine");
@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
     scene.Add(floor.At({0, -0.5f, 0}));
 
     // Two Objects share the shape and the rig; each has its own place in the clip.
-    Object hero("Hero", Mannequin(), {suit, skin});
+    Object hero = Mannequin({suit, skin});
     hero.movable = true;
     hero.rig = Rig{&asset, /*clip*/ 0};
     uint32_t first = scene.Add(hero.At({-0.8f, 0, 0}));

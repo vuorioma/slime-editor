@@ -108,7 +108,7 @@ struct GpuObject {
 SHARED_CHECK_SIZE(GpuObject, 80);
 
 // One bone of a rigged Object, as the rows of a 3x4 matrix in the Object's space. This frame's is the joint's
-// displacement from the rest pose, which moves the bone's parts (bonePoint in shaders/sdf/modifiers.slang).
+// displacement from the rest pose, which moves the bone's parts (bonePoint in slang/sdf/modifiers.slang).
 // Last frame's maps a rest position to where the surface was, in the space the Object has this frame, so it
 // carries the Object's own movement too. A rest pose is the joint's own transform in the Object's space, where the
 // shape's parts are authored.
@@ -139,9 +139,9 @@ struct GpuLight {
 };
 SHARED_CHECK_SIZE(GpuLight, 32);
 
-// --- Acceleration (shaders/accel/) -------------------------------------------
+// --- Acceleration (slang/accel/) -------------------------------------------
 
-// The box of an Object's shape in the shape's own space, as its bounds function gives it (shaders/accel/bounds.slang).
+// The box of an Object's shape in the shape's own space, as its bounds function gives it (slang/accel/bounds.slang).
 struct GpuLocalBounds {
     float3 lo;
     uint pad0;
@@ -178,7 +178,7 @@ SHARED_CHECK_SIZE(GpuBvhNode, 32);
 // a longer key prefix than it does, so no path from the root is longer than this.
 static const uint kBvhMaxDepth = 64;
 
-// The build's passes (shaders/accel/bvh.slang). The sort steps change only sortBlock and sortStride.
+// The build's passes (slang/accel/bvh.slang). The sort steps change only sortBlock and sortStride.
 struct BvhBuildConstants {
     float3 centerMin;   // Morton codes quantize Object box centers within this box
     uint count;         // Objects, the leaves
@@ -195,9 +195,9 @@ struct BvhBuildConstants {
 };
 SHARED_CHECK_SIZE(BvhBuildConstants, 64);
 
-// Per-tile Object lists (shaders/accel/tiles.slang). A tile is one 8x8 thread group of the march
+// Per-tile Object lists (slang/accel/tiles.slang). A tile is one 8x8 thread group of the march
 // pass. Its list is kTileListStride uints: the count, the depth its rays start at (asuint, 0 until
-// csTileDepth in shaders/march/march.slang sets it), then that many Object indices, nearest first.
+// csTileDepth in slang/march/march.slang sets it), then that many Object indices, nearest first.
 static const uint kTileSize = 8;
 static const uint kTileListHeader = 2;
 static const uint kMaxTileObjects = 63;
@@ -211,7 +211,7 @@ struct TileConstants {
 };
 SHARED_CHECK_SIZE(TileConstants, 16);
 
-// --- Sphere tracing (shaders/march/march.slang) ---------------------------
+// --- Sphere tracing (slang/march/march.slang) ---------------------------
 
 // What the frame shows. The march pass writes display colors for the normal and material views.
 static const uint kViewLit = 0;
@@ -269,7 +269,7 @@ struct MarchConstants {
 };
 SHARED_CHECK_SIZE(MarchConstants, 68);
 
-// --- Present (shaders/post/present.slang) -----------------------------------
+// --- Present (slang/post/present.slang) -----------------------------------
 
 struct PresentConstants {
     uint colorIndex;  // Texture2D<float4>

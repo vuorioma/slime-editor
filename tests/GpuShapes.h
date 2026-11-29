@@ -23,8 +23,9 @@ struct ShapeValue {
 
 class GpuShapes {
 public:
-    // The shapes to ask about, each with the values of its Params. skeleton is the rig their Bones are bound in.
-    explicit GpuShapes(std::vector<ShapeComponent> shapes, const Skeleton* skeleton = nullptr);
+    // The Objects whose shapes to ask about, each with the values of its Params and its bone bindings. skeleton is the
+    // rig their Bones are bound in.
+    explicit GpuShapes(std::vector<Object> objects, const Skeleton* skeleton = nullptr);
     ~GpuShapes();
 
     // Shape index's value at each point, in the shape's own space. pose places its bones, and previous is where they

@@ -1,8 +1,8 @@
 #pragma once
 
 // The Object BVH (TLAS): a linear BVH over Object boxes (Karras 2012). The renderer builds it on
-// the GPU (shaders/accel/bvh.slang); this is the same build on the CPU, as a reference for tests,
-// and the check run on the GPU's tree. Node layout in GpuBvhNode (shaders/common/Shared.h).
+// the GPU (slang/accel/bvh.slang); this is the same build on the CPU, as a reference for tests,
+// and the check run on the GPU's tree. Node layout in GpuBvhNode (slang/common/Shared.h).
 
 #include "common/Shared.h"
 #include "core/Aabb.h"

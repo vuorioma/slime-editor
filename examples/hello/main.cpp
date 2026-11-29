@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
             frame.camera.pitch = Radians(-12);
         }
         // The ball breathes. The values of a shape's Params are read from a buffer, so this needs no compile.
-        frame.scene.objects[blobObject].shape->params["radius"] = 0.6f + 0.15f * std::sin(2 * frame.time);
+        frame.scene.objects[blobObject].params["radius"] = 0.6f + 0.15f * std::sin(2 * frame.time);
     };
 
     return RunApp(argc, argv, scene, {.title = "Hello"}, update);

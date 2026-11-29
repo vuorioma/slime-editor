@@ -2,7 +2,7 @@
 //
 // The scene is every Object in the objects buffer, each a shape from the generated `scene`
 // module placed by its transform. A thread group is one tile: its primary rays step by the nearest
-// Object in the tile's list (shaders/accel/tiles.slang), held in group shared memory. Shadow rays
+// Object in the tile's list (slang/accel/tiles.slang), held in group shared memory. Shadow rays
 // leave the tile's frustum: each walks the Object BVH once against its segment for a short list of
 // its own (RayList), and occlusion samples search the BVH. Either way, Objects
 // whose bounds are no nearer than the best so far are skipped. The sun shadow is traced live for its first stretch and read
@@ -497,19 +497,16 @@ float bakedSunVisibility(float3 p) {
     return visibility.SampleLevel(samplerState, (p - g_frame.sunVisibilityOrigin) * g_frame.sunVisibilityScale, 0).x;
 }
 
-// The sun's shadow at a surface point: the baked visibility of the static Objects there, and the
-// movable Objects live. Without a bake, or with kSkipBakedSun, every Object live.
+// The sun's shadow at a surface point: the baked visibility of the static Objects there. Without a bake, or with
+// kSkipBakedSun, the static Objects live. Movable Objects cast no sun shadow for now: tracing them live cost about
+// half the frame.
 float sunShadow(float3 p, float3 n, float jitter) {
     float3 l = g_frame.sunDirection;
     float3 origin = p + n * 0.002;
     float tEnd = min(sceneRange(p, l).y, 20.0);
     bool baked = g_frame.sunVisibilityIndex != kInvalidIndex && (g_pass.skip & kSkipBakedSun) == 0;
-    float shadow = baked ? bakedSunVisibility(origin) : 1.0;
-    // Live: every Object without the bake, the movable ones on top of it, where the static Objects
-    // leave some light. One call for both, so its distance code is compiled once.
-    if (!baked || (g_frame.movableObjectCount > 0 && shadow > 0.001))
-        shadow = min(shadow, softShadow(origin, l, tEnd, 10.0, 40, 0.4, jitter, baked ? kShadowMovable : kShadowAll));
-    return shadow;
+    if (baked) return bakedSunVisibility(origin);
+    return softShadow(origin, l, tEnd, 10.0, 40, 0.4, jitter, kShadowStatic);
 }
 
 // n is the shading normal (after any normal map), for the BRDF and the sky. geometric is the normal before

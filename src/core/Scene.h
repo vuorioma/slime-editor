@@ -1,8 +1,9 @@
 #pragma once
 
-// A Scene: Objects in a hierarchy, stored as a flat array with parent indices.
+// A Scene: Objects in a hierarchy, stored as a flat array with parent indices, and its lights and cameras.
 
 #include "core/Aabb.h"
+#include "core/Camera.h"
 #include "core/Rig.h"
 #include "core/Shape.h"
 #include "core/Transform.h"
@@ -13,7 +14,7 @@
 
 // How a surface looks: glTF-style metallic-roughness. Textures are projected triplanar, one repeat
 // every textureScale meters, unless the primitive the surface belongs to carries its own UV (box,
-// cylinder and sphere: see SurfaceUv in shaders/sdf/core.slang), which is then used instead. A base color texture, when set, is multiplied by baseColor. An ORM
+// cylinder and sphere: see SurfaceUv in slang/sdf/core.slang), which is then used instead. A base color texture, when set, is multiplied by baseColor. An ORM
 // texture (R occlusion, G roughness, B metalness) multiplies roughness and metallic, and its
 // occlusion darkens the ambient light. A normal map perturbs the shading normal.
 struct Material {
@@ -30,33 +31,25 @@ struct Material {
 
 static constexpr uint32_t kMaxMaterials = 256;  // material IDs are 8-bit
 
-// What an Object shows: a shape, the values of its Params, and a material per slot. The update function may change
-// the values, which takes effect the next frame without a compile.
-struct ShapeComponent {
+// A shape with values for its Params, to build an Object from: what Primitives:: give. A Shape alone will do for
+// one without Params.
+struct ShapeWithParams {
     Shape shape;
-    ShapeParams params;               // a value for every field of the shape's Params but its Bones
-    BoneBindings bones;               // the joint of the Object's rig that each Bone field follows
-    std::vector<uint32_t> materials;  // material ID per material slot of the shape
-    uint32_t index = 0;               // index into Scene::shapes, set by Scene::Add
+    ShapeParams params;
 
-    ShapeComponent(Shape shape, ShapeParams params = {}) : shape(std::move(shape)), params(std::move(params)) {}
-
-    // The Bone field of the shape's Params follows the joint of this name in the Object's rig.
-    void Bind(std::string field, std::string joint) { bones[std::move(field)] = std::move(joint); }
+    ShapeWithParams(Shape shape, ShapeParams params = {}) : shape(std::move(shape)), params(std::move(params)) {}
 };
 
-struct LightComponent {
+// A light of the Scene, placed in the world.
+struct Light {
     enum class Type { Directional, Point };
     Type type = Type::Point;
-    float3 color = {1, 1, 1};  // color times intensity
-    float range = 10.0f;       // point lights fade to nothing here
-    float bulbRadius = 0.0f;   // shadow rays stop this far short of a point light, so its bulb doesn't shadow it
+    float3 position;               // a point light's
+    float3 direction = {0, -1, 0};  // a directional light's: the way it shines
+    float3 color = {1, 1, 1};      // color times intensity
+    float range = 10.0f;           // point lights fade to nothing here
+    float bulbRadius = 0.0f;       // shadow rays stop this far short of a point light, so its bulb doesn't shadow it
     bool castsShadows = true;
-};
-
-struct CameraComponent {
-    float fovY = Radians(60.0f);
-    float nearZ = 0.05f;
 };
 
 // A box that an Object collides as, in the Object's space: size is its full size, and it is turned by rotation
@@ -70,13 +63,17 @@ struct Collider {
     bool operator==(const Collider& o) const { return size == o.size && center == o.center && rotation == o.rotation; }
 };
 
+// A shape, its materials and its transform. The update function may change the values of the shape's Params, which
+// takes effect the next frame without a compile.
 struct Object {
     Object() = default;
-    // An Object showing shape, with a material ID per material slot of the shape. Place it with At. A Shape alone
-    // will do for one without Params; with them, {shape, {{"radius", 0.5f}}}, or one of Primitives:: (core/Primitives.h).
-    // The running program compiles a shape again when its file changes. Objects:: (content/objects) builds
-    // ready-made Objects.
-    Object(std::string name, ShapeComponent shape, std::vector<uint32_t> materials = {});
+    // An Object showing shape, with a material ID per material slot of the shape. Place it with At. With values for
+    // the shape's Params: Object(name, shape, {{"radius", 0.5f}}, materials), or one of Primitives::
+    // (core/Primitives.h). The running program compiles a shape again when its file changes. Objects::
+    // (content/objects) builds ready-made Objects.
+    Object(std::string name, Shape shape, std::vector<uint32_t> materials = {});
+    Object(std::string name, Shape shape, ShapeParams params, std::vector<uint32_t> materials);
+    Object(std::string name, ShapeWithParams shape, std::vector<uint32_t> materials = {});
 
     // A copy at position, turned yawDegrees about +Y. Copies share the shape, so build an Object
     // once and place it many times.
@@ -85,11 +82,13 @@ struct Object {
     std::string name;
     int32_t parent = -1;  // always lower than the Object's own index
     Transform local;
-    std::optional<ShapeComponent> shape;
-    std::optional<LightComponent> light;  // directional lights shine along the Object's -Z
-    std::optional<CameraComponent> camera;  // looks along the Object's -Z
+    std::optional<Shape> shape;       // none: an Object that only collides
+    ShapeParams params;               // a value for every field of the shape's Params but its Bones
+    BoneBindings bones;               // the joint of the Object's rig that each Bone field follows
+    std::vector<uint32_t> materials;  // material ID per material slot of the shape
+    uint32_t shapeIndex = 0;          // index into Scene::shapes, set by Scene::Add
     // The shape's bone parts follow this rig's clip: the Bone fields of its Params are bound to the rig's joints
-    // (ShapeComponent::Bind). Needs movable.
+    // (Bind). Needs movable.
     std::optional<Rig> rig;
     // Moves at run time: left out of baked data (sun visibility), so its shadow is traced live.
     bool movable = false;
@@ -99,6 +98,9 @@ struct Object {
     std::vector<Collider> colliders;
     // Drawn, and in the sun visibility bake. Off: left out of both, but it still collides.
     bool visible = true;
+
+    // The Bone field of the shape's Params follows the joint of this name in the Object's rig.
+    void Bind(std::string field, std::string joint) { bones[std::move(field)] = std::move(joint); }
 };
 
 // Sky and fog.
@@ -118,12 +120,14 @@ public:
     std::vector<Shape> shapes;
     std::vector<Material> materials;
     std::vector<Object> objects;
+    std::vector<Light> lights;
+    std::vector<Camera> cameras;  // the first is where the program starts
     Environment environment;
 
     uint32_t AddMaterial(Material material);
     uint32_t Add(Object object);
 
-    // Shorthands for the common cases.
+    // Shorthands for the common cases: indices into lights and cameras.
     uint32_t AddPointLight(float3 position, float3 color, float range, float bulbRadius);
     uint32_t AddSun(float3 towardSun, float3 color);
     uint32_t AddCamera(float3 position, float3 target);  // looking at target
@@ -141,5 +145,5 @@ public:
     void ReloadFiles();
 
 private:
-    uint32_t IndexOf(const ShapeComponent& component);
+    uint32_t IndexOf(const Shape& shape);
 };

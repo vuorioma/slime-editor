@@ -70,7 +70,7 @@ Shape Shape::Builtin(const std::string& type) {
     return shape;
 }
 
-std::string Shape::Module() const { return IsBuiltin() ? "sdf.shapes" : Stem(m_file->path); }
+std::string Shape::Module() const { return IsBuiltin() ? "sdf.primitives" : Stem(m_file->path); }
 
 const std::vector<std::string>& ObjectLibraryFolders() {
     static const std::vector<std::string> folders = [] {

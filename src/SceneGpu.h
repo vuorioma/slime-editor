@@ -52,7 +52,7 @@ public:
     // through the upload ring.
     void WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring);
 
-    // The Objects' boxes come from the GPU, which calls each shape's bounds function (shaders/accel/bounds.slang).
+    // The Objects' boxes come from the GPU, which calls each shape's bounds function (slang/accel/bounds.slang).
     // Every Object's, now: runs the pass, waits for it and reads the boxes back, then takes the static Objects'
     // into the BVH and the scene's bounds. Init does this; so must the frame after the values of a static Object's
     // Params changed (BoundsStale). The GPU must be done with the frames before.
@@ -68,7 +68,7 @@ public:
     // few frames late for a movable one. Empty for an Object that is not drawn.
     Aabb WorldBounds(uint32_t sceneObject) const;
 
-    // Records the Object BVH build (shaders/accel/bvh.slang) if the Objects changed since the last
+    // Records the Object BVH build (slang/accel/bvh.slang) if the Objects changed since the last
     // one; the first frame always builds. The frame constants must be bound. Leaves the BVH nodes
     // ready to read as a non-pixel shader resource.
     void BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler);

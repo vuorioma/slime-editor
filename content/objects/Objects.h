@@ -11,6 +11,7 @@
 #include "core/Scene.h"
 
 #include <string>
+#include <vector>
 
 namespace Objects {
 
@@ -71,5 +72,27 @@ Object WallLight(Scene& scene, float3 bulb = kWarmBulb);
 // A stone urn 0.75 m tall with a bush of flowers rising out of it, 1.25 m tall in all. Origin on the floor under
 // its center.
 Object Urn(Scene& scene);
+
+// A yellow mid-engine sports car 4.8 m long, 2.15 m wide at the mirrors and 1.44 m tall at the rear wing, with an
+// interior behind open windows. Origin on the ground under the middle of the car; the nose is on +Z, the driver on +X.
+Object YellowSportsCar(Scene& scene);
+
+// A knight in steel plate with brass trim and a blue tabard, 1.85 m tall and 0.72 m wide at the pauldrons. Origin on
+// the floor between the feet; the knight faces +Z.
+Object Knight(Scene& scene);
+
+// An object of the library as the viewer (examples/viewer) shows it: a name for the command line, how to build it
+// (with example arguments), where its origin stands (lift: some are built around their center) and how far away the
+// camera orbits it, looking at a point look meters up.
+struct LibraryEntry {
+    const char* name;
+    Object (*build)(Scene& scene);
+    float lift;
+    float distance;
+    float look;
+};
+
+// Every object of the library, in Objects.cpp: a new object adds its entry there.
+const std::vector<LibraryEntry>& Library();
 
 }  // namespace Objects

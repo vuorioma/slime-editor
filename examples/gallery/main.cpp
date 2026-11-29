@@ -71,11 +71,13 @@ int main(int argc, char** argv) {
     for (Object& object : scene.objects) {
         object.local.position = object.local.position * 4.0f;
         object.local.scale *= 4.0f;
-        if (object.light) {
-            object.light->range *= 4.0f;
-            object.light->bulbRadius *= 4.0f;
-        }
     }
+    for (Light& light : scene.lights) {
+        light.position = light.position * 4.0f;
+        light.range *= 4.0f;
+        light.bulbRadius *= 4.0f;
+    }
+    for (Camera& camera : scene.cameras) camera.position = camera.position * 4.0f;
 
     return RunApp(argc, argv, scene, {.title = "Gallery"});
 }

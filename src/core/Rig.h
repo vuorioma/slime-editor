@@ -2,7 +2,7 @@
 
 // Rigs: a skeleton and its animation clips, loaded from a glTF file, and the component that plays one clip on
 // an Object. A rigged Object's shape has Bone fields in its Params, which the Object binds to joints by name
-// (ShapeComponent::Bind), and its parts follow them (bonePoint in shaders/sdf/modifiers.slang). Each frame the clip
+// (Object::Bind), and its parts follow them (bonePoint in slang/sdf/modifiers.slang). Each frame the clip
 // is sampled into a pose, one Transform per joint: the joint's displacement from the rest pose, which is what
 // moves its parts. See Rigs in README.md.
 

@@ -60,11 +60,11 @@ TEST_CASE("the hall builds and is consistent") {
     for (const Object& object : hall.objects) {
         if (object.shape) {
             ++shapes;
-            ++uses[object.shape->index];
+            ++uses[object.shapeIndex];
         }
-        if (object.light) (object.light->type == LightComponent::Type::Point ? pointLights : suns)++;
-        if (object.camera) ++cameras;
     }
+    for (const Light& light : hall.lights) (light.type == Light::Type::Point ? pointLights : suns)++;
+    cameras = (int)hall.cameras.size();
     CHECK(shapes == 45);
     CHECK(pointLights == 6);
     CHECK(suns == 0);  // the sun comes from the sky image

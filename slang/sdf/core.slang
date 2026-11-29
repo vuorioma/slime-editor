@@ -11,7 +11,7 @@
 public static const float kSdfFar = 1e9;
 
 // One bone's displacement from the rest pose, as the rows of a 3x4 matrix: p' = rotation p + translation.
-// Mirrors GpuBoneMatrix in shaders/common/Shared.h.
+// Mirrors GpuBoneMatrix in slang/common/Shared.h.
 public struct BoneMatrix {
     public float4 row0;
     public float4 row1;
@@ -71,7 +71,7 @@ static Pose s_boundPose;
 public void bindPose(Pose pose) { s_boundPose = pose; }
 
 // A bone of the rig of the Object being evaluated, as a field of a shape's Params: C++ binds the field to a joint
-// by name (ShapeComponent::Bind). A part is authored where the joint is in the rest pose (rest) and follows the
+// by name (Object::Bind). A part is authored where the joint is in the rest pose (rest) and follows the
 // bone with bonePoint (modifiers.slang). On an Object without a pose the bone stays at rest.
 public struct Bone {
     public uint index;  // the joint's index in the skeleton
@@ -385,6 +385,19 @@ public float3x3 diagonal(float3 s) { return float3x3(s.x, 0, 0, 0, s.y, 0, 0, 0,
 public float sdBox(float3 p, float3 halfSize) {
     float3 q = abs(p) - halfSize;
     return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+}
+
+// Distance in two dimensions to a circle of r1 at the origin, one of r2 at (0, h), and the tangents that join them:
+// the cross section of a round cone, and the uneven capsule. Inigo Quilez's.
+[Differentiable]
+public float sdRoundCone(float2 q, float r1, float r2, float h) {
+    q.x = abs(q.x);
+    float b = (r1 - r2) / h;
+    float a = sqrt(1.0 - b * b);
+    float k = dot(q, float2(-b, a));
+    if (k < 0.0) return length(q) - r1;
+    if (k > a * h) return length(q - float2(0.0, h)) - r2;
+    return dot(q, float2(a, b)) - r1;
 }
 
 // The value of no surface at all: what a union of parts starts from.

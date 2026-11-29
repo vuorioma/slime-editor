@@ -14,7 +14,7 @@ constexpr float kWingDepth = 8;
 constexpr float kRing = kHalf + kWingDepth / 2;
 
 // A shape of the courtyard, from shapes/<name>.slang beside this file, with values for its Params.
-ShapeComponent Part(const char* name, ShapeParams params = {}) {
+ShapeWithParams Part(const char* name, ShapeParams params = {}) {
     return {Shape::Load(std::string(ENGINE_ROOT_DIR "/examples/courtyard/shapes/") + name + ".slang"), std::move(params)};
 }
 
@@ -31,7 +31,7 @@ constexpr float kLawnCenter = (kLawnFrom + kLawnTo) / 2;
 
 // Adds a part of the garden, modeled in place, as an Object standing at center, the middle of the part, and a copy
 // turned 180 degrees about the courtyard's center.
-void AddWithOpposite(Scene& scene, const char* name, ShapeComponent shape, float3 center, std::vector<uint32_t> materials) {
+void AddWithOpposite(Scene& scene, const char* name, ShapeWithParams shape, float3 center, std::vector<uint32_t> materials) {
     shape.params["origin"] = center;
     Object object(name, std::move(shape), std::move(materials));
     scene.Add(object.At(center));

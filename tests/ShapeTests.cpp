@@ -248,7 +248,8 @@ TEST_CASE("every shape file in the repository compiles for its bounds and every 
         for (const auto& entry : std::filesystem::directory_iterator(folder))
             if (entry.path().extension() == ".slang") files.push_back(Shape::Load(entry.path().string()));
     // And the primitives built into the engine.
-    for (const char* type : {"BoxShape", "SphereShape", "CapsuleShape", "CylinderShape", "TorusShape", "ConeShape", "EllipsoidShape"})
+    for (const char* type : {"Box", "Sphere", "Capsule", "Cylinder", "Torus", "Cone", "Ellipsoid", "CappedTorus", "BoxFrame",
+                             "HexPrism", "RoundCone", "Octahedron", "Pyramid"})
         files.push_back(Shape::Builtin(type));
     ShaderCompiler compiler;
     AddFiles(compiler, files);
@@ -270,13 +271,18 @@ TEST_CASE("Objects of one shape file share its entry, whatever their values") {
     Scene library;
     Scene scene;
     uint32_t material = scene.AddMaterial({});
-    uint32_t a = scene.Add(Object("A", Objects::Blob(library, 0.6f, 0.2f).shape.value(), {material, material}));
-    uint32_t b = scene.Add(Object("B", Objects::Blob(library, 0.3f, 0.1f).shape.value(), {material, material}));
-    uint32_t table = scene.Add(Object("Table", Objects::Table(library).shape.value(), {material, material}));
+    // An Object of the library with its materials in this scene.
+    auto inScene = [&](Object object) {
+        object.materials = {material, material};
+        return scene.Add(std::move(object));
+    };
+    uint32_t a = inScene(Objects::Blob(library, 0.6f, 0.2f));
+    uint32_t b = inScene(Objects::Blob(library, 0.3f, 0.1f));
+    uint32_t table = inScene(Objects::Table(library));
     CHECK(scene.shapes.size() == 2);
-    CHECK(scene.objects[a].shape->index == scene.objects[b].shape->index);
-    CHECK(scene.objects[table].shape->index == 1);
-    CHECK(scene.objects[b].shape->params.at("radius") == ParamValue(0.3f));
+    CHECK(scene.objects[a].shapeIndex == scene.objects[b].shapeIndex);
+    CHECK(scene.objects[table].shapeIndex == 1);
+    CHECK(scene.objects[b].params.at("radius") == ParamValue(0.3f));
     CHECK(scene.Validate().empty());
     CHECK(scene.ShapeModules().size() == 2);
     // The primitives built into the engine are one entry each, and need no module of their own.
@@ -284,7 +290,7 @@ TEST_CASE("Objects of one shape file share its entry, whatever their values") {
     scene.Add(Object("Other box", Primitives::Box(2, 1, 1), {material}));
     scene.Add(Object("Sphere", Primitives::Sphere(1), {material}));
     CHECK(scene.shapes.size() == 4);
-    CHECK(scene.shapes[scene.objects[box].shape->index].Module() == "sdf.shapes");
+    CHECK(scene.shapes[scene.objects[box].shapeIndex].Module() == "sdf.primitives");
     CHECK(scene.ShapeModules().size() == 2);
 }
 

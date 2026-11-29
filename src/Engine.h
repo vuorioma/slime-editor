@@ -32,10 +32,12 @@ struct Frame {
     const InputState& previousInput;
     // The running scene. After update, the engine reads every movable Object again: where it is, and for a rigged
     // one its rig's clip and time, so update moves the Object by its transform and plays a clip by advancing its
-    // time. It also reads the values of every shape's Params (ShapeComponent::params), which show the next frame,
+    // time. It also reads the values of every shape's Params (Object::params), which show the next frame,
     // and every Object's colliders. Nothing else changed here reaches the frame: the materials and the static
     // Objects' places are fixed.
     Scene& scene;
+    // Set to close the window once this frame is drawn: RunApp then returns.
+    bool close = false;
 
     // Keys by scan code (ScanCode::W and so on), so they sit in the same place on every layout.
     bool KeyDown(uint32_t scanCode) const { return input.keyDown[scanCode]; }

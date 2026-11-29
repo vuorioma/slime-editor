@@ -11,9 +11,13 @@
 
 namespace {
 
-ShapeComponent ExampleShape(const std::string& example, const std::string& name, ShapeParams params = {}) {
-    return {Shape::Load(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes/" + name + ".slang"), std::move(params)};
+// An Object of a shape file of an example, with values for its Params.
+Object ExampleShape(const std::string& example, const std::string& name, ShapeParams params = {}) {
+    return Object(name, Shape::Load(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes/" + name + ".slang"), std::move(params), {0});
 }
+
+// An Object of a primitive.
+Object Primitive(ShapeWithParams shape) { return Object("Primitive", std::move(shape), {0}); }
 
 bool Near(float3 a, float3 b, float tolerance) { return Length(a - b) <= tolerance; }
 
@@ -96,8 +100,8 @@ public struct OwnBlob : IShape {
 
 TEST_CASE("library shapes stand where their comments say") {
     Scene library;
-    GpuShapes gpu({Objects::DiningTable(library).shape.value(), Objects::Chair(library).shape.value(), Objects::LampPost(library).shape.value(), Objects::HangingLamp(library, 0.75f).shape.value(), Objects::WallWithDoorway(library, 24, 3.25f, 0.3f, 3, 2.5f).shape.value(),
-                   Primitives::Box({2, 1, 4}, 0.1f), Objects::Table(library).shape.value()});
+    GpuShapes gpu({Objects::DiningTable(library), Objects::Chair(library), Objects::LampPost(library), Objects::HangingLamp(library, 0.75f), Objects::WallWithDoorway(library, 24, 3.25f, 0.3f, 3, 2.5f),
+                   Primitive(Primitives::Box({2, 1, 4}, 0.1f)), Objects::Table(library)});
     CHECK(gpu.Eval(0, {0, 0.78f, 0}).distance == doctest::Approx(0).epsilon(1e-5));
     CHECK(gpu.Eval(1, {0, 0.49f, 0}).distance == doctest::Approx(0).epsilon(1e-5));
     ShapeValue bulb = gpu.Eval(2, {0, Objects::kLampPostBulbHeight, 0});
@@ -123,7 +127,7 @@ TEST_CASE("library shapes stand where their comments say") {
 
 TEST_CASE("a shape follows the values of its Params, and Objects of one file keep their own") {
     Scene library;
-    GpuShapes gpu({Objects::Blob(library, 0.6f, 0.2f).shape.value(), Objects::Blob(library, 0.3f, 0.2f).shape.value()});
+    GpuShapes gpu({Objects::Blob(library, 0.6f, 0.2f), Objects::Blob(library, 0.3f, 0.2f)});
     // Above the ball, whose center is 1.1 m up.
     CHECK(gpu.Eval(0, {0, 2.1f, 0}).distance == doctest::Approx(0.4f));
     CHECK(gpu.Eval(1, {0, 2.1f, 0}).distance == doctest::Approx(0.7f));
@@ -135,27 +139,27 @@ TEST_CASE("a shape follows the values of its Params, and Objects of one file kee
 
 TEST_CASE("every shape's bounds hold its surface") {
     Scene library;
-    std::vector<std::pair<std::string, ShapeComponent>> shapes = {
-        {"box", Primitives::Box({1, 2, 3}, 0.1f)},
-        {"sphere", Primitives::Sphere(0.4f)},
-        {"capsule", Primitives::Capsule(0.25f, 0.9f)},
-        {"cylinder", Primitives::Cylinder(0.35f, 0.8f, 0.02f)},
-        {"torus", Primitives::Torus(0.35f, 0.12f)},
-        {"cone", Primitives::Cone(0.8f, 0.4f, 0.1f)},
-        {"ellipsoid", Primitives::Ellipsoid({0.45f, 0.3f, 0.35f})},
-        {"blob", Objects::Blob(library, 0.75f, 0.3f).shape.value()},
-        {"table", Objects::Table(library).shape.value()},
-        {"dining table", Objects::DiningTable(library).shape.value()},
-        {"chair", Objects::Chair(library).shape.value()},
-        {"bookshelf", Objects::Bookshelf(library, 1).shape.value()},
-        {"fluted column", Objects::FlutedColumn(library, 0.3f, 3).shape.value()},
-        {"wall with doorway", Objects::WallWithDoorway(library, 24, 3.25f, 0.3f, 3, 2.5f, true).shape.value()},
-        {"crate", Objects::Crate(library).shape.value()},
-        {"barrel", Objects::Barrel(library).shape.value()},
-        {"hanging lamp", Objects::HangingLamp(library, 0.75f).shape.value()},
-        {"lamp post", Objects::LampPost(library).shape.value()},
-        {"wall light", Objects::WallLight(library).shape.value()},
-        {"urn", Objects::Urn(library).shape.value()},
+    std::vector<std::pair<std::string, Object>> shapes = {
+        {"box", Primitive(Primitives::Box({1, 2, 3}, 0.1f))},
+        {"sphere", Primitive(Primitives::Sphere(0.4f))},
+        {"capsule", Primitive(Primitives::Capsule(0.25f, 0.9f))},
+        {"cylinder", Primitive(Primitives::Cylinder(0.35f, 0.8f, 0.02f))},
+        {"torus", Primitive(Primitives::Torus(0.35f, 0.12f))},
+        {"cone", Primitive(Primitives::Cone(0.8f, 0.4f, 0.1f))},
+        {"ellipsoid", Primitive(Primitives::Ellipsoid({0.45f, 0.3f, 0.35f}))},
+        {"blob", Objects::Blob(library, 0.75f, 0.3f)},
+        {"table", Objects::Table(library)},
+        {"dining table", Objects::DiningTable(library)},
+        {"chair", Objects::Chair(library)},
+        {"bookshelf", Objects::Bookshelf(library, 1)},
+        {"fluted column", Objects::FlutedColumn(library, 0.3f, 3)},
+        {"wall with doorway", Objects::WallWithDoorway(library, 24, 3.25f, 0.3f, 3, 2.5f, true)},
+        {"crate", Objects::Crate(library)},
+        {"barrel", Objects::Barrel(library)},
+        {"hanging lamp", Objects::HangingLamp(library, 0.75f)},
+        {"lamp post", Objects::LampPost(library)},
+        {"wall light", Objects::WallLight(library)},
+        {"urn", Objects::Urn(library)},
         {"lawn", ExampleShape("courtyard", "lawn", {{"origin", float3{9.75f, 0, 9.75f}}, {"side", 1.0f}})},
         {"small tree", ExampleShape("courtyard", "tree", {{"kind", 0}})},
         {"big tree", ExampleShape("courtyard", "tree", {{"kind", 1}})},
@@ -173,9 +177,9 @@ TEST_CASE("every shape's bounds hold its surface") {
     for (uint32_t station = 0; station < 34; ++station)
         shapes.emplace_back("station " + std::to_string(station), ExampleShape("gallery", "stations", {{"station", station}}));
 
-    std::vector<ShapeComponent> components;
-    for (const auto& [name, shape] : shapes) components.push_back(shape);
-    GpuShapes gpu(components);
+    std::vector<Object> objects;
+    for (const auto& [name, object] : shapes) objects.push_back(object);
+    GpuShapes gpu(objects);
     for (uint32_t i = 0; i < shapes.size(); ++i) {
         CAPTURE(shapes[i].first);
         CHECK(PointsOutsideBounds(gpu, i) == 0);
@@ -186,7 +190,7 @@ TEST_CASE("the library's gradients are the slopes of its distances") {
     // The gallery's stations use every leaf, modifier and operation. At points around each, the gradient it gives
     // is compared with central differences of its distance. Edges and seams, where the distance has a kink, are
     // where the two may differ: nearly all points must agree.
-    std::vector<ShapeComponent> stations;
+    std::vector<Object> stations;
     for (uint32_t station = 0; station < 34; ++station) stations.push_back(ExampleShape("gallery", "stations", {{"station", station}}));
     GpuShapes gpu(stations);
     const float h = 1e-3f;
@@ -212,7 +216,7 @@ TEST_CASE("the library's gradients are the slopes of its distances") {
 
 TEST_CASE("a distance from a file's own math has the gradient of the library's same shape") {
     Scene library;
-    GpuShapes gpu({Objects::Blob(library, 0.6f, 0.2f).shape.value(), {Shape::FromSource("own_blob.slang", kOwnBlob), {{"radius", 0.6f}, {"blend", 0.2f}}}});
+    GpuShapes gpu({Objects::Blob(library, 0.6f, 0.2f), Object("Own blob", Shape::FromSource("own_blob.slang", kOwnBlob), {{"radius", 0.6f}, {"blend", 0.2f}}, {0})});
     for (float3 p : {float3{0.9f, 0.4f, 0.2f}, float3{0.3f, 1.9f, -0.2f}, float3{0.55f, 1.05f, 0.1f}}) {
         ShapeValue blob = gpu.Eval(0, p), own = gpu.Eval(1, p);
         CHECK(own.distance == doctest::Approx(blob.distance).epsilon(1e-4));
@@ -227,7 +231,7 @@ TEST_CASE("a bone part's distance, gradient, motion and bounds follow its bone")
     skeleton.joints[1].name = "Arm";
     skeleton.joints[1].parent = 0;
     skeleton.joints[1].rest.position = {0, 0.5f, 0};  // where the part is authored
-    ShapeComponent part = Shape::FromSource("bone_box.slang", kBoneBox);
+    Object part("Bone box", Shape::FromSource("bone_box.slang", kBoneBox), {0});
     part.Bind("bone", "Arm");
     GpuShapes gpu({part}, &skeleton);
 
@@ -256,7 +260,7 @@ TEST_CASE("a bone part's distance, gradient, motion and bounds follow its bone")
 
 TEST_CASE("the mannequin's bounds hold it in every pose of its clip") {
     const RigAsset& asset = Armature();
-    ShapeComponent mannequin = ExampleShape("rig", "mannequin");
+    Object mannequin = ExampleShape("rig", "mannequin");
     const std::pair<const char*, const char*> bones[] = {
         {"hips", "Hips"}, {"spine", "Spine"}, {"spine1", "Spine1"}, {"spine2", "Spine2"}, {"neck", "Neck"}, {"head", "Head"}, {"headTop", "HeadTop_End"}};
     for (auto [field, joint] : bones) mannequin.Bind(field, std::string("mixamorig:") + joint);

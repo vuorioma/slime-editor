@@ -49,8 +49,8 @@ public:
     void AddSourceModule(const std::string& moduleName, const std::string& source, const std::string& path = {});
 
     // What a shape's module declares: its struct and the fields of its Params (see IShape in
-    // shaders/sdf/core.slang). A shape file's module must have been added, and holds one shape; a module of the
-    // shader directory, such as sdf.shapes, may hold several, and type picks one.
+    // slang/sdf/core.slang). A shape file's module must have been added, and holds one shape; a module of the
+    // shader directory, such as sdf.primitives, may hold several, and type picks one.
     ShapeLayout ReflectShape(const std::string& moduleName, const std::string& type = {}) const {
         return ReflectShape(m_main.session, moduleName, type);
     }

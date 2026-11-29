@@ -40,7 +40,7 @@ TEST_CASE("the sun visibility key follows static Objects, their values and the s
     moved.objects[1].local.position.x += 0.01f;
     CHECK(key != SunVisibilityKey(moved, sun, 0.025f));
     Scene rounded = TwoBoxes();
-    rounded.objects[1].shape->params["rounding"] = 0.1f;
+    rounded.objects[1].params["rounding"] = 0.1f;
     CHECK(key != SunVisibilityKey(rounded, sun, 0.025f));
 
     // Moving a movable Object does not invalidate the bake.

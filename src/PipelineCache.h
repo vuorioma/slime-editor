@@ -8,7 +8,7 @@
 #include <string>
 #include <unordered_map>
 
-// Owns the one root signature every pass uses (layout in shaders/common/Shared.h) and the pipeline
+// Owns the one root signature every pass uses (layout in slang/common/Shared.h) and the pipeline
 // states, created on first use and keyed by module and entry points.
 class PipelineCache {
 public:

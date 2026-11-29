@@ -2,7 +2,7 @@
 
 // An equirectangular sky: radiance by direction, read from a Radiance .hdr file. The sun is cut
 // out of the image into a directional light, and the rest is projected to spherical harmonics
-// for diffuse sky light. The march shader samples the same mapping (shaders/march/march.slang).
+// for diffuse sky light. The march shader samples the same mapping (slang/march/march.slang).
 
 #include "core/Math.h"
 

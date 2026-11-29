@@ -229,6 +229,15 @@ public R rounded<R : ISdfValue>(R r, float radius) { return r.withDistance(r.dis
 [Differentiable]
 public R onion<R : ISdfValue>(R r, float thickness) { return r.withDistance(abs(r.distance()) - thickness); }
 
+// What is in a or b but not both. The faces keep the materials of the part they come from.
+[Differentiable]
+public R opXor<R : ISdfValue>(R a, R b) { return R.opSubtract(R.opUnion(a, b), R.opIntersect(a, b)); }
+
+// A part stretched along each axis by 2 * halfLength: its halves pulled apart, with the cross section at the origin
+// filling the gap. Gives the point itself; exact outside, a bound inside.
+[Differentiable]
+public float3 elongated(float3 p, no_diff float3 halfLength) { return p - clamp(p, -halfLength, halfLength); }
+
 // A profile spread along Z over |z| <= halfHeight: evaluate the profile at the Extrusion's point, then apply.
 //
 //     Extrusion e = extruded(p, 0.125);

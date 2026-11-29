@@ -37,10 +37,10 @@ std::vector<ShapeLayout> ReflectLayouts(slang::ISession* session, const Scene& s
         const Object& object = scene.objects[i];
         if (!object.shape) continue;
         try {
-            PackParams(layouts[object.shape->index], object.shape->params, object.shape->bones,
+            PackParams(layouts[object.shapeIndex], object.params, object.bones,
                        object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
         } catch (const ShapeError& error) {
-            throw ShaderError(std::format("{}: object {} ({}): {}", object.shape->shape.Path(), i, object.name, error.what()));
+            throw ShaderError(std::format("{}: object {} ({}): {}", object.shape->Path(), i, object.name, error.what()));
         }
     }
     return layouts;

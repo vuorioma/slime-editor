@@ -96,7 +96,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
         materials.push_back(gpu);
     }
 
-    // Objects with shapes, and lights.
+    // Objects with shapes, then lights.
     // Where each Object's entry goes: the static ones first, then the movable ones, as built below.
     uint32_t staticCount = 0;
     for (const Object& object : scene.objects)
@@ -123,9 +123,9 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             gpu.scale = transform.scale;
             gpu.rotation = {transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w};
             // Its box comes from the GPU, which calls the shape's bounds function (ComputeBounds).
-            gpu.shape = object.shape->index;
+            gpu.shape = object.shapeIndex;
             gpu.materialsOffset = (uint32_t)objectMaterials.size();
-            gpu.materialCount = (uint32_t)object.shape->materials.size();
+            gpu.materialCount = (uint32_t)object.materials.size();
             gpu.poseOffset = gpu.paramsOffset = kInvalidIndex;
             if (object.rig) {
                 // At rest until it is posed: identity matrices, for this frame and the last. Then the rest pose.
@@ -140,22 +140,21 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
                 m_rigIndex[i] = (uint32_t)m_rigs.size();
                 m_rigs.push_back(std::move(rig));
             }
-            objectMaterials.insert(objectMaterials.end(), object.shape->materials.begin(), object.shape->materials.end());
+            objectMaterials.insert(objectMaterials.end(), object.materials.begin(), object.materials.end());
             (object.movable ? movableGpu : staticGpu).push_back(gpu);
         }
-        if (object.light) {
-            const LightComponent& light = *object.light;
-            if (light.type == LightComponent::Type::Directional) {
-                m_sunDirection = Rotate(transform.rotation, {0, 0, 1});
-                m_sunColor = light.color;
-            } else {
-                GpuLight gpu = {};
-                gpu.position = transform.position;
-                gpu.range = light.range;
-                gpu.color = light.color;
-                gpu.bulbRadius = light.castsShadows ? light.bulbRadius : -1.0f;
-                lights.push_back(gpu);
-            }
+    }
+    for (const Light& light : scene.lights) {
+        if (light.type == Light::Type::Directional) {
+            m_sunDirection = -Normalize(light.direction);
+            m_sunColor = light.color;
+        } else {
+            GpuLight gpu = {};
+            gpu.position = light.position;
+            gpu.range = light.range;
+            gpu.color = light.color;
+            gpu.bulbRadius = light.castsShadows ? light.bulbRadius : -1.0f;
+            lights.push_back(gpu);
         }
     }
     // Static Objects first: the BVH covers the first m_bvhCount, and the movable ones follow them.
@@ -257,10 +256,10 @@ bool SceneGpu::LayOutParams(const Scene& scene) {
         if (!object.shape) continue;
         std::vector<uint32_t> packed;
         try {
-            packed = PackParams(m_layouts[object.shape->index], object.shape->params, object.shape->bones,
+            packed = PackParams(m_layouts[object.shapeIndex], object.params, object.bones,
                                 object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
         } catch (const ShapeError& error) {
-            throw ShapeError(std::format("{}: object {} ({}): {}", object.shape->shape.Path(), i, object.name, error.what()));
+            throw ShapeError(std::format("{}: object {} ({}): {}", object.shape->Path(), i, object.name, error.what()));
         }
         if (packed.empty()) continue;
         offsets[i] = (uint32_t)values.size();
@@ -271,7 +270,7 @@ bool SceneGpu::LayOutParams(const Scene& scene) {
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         if (!scene.objects[i].shape || m_gpuIndex[i] == kInvalidIndex) continue;
         GpuObject& gpu = m_objectsCpu[m_gpuIndex[i]];
-        gpu.shape = scene.objects[i].shape->index;
+        gpu.shape = scene.objects[i].shapeIndex;
         gpu.paramsOffset = m_paramsOffset[i];
     }
     return m_paramsOffset != before;
@@ -279,7 +278,7 @@ bool SceneGpu::LayOutParams(const Scene& scene) {
 
 void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
     if (!object.shape) return;
-    std::vector<uint32_t> packed = PackParams(m_layouts[object.shape->index], object.shape->params, object.shape->bones,
+    std::vector<uint32_t> packed = PackParams(m_layouts[object.shapeIndex], object.params, object.bones,
                                               object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
     if (packed.empty()) return;
     std::copy(packed.begin(), packed.end(), m_paramsCpu.begin() + m_paramsOffset[sceneObject]);

@@ -131,7 +131,7 @@ struct GpuShapes::Impl {
         params.clear();
         paramsOffset.clear();
         for (const Object& object : scene.objects) {
-            std::vector<uint32_t> packed = PackParams(layouts[object.shape->index], object.shape->params, object.shape->bones, skeleton);
+            std::vector<uint32_t> packed = PackParams(layouts[object.shapeIndex], object.params, object.bones, skeleton);
             paramsOffset.push_back((uint32_t)params.size());
             params.insert(params.end(), packed.begin(), packed.end());
         }
@@ -162,7 +162,7 @@ struct GpuShapes::Impl {
         CreateStructuredUav(device.Get(), output.resource.Get(), count, sizeof(ProbeValue), heap.Cpu(output.view));
         ComPtr<ID3D12Resource> readback = CreateBuffer(device.Get(), (uint64_t)count * sizeof(ProbeValue), D3D12_HEAP_TYPE_READBACK);
 
-        ProbeConstants pass = {pointsBuffer.view,   output.view, paramsBuffer.view, posesBuffer.view, scene.objects[index].shape->index,
+        ProbeConstants pass = {pointsBuffer.view,   output.view, paramsBuffer.view, posesBuffer.view, scene.objects[index].shapeIndex,
                                paramsOffset[index], joints,      count,             bounds ? 1u : 0u};
         ID3D12PipelineState* pipeline = pipelines.Compute("probe", "csMain");
         uploader.Run([&](ID3D12GraphicsCommandList* cmd) {
@@ -189,7 +189,7 @@ struct GpuShapes::Impl {
     }
 };
 
-GpuShapes::GpuShapes(std::vector<ShapeComponent> shapes, const Skeleton* skeleton) : m_impl(std::make_unique<Impl>()) {
+GpuShapes::GpuShapes(std::vector<Object> objects, const Skeleton* skeleton) : m_impl(std::make_unique<Impl>()) {
     Impl& impl = *m_impl;
     impl.skeleton = skeleton;
     if (FAILED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_12_1, IID_PPV_ARGS(&impl.device)))) throw std::runtime_error("no D3D12 device for the GPU tests");
@@ -201,7 +201,10 @@ GpuShapes::GpuShapes(std::vector<ShapeComponent> shapes, const Skeleton* skeleto
     impl.uploader.Init(impl.device.Get(), impl.queue.Get());
     impl.pipelines.Init(impl.device.Get(), ENGINE_SHADER_DIR, {});
 
-    for (ShapeComponent& shape : shapes) impl.scene.Add(Object("Shape", std::move(shape), {0}));
+    for (Object& object : objects) {
+        if (object.materials.empty()) object.materials = {0};
+        impl.scene.Add(std::move(object));
+    }
     ShaderCompiler& compiler = impl.pipelines.Compiler();
     for (const ShapeModule& module : impl.scene.ShapeModules()) compiler.AddSourceModule(module.name, module.source, module.path);
     for (const Shape& shape : impl.scene.shapes) impl.layouts.push_back(compiler.ReflectShape(shape.Module(), shape.Type()));
@@ -234,6 +237,6 @@ Aabb GpuShapes::Bounds(uint32_t index, Pose pose) {
 }
 
 void GpuShapes::SetParams(uint32_t index, ShapeParams params) {
-    m_impl->scene.objects[index].shape->params = std::move(params);
+    m_impl->scene.objects[index].params = std::move(params);
     m_impl->Pack();
 }

@@ -7,7 +7,7 @@
 //   float3 mapGradient(uint shape, float3 p, Pose pose);  // the gradient of the distance: fwd_diff of eval<float>
 //   Aabb mapBounds(uint shape, Pose pose);  // the shape's box in its own space, from its bounds function
 // which pick the shape with a switch and call it. pose holds the Object's bones and the values of its Params (Pose
-// in shaders/sdf/core.slang), and motion is where the surface was last frame, relative to p. Objects of one file
+// in slang/sdf/core.slang), and motion is where the surface was last frame, relative to p. Objects of one file
 // share its case, whatever their values.
 
 #include "core/Shape.h"

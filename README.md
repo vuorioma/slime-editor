@@ -46,17 +46,20 @@ int main(int argc, char** argv) {
     uint32_t index = scene.Add(blob);
     scene.AddCamera({0, 1.5f, 4}, {0, 0.5f, 0});
     return RunApp(argc, argv, scene, {.title = "Blob"}, [&](Frame& frame) {
-        frame.scene.objects[index].shape->params["radius"] = 0.6f + 0.1f * std::sin(frame.time);  // no compile
+        frame.scene.objects[index].params["radius"] = 0.6f + 0.1f * std::sin(frame.time);  // no compile
     });
 }
 ```
 
-- An **Object** has a transform and optional components: a shape with a material per slot, a light or a camera.
-  Build one once and place copies with `At`.
-- **Shapes**: `Primitives::` (box, sphere, capsule, cylinder, torus, cone, ellipsoid) are built into the engine;
-  any other shape is a `.slang` file, `Shape::Load(path)`, with values for its `Params`:
-  `{shape, {{"radius", 0.5f}}}`. Objects of one file share its code, whatever their values, and changing a value
-  shows the next frame without a compile.
+- A **Scene** is a collection of Objects, lights (`Light`, `AddPointLight`, `AddSun`) and cameras (`Camera`,
+  `AddCamera`; the first is where the program starts).
+- An **Object** is a shape, a material per slot of the shape, and a transform. Build one once and place copies
+  with `At`.
+- **Shapes**: a shape is a signed distance function written in Slang. `Primitives::` (box, sphere, capsule,
+  cylinder, torus, cone, ellipsoid) are built into the engine; any other shape is a `.slang` file,
+  `Shape::Load(path)`. An Object gives values to its shape's `Params`:
+  `Object("Ball", shape, {{"radius", 0.5f}}, materials)`, and `object.params` changes them. Objects of one file
+  share its code, whatever their values, and changing a value shows the next frame without a compile.
 - **Objects library** (`content/objects/<name>/`): a function per object (`Objects::Crate(scene)`,
   `Objects::LampPost(scene)`) builds it from its shape file and its materials, which it adds to the scene, with
   textures in the object's `textures/` folder. Examples reuse these rather than build their own.
@@ -70,7 +73,7 @@ int main(int argc, char** argv) {
 
 ## A shape file
 
-A shape is a struct that implements `IShape` (`shaders/sdf/core.slang`): its `Params`, the box that holds it, and
+A shape is a struct that implements `IShape` (`slang/sdf/core.slang`): its `Params`, the box that holds it, and
 its value at a point.
 
 ```slang
@@ -136,9 +139,8 @@ R skull = b.apply(sdfSphere<R>(b.p - prm.head.rest(), 0.12, 1));
 ```
 
 ```cpp
-ShapeComponent body = Shape::Load(".../mannequin.slang");
-body.Bind("head", "mixamorig:Head");
-Object hero("Hero", body, {suit, skin});
+Object hero("Hero", Shape::Load(".../mannequin.slang"), {suit, skin});
+hero.Bind("head", "mixamorig:Head");
 hero.movable = true;
 hero.rig = Rig{&asset, /*clip*/ 0};  // the update function advances hero.rig->time
 ```
@@ -154,7 +156,7 @@ the frame draws. See `examples/rig`.
   `Params`. The generated `scene` module imports each file, reads an Object's values from the params buffer, and
   switches over the shapes in `mapDist`, `mapMaterial`, `mapGradient` and `mapBounds`. Nothing evaluates a shape
   on the CPU.
-- **Frame** (`src/Renderer.cpp`, `shaders/`): a bounds pass calls each shape's `bounds` (at load and when a static
+- **Frame** (`src/Renderer.cpp`, `slang/`): a bounds pass calls each shape's `bounds` (at load and when a static
   Object's values change; every frame for movable ones), a GPU-built BVH over the static Objects' boxes, per-tile
   Object lists and start depths, sphere tracing, PBR shading with soft shadows, baked sun visibility and ambient
   occlusion for the static Objects, then DLSS or FSR 3.1 and a present pass (tone mapping, fog, grading).
@@ -173,7 +175,7 @@ surface. A picture test renders `hello` and compares it with `tests/captures/hel
 ```
 src/core/         scene, shapes, rigs, collision, math, the scene module's generation; no D3D12
 src/              renderer, GPU resources, upscalers, app (the sdf_engine library)
-shaders/          Slang: sdf/ (what shapes are written with, and the built-in primitives), march/, accel/, shade/,
+slang/            Slang: sdf/ (what shapes are written with, and the built-in primitives), march/, accel/, shade/,
                   post/; common/Shared.h is shared with C++
 content/objects/  the object library: <name>/<name>.cpp, <name>.slang, textures/
 examples/         programs built on the engine, each with its own shapes/ and textures/

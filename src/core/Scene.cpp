@@ -4,10 +4,10 @@
 #include <format>
 #include <unordered_map>
 
-uint32_t Scene::IndexOf(const ShapeComponent& component) {
+uint32_t Scene::IndexOf(const Shape& shape) {
     for (uint32_t i = 0; i < shapes.size(); ++i)
-        if (shapes[i].Path() == component.shape.Path()) return i;
-    shapes.push_back(component.shape);
+        if (shapes[i].Path() == shape.Path()) return i;
+    shapes.push_back(shape);
     return (uint32_t)shapes.size() - 1;
 }
 
@@ -16,9 +16,14 @@ uint32_t Scene::AddMaterial(Material material) {
     return (uint32_t)materials.size() - 1;
 }
 
-Object::Object(std::string name, ShapeComponent component, std::vector<uint32_t> materials) : name(std::move(name)), shape(std::move(component)) {
-    shape->materials = std::move(materials);
-}
+Object::Object(std::string name, Shape shape, std::vector<uint32_t> materials)
+    : name(std::move(name)), shape(std::move(shape)), materials(std::move(materials)) {}
+
+Object::Object(std::string name, Shape shape, ShapeParams params, std::vector<uint32_t> materials)
+    : name(std::move(name)), shape(std::move(shape)), params(std::move(params)), materials(std::move(materials)) {}
+
+Object::Object(std::string name, ShapeWithParams shape, std::vector<uint32_t> materials)
+    : Object(std::move(name), std::move(shape.shape), std::move(shape.params), std::move(materials)) {}
 
 Object Object::At(float3 position, float yawDegrees) const {
     Object placed = *this;
@@ -29,37 +34,38 @@ Object Object::At(float3 position, float yawDegrees) const {
 uint32_t Scene::Add(Object object) {
     objects.push_back(std::move(object));
     uint32_t index = (uint32_t)objects.size() - 1;
-    if (objects[index].shape) objects[index].shape->index = IndexOf(*objects[index].shape);
+    if (objects[index].shape) objects[index].shapeIndex = IndexOf(*objects[index].shape);
     return index;
 }
 
 uint32_t Scene::AddPointLight(float3 position, float3 color, float range, float bulbRadius) {
-    Object object;
-    object.name = "Light";
-    object.local.position = position;
-    object.light = LightComponent{LightComponent::Type::Point, color, range, bulbRadius, true};
-    return Add(std::move(object));
+    Light light;
+    light.type = Light::Type::Point;
+    light.position = position;
+    light.color = color;
+    light.range = range;
+    light.bulbRadius = bulbRadius;
+    lights.push_back(light);
+    return (uint32_t)lights.size() - 1;
 }
 
 uint32_t Scene::AddSun(float3 towardSun, float3 color) {
-    Object object;
-    object.name = "Sun";
-    // The light shines along -Z, so +Z points at the sun.
-    object.local.rotation = RotationBetween({0, 0, 1}, Normalize(towardSun));
-    object.light = LightComponent{LightComponent::Type::Directional, color, 0.0f, 0.0f, true};
-    return Add(std::move(object));
+    Light light;
+    light.type = Light::Type::Directional;
+    light.direction = -Normalize(towardSun);
+    light.color = color;
+    lights.push_back(light);
+    return (uint32_t)lights.size() - 1;
 }
 
 uint32_t Scene::AddCamera(float3 position, float3 target) {
-    Object object;
-    object.name = "Camera";
-    object.local.position = position;
-    // Yaw, then pitch, as Camera::Orientation turns it, so the camera starts level.
+    Camera camera;
+    camera.position = position;
     float3 forward = Normalize(target - position);
-    float yaw = std::atan2(-forward.x, -forward.z);
-    object.local.rotation = AxisAngle({0, 1, 0}, yaw) * AxisAngle({1, 0, 0}, std::asin(forward.y));
-    object.camera = CameraComponent{};
-    return Add(std::move(object));
+    camera.yaw = std::atan2(-forward.x, -forward.z);
+    camera.pitch = std::asin(forward.y);
+    cameras.push_back(camera);
+    return (uint32_t)cameras.size() - 1;
 }
 
 std::vector<Transform> Scene::WorldTransforms() const {
@@ -88,17 +94,17 @@ std::vector<std::string> Scene::Validate() const {
                 problems.push_back(std::format("object {} ({}) plays missing clip {}", i, object.name, rig.clip));
         }
         if (!object.shape) continue;
-        if (!object.shape->bones.empty() && !object.rig)
+        if (!object.bones.empty() && !object.rig)
             problems.push_back(std::format("object {} ({}) binds bones but has no rig", i, object.name));
-        if (object.shape->index >= shapes.size()) {
-            problems.push_back(std::format("object {} ({}) uses missing shape {}", i, object.name, object.shape->index));
+        if (object.shapeIndex >= shapes.size()) {
+            problems.push_back(std::format("object {} ({}) uses missing shape {}", i, object.name, object.shapeIndex));
             continue;
         }
         if (!object.visible) continue;  // an invisible Object is never drawn, so it needs no materials
         // Which slots a shape paints with is in its code: the scene only knows that it needs one material at least,
         // and a slot past the Object's list shows its last material.
-        if (object.shape->materials.empty()) problems.push_back(std::format("object {} ({}) has no materials", i, object.name));
-        for (uint32_t material : object.shape->materials)
+        if (object.materials.empty()) problems.push_back(std::format("object {} ({}) has no materials", i, object.name));
+        for (uint32_t material : object.materials)
             if (material >= materials.size()) problems.push_back(std::format("object {} ({}) uses missing material {}", i, object.name, material));
     }
     return problems;
@@ -108,5 +114,5 @@ void Scene::ReloadFiles() {
     for (Shape& shape : shapes)
         if (!shape.IsBuiltin()) shape = Shape::Load(shape.Path());
     for (Object& object : objects)
-        if (object.shape) object.shape->shape = shapes[object.shape->index];
+        if (object.shape) object.shape = shapes[object.shapeIndex];
 }

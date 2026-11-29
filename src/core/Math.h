@@ -1,6 +1,6 @@
 #pragma once
 
-// Vector, matrix and quaternion types shared with shaders (see shaders/common/Shared.h).
+// Vector, matrix and quaternion types shared with shaders (see slang/common/Shared.h).
 // Conventions: right-handed, Y up, cameras look down -Z. Matrices are stored row-major and
 // transform column vectors (v' = M * v); shaders use row-major layout and mul(M, v).
 

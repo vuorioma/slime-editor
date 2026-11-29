@@ -34,7 +34,7 @@ float2 ProjectToPixel(const float4x4& viewProjection, float3 world, float2 size)
 
 // Motion vector of a world point in pixels: where it was last frame minus where it is now, both
 // unjittered. previousWorld is the point's position last frame (it differs when its Object moved).
-// Mirrors motionVector in shaders/march/march.slang.
+// Mirrors motionVector in slang/march/march.slang.
 float2 MotionVector(const float4x4& previousViewProjection, const float4x4& viewProjection, float3 previousWorld, float3 world,
                     float2 size);
 

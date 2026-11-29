@@ -224,7 +224,7 @@ FetchContent_MakeAvailable(jolt)
 # core/: math, scenes, shapes and the scene module's generation, collision. content/: predefined materials and shapes.
 file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h content/*.cpp content/*.h)
 add_library(engine_core STATIC ${CORE_SOURCES})
-target_include_directories(engine_core PUBLIC src content shaders)
+target_include_directories(engine_core PUBLIC src content slang)
 target_compile_options(engine_core PUBLIC /W4 /permissive- /utf-8 /Zc:__cplusplus)
 # The shape library's files (content/shapes/*.slang) are read from the source tree at run time.
 target_compile_definitions(engine_core PUBLIC ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}")
@@ -236,7 +236,7 @@ target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}" "${cg
 # The renderer and the window and game loop behind RunApp (src/Engine.h), as a library that the
 # programs in examples/ link.
 file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
-file(GLOB_RECURSE ENGINE_SHADERS CONFIGURE_DEPENDS shaders/*.slang shaders/*.h)
+file(GLOB_RECURSE ENGINE_SHADERS CONFIGURE_DEPENDS slang/*.slang slang/*.h)
 set_source_files_properties(${ENGINE_SHADERS} PROPERTIES HEADER_FILE_ONLY ON)
 
 add_library(sdf_engine STATIC ${ENGINE_SOURCES} ${ENGINE_SHADERS})
@@ -251,7 +251,7 @@ set(ENGINE_DEFINITIONS
     NOMINMAX
     WIN32_LEAN_AND_MEAN
     UNICODE _UNICODE
-    ENGINE_SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders"
+    ENGINE_SHADER_DIR="${CMAKE_SOURCE_DIR}/slang"
     ENGINE_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources"
     ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
     ENGINE_CACHE_DIR="${CMAKE_BINARY_DIR}/cache"

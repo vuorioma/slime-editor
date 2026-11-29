@@ -171,22 +171,8 @@ std::vector<uint32_t> ParseList(char* text) {
     return values;
 }
 
-// Starts at the scene's camera Object, if it has one.
-Camera SceneCamera(const Scene& scene) {
-    Camera camera;
-    std::vector<Transform> world = scene.WorldTransforms();
-    for (size_t i = 0; i < scene.objects.size(); ++i) {
-        if (!scene.objects[i].camera) continue;
-        float3 forward = Rotate(world[i].rotation, {0, 0, -1});
-        camera.position = world[i].position;
-        camera.yaw = std::atan2(-forward.x, -forward.z);
-        camera.pitch = std::asin(forward.y);
-        camera.fovY = scene.objects[i].camera->fovY;
-        camera.nearZ = scene.objects[i].camera->nearZ;
-        break;
-    }
-    return camera;
-}
+// Starts at the scene's first camera, if it has one.
+Camera SceneCamera(const Scene& scene) { return scene.cameras.empty() ? Camera{} : scene.cameras[0]; }
 
 // --- The player -----------------------------------------------------------------------------
 
@@ -523,7 +509,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     std::vector<ShapeParams> appliedParams(world.objects.size());
     std::vector<std::vector<Collider>> appliedColliders(world.objects.size());
     for (uint32_t i = 0; i < world.objects.size(); ++i) {
-        if (world.objects[i].shape) appliedParams[i] = world.objects[i].shape->params;
+        if (world.objects[i].shape) appliedParams[i] = world.objects[i].params;
         appliedColliders[i] = world.objects[i].colliders;
     }
 
@@ -590,9 +576,9 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             for (uint32_t i = 0; i < world.objects.size(); ++i) {
                 Object& object = world.objects[i];
                 if (!object.shape) continue;
-                object.shape->shape = world.shapes[object.shape->index];
+                object.shape = world.shapes[object.shapeIndex];
                 // The values as update has them now, which may have moved on while the shapes compiled.
-                appliedParams[i] = reloaded->objects[i].shape->params;
+                appliedParams[i] = reloaded->objects[i].params;
             }
             printf("Shapes compiled in %.1f s\n", time - reloadStart);
             if (renderer.Reloading()) reloadStart = time;
@@ -622,9 +608,11 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         // The physics step and the placement of the camera and avatar, in every example.
         physics.Step(std::min(dt, 1.0f / 20.0f));
         player.Follow(camera, renderer);
+        bool closing = false;
         if (update) {
             Frame frame{dt, time, camera, input, previousInput, world};
             update(frame);
+            closing = frame.close;
         }
         // The colliders and the values of Params that update changed reach the next frame.
         for (uint32_t i = 0; i < world.objects.size(); ++i) {
@@ -633,14 +621,14 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
                 physics.RebuildBody(world, i);
                 appliedColliders[i] = object.colliders;
             }
-            if (!object.shape || object.shape->params == appliedParams[i]) continue;
+            if (!object.shape || object.params == appliedParams[i]) continue;
             try {
                 renderer.SetParams(i, object);
             } catch (const ShapeError& error) {
                 reloadError = error.what();
             }
-            appliedParams[i] = object.shape->params;
-            shapesScene.objects[i].shape->params = object.shape->params;
+            appliedParams[i] = object.params;
+            shapesScene.objects[i].params = object.params;
         }
         // The movable Objects, where update left them; the rigged ones with each clip sampled at its time.
         if (!rigged.empty() || !moving.empty()) {
@@ -680,6 +668,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             renderer.ResetGpuTimings();
             frameCount = 0;
         }
+        if (closing) break;
     }
 
     window.captured = false;

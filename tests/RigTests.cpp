@@ -101,7 +101,7 @@ TEST_CASE("a scene checks its rigged Objects") {
     auto problems = [&](auto change) {
         Scene scene;
         Object object("Hero", Primitives::Sphere(0.1f), {scene.AddMaterial({})});
-        object.shape->Bind("hips", "mixamorig:Hips");
+        object.Bind("hips", "mixamorig:Hips");
         object.movable = true;
         object.rig = Rig{&asset, 0};
         change(object);

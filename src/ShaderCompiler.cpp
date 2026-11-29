@@ -126,7 +126,7 @@ void ShaderCompiler::AddSourceModule(const std::string& moduleName, const std::s
 
 ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::string& moduleName, const std::string& type) {
     Slang::ComPtr<slang::IBlob> diagnostics;
-    // A module of the shader directory is named as it is imported (sdf.shapes) and found by its path (sdf/shapes).
+    // A module of the shader directory is named as it is imported (sdf.primitives) and found by its path (sdf/primitives).
     std::string path = moduleName;
     std::replace(path.begin(), path.end(), '.', '/');
     slang::IModule* module = session->loadModule(path.c_str(), diagnostics.writeRef());

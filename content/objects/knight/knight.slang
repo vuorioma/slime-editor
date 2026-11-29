@@ -2,10 +2,18 @@
 // the floor between the feet; the knight faces +Z. Slot 0 steel, 1 brass trim, 2 tabard cloth, 3 leather, 4 padding
 // (under the plates), 5 the tabard's chest (its lion and lines), 6 the dark inside the helm, 7 the tabard's back,
 // 8 its hanging panels. Its parts are public for shapes that rig it (examples/courtyard/shapes/walking_knight.slang).
+// It is in ten parts, each culled by its own box: the body, the helm, and the tassets, pauldron, arm and leg of the
+// left side, then of the right.
 import sdf;
 
-public struct Knight : IShape {
+public struct Knight : IShapeParts {
     public struct Params {}
+
+    public static const uint kParts = 10;
+    public static const uint kBody = 0;
+    public static const uint kHelm = 1;
+    public static const uint kLeft = 2;   // the left side's tassets, pauldron, arm and leg, in that order
+    public static const uint kRight = 6;  // and the right side's
 
     public static const uint kSteel = 0;
     public static const uint kTrim = 1;
@@ -25,7 +33,35 @@ public struct Knight : IShape {
     public static const float3 kKnee = float3(0.15, 0.58, 0.03);
     public static const float3 kAnkle = float3(0.17, 0.13, -0.03);
 
-    public static Aabb bounds(Params prm) { return Aabb(float3(-0.36, 0, -0.25), float3(0.36, 1.87, 0.27)); }
+    // The box around every part.
+    public static Aabb bounds(Params prm) { return Aabb(float3(-0.36, -0.01, -0.28), float3(0.36, 1.87, 0.29)); }
+
+    public static Aabb partBounds(uint part, Params prm) {
+        if (part == kBody) return Aabb(float3(-0.21, 0.38, -0.28), float3(0.21, 1.62, 0.22));
+        if (part == kHelm) return Aabb(float3(-0.12, 1.49, -0.14), float3(0.12, 1.87, 0.16));
+        uint limb = (part - kLeft) % 4;
+        Aabb box = Aabb(float3(0.01, -0.01, -0.19), float3(0.29, 1.10, 0.29));  // the leg
+        if (limb == 0) box = Aabb(float3(0.10, 0.80, -0.20), float3(0.27, 1.15, 0.20));
+        if (limb == 1) box = Aabb(float3(0.11, 1.34, -0.18), float3(0.35, 1.65, 0.14));
+        if (limb == 2) box = Aabb(float3(0.14, 0.76, -0.11), float3(0.36, 1.50, 0.11));
+        return part < kRight ? box : Aabb(float3(-box.hi.x, box.lo.y, box.lo.z), float3(-box.lo.x, box.hi.y, box.hi.z));
+    }
+
+    [Differentiable]
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
+        if (part == kBody) return body<R>(p);
+        if (part == kHelm) {
+            Frame f = mirrored(p, true, false, false);
+            return f.apply(helm<R>(f.p));
+        }
+        // A part of the left side, or the right side's mirror image of it.
+        float3 m = float3(part < kRight ? p.x : -p.x, p.y, p.z);
+        uint limb = (part - kLeft) % 4;
+        if (limb == 0) return tassets<R>(m);
+        if (limb == 1) return pauldron<R>(m);
+        if (limb == 2) return arm<R>(m);
+        return leg<R>(m);
+    }
 
     // a with b carved out, the cut faces painted with b's material.
     [Differentiable]
@@ -289,28 +325,16 @@ public struct Knight : IShape {
         return R.opUnion(r, sdfBox<R>(m - float3(kAnkle.x + 0.006, 0.008, kAnkle.z + 0.09), float3(0.05, 0.008, 0.18), 0.006, kLeather));
     }
 
-    // The left half, x >= 0.
+    // The body: the tabard, the belt and the gorget, mirrored. Then, not mirrored: the middle of the tabard's chest,
+    // with the lion, and of its back, with their textures projected along Z in the shape's meters as the plain cloth's
+    // is, so their cloth meets it; and the belt's buckle, a little to the right of the middle.
     [Differentiable]
-    public static R side<R : ISdfValue>(float3 m) {
-        R r = tabard<R>(m);
-        r = R.opUnion(r, belt<R>(m));
-        r = R.opUnion(r, gorget<R>(m));
-        if (reaches(m, Aabb(float3(0.10, 0.80, -0.20), float3(0.27, 1.15, 0.20)), r)) r = R.opUnion(r, tassets<R>(m));
-        if (reaches(m, Aabb(float3(0, 1.49, -0.14), float3(0.12, 1.87, 0.16)), r)) r = R.opUnion(r, helm<R>(m));
-        if (reaches(m, Aabb(float3(0.11, 1.34, -0.18), float3(0.35, 1.65, 0.14)), r)) r = R.opUnion(r, pauldron<R>(m));
-        if (reaches(m, Aabb(float3(0.14, 0.76, -0.11), float3(0.36, 1.46, 0.11)), r)) r = R.opUnion(r, arm<R>(m));
-        if (reaches(m, Aabb(float3(0.03, 0, -0.17), float3(0.27, 1.03, 0.27)), r)) r = R.opUnion(r, leg<R>(m));
-        return r;
-    }
-
-    [Differentiable]
-    public static R eval<R : ISdfValue>(float3 p, Params prm) {
+    public static R body<R : ISdfValue>(float3 p) {
         Frame f = mirrored(p, true, false, false);
-        R r = f.apply(side<R>(f.p));
+        R r = tabard<R>(f.p);
+        r = R.opUnion(r, belt<R>(f.p));
+        r = f.apply(R.opUnion(r, gorget<R>(f.p)));
 
-        // Not mirrored: the middle of the tabard's chest, with the lion, and of its back, with their textures
-        // projected along Z in the shape's meters as the plain cloth's is, so their cloth meets it; and the belt's
-        // buckle, a little to the right of the middle.
         if (reaches(p, Aabb(float3(-0.13, 1.14, -0.13), float3(0.13, 1.52, 0.16)), r)) {
             float region = max(abs(p.x) - 0.12, abs(p.y - 1.33) - 0.175);
             r = R.opUnion(r, R.leafUv(max(torso<float>(p) - 0.001, region), p.z > 0.0 ? kChest : kBack, SurfaceUv.planar(p.xy)));

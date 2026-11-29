@@ -87,6 +87,10 @@ public struct Knight : IShapeParts {
 3. **The knight in parts.** Its top-level `reaches` become parts. Its arm and leg boxes grow to hold their padding
    (the shoulder's reaches y = 1.49, over the box's 1.46; the hip's 1.075, over 1.03). The bounds test checks each
    part. Measure against the table above; then delete `examples/knight_split`.
+   *Done.* In the viewer, at the table's cameras, against the knight as one: 2.50 → 1.68 ms, 1.54 → 1.22, 1.21 →
+   0.88; everything on, 1.46 → 0.85 and 0.58 → 0.51. The close-up's picture differs in 0.24% of its pixels by more
+   than 8 of 255, single pixels on the shiny plate and the floor's checker edges (rays stop at other points within
+   the hit distance), and nowhere in patches.
 4. **Rigged shapes in parts.** `walking_knight` and the `rig` mannequin, whose part boxes follow their bones every
    frame (README: "culling inside rigged shapes"). Measure.
 5. **The other many-part shapes** where it measures faster (the courtyard's buildings, the sports car), and the

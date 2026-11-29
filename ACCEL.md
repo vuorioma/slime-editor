@@ -93,6 +93,14 @@ public struct Knight : IShapeParts {
    the hit distance), and nowhere in patches.
 4. **Rigged shapes in parts.** `walking_knight` and the `rig` mannequin, whose part boxes follow their bones every
    frame (README: "culling inside rigged shapes"). Measure.
+   *Done.* The walking knight is 13 parts (the body below the belt, the chest, the helm, each side's upper arm,
+   forearm, thigh, shin and sabaton), all joined by a hard union as before. The mannequin is 5 (the body, each arm
+   and leg); its limbs blend into the body, so a limb's part takes in the body's piece it joins (the upper spine,
+   the pelvis), blends with it and is cut back to the blend's reach of the limb: the cut lies inside the body's
+   part. A test checks every part's box through the walk clip. March pass, default cameras, 2560 x 1421, DLSS:
+   courtyard 10.0 → 6.9 ms (frame 11.6 → 8.5), rig 4.26 → 2.83 ms. Pictures against the shapes as one, with the
+   sun visibility cached for both: the rig differs in 0.05% of its pixels by more than 8 of 255, the courtyard in
+   0.6%, small shifts of shading that do not show side by side.
 5. **The other many-part shapes** where it measures faster (the courtyard's buildings, the sports car), and the
    README.
 
@@ -101,6 +109,8 @@ public struct Knight : IShapeParts {
 - **Movable entries are scanned, not culled by a BVH.** Two 22-part mannequins are 44 entries in the movable list,
   which shadow ray lists, AO and overflowing tiles walk linearly. Tile lists still filter primary rays. If it
   shows, the movable entries get a BVH of their own, rebuilt each frame.
+- **Shadow ray lists hold 16 entries** (`kRayListMax`). Two walking knights are 26, so a shadow ray that passes
+  both searches every Object at each step, as it did before ray lists. Correct, but slower where it happens.
 - **Tile lists hold 63 entries.** A tile that sees more falls back to the BVH. A scene of 50 Objects at 10 parts
   each is 500 entries, but a tile sees few of them.
 - **Seams**: a part's box that does not hold its surface cuts the surface off, where `reaches` only made it a little

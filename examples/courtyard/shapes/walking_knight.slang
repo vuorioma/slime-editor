@@ -3,10 +3,12 @@
 // spine, the helm the head. Each limb is cut at its joints into pieces, each laid on its bone: the knight's joint on
 // the rig's, the knight's limb turned from the rig's rest direction (a T pose) to its own and stretched to the rig's
 // length. The right side is the left mirrored. Slots are the knight's. At rest (no pose) it is the knight as authored.
+// It is in thirteen parts, each with a box that follows its bone: the body below the belt, the chest, the helm, and
+// each side's upper arm, forearm, thigh, shin and sabaton, the left side's first.
 import sdf;
 import knight;
 
-public struct WalkingKnight : IShape {
+public struct WalkingKnight : IShapeParts {
     public struct Params {
         public Bone hips;
         public Bone spine2;
@@ -26,6 +28,13 @@ public struct WalkingKnight : IShape {
         public Bone rightLeg;
         public Bone rightFoot;
     }
+
+    public static const uint kParts = 13;
+    static const uint kLower = 0;
+    static const uint kUpper = 1;
+    static const uint kHelm = 2;
+    static const uint kLeft = 3;   // the left side's upper arm, forearm, thigh, shin and sabaton
+    static const uint kRight = 8;  // and the right side's
 
     static const float3x3 kIdentity = float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1);
 
@@ -89,58 +98,56 @@ public struct WalkingKnight : IShape {
     [Differentiable]
     static float past(float3 m, no_diff float3 a, no_diff float3 n) { return dot(m - a, normalize(n)); }
 
-    // The knight's boxes around its left arm and leg.
-    static Aabb armBox() { return Aabb(float3(0.14, 0.76, -0.11), float3(0.36, 1.46, 0.11)); }
-    static Aabb legBox() { return Aabb(float3(0.03, 0, -0.17), float3(0.27, 1.03, 0.27)); }
-
-    // Whether a part of the knight inside box can be nearer than r, the knight's point m laid by l.
-    static bool reachesLaid<R : ISdfValue>(float3 m, Laying l, Aabb box, R r) {
-        return sdBox(m - box.center(), box.halfSize()) < r.distance() * l.stretch;
-    }
-
-    // The piece cut out of part where d <= 0, joined to r, following bone.
+    // The piece cut out of part where d <= 0, following bone.
     [Differentiable]
-    static R laid<R : ISdfValue>(R r, BonePoint b, Laying l, R part, float d) {
+    static R laid<R : ISdfValue>(BonePoint b, Laying l, R part, float d) {
         R piece = cut(part, d);
-        return R.opUnion(r, b.apply(piece.withDistance(piece.distance() / l.stretch)));
+        return b.apply(piece.withDistance(piece.distance() / l.stretch));
     }
 
-    // An arm: the upper arm to the elbow, and the forearm with the gauntlet.
-    [Differentiable]
-    static R arm<R : ISdfValue>(R r, float3 p, Bone arm, Bone foreArm, Bone hand, float side) {
-        Laying upper = limb(arm, foreArm, Knight.kShoulder, Knight.kElbow, side);
-        BonePoint b = bonePoint(arm, p);
-        float3 m = knightPoint(upper, b.p);
-        if (reachesLaid(m, upper, armBox(), r)) r = laid(r, b, upper, Knight.arm<R>(m), past(m, Knight.kElbow, Knight.kElbow - Knight.kShoulder));
-
-        Laying lower = limb(foreArm, hand, Knight.kElbow, Knight.kWrist, side);
-        b = bonePoint(foreArm, p);
-        m = knightPoint(lower, b.p);
-        if (reachesLaid(m, lower, armBox(), r)) r = laid(r, b, lower, Knight.arm<R>(m), past(m, Knight.kElbow, Knight.kElbow - Knight.kWrist));
-        return r;
+    // One side's bones.
+    struct Side {
+        Bone arm, foreArm, hand, upLeg, leg, foot;
+        float side;  // 1 on the left, -1 on the right
+    }
+    static Side sideOf(uint part, Params prm) {
+        Side s = { prm.leftArm, prm.leftForeArm, prm.leftHand, prm.leftUpLeg, prm.leftLeg, prm.leftFoot, 1.0 };
+        if (part >= kRight) s = { prm.rightArm, prm.rightForeArm, prm.rightHand, prm.rightUpLeg, prm.rightLeg, prm.rightFoot, -1.0 };
+        return s;
     }
 
-    // A leg: the thigh to the knee, the shin to the ankle and the sabaton.
+    // A piece of a limb: 0 the upper arm to the elbow, 1 the forearm with the gauntlet, 2 the thigh to the knee, 3 the
+    // shin to the ankle, 4 the sabaton.
     [Differentiable]
-    static R leg<R : ISdfValue>(R r, float3 p, Bone upLeg, Bone leg, Bone foot, float side) {
-        Laying thigh = limb(upLeg, leg, Knight.kHip, Knight.kKnee, side);
-        BonePoint b = bonePoint(upLeg, p);
-        float3 m = knightPoint(thigh, b.p);
-        if (reachesLaid(m, thigh, legBox(), r)) r = laid(r, b, thigh, Knight.leg<R>(m), past(m, Knight.kKnee, Knight.kKnee - Knight.kHip));
-
-        Laying shin = limb(leg, foot, Knight.kKnee, Knight.kAnkle, side);
-        b = bonePoint(leg, p);
-        m = knightPoint(shin, b.p);
-        if (reachesLaid(m, shin, legBox(), r)) {
-            float d = max(past(m, Knight.kKnee, Knight.kKnee - Knight.kAnkle), Knight.kAnkle.y - m.y);
-            r = laid(r, b, shin, Knight.leg<R>(m), d);
+    static R piece<R : ISdfValue>(uint which, float3 p, Side s) {
+        if (which == 0) {
+            Laying l = limb(s.arm, s.foreArm, Knight.kShoulder, Knight.kElbow, s.side);
+            BonePoint b = bonePoint(s.arm, p);
+            float3 m = knightPoint(l, b.p);
+            return laid(b, l, Knight.arm<R>(m), past(m, Knight.kElbow, Knight.kElbow - Knight.kShoulder));
         }
-
-        Laying sabaton = anchored(foot, Knight.kAnkle, side);
-        b = bonePoint(foot, p);
-        m = knightPoint(sabaton, b.p);
-        if (reachesLaid(m, sabaton, legBox(), r)) r = laid(r, b, sabaton, Knight.leg<R>(m), m.y - Knight.kAnkle.y);
-        return r;
+        if (which == 1) {
+            Laying l = limb(s.foreArm, s.hand, Knight.kElbow, Knight.kWrist, s.side);
+            BonePoint b = bonePoint(s.foreArm, p);
+            float3 m = knightPoint(l, b.p);
+            return laid(b, l, Knight.arm<R>(m), past(m, Knight.kElbow, Knight.kElbow - Knight.kWrist));
+        }
+        if (which == 2) {
+            Laying l = limb(s.upLeg, s.leg, Knight.kHip, Knight.kKnee, s.side);
+            BonePoint b = bonePoint(s.upLeg, p);
+            float3 m = knightPoint(l, b.p);
+            return laid(b, l, Knight.leg<R>(m), past(m, Knight.kKnee, Knight.kKnee - Knight.kHip));
+        }
+        if (which == 3) {
+            Laying l = limb(s.leg, s.foot, Knight.kKnee, Knight.kAnkle, s.side);
+            BonePoint b = bonePoint(s.leg, p);
+            float3 m = knightPoint(l, b.p);
+            return laid(b, l, Knight.leg<R>(m), max(past(m, Knight.kKnee, Knight.kKnee - Knight.kAnkle), Knight.kAnkle.y - m.y));
+        }
+        Laying l = anchored(s.foot, Knight.kAnkle, s.side);
+        BonePoint b = bonePoint(s.foot, p);
+        float3 m = knightPoint(l, b.p);
+        return laid(b, l, Knight.leg<R>(m), m.y - Knight.kAnkle.y);
     }
 
     // The left half below the chest, x >= 0: the tabard's skirt and panels, the belt and the tassets.
@@ -165,63 +172,62 @@ public struct WalkingKnight : IShape {
     }
 
     [Differentiable]
-    public static R eval<R : ISdfValue>(float3 p, Params prm) {
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
         // The body and the helm are where the knight has them in the rig's rest pose, which also stands on the floor.
-        BonePoint b = bonePoint(prm.hips, p);
-        Frame f = mirrored(b.p, true, false, false);
-        R lower = f.apply(lowerSide<R>(f.p));
-        if (reaches(b.p, Aabb(float3(-0.05, 1.12, 0.11), float3(0.08, 1.18, 0.15)), lower)) {
-            float3 q = b.p;
-            lower = R.opUnion(lower, sdfBoxFrame<R>(q - float3(-0.01, 1.15, 0.134), float3(0.03, 0.024, 0.004), 0.005, Knight.kTrim));
-            lower = R.opUnion(lower, sdfCapsule<R>(q, float3(-0.035, 1.15, 0.137), float3(0.005, 1.15, 0.137), 0.003, Knight.kTrim));
-            lower = R.opUnion(lower, sdfBox<R>(q - float3(0.045, 1.15, 0.132), float3(0.03, 0.018, 0.004), 0.002, Knight.kLeather));
+        if (part == kLower) {
+            BonePoint b = bonePoint(prm.hips, p);
+            Frame f = mirrored(b.p, true, false, false);
+            R lower = f.apply(lowerSide<R>(f.p));
+            if (reaches(b.p, Aabb(float3(-0.05, 1.12, 0.11), float3(0.08, 1.18, 0.15)), lower)) {
+                float3 q = b.p;
+                lower = R.opUnion(lower, sdfBoxFrame<R>(q - float3(-0.01, 1.15, 0.134), float3(0.03, 0.024, 0.004), 0.005, Knight.kTrim));
+                lower = R.opUnion(lower, sdfCapsule<R>(q, float3(-0.035, 1.15, 0.137), float3(0.005, 1.15, 0.137), 0.003, Knight.kTrim));
+                lower = R.opUnion(lower, sdfBox<R>(q - float3(0.045, 1.15, 0.132), float3(0.03, 0.018, 0.004), 0.002, Knight.kLeather));
+            }
+            return b.apply(lower);
         }
-        R r = b.apply(lower);
-
-        b = bonePoint(prm.spine2, p);
-        f = mirrored(b.p, true, false, false);
-        R upper = f.apply(upperSide<R>(f.p));
-        if (reaches(b.p, Aabb(float3(-0.13, 1.14, -0.13), float3(0.13, 1.52, 0.16)), upper)) {
-            float3 q = b.p;
-            float region = max(abs(q.x) - 0.12, abs(q.y - 1.33) - 0.175);
-            uint slot = q.z > 0.0 ? Knight.kChest : Knight.kBack;
-            upper = R.opUnion(upper, R.leafUv(max(Knight.torso<float>(q) - 0.001, region), slot, SurfaceUv.planar(q.xy)));
+        if (part == kUpper) {
+            BonePoint b = bonePoint(prm.spine2, p);
+            Frame f = mirrored(b.p, true, false, false);
+            R upper = f.apply(upperSide<R>(f.p));
+            if (reaches(b.p, Aabb(float3(-0.13, 1.14, -0.13), float3(0.13, 1.52, 0.16)), upper)) {
+                float3 q = b.p;
+                float region = max(abs(q.x) - 0.12, abs(q.y - 1.33) - 0.175);
+                uint slot = q.z > 0.0 ? Knight.kChest : Knight.kBack;
+                upper = R.opUnion(upper, R.leafUv(max(Knight.torso<float>(q) - 0.001, region), slot, SurfaceUv.planar(q.xy)));
+            }
+            return b.apply(upper);
         }
-        r = R.opUnion(r, b.apply(upper));
-
-        b = bonePoint(prm.head, p);
-        f = mirrored(b.p, true, false, false);
-        if (reaches(f.p, Aabb(float3(0, 1.49, -0.14), float3(0.12, 1.87, 0.16)), r)) r = R.opUnion(r, b.apply(f.apply(Knight.helm<R>(f.p))));
-
-        r = arm(r, p, prm.leftArm, prm.leftForeArm, prm.leftHand, 1);
-        r = arm(r, p, prm.rightArm, prm.rightForeArm, prm.rightHand, -1);
-        r = leg(r, p, prm.leftUpLeg, prm.leftLeg, prm.leftFoot, 1);
-        return leg(r, p, prm.rightUpLeg, prm.rightLeg, prm.rightFoot, -1);
+        if (part == kHelm) {
+            BonePoint b = bonePoint(prm.head, p);
+            Frame f = mirrored(b.p, true, false, false);
+            return b.apply(f.apply(Knight.helm<R>(f.p)));
+        }
+        return piece<R>((part - kLeft) % 5, p, sideOf(part, prm));
     }
 
-    // The box around a piece in the pose: a segment of the rig's rest pose, moved by the bone the piece follows.
-    static Aabb pieceBox(Aabb box, Bone bone, float3 a, float3 b, float radius) {
-        return box.join(Aabb.around(bone.apply(a), bone.apply(b), radius));
-    }
-    static Aabb sideBox(Aabb box, Bone arm, Bone foreArm, Bone hand, Bone upLeg, Bone leg, Bone foot) {
-        box = pieceBox(box, arm, arm.rest(), foreArm.rest(), 0.1);
-        // The gauntlet reaches past the rig's wrist, stretched to the rig's forearm.
-        box = pieceBox(box, foreArm, foreArm.rest(), lerp(foreArm.rest(), hand.rest(), 1.8), 0.1);
-        box = pieceBox(box, upLeg, upLeg.rest(), leg.rest(), 0.14);
-        box = pieceBox(box, leg, leg.rest(), foot.rest(), 0.14);
-        return pieceBox(box, foot, foot.rest() + float3(0, -0.05, -0.08), foot.rest() + float3(0, -0.06, 0.26), 0.12);
+    // The box around a piece in the pose: a segment of the rig's rest pose, moved by the bone the piece follows, and
+    // grown a little.
+    static Aabb pieceBox(Bone bone, float3 a, float3 b, float radius) {
+        return Aabb.around(bone.apply(a), bone.apply(b), radius).grown(0.02);
     }
 
-    public static Aabb bounds(Params prm) {
+    public static Aabb partBounds(uint part, Params prm) {
+        // Without a pose, the knight as authored.
         if (!Pose.bound().posed()) {
             Knight.Params none = {};
             return Knight.bounds(none);
         }
-        Aabb box = Aabb.around(prm.hips.apply(float3(0, 0.4, 0)), prm.hips.apply(float3(0, 1.2, 0)), 0.3);
-        box = pieceBox(box, prm.spine2, float3(0, 1.12, 0), float3(0, 1.6, 0), 0.37);
-        box = pieceBox(box, prm.head, float3(0, 1.5, 0), float3(0, 1.88, 0), 0.17);
-        box = sideBox(box, prm.leftArm, prm.leftForeArm, prm.leftHand, prm.leftUpLeg, prm.leftLeg, prm.leftFoot);
-        box = sideBox(box, prm.rightArm, prm.rightForeArm, prm.rightHand, prm.rightUpLeg, prm.rightLeg, prm.rightFoot);
-        return box.grown(0.02);
+        if (part == kLower) return pieceBox(prm.hips, float3(0, 0.4, 0), float3(0, 1.2, 0), 0.3);
+        if (part == kUpper) return pieceBox(prm.spine2, float3(0, 1.12, 0), float3(0, 1.6, 0), 0.37);
+        if (part == kHelm) return pieceBox(prm.head, float3(0, 1.5, 0), float3(0, 1.88, 0), 0.17);
+        Side s = sideOf(part, prm);
+        uint which = (part - kLeft) % 5;
+        if (which == 0) return pieceBox(s.arm, s.arm.rest(), s.foreArm.rest(), 0.1);
+        // The gauntlet reaches past the rig's wrist, stretched to the rig's forearm.
+        if (which == 1) return pieceBox(s.foreArm, s.foreArm.rest(), lerp(s.foreArm.rest(), s.hand.rest(), 1.8), 0.1);
+        if (which == 2) return pieceBox(s.upLeg, s.upLeg.rest(), s.leg.rest(), 0.14);
+        if (which == 3) return pieceBox(s.leg, s.leg.rest(), s.foot.rest(), 0.14);
+        return pieceBox(s.foot, s.foot.rest() + float3(0, -0.05, -0.08), s.foot.rest() + float3(0, -0.06, 0.26), 0.12);
     }
 }

@@ -8,7 +8,7 @@ import sdf;
 import pointed_arch;
 import prism;
 
-public struct Wing : IShape {
+public struct Wing : IShapeParts {
     public struct Params {
         public uint gallery;
     }
@@ -29,7 +29,13 @@ public struct Wing : IShape {
     static const float kGalleryDepth = 2.4;
     static const float kSill = 6.9;
 
-    public static Aabb bounds(Params prm) { return Aabb(float3(-24, -0.5, -4.5), float3(24, 17.3, 4.5)); }
+    // In two parts, each culled by its own box: the walls, and the roof from the eaves up.
+    public static const uint kParts = 2;
+
+    public static Aabb partBounds(uint part, Params prm) {
+        if (part == 0) return Aabb(float3(-24, -0.5, -4.5), float3(24, kEaves, 4.5));
+        return Aabb(float3(-24, kEaves - 0.5, -4.5), float3(24, 17.3, 4.5));
+    }
 
     // Eight bays 5 m apart across the courtyard face, 2.5 m off the middle, so none is half hidden: the point in
     // the nearest bay's own frame, where the bay is at x = 0.
@@ -79,7 +85,8 @@ public struct Wing : IShape {
     }
 
     [Differentiable]
-    public static R eval<R : ISdfValue>(float3 p, Params prm) {
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
+        if (part == 1) return top<R>(p);
         bool gallery = prm.gallery != 0;
         R body = sdfBox<R>(p - float3(0, (kEaves - 0.5) * 0.5, 0), float3(kLength * 0.5, (kEaves + 0.5) * 0.5, kDepth * 0.5), 0, 0);
         R r = R.opSubtract(body, cuts<R>(p, gallery));
@@ -95,7 +102,6 @@ public struct Wing : IShape {
             Frame b = bay(p);
             r = R.opUnion(r, b.apply(pointedArch<R>(b.p - float3(0, kSill, kFace + 0.35), 1.1, 1.5, 0.1, 2)));
         }
-        if (reaches(p, Aabb(float3(-24, kEaves - 0.5, -4.5), float3(24, 17.3, 4.5)), r)) r = R.opUnion(r, top<R>(p));
         return r;
     }
 }

@@ -103,6 +103,13 @@ public struct Knight : IShapeParts {
    0.6%, small shifts of shading that do not show side by side.
 5. **The other many-part shapes** where it measures faster (the courtyard's buildings, the sports car), and the
    README.
+   *Done.* The sports car is 9 parts (the body, the interior, the rear wing, each mirror, each wheel). Its
+   interior's and front wheels' boxes, which `reaches` culled them by, did not hold them: the top of the rear
+   bulkhead was cut off behind the seats, and now shows. In the viewer, shading off and no upscaler, at a front
+   corner, the side and 8 m: 6.47 → 5.31 ms, 6.79 → 5.16, 2.16 → 1.95; everything on, with DLSS: 3.49 → 2.96,
+   3.72 → 2.98, 1.34 → 0.99. The courtyard's wing is 2 (its walls, its roof): the courtyard's march 6.86 → 6.60 ms.
+   The gatehouse and the tower each cull one or two large pieces and were left as they are. In the courtyard, the
+   hedges near the knights differ between two runs of the same build, in blocks: that is not the parts.
 
 ## Risks
 

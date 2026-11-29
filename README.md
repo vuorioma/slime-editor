@@ -127,6 +127,34 @@ public struct Blob : IShape {
   shapes from before until it is done. An error shows on screen with Slang's file, line and column, and leaves the
   shapes as they were. A static Object's baked light stays as it was until the next start.
 
+## A shape in parts
+
+A shape with many parts costs every ray that comes near it the whole shape, and a hit evaluates it four times more
+(the normal and the material). A shape can instead come in parts, each with its own box: the renderer culls them one
+by one, as it culls Objects, and a hit evaluates only its part. Such a shape implements `IShapeParts`
+(`slang/sdf/core.slang`) instead of `IShape`:
+
+```slang
+public struct Knight : IShapeParts {
+    public struct Params {}
+    public static const uint kParts = 10;  // read by reflection
+
+    public static Aabb partBounds(uint part, Params prm) { ... }  // each must hold its part's surface
+    [Differentiable]
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) { ... }
+}
+```
+
+- C++ never names a part: an Object of the shape takes an entry on the GPU per part, which share its transform,
+  values and materials. Every part paints with the shape's slots.
+- The shape is the union of its parts, a hard one: what blends, carves or paints across two parts goes in one part.
+  A limb that blends into a body can take in the body's piece it joins and be cut back to the blend's reach of the
+  limb, the cut inside the body's part (`examples/rig/shapes/mannequin.slang`).
+- A rigged shape's part boxes follow their bones (`examples/courtyard/shapes/walking_knight.slang`).
+- Changing `kParts` while the program runs needs a restart; the reload says so.
+- The knight, the sports car, the walking knight, the mannequin and the courtyard's wing are in parts; `ACCEL.md`
+  has what it measured.
+
 ## Rigs
 
 A rig is a skeleton and its clips from a glTF file (`LoadRigGltf`; joints must keep scale 1). A rigged shape has
@@ -156,9 +184,9 @@ the frame draws. See `examples/rig`.
   `Params`. The generated `scene` module imports each file, reads an Object's values from the params buffer, and
   switches over the shapes in `mapDist`, `mapMaterial`, `mapGradient` and `mapBounds`. Nothing evaluates a shape
   on the CPU.
-- **Frame** (`src/Renderer.cpp`, `slang/`): a bounds pass calls each shape's `bounds` (at load and when a static
-  Object's values change; every frame for movable ones), a GPU-built BVH over the static Objects' boxes, per-tile
-  Object lists and start depths, sphere tracing, PBR shading with soft shadows, baked sun visibility and ambient
+- **Frame** (`src/Renderer.cpp`, `slang/`): a bounds pass calls each shape's `bounds`, or each part's (at load and
+  when a static Object's values change; every frame for movable ones), a GPU-built BVH over the static Objects'
+  boxes (a box per part), per-tile Object lists and start depths, sphere tracing, PBR shading with soft shadows, baked sun visibility and ambient
   occlusion for the static Objects, then DLSS or FSR 3.1 and a present pass (tone mapping, fog, grading).
 - **Compile cost**: DXC is nearly all of it, and it grows with the scene's code times its call sites. Compiled
   shaders are cached in `build/<preset>/cache` by their inputs.
@@ -184,12 +212,13 @@ tests/            doctest
 
 ## Limits and what is next
 
-- **Cost follows the shape under each pixel.** Two 22-part mannequins cost more to march than the whole hall;
-  `reaches` and per-part bounds are the tool. Scenes are sized for about 50 Objects.
+- **Cost follows the shape under each pixel.** A shape with many parts should come in parts (above), and `reaches`
+  culls within a part. Scenes are sized for about 50 Objects. Movable Objects' entries are listed, not in a BVH, and
+  a shadow ray's list holds 16 entries.
 - **A shape file edit recompiles the scene module** for every pass (a few seconds to tens of seconds on the
   larger examples); value edits never compile.
 - **Lighting is direct light plus sky**: no bounce light, no reflections of the scene, no glass. The sun is baked
   and cannot move. This is a choice, for performance.
-- **Next**, by need: culling inside rigged shapes and clip blending; bounce light and reflections; a baked distance
+- **Next**, by need: clip blending; bounce light and reflections; a baked distance
   representation for large static worlds; a shape editor (a file watched in an external editor, sliders for
   `Params` from reflection); colliders that follow animated or baked shapes.

@@ -1,13 +1,14 @@
-// One object of the library (content/objects) on a checkered floor of 1 m cells, with the camera orbiting it. The
-// object is named on the command line (viewer yellow_sports_car), the first of the library if none is, and only its
-// shape is compiled. The dropdown at the top right, or Left and Right, start the viewer again with another object:
-// the mouse starts released for it, and Escape captures it to look around. Tab switches between orbiting and moving
-// freely (F1 to F3 choose how). An object whose shape has a time Param is animated by it.
+// One object of the library (content/objects) on a checkered floor of 1 m cells. The object is named on the command
+// line (viewer yellow_sports_car); when none is, a dialog asks for its name first. Only its shape is compiled. The
+// dropdown at the top right, or Left and Right, start the viewer again with another object, named on its command line
+// so the dialog does not ask again: the mouse starts released, and Escape captures it to look around (F1 to F3 choose
+// how the camera moves). An object whose shape has a time Param is animated by it.
 
 #include "Engine.h"
 
 #include <imgui.h>
 
+#include <windows.h>
 #include <process.h>
 
 #include <cmath>
@@ -26,6 +27,62 @@ static int FindObject(int argc, char** argv, int& argument) {
                 return j;
             }
     return -1;
+}
+
+enum { kPrompt = 100, kName = 101 };
+
+static INT_PTR CALLBACK AskProc(HWND dialog, UINT message, WPARAM wParam, LPARAM) {
+    const std::vector<Objects::LibraryEntry>& library = Objects::Library();
+    if (message == WM_INITDIALOG) {
+        for (const Objects::LibraryEntry& entry : library) SendDlgItemMessageA(dialog, kName, CB_ADDSTRING, 0, (LPARAM)entry.name);
+        SetFocus(GetDlgItem(dialog, kName));
+        return FALSE;  // the focus is set
+    }
+    if (message != WM_COMMAND) return FALSE;
+    if (LOWORD(wParam) == IDCANCEL) {
+        EndDialog(dialog, -1);
+        return TRUE;
+    }
+    if (LOWORD(wParam) != IDOK) return FALSE;
+    char name[256] = {};
+    GetDlgItemTextA(dialog, kName, name, sizeof(name));
+    for (int i = 0; i < (int)library.size(); ++i)
+        if (strcmp(name, library[i].name) == 0) {
+            EndDialog(dialog, i);
+            return TRUE;
+        }
+    std::string prompt = std::string("No object named ") + name + ". Type or choose one:";
+    SetDlgItemTextA(dialog, kPrompt, prompt.c_str());
+    return TRUE;
+}
+
+// Asks for the name of the object to view, in a dialog built in memory: the library's index of it, or -1 on Cancel.
+static int AskObject() {
+    std::vector<WORD> words;
+    auto text = [&](const wchar_t* s) { do words.push_back(*s); while (*s++); };
+    auto dwords = [&](DWORD value) { words.push_back(LOWORD(value)); words.push_back(HIWORD(value)); };
+    // The dialog: style, extended style, item count, x, y, width, height (in dialog units), no menu, the default
+    // class, the title, then the font.
+    dwords(DS_MODALFRAME | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU);
+    dwords(0);
+    words.insert(words.end(), {4, 0, 0, 200, 62, 0, 0});
+    text(L"Viewer");
+    words.push_back(9);
+    text(L"Segoe UI");
+    // Each item starts on a DWORD: style, extended style, x, y, width, height, id, class atom, text, no creation data.
+    auto item = [&](DWORD style, short x, short y, short width, short height, WORD id, WORD atom, const wchar_t* title) {
+        if (words.size() % 2) words.push_back(0);
+        dwords(style | WS_CHILD | WS_VISIBLE);
+        dwords(0);
+        words.insert(words.end(), {(WORD)x, (WORD)y, (WORD)width, (WORD)height, id, 0xFFFF, atom});
+        text(title);
+        words.push_back(0);
+    };
+    item(SS_LEFT, 7, 7, 186, 9, kPrompt, 0x0082, L"Name of the object to view:");
+    item(CBS_DROPDOWN | CBS_SORT | WS_VSCROLL | WS_TABSTOP, 7, 18, 186, 120, kName, 0x0085, L"");
+    item(BS_DEFPUSHBUTTON | WS_TABSTOP, 89, 40, 50, 14, IDOK, 0x0080, L"View");
+    item(BS_PUSHBUTTON | WS_TABSTOP, 143, 40, 50, 14, IDCANCEL, 0x0080, L"Cancel");
+    return (int)DialogBoxIndirectParamW(GetModuleHandleW(nullptr), (LPCDLGTEMPLATEW)words.data(), nullptr, AskProc, 0);
 }
 
 // Starts this program again with the same arguments, the object's name in place of the one shown.
@@ -48,8 +105,10 @@ int main(int argc, char** argv) {
     if (shown < 0) {
         // An argument that is neither an option of RunApp nor an option's value names an object the library lacks.
         const char* withValue[] = {"--size", "--frames", "--view", "--skip", "--capture", "--upscaler", "--quality", "--normals", "--turn", "--camera"};
+        bool unattended = false;
         for (int i = 1; i < argc; ++i) {
             if (argv[i][0] == '-') {
+                if (strcmp(argv[i], "--frames") == 0 || strcmp(argv[i], "--capture") == 0) unattended = true;
                 for (const char* option : withValue)
                     if (strcmp(argv[i], option) == 0) ++i;
                 continue;
@@ -58,7 +117,9 @@ int main(int argc, char** argv) {
             for (const Objects::LibraryEntry& entry : library) fprintf(stderr, "  %s\n", entry.name);
             return 1;
         }
-        shown = 0;
+        // A run that stops by itself (a test, a capture) shows the first object rather than wait on the dialog.
+        shown = unattended ? 0 : AskObject();
+        if (shown < 0) return 0;
     }
     const Objects::LibraryEntry& entry = library[shown];
 
@@ -69,14 +130,11 @@ int main(int argc, char** argv) {
     floor.colliders = {Collider::Box({30, 1, 30})};
     scene.Add(floor.At({0, -0.5f, 0}));
     uint32_t shownObject = scene.Add(entry.build(scene).At({0, entry.lift, 0}));
-    scene.AddCamera({0, 1.6f, 4}, {0, 0.5f, 0});
+    // In front of the object at its viewing distance, 15 degrees above it.
+    float pitch = Radians(15);
+    scene.AddCamera({0, entry.look + entry.distance * std::sin(pitch), entry.distance * std::cos(pitch)}, {0, entry.look, 0});
 
     int next = shown;
-    // A camera given on the command line stays where it is put.
-    bool orbiting = true;
-    for (int i = 1; i < argc; ++i)
-        if (strcmp(argv[i], "--camera") == 0) orbiting = false;
-    float angle = 0;
     auto update = [&](Frame& frame) {
         // An animated object (the slime) moves with a time Param.
         ShapeParams& params = frame.scene.objects[shownObject].params;
@@ -85,8 +143,6 @@ int main(int argc, char** argv) {
         int chosen = shown;
         if (frame.KeyPressed(ScanCode::Right)) chosen = (chosen + 1) % (int)library.size();
         if (frame.KeyPressed(ScanCode::Left)) chosen = (chosen + (int)library.size() - 1) % (int)library.size();
-        bool wasOrbiting = orbiting;
-        if (frame.KeyPressed(ScanCode::Tab)) orbiting = !orbiting;
 
         // At the top right, clear of the engine's Stats window at the top left.
         ImGui::SetNextWindowPos({ImGui::GetIO().DisplaySize.x - 10, 10}, ImGuiCond_Always, {1, 0});
@@ -96,28 +152,12 @@ int main(int argc, char** argv) {
                 if (ImGui::Selectable(library[i].name, i == shown)) chosen = i;
             ImGui::EndCombo();
         }
-        ImGui::Checkbox("Orbit", &orbiting);
-        ImGui::TextDisabled("Escape: capture the mouse, Left/Right: object, Tab: orbit");
+        ImGui::TextDisabled("Escape: capture the mouse, Left/Right: object");
         ImGui::End();
 
         if (chosen != shown) {
             next = chosen;
             frame.close = true;
-        }
-
-        if (wasOrbiting && !orbiting) {
-            // The player takes the camera back where it stands, still turned the way the orbit left it: face the object.
-            float3 toObject = float3{0, entry.look, 0} - frame.camera.position;
-            frame.camera.yaw = std::atan2(-toObject.x, -toObject.z);
-            frame.camera.pitch = std::asin(toObject.y / Length(toObject));
-        }
-        if (orbiting) {
-            angle += 0.4f * frame.dt;  // radians per second
-            float pitch = Radians(-15);
-            float horizontal = entry.distance * std::cos(pitch);
-            frame.camera.position = {horizontal * std::sin(angle), entry.look - entry.distance * std::sin(pitch), horizontal * std::cos(angle)};
-            frame.camera.yaw = angle;  // keeps the object straight ahead
-            frame.camera.pitch = pitch;
         }
     };
 

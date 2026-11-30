@@ -5,7 +5,7 @@ namespace Objects {
 const std::vector<LibraryEntry>& Library() {
     static const std::vector<LibraryEntry> entries = {
         {"blob", [](Scene& scene) { return Blob(scene); }, 0, 3.5f, 0.6f},
-        {"slime", [](Scene& scene) { return Slime(scene); }, 0, 2.2f, 0.3f},
+        {"slime", [](Scene& scene) { return Slime(scene); }, 0, 7, 1},
         {"table", Table, 0, 3, 0.4f},
         {"dining_table", DiningTable, 0, 3.5f, 0.4f},
         {"chair", Chair, 0, 2.5f, 0.5f},

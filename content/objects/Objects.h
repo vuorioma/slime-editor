@@ -26,10 +26,9 @@ constexpr float3 kCoolBulb = {1.2f, 2.08f, 4.16f};
 // A red rounded box with a stone ball of the given radius melted into its top by blend, its origin on the floor.
 Object Blob(Scene& scene, float radius = 0.6f, float blend = 0.2f);
 
-// A green slime 1 m across the arms and 0.55 m tall: a bell-shaped body on stubby legs in a thin puddle, arms
-// curling out to its sides (X), and two oval eyes on +Z that glow eyes (color times intensity), glance about and blink.
-// It wobbles as the Param time (seconds) runs: set params["time"] each frame. Dynamic. Origin on the floor under its
-// middle.
+// A green slime 3.8 m across the arms and 2 m tall: a bell-shaped body on stubby legs, arms curling out to its sides
+// (X), and two oval eyes on +Z that glow eyes (color times intensity), glance about and blink. It wobbles as the Param
+// time (seconds) runs: set params["time"] each frame. Dynamic. Origin on the floor under its middle.
 Object Slime(Scene& scene, float3 color = {0.25f, 0.75f, 0.12f}, float3 eyes = {2.0f, 3.0f, 1.6f});
 
 // A small table, 1.2 x 0.7 m: a red top on dark metal legs. Origin on the floor under its middle.

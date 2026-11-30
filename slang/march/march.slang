@@ -409,10 +409,9 @@ float3 objectNormal(GpuObject o, float3 local, float h) {
 
 // Soft shadow along direction up to tEnd through the chosen Objects; larger k gives sharper
 // shadows. The penumbra estimate uses the previous step's distance as well (Inigo Quilez's improved
-// soft shadows), and jitter (0..1 per pixel) offsets where the steps land, trading contour bands for
-// fine grain. tOffset measures the penumbra as if the ray had started that much earlier. self is the Object the ray
+// soft shadows). tOffset measures the penumbra as if the ray had started that much earlier. self is the Object the ray
 // leaves, whose shadow entry it does not see.
-float softShadow(float3 origin, float3 direction, float tEnd, float k, uint maxSteps, float maxStep, float jitter, uint objects,
+float softShadow(float3 origin, float3 direction, float tEnd, float k, uint maxSteps, float maxStep, uint objects,
                  uint self, float tOffset = 0.0) {
     // An Object farther than (tEnd + tOffset) / k from the whole ray never has k * h / travelled
     // below 1, so it cannot darken the penumbra and is left out.
@@ -426,7 +425,7 @@ float softShadow(float3 origin, float3 direction, float tEnd, float k, uint maxS
     uint source = list.count == kRayListOverflow ? objects : kSourceRayList;
 
     float result = 1.0;
-    float t = 0.02 + 0.08 * jitter;
+    float t = 0.02;
     float previousH = 1000.0;
     for (uint i = 0; i < maxSteps && t < tEnd; ++i) {
         float travelled = t + tOffset;
@@ -548,7 +547,7 @@ float bakedLightVisibility(float3 p) {
 // casts a shadow here (kShadowedPointLights); baked: whether its shadow through the static Objects is the bake's, so
 // that only the dynamic Objects are traced live. geometric is the surface's normal before any normal map: shadow rays
 // start off it, so the map's bumps don't shadow the surface they sit on.
-float3 pointLight(GpuLight light, bool shadowed, bool baked, float3 p, float3 geometric, float3 n, float3 v, Surface s, float jitter, uint self) {
+float3 pointLight(GpuLight light, bool shadowed, bool baked, float3 p, float3 geometric, float3 n, float3 v, Surface s, uint self) {
     float3 toLight = light.position - p;
     float dist = length(toLight);
     if (dist > light.range) return 0;
@@ -567,7 +566,7 @@ float3 pointLight(GpuLight light, bool shadowed, bool baked, float3 p, float3 ge
     float3 origin = p + geometric * 0.002;
     float shadow = baked ? bakedLightVisibility(origin) : 1.0;
     if (shadow > 0.0 && (!baked || g_frame.shadowObjectCount > 0))
-        shadow = min(shadow, softShadow(origin, l, dist - light.bulbRadius - 0.15, kPointShadowSharpness, g_pass.pointShadowSteps, 0.4, jitter,
+        shadow = min(shadow, softShadow(origin, l, dist - light.bulbRadius - 0.15, kPointShadowSharpness, g_pass.pointShadowSteps, 0.4,
                                         baked ? kShadowDynamic : kShadowAll, self));
     return lit * lerp(1.0, shadow, smoothstep(0.02, 0.06, strength));
 }
@@ -585,28 +584,28 @@ float bakedSunVisibility(float3 p) {
 // kDynamicSunShadowLength from the point: a shadow ray reaches a tenth of its length to the side for the penumbra, so a
 // longer one would march near far more of them. self is the Object p is on.
 static const float kDynamicSunShadowLength = 4.0;
-float sunShadow(float3 p, float3 n, float jitter, uint self) {
+float sunShadow(float3 p, float3 n, uint self) {
     float3 l = g_frame.sunDirection;
     float3 origin = p + n * 0.002;
     float tEnd = min(sceneRange(p, l).y, 20.0);
     bool baked = g_frame.sunVisibilityIndex != kInvalidIndex && (g_pass.skip & kSkipBakedSun) == 0;
-    if (!baked) return softShadow(origin, l, tEnd, 10.0, g_pass.sunShadowSteps, 0.4, jitter, kShadowAll, self);
+    if (!baked) return softShadow(origin, l, tEnd, 10.0, g_pass.sunShadowSteps, 0.4, kShadowAll, self);
     float visibility = bakedSunVisibility(origin);
     if (visibility <= 0.0 || g_frame.shadowObjectCount == 0) return visibility;
-    return min(visibility, softShadow(origin, l, min(tEnd, kDynamicSunShadowLength), 10.0, g_pass.sunShadowSteps, 0.4, jitter, kShadowDynamic, self));
+    return min(visibility, softShadow(origin, l, min(tEnd, kDynamicSunShadowLength), 10.0, g_pass.sunShadowSteps, 0.4, kShadowDynamic, self));
 }
 
 // n is the shading normal (after any normal map), for the BRDF and the sky. geometric is the normal before
 // the map: shadows and occlusion use it, since they sample along it and the map's bumps would read as
 // occluding the surface itself. self is the Object p is on (its first entry).
-float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, float jitter, uint self) {
+float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, uint self) {
     float3 color = s.emissive;
 
     float3 l = g_frame.sunDirection;
     // How much of the sun reaches the point: none on faces turned away from it.
     float sunVisibility = dot(geometric, l) > 0.0 ? 1.0 : 0.0;
     if (sunVisibility > 0.0 && (g_pass.skip & kSkipSunShadow) == 0 && g_frame.sunShadowStrength > 0.0)
-        sunVisibility = sunShadow(p, geometric, jitter, self);
+        sunVisibility = sunShadow(p, geometric, self);
     sunVisibility = lerp(1.0, sunVisibility, g_frame.sunShadowStrength);
     color += evalBrdf(s, n, v, l) * g_frame.sunColor * sunVisibility;
 
@@ -619,7 +618,7 @@ float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, float ji
         for (uint i = 0; i < g_frame.lightCount; ++i) {
             bool shadowed = false;
             for (uint k = 0; k < kShadowedPointLights; ++k) shadowed = shadowed || shadowing[k] == i;
-            color += pointLight(lights[i], shadowed, bake && shadowing[0] == i, p, geometric, n, v, s, jitter, self);
+            color += pointLight(lights[i], shadowed, bake && shadowing[0] == i, p, geometric, n, v, s, self);
         }
     }
 
@@ -931,9 +930,7 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         } else if (g_pass.view == kViewParts) {
             color = idColor(o.part);
         } else {
-            // Interleaved gradient noise: a cheap per-pixel value in 0..1 for shadow jitter.
-            float jitter = frac(52.9829189 * frac(dot(float2(pixel), float2(0.06711056, 0.00583715))));
-            color = shade(p, n, shadingNormal, v, s, jitter, o.object);
+            color = shade(p, n, shadingNormal, v, s, o.object);
             // Fog takes on the sky's average light around the view direction, not the sky right
             // behind the surface: that would wash the sun's glow over everything seen near the sun.
             float fog = 1.0 - exp(-g_frame.fogDensity * t * t);

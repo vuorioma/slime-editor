@@ -10,7 +10,8 @@
 // baked distance (ambientOcclusion). csBakeSunVisibility at the end bakes both.
 // Shading follows sdf-demo's shader: sun and point lights with soft shadows, sky light with
 // ambient occlusion, fog; plus PBR materials, blended by MaterialSet, textured triplanar. The
-// sky is an HDR image: diffuse light from its spherical harmonics, reflections from its mips.
+// sky is an HDR image: diffuse light from its spherical harmonics, reflections from its mips. Mirrors
+// (kMirrorRoughness) reflect the scene instead, traced by csReflect.
 
 #include "common/Shared.h"
 
@@ -408,10 +409,12 @@ struct Hit {
 // kSourceSingle, the ray is inside entry single and looks for where it leaves it, coarsely: only the length of the way
 // through is wanted (for absorption), and each step evaluates the whole shape, so the ray takes at least kInsideStep at
 // a time and kInsideSteps steps at most, and the leaving is where it first finds itself outside. A ray still inside
-// after them has gone its last step's distance on: as far as the surface was then, at least.
+// after them has gone its last step's distance on: as far as the surface was then, at least. With skipTransparent, the
+// transparent Objects are not seen.
 static const float kInsideStep = 0.02;
 static const uint kInsideSteps = 24;
-Hit march(float3 origin, float3 direction, float tStart, float tEnd, uint source, uint single, float travelled) {
+Hit march(float3 origin, float3 direction, float tStart, float tEnd, uint source, uint single, float travelled,
+          bool skipTransparent = false) {
     float2 range = sceneRange(origin, direction);
     float t = max(max(range.x, 0.0), tStart);
     tEnd = min(range.y, tEnd);
@@ -425,7 +428,8 @@ Hit march(float3 origin, float3 direction, float tStart, float tEnd, uint source
     for (uint i = 0; i < maxSteps && t < tEnd; ++i) {
         result.steps = i + 1;
         uint nearest, unusedTint;
-        float d = objectsDistance(origin + direction * t, source, emptyRayList(), nearest, unusedTint, kSdfFar, kInvalidIndex, false, single);
+        float d = objectsDistance(origin + direction * t, source, emptyRayList(), nearest, unusedTint, kSdfFar, kInvalidIndex, skipTransparent,
+                                  single);
         // Inside, the distance to the surface is positive while within and negative once out.
         if (inside) d = -d;
         if (d < max(g_pass.hitEpsilon * (travelled + t), 1e-4)) {
@@ -693,7 +697,10 @@ float3 sunShadow(float3 p, float3 n, uint self) {
 // n is the shading normal (after any normal map), for the BRDF and the sky. geometric is the normal before
 // the map: shadows and occlusion use it, since they sample along it and the map's bumps would read as
 // occluding the surface itself. self is the Object p is on (its first entry).
-float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, uint self) {
+//
+// With mirror, the surface's reflection is left out, for csReflect to trace: reflection is what csReflect multiplies the
+// scene's reflection by (rgb), and the sky's by besides (a: ambient occlusion and the sun's shadow on its glow).
+float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, uint self, bool mirror, out float4 reflection) {
     float3 color = s.emissive;
 
     float3 l = g_frame.sunDirection;
@@ -727,7 +734,9 @@ float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, uint sel
     float3 r = reflect(-v, n);
     float towardSun = pow(saturate(dot(r, l)), lerp(32.0, 2.0, s.roughness));
     float3 reflectionVisibility = lerp(1.0, sunVisibility, towardSun);
-    color += skyReflection(r, s.roughness) * envBrdf(s, ndv) * ao * reflectionVisibility;
+    float3 weight = envBrdf(s, ndv);
+    reflection = float4(weight, ao * dot(reflectionVisibility, 1.0 / 3.0));
+    if (!mirror) color += skyReflection(r, s.roughness) * weight * ao * reflectionVisibility;
     return color;
 }
 
@@ -993,6 +1002,8 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
     float3 origin = g_frame.cameraPosition;
 
     float3 color = sky(direction);
+    float4 mirrorWeight = 0.0;
+    float4 mirrorNormal = float4(0.0, 0.0, 0.0, -1.0);
     float depth = 0.0;
     float2 motion = motionVector(float4(direction, 0.0), float4(direction, 0.0));
     float reactive = 0.0;
@@ -1029,11 +1040,18 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         } else if (g_pass.view == kViewParts) {
             color = idColor(o.part);
         } else {
-            color = shade(p, n, shadingNormal, v, s, o.object);
+            bool mirror = g_pass.mirrors != 0 && s.roughness <= kMirrorRoughness;
+            float4 reflection;
+            color = shade(p, n, shadingNormal, v, s, o.object, mirror, reflection);
             // Fog takes on the sky's average light around the view direction, not the sky right
             // behind the surface: that would wash the sun's glow over everything seen near the sun.
             float fog = 1.0 - exp(-g_frame.fogDensity * t * t);
             color = lerp(color, skyIrradiance(direction) * 0.31830989, fog);
+            if (mirror) {
+                // csReflect adds the reflection, which the fog before the mirror fades as it does the rest.
+                mirrorWeight = float4(reflection.rgb * (1.0 - fog), reflection.a);
+                mirrorNormal = float4(shadingNormal, 0.0);
+            }
             // Emissive light has no stable shading to accumulate (the bulbs): tell the upscaler.
             reactive = saturate(luminance(s.emissive) * (1.0 - fog) / max(luminance(color), 1e-4));
         }
@@ -1043,6 +1061,12 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
     depthOut[pixel] = depth;
     motionOut[pixel] = motion;
     reactiveOut[pixel] = reactive;
+    if (g_pass.mirrors != 0) {
+        RWTexture2D<float4> mirrorWeightOut = ResourceDescriptorHeap[g_pass.mirrorWeightIndex];
+        RWTexture2D<float4> mirrorNormalOut = ResourceDescriptorHeap[g_pass.mirrorNormalIndex];
+        mirrorWeightOut[pixel] = mirrorWeight;
+        mirrorNormalOut[pixel] = mirrorNormal;
+    }
 }
 
 // With g_pass.seeThrough, the tile's transparent Objects are left out of its list (loadTile): the rays pass straight
@@ -1065,6 +1089,66 @@ void csMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint threa
     distanceOut[id.xy] = nearest != kInvalidIndex ? hit.t : asfloat(0x7F800000u);
     stepsOut[id.xy] = g_pass.view == kViewTileObjects ? (gs_tileTruncated ? kMaxTileObjects + 1 : gs_tileCount) : hit.steps;
     shadePixel(id.xy, direction, hit.t, nearest);
+}
+
+// --- Reflections --------------------------------------------------------------------------
+
+// After csMain, and before csTransmit: the mirrors' reflections (kMirrorRoughness). csMain left them out and wrote what
+// they are multiplied by; here a pixel on a mirror marches the reflected ray through every Object (the BVHs: it leaves
+// the tile's frustum), shades what it meets as csMain would, that surface's reflection of the sky included, and adds it.
+// A ray that meets nothing, or runs out of steps, reflects the sky, as csMain would have. One bounce: a mirror seen in a
+// mirror reflects only the sky. The transparent Objects that csTransmit draws are not seen in a mirror (light goes
+// straight through them).
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void csReflect(uint3 id : SV_DispatchThreadID) {
+    if (any(id.xy >= uint2(g_frame.renderSize))) return;
+    RWTexture2D<float4> mirrorNormals = ResourceDescriptorHeap[g_pass.mirrorNormalIndex];
+    float4 mirror = mirrorNormals[id.xy];
+    if (mirror.w < 0.0) return;
+
+    RWTexture2D<float4> mirrorWeights = ResourceDescriptorHeap[g_pass.mirrorWeightIndex];
+    RWTexture2D<float> distances = ResourceDescriptorHeap[g_pass.distanceIndex];
+    float4 weight = mirrorWeights[id.xy];
+    float3 direction = pixelRay(float2(id.xy) + 0.5);
+    float travelled = distances[id.xy];
+    float3 n = normalize(mirror.xyz);
+    float3 r = reflect(direction, n);
+    // Off the surface by a few times the hit tolerance, so the ray does not meet the mirror it leaves.
+    float3 from = g_frame.cameraPosition + direction * travelled + n * (4.0 * max(g_pass.hitEpsilon * travelled, 1e-4));
+    Hit hit = march(from, r, 0.0, g_pass.maxDistance, kSourceAll, kInvalidIndex, travelled, g_pass.seeThrough != 0);
+
+    float3 light = skyReflection(r, 0.0) * weight.a;
+    if (hit.hit) {
+        float3 p = from + r * hit.t;
+        GpuObject o = loadObject(hit.object);
+        float3 local = toLocal(o, p);
+        float3 hitNormal = objectNormal(o, local, max(g_pass.hitEpsilon * (travelled + hit.t), 1e-4) / o.scale);
+        float3 localNormal = rotateInverse(o.rotation, hitNormal);
+        SurfaceUv uv;
+        float3 localMotion;
+        MaterialSet materials = surfaceMaterials(o, local, uv, localMotion);
+        uv.uv *= o.scale;
+        uv.wrap *= o.scale;
+        float3 v = -r;
+        // The pixel's footprint spreads over the whole way, as if the mirror were flat.
+        float footprint = (travelled + hit.t) * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(hitNormal, v)), 0.05));
+        Surface s = blendedSurface(materials, local * o.scale, localNormal, footprint, uv);
+        float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
+        float4 unusedReflection;
+        light = shade(p, hitNormal, shadingNormal, v, s, o.object, false, unusedReflection);
+        // The fog between the mirror and what it shows.
+        float fog = 1.0 - exp(-g_frame.fogDensity * hit.t * hit.t);
+        light = lerp(light, skyIrradiance(r) * 0.31830989, fog);
+    }
+
+    RWTexture2D<float4> colorOut = ResourceDescriptorHeap[g_pass.colorIndex];
+    RWTexture2D<float> reactiveOut = ResourceDescriptorHeap[g_pass.reactiveIndex];
+    float3 reflected = weight.rgb * light;
+    float3 color = colorOut[id.xy].rgb + reflected;
+    colorOut[id.xy] = float4(color, 1.0);
+    // What a mirror shows moves unlike the mirror, whose motion the upscaler is given.
+    reactiveOut[id.xy] = max(reactiveOut[id.xy], saturate(luminance(reflected) / max(luminance(color), 1e-4)));
 }
 
 // --- Transparency -------------------------------------------------------------------------
@@ -1130,7 +1214,8 @@ void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint t
     Surface s = blendedSurface(materials, local * o.scale, localNormal, footprint, uv);
     float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
 
-    float3 light = shade(p, n, shadingNormal, v, s, o.object);
+    float4 unusedReflection;
+    float3 light = shade(p, n, shadingNormal, v, s, o.object, false, unusedReflection);
     float fog = 1.0 - exp(-g_frame.fogDensity * t * t);
 
     RWTexture2D<float4> colorOut = ResourceDescriptorHeap[g_pass.colorIndex];

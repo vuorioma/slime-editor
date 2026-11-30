@@ -61,6 +61,13 @@ bool HasTransparency(const Scene& scene) {
     return false;
 }
 
+// Whether a material of the scene is a mirror (kMirrorRoughness), whose reflections csReflect traces.
+bool HasMirrors(const Scene& scene) {
+    for (const Material& material : scene.materials)
+        if (material.roughness <= kMirrorRoughness) return true;
+    return false;
+}
+
 // A checkbox that is on while the kSkip* flag is off.
 void FeatureCheckbox(const char* label, uint32_t& skip, uint32_t flag) {
     bool on = (skip & flag) == 0;
@@ -109,9 +116,11 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool 
         Fatal("%s", error.what());
     }
     m_transparency = HasTransparency(scene);
+    m_mirrors = HasMirrors(scene);
     if (precompile) {
         ShaderCompiler::Entries passes = kComputePasses;
         if (m_transparency) passes.emplace_back("march/march", "csTransmit");
+        if (m_mirrors) passes.emplace_back("march/march", "csReflect");
         if (progress) progress(std::format("Compiling shaders... ({} at once)", passes.size()));
         m_pipelines.PrecompileCompute(passes);
         m_pipelines.Graphics("post/present", "vsMain", "psMain", kBackBufferFormat);
@@ -122,6 +131,7 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool 
     ShaderCompiler::Entries marchPasses = {{"march/march", "csTileDepth"}, {"march/march", "csMain"}};
     if (m_scene.BakePending()) marchPasses.emplace_back("march/march", "csBakeSunVisibility");
     if (m_transparency) marchPasses.emplace_back("march/march", "csTransmit");
+    if (m_mirrors) marchPasses.emplace_back("march/march", "csReflect");
     if (progress && !precompile) progress(std::format("Compiling shaders... ({} at once)", marchPasses.size()));
     m_pipelines.PrecompileCompute(marchPasses);
     WaitForGpu();
@@ -347,6 +357,8 @@ void Renderer::CreateRenderTargets() {
     CreateRenderTarget(m_depth, DXGI_FORMAT_R32_FLOAT, m_width, m_height);
     CreateRenderTarget(m_motionVectors, DXGI_FORMAT_R16G16_FLOAT, m_width, m_height);
     CreateRenderTarget(m_reactive, DXGI_FORMAT_R8_UNORM, m_width, m_height);
+    CreateRenderTarget(m_mirrorWeight, DXGI_FORMAT_R16G16B16A16_FLOAT, m_width, m_height);
+    CreateRenderTarget(m_mirrorNormal, DXGI_FORMAT_R16G16B16A16_FLOAT, m_width, m_height);
     if (m_upscaler) CreateRenderTarget(m_upscaled, DXGI_FORMAT_R16G16B16A16_FLOAT, m_displayWidth, m_displayHeight);
     else m_upscaled.resource.Reset();
     m_resetHistory = true;
@@ -536,10 +548,28 @@ void Renderer::Render(const FrameView& view) {
             // Debug views show the surfaces themselves.
             bool seeThrough = m_transparency && settings.view == kViewLit && (settings.skip & kSkipTransparency) == 0;
             pass.seeThrough = seeThrough ? 1 : 0;
+            bool mirrors = m_mirrors && settings.view == kViewLit && (settings.skip & kSkipReflections) == 0;
+            pass.mirrors = mirrors ? 1 : 0;
+            pass.mirrorWeightIndex = m_mirrorWeight.uav;
+            pass.mirrorNormalIndex = m_mirrorNormal.uav;
             // One thread group per tile.
             m_cmd->SetPipelineState(m_pipelines.Compute("march/march", "csMain"));
             m_cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
             m_cmd->Dispatch(m_tilesX, m_tilesY, 1);
+
+            // The mirrors' reflections, added to what csMain drew, before the transparent Objects go over it.
+            if (mirrors) {
+                Barriers()
+                    .Uav(m_sceneColor.resource.Get())
+                    .Uav(m_hitDistance.resource.Get())
+                    .Uav(m_reactive.resource.Get())
+                    .Uav(m_mirrorWeight.resource.Get())
+                    .Uav(m_mirrorNormal.resource.Get())
+                    .Flush(m_cmd.Get());
+                GpuScope reflectScope(m_profiler, m_cmd.Get(), "Reflections");
+                m_cmd->SetPipelineState(m_pipelines.Compute("march/march", "csReflect"));
+                m_cmd->Dispatch((m_width + 7) / 8, (m_height + 7) / 8, 1);
+            }
 
             // The transparent Objects, over what csMain drew behind them: a group per tile again.
             if (seeThrough) {
@@ -740,6 +770,7 @@ void Renderer::DrawStatsWindow() {
     FeatureCheckbox("Ambient occlusion", settings.skip, kSkipAmbientOcclusion);
     ImGui::SliderInt("AO steps", &settings.aoSteps, 1, 8);
     FeatureCheckbox("Transparency", settings.skip, kSkipTransparency);
+    FeatureCheckbox("Mirror reflections", settings.skip, kSkipReflections);
     FeatureCheckbox("Cone marching", settings.skip, kSkipTileDepth);
     // A tile keeps this many of the nearest Objects it sees, and its rays see no others.
     ImGui::SliderInt("Cone list size", &settings.tileListSize, 1, (int)kMaxTileObjects);

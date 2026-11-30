@@ -10,7 +10,7 @@ int main(int argc, char** argv) {
 
     // Materials: what surfaces look like. Shapes pick them when they are placed.
     uint32_t stone = scene.AddMaterial({.name = "Stone", .baseColor = {0.55f, 0.53f, 0.5f}, .roughness = 0.8f});
-    uint32_t gold = scene.AddMaterial({.name = "Gold", .baseColor = {1.0f, 0.78f, 0.34f}, .metallic = 1, .roughness = 0.25f});
+    uint32_t gold = scene.AddMaterial({.name = "Gold", .baseColor = {1.0f, 0.78f, 0.34f}, .metallic = 1, .roughness = 0.0f});
 
     // Objects: a shape with its materials. A primitive is built into the engine (Primitives::); any other shape is
     // a .slang file. Declare an Object, then add it to the scene where it goes; add the same Object again to place

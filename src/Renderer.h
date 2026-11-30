@@ -201,6 +201,10 @@ private:
     RenderTarget m_reactive;
     RenderTarget m_upscaled;  // display size, only with an upscaler
     bool m_transparency = false;  // the scene has a transparent material: csTransmit runs after csMain
+    // Written by csMain for csReflect (MarchConstants), always in UNORDERED_ACCESS.
+    RenderTarget m_mirrorWeight;
+    RenderTarget m_mirrorNormal;
+    bool m_mirrors = false;  // the scene has a mirror material: csReflect runs after csMain
 
     // Upscalers, each null when unavailable, and the one in use.
     std::unique_ptr<Upscaler> m_dlss;

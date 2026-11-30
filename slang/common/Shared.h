@@ -294,6 +294,11 @@ static const uint kSkipBakedAo = 128;  // ambient occlusion measures every Objec
 static const uint kSkipTileDepth = 256;  // primary rays start at the camera, not at their tile's cone-marched depth
 static const uint kSkipBakedLights = 512;  // point light shadows are traced live through every Object
 static const uint kSkipTransparency = 1024;  // transparent materials are drawn opaque
+static const uint kSkipReflections = 2048;   // mirrors reflect the sky alone, as rougher surfaces do
+
+// A surface this smooth or smoother is a mirror: csReflect traces its reflection of the scene. Rougher ones reflect
+// the sky alone, blurred by roughness.
+static const float kMirrorRoughness = 0.0f;
 
 // The baked AO distance channel holds the static Objects' distance from -kAoBakeBelow to
 // kAoBakeAbove meters, as 0 to 1: only the range ambientOcclusion measures (up to 0.18 m), with
@@ -332,8 +337,16 @@ struct MarchConstants {
     // and neither kSkipTransparency nor a debug view is on): csMain's rays pass through them, and csTransmit draws them.
     // Zero: they are drawn as opaque.
     uint seeThrough;
+    // csMain and csReflect: nonzero when mirrors reflect the scene (the scene has a mirror material, and neither
+    // kSkipReflections nor a debug view is on). csMain leaves a mirror's reflection out and writes, for csReflect, what
+    // the reflection is multiplied by (mirrorWeightIndex) and the mirror's normal (mirrorNormalIndex).
+    uint mirrors;
+    // RWTexture2D<float4>: rgb what the scene's reflection is multiplied by, a what the sky's is besides.
+    uint mirrorWeightIndex;
+    // RWTexture2D<float4>: xyz the mirror's shading normal; w is -1 where the pixel is no mirror.
+    uint mirrorNormalIndex;
 };
-SHARED_CHECK_SIZE(MarchConstants, 92);
+SHARED_CHECK_SIZE(MarchConstants, 104);
 
 // --- Present (slang/post/present.slang) -----------------------------------
 

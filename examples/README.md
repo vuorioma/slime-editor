@@ -9,6 +9,7 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 - `wall`: a 200 m curtain wall with six towers, built in `Wall.cpp` to load the engine with Objects: a column of 32 rigged knights marching along its walkway, among 44 lit torches, sentries, banners, weapon racks, barrels and crates, some 220 Objects in all.
 - `rig`: a mannequin whose parts follow the bones of a glTF rig (`Armature.glb`), playing its clip on two Objects.
 - `gallery`: every primitive, modifier, operation and profile (extrusions and revolutions), each on its own station on a concrete floor.
+- `kinematic`: 33 kinematic balls, moved by update, rolling around a bowl hollowed out of a block and pushing the player out of their way. Its textures come from several examples (`add_example` takes more than one texture folder).
 - `city`: a downtown of box buildings, all one shape with a side, a height and a kind.
 - `materials`: a grid of cubes, one per texture set and variant.
 - `viewer`: one object of the library (`content/objects`), named on the command line (`viewer yellow_sports_car`), on a checkered floor with the camera orbiting it. Only that object's shape is compiled; the dropdown restarts the viewer with another.

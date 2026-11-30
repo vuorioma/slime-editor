@@ -115,20 +115,43 @@ if(NOT EXISTS "${TEXCONV}")
     file(RENAME "${TEXCONV}.part" "${TEXCONV}")
 endif()
 
-# add_example_textures(name [source]): examples/<source>/textures/ (default: <name>) to assets/<name>/textures/
-# in the build folder, as the target <name>_textures. JPGs and PNGs become DDS files; HDR skies are copied as they
-# are (.hdr and .exr). Color maps are sRGB; ORM and normal maps (stems ending _ORM or _Normal) hold data, so they stay
-# linear.
+# add_example_textures(name [source...]): examples/<source>/textures/ for each source (default: <name>) to
+# assets/<name>/textures/ in the build folder, as the target <name>_textures. A file whose stem an earlier source
+# already has is left out. JPGs and PNGs become DDS files; HDR skies are copied as they are (.hdr and .exr). Color
+# maps are sRGB; ORM and normal maps (stems ending _ORM or _Normal) hold data, so they stay linear.
 function(add_example_textures name)
-    if(ARGC GREATER 1)
-        set(texture_source ${ARGV1})
-    else()
-        set(texture_source ${name})
+    set(texture_sources ${ARGN})
+    if(NOT texture_sources)
+        set(texture_sources ${name})
     endif()
-    set(source_dir "${CMAKE_SOURCE_DIR}/examples/${texture_source}/textures")
     set(output_dir "${CMAKE_BINARY_DIR}/assets/${name}/textures")
-    file(GLOB images CONFIGURE_DEPENDS "${source_dir}/*.jpg" "${source_dir}/*.png")
-    file(GLOB skies CONFIGURE_DEPENDS "${source_dir}/*.hdr" "${source_dir}/*.exr")
+    set(images)
+    set(skies)
+    set(seen)
+    foreach(texture_source ${texture_sources})
+        set(source_dir "${CMAKE_SOURCE_DIR}/examples/${texture_source}/textures")
+        file(GLOB source_files CONFIGURE_DEPENDS "${source_dir}/*.jpg" "${source_dir}/*.png" "${source_dir}/*.hdr" "${source_dir}/*.exr")
+        foreach(source ${source_files})
+            get_filename_component(file_name "${source}" NAME)
+            get_filename_component(stem "${source}" NAME_WE)
+            get_filename_component(extension "${source}" LAST_EXT)
+            string(TOLOWER "${extension}" extension)
+            if(extension STREQUAL ".hdr" OR extension STREQUAL ".exr")
+                set(key "${file_name}")
+            else()
+                set(key "${stem}")
+            endif()
+            if(key IN_LIST seen)
+                continue()
+            endif()
+            list(APPEND seen "${key}")
+            if(key STREQUAL file_name)
+                list(APPEND skies "${source}")
+            else()
+                list(APPEND images "${source}")
+            endif()
+        endforeach()
+    endforeach()
     set(outputs)
     foreach(source ${images})
         get_filename_component(stem "${source}" NAME_WE)
@@ -269,21 +292,17 @@ target_compile_definitions(sdf_engine PRIVATE ${ENGINE_DEFINITIONS})
 target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid windowscodecs "${slang_SOURCE_DIR}/lib/slang.lib"
     "${DLSS_DIR}/lib/Windows_x86_64/x64/nvsdk_ngx_d$<$<CONFIG:Debug>:_dbg>.lib")
 
-# add_example(name [texture_source]): a program built on the engine from examples/<name>/*.cpp, written to
-# bin/<name>.exe, with its textures from examples/<texture_source>/textures/ (default: <name>).
+# add_example(name [texture_source...]): a program built on the engine from examples/<name>/*.cpp, written to
+# bin/<name>.exe, with its textures from examples/<texture_source>/textures/ of each source (default: <name>; see
+# add_example_textures).
 function(add_example name)
-    if(ARGC GREATER 1)
-        set(texture_source ${ARGV1})
-    else()
-        set(texture_source ${name})
-    endif()
     file(GLOB sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/examples/${name}/*.cpp" "${CMAKE_SOURCE_DIR}/examples/${name}/*.h")
     add_executable(${name} ${sources} "${CMAKE_SOURCE_DIR}/src/entry/AgilitySdk.cpp" "${CMAKE_SOURCE_DIR}/src/entry/TextureDir.cpp")
     target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/examples/${name}")
     target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION}
         EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures")
     target_link_libraries(${name} PRIVATE sdf_engine)
-    add_example_textures(${name} ${texture_source})
+    add_example_textures(${name} ${ARGN})
     add_dependencies(${name} ${name}_textures object_textures)
 
     # <name>_precompile runs the program with --precompile, which compiles its shaders into the shader cache

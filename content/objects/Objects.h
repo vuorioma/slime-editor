@@ -31,6 +31,20 @@ Object Blob(Scene& scene, float radius = 0.6f, float blend = 0.2f);
 // time (seconds) runs: set params["time"] each frame. Dynamic. Origin on the floor under its middle.
 Object Slime(Scene& scene, float3 color = {0.25f, 0.75f, 0.12f}, float3 eyes = {2.0f, 3.0f, 1.6f});
 
+// Five slimes hanging around close together, 1 m to 0.4 m tall, in a group about 3.2 m across and 2 m deep, each on
+// its own clock; a part per slime. The slime's materials and Param time. Dynamic. Origin on the floor under the largest.
+Object Slime5(Scene& scene, float3 color = {0.25f, 0.75f, 0.12f}, float3 eyes = {2.0f, 3.0f, 1.6f});
+
+// Twenty-five slimes milling about on a jittered 5 x 5 grid, 0.36 m to 0.82 m tall, in a crowd about 5.5 m across and
+// 5 m deep, each on its own clock; a part per slime. The slime's materials and Param time. Dynamic. Origin on the floor
+// at the crowd's middle.
+Object Slime25(Scene& scene, float3 color = {0.25f, 0.75f, 0.12f}, float3 eyes = {2.0f, 3.0f, 1.6f});
+
+// A hundred and twenty-five slimes milling about on a jittered 12 x 11 grid, 0.24 m to 0.66 m tall, in a crowd about
+// 10 m across and 9 m deep, each on its own clock; a part per slime. The slime's materials and Param time. Dynamic.
+// Origin on the floor at the crowd's middle.
+Object Slime125(Scene& scene, float3 color = {0.25f, 0.75f, 0.12f}, float3 eyes = {2.0f, 3.0f, 1.6f});
+
 // A small table, 1.2 x 0.7 m: a red top on dark metal legs. Origin on the floor under its middle.
 Object Table(Scene& scene);
 

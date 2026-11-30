@@ -78,7 +78,7 @@ float boxDistance(float3 p, float3 lo, float3 hi) {
 // alone. gs_tileTruncated: the tile saw more Objects than it kept. With g_pass.seeThrough, the transparent Objects
 // (shadowTint) are listed apart, up to kMaxTileGlass of them (more are listed as opaque): csMain's rays pass straight
 // through them, and csTransmit draws them over what csMain drew. gs_glassCount may count past kMaxTileGlass.
-static const uint kMaxTileGlass = 4;
+static const uint kMaxTileGlass = 16;
 groupshared uint gs_tileCount;
 groupshared bool gs_tileTruncated;
 groupshared float gs_tileStart;
@@ -405,7 +405,12 @@ struct Hit {
 
 // From tStart to tEnd through source's Objects (the tile's rays are free of surfaces before gs_tileStart,
 // csTileDepth). travelled is how far the ray came before origin, which the hit tolerance grows with. With
-// kSourceSingle, the ray is inside entry single and looks for where it leaves it.
+// kSourceSingle, the ray is inside entry single and looks for where it leaves it, coarsely: only the length of the way
+// through is wanted (for absorption), and each step evaluates the whole shape, so the ray takes at least kInsideStep at
+// a time and kInsideSteps steps at most, and the leaving is where it first finds itself outside. A ray still inside
+// after them has gone its last step's distance on: as far as the surface was then, at least.
+static const float kInsideStep = 0.02;
+static const uint kInsideSteps = 24;
 Hit march(float3 origin, float3 direction, float tStart, float tEnd, uint source, uint single, float travelled) {
     float2 range = sceneRange(origin, direction);
     float t = max(max(range.x, 0.0), tStart);
@@ -415,17 +420,20 @@ Hit march(float3 origin, float3 direction, float tStart, float tEnd, uint source
     result.hit = false;
     result.steps = 0;
     result.object = kInvalidIndex;
-    for (uint i = 0; i < g_pass.maxSteps && t < tEnd; ++i) {
+    bool inside = source == kSourceSingle;
+    uint maxSteps = inside ? kInsideSteps : g_pass.maxSteps;
+    for (uint i = 0; i < maxSteps && t < tEnd; ++i) {
         result.steps = i + 1;
         uint nearest, unusedTint;
         float d = objectsDistance(origin + direction * t, source, emptyRayList(), nearest, unusedTint, kSdfFar, kInvalidIndex, false, single);
-        if (source == kSourceSingle) d = abs(d);
+        // Inside, the distance to the surface is positive while within and negative once out.
+        if (inside) d = -d;
         if (d < max(g_pass.hitEpsilon * (travelled + t), 1e-4)) {
             result.hit = true;
             result.object = nearest;
             break;
         }
-        t += d;
+        t += inside ? max(d, kInsideStep) : d;
     }
     result.t = t;
     return result;
@@ -1078,14 +1086,38 @@ void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint t
     float3 origin = g_frame.cameraPosition;
     float3 direction = pixelRay(float2(id.xy) + 0.5);
     float behind = min(distanceOut[id.xy], g_pass.maxDistance);
-    Hit front = march(origin, direction, gs_tileStart, behind, kSourceTileGlass, kInvalidIndex, 0.0);
-    if (!front.hit) return;
-
-    float t = front.t;
-    float3 p = origin + direction * t;
-    GpuObject o = loadObject(front.object);
-    float3 local = toLocal(o, p);
+    // Two marches through one call, as each call compiles the scene's distance code again: to the nearest transparent
+    // surface through the tile's transparent Objects, then on through its Object alone to where the ray leaves it, from
+    // a little way in along the ray (a grazing ray that is out again there is taken as having crossed nothing).
+    float3 from = origin;
+    float tStart = gs_tileStart;
+    float tEnd = behind;
+    uint source = kSourceTileGlass;
+    uint glass = kInvalidIndex;
+    float t = 0.0;
+    float into = 0.0;
+    float thickness = 0.0;
+    [loop]
+    for (uint pass = 0; pass < 2; ++pass) {
+        Hit hit = march(from, direction, tStart, tEnd, source, glass, t);
+        if (pass == 1) {
+            thickness = min(hit.t + into, behind - t);
+        } else {
+            if (!hit.hit) return;
+            t = hit.t;
+            glass = hit.object;
+            into = 4.0 * max(g_pass.hitEpsilon * t, 1e-4);
+            from = origin + direction * (t + into);
+            tStart = 0.0;
+            tEnd = behind - t - into;
+            source = kSourceSingle;
+        }
+    }
     float tolerance = max(g_pass.hitEpsilon * t, 1e-4);
+
+    float3 p = origin + direction * t;
+    GpuObject o = loadObject(glass);
+    float3 local = toLocal(o, p);
     float3 n = objectNormal(o, local, tolerance / o.scale);
     float3 localNormal = rotateInverse(o.rotation, n);
     SurfaceUv uv;
@@ -1109,8 +1141,7 @@ void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint t
         light *= 1.0 - fog;
         color = light;
         // Through the Object to where the ray leaves it, or to what csMain met inside it.
-        Hit inside = march(p - n * (4.0 * tolerance), direction, 0.0, behind - t, kSourceSingle, front.object, t);
-        float thickness = inside.hit ? inside.t : behind - t;
+
         float3 kept = s.transmission * exp(-s.absorption * thickness) * (1.0 - envBrdf(s, saturate(dot(shadingNormal, v))));
         color += kept * colorOut[id.xy].rgb;
         // What is seen through moves unlike the surface, whose motion the upscaler is not given.
@@ -1123,7 +1154,7 @@ void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint t
         float4 clip = mul(g_frame.viewProjection, float4(p, 1.0));
         float3 previousLocal = o.poseOffset != kInvalidIndex ? local + localMotion : previousShapePoint(o, local);
         depthOut[id.xy] = clip.z / clip.w;
-        motionOut[id.xy] = motionVector(float4(previousWorldPosition(front.object, previousLocal), 1.0), float4(p, 1.0));
+        motionOut[id.xy] = motionVector(float4(previousWorldPosition(glass, previousLocal), 1.0), float4(p, 1.0));
         reactiveOut[id.xy] = saturate(luminance(s.emissive) * (1.0 - fog) / max(luminance(color), 1e-4));
     }
     colorOut[id.xy] = float4(color, 1.0);

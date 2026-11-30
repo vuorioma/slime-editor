@@ -33,7 +33,8 @@ struct Material {
     // attenuationColor of itself over every attenuationDistance meters (0: it is not absorbed). The light passes
     // straight through: nothing refracts. An Object with a transparent material is transparent as a whole: the camera
     // sees through it one layer deep, and in shadows it lets its light through, tinted (Scene::ShadowTint), in the bake;
-    // live shadow rays (a dynamic Object's) pass it by, so a dynamic transparent Object casts no shadow.
+    // live shadow rays (a dynamic Object's) pass it by, so a dynamic transparent Object casts no shadow, unless its
+    // shape has a shadow shape: that casts its shadow whole.
     float transmission = 0.0f;
     float3 attenuationColor = {1, 1, 1};
     float attenuationDistance = 0.0f;

@@ -167,8 +167,11 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             auto channel = [](float c) { return (uint32_t)std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f); };
             gpu.shadowTint = channel(tint.x) | channel(tint.y) << 8 | channel(tint.z) << 16;
             uint32_t parts = m_layouts[object.shapeIndex].PartCount();
+            uint32_t tinted = gpu.shadowTint;
             for (uint32_t part = 0; part < m_partCount[i]; ++part) {
                 gpu.part = part < parts ? part : kShadowPart;
+                // A shadow shape casts its shadow whole: it is the transparent Object's way to have a live shadow.
+                gpu.shadowTint = part < parts ? tinted : 0;
                 m_world[m_gpuIndex[i] + part] = transform;
                 (object.dynamic ? dynamicGpu : staticGpu).push_back(gpu);
             }

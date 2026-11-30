@@ -6,6 +6,9 @@ const std::vector<LibraryEntry>& Library() {
     static const std::vector<LibraryEntry> entries = {
         {"blob", [](Scene& scene) { return Blob(scene); }, 0, 3.5f, 0.6f},
         {"slime", [](Scene& scene) { return Slime(scene); }, 0, 7, 1},
+        {"slime5", [](Scene& scene) { return Slime5(scene); }, 0, 5, 0.4f},
+        {"slime25", [](Scene& scene) { return Slime25(scene); }, 0, 8, 0.3f},
+        {"slime125", [](Scene& scene) { return Slime125(scene); }, 0, 13, 0.3f},
         {"table", Table, 0, 3, 0.4f},
         {"dining_table", DiningTable, 0, 3.5f, 0.4f},
         {"chair", Chair, 0, 2.5f, 0.5f},

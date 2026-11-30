@@ -133,7 +133,8 @@ struct GpuObject {
     // frame, which the motion vectors look for.
     uint paramsChanged;
     // A transparent Object (Scene::ShadowTint): the light it lets through in shadows, as RGB8 (red lowest). 0 for an
-    // opaque Object. The camera sees a transparent Object in csTransmit.
+    // opaque Object, and for a shadow entry, which casts its shadow whole. The camera sees a transparent Object in
+    // csTransmit.
     uint shadowTint;
 };
 SHARED_CHECK_SIZE(GpuObject, 96);

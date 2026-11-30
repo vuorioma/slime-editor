@@ -75,8 +75,8 @@ int main(int argc, char** argv) {
 - **Transparency**: a material with `transmission` (glTF's, with `attenuationColor` and `attenuationDistance` for
   absorption) makes its Object transparent. The camera sees through it one layer deep, in a straight line (light does
   not bend): what is behind keeps what the surface does not reflect, tinted, and darkened by the thickness the ray
-  crosses. A static transparent Object's shadow is tinted, in the bake; a dynamic one casts none. `hello` has a
-  glass ball.
+  crosses. A static transparent Object's shadow is tinted, in the bake; a dynamic one casts none, unless its shape has
+  a shadow shape, which casts a whole shadow. `hello` has a glass ball, and the slime is half see-through jelly.
 - **Dynamic** Objects can be moved every frame, and are left out of the baked sun shadows and ambient occlusion,
   which a static Object is in: their sun shadows and occlusion are traced live.
 - **Collision**: an Object collides as the boxes in `colliders`, which become a static Jolt body. They are

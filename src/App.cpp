@@ -11,6 +11,13 @@
 #include <cstdlib>
 #include <cstring>
 
+namespace {
+
+// A run with no one watching (--precompile, run by the build): errors are printed and not shown in a dialog.
+bool g_unattended = false;
+
+}  // namespace
+
 void Fatal(const char* fmt, ...) {
     char message[2048];
     va_list args;
@@ -18,7 +25,7 @@ void Fatal(const char* fmt, ...) {
     vsnprintf(message, sizeof(message), fmt, args);
     va_end(args);
     fprintf(stderr, "FATAL: %s\n", message);
-    MessageBoxA(nullptr, message, "sdf_engine", MB_ICONERROR);
+    if (!g_unattended) MessageBoxA(nullptr, message, "sdf_engine", MB_ICONERROR);
     exit(1);
 }
 
@@ -129,7 +136,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     return DefWindowProcW(hwnd, msg, wparam, lparam);
 }
 
-HWND CreateAppWindow(const std::string& title, uint32_t width, uint32_t height, WindowState* state) {
+HWND CreateAppWindow(const std::string& title, uint32_t width, uint32_t height, WindowState* state, bool show) {
     WNDCLASSEXW wc = {sizeof(wc)};
     wc.style = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc = WndProc;
@@ -157,7 +164,7 @@ HWND CreateAppWindow(const std::string& title, uint32_t width, uint32_t height, 
     mouse.hwndTarget = hwnd;
     if (!RegisterRawInputDevices(&mouse, 1, sizeof(mouse))) Fatal("RegisterRawInputDevices failed");
 
-    ShowWindow(hwnd, SW_SHOW);
+    if (show) ShowWindow(hwnd, SW_SHOW);
     return hwnd;
 }
 
@@ -392,8 +399,15 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     float turn = 0.0f;  // degrees of yaw per frame, so scripted runs have motion
     float cameraArgs[5] = {};
     bool cameraOverride = false;
+    bool precompile = false;
+    // A release run, the default in a package, has no tools: no shape file watching, no stats window and no debug
+    // views. --dev turns them on in a package, --release off in the build.
+    bool release = Packaged();
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--debug") == 0) debugLayer = true;
+        else if (strcmp(argv[i], "--release") == 0) release = true;
+        else if (strcmp(argv[i], "--dev") == 0) release = false;
+        else if (strcmp(argv[i], "--precompile") == 0) precompile = g_unattended = true;
         else if (strcmp(argv[i], "--vsync") == 0) vsync = true;
         else if (strcmp(argv[i], "--no-vsync") == 0) vsync = false;
         else if (strcmp(argv[i], "--size") == 0 && i + 1 < argc) sscanf_s(argv[++i], "%ux%u", &width, &height);        else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frameLimit = (uint32_t)atoi(argv[++i]);
@@ -419,12 +433,14 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     }
 
     WindowState window;
-    HWND hwnd = CreateAppWindow(appSettings.title, width, height, &window);
+    // A precompile needs a swap chain like any run, but its window stays hidden.
+    HWND hwnd = CreateAppWindow(appSettings.title, width, height, &window, !precompile);
 
     Renderer renderer;
     renderer.Init(hwnd, window.width, window.height, debugLayer);
     renderer.vsync = vsync;
-    if (views.empty()) views = {kViewLit};
+    renderer.statsWindow = !release;
+    if (views.empty() || release) views = {kViewLit};
     if (skips.empty()) skips = {RenderSettings().skip};
     if (upscalers.empty()) upscalers = {RenderSettings().upscaler};
     size_t setting = 0;  // index into upscalers x skips x views
@@ -467,7 +483,19 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     uint32_t avatarObject = world.Add(avatar);
 
     showStep("Loading...");
-    renderer.LoadScene(world, showStep);
+    renderer.LoadScene(world, showStep, precompile);
+    if (precompile) {
+        // The sun and point light visibility, when none is cached, bakes over frames as on a first run, and is
+        // cached once the last one is done (by the time the renderer is destroyed).
+        renderer.vsync = false;
+        Camera camera = SceneCamera(world);
+        while (renderer.BakePending()) {
+            renderer.BeginFrame();
+            renderer.Render({.camera = &camera});
+        }
+        renderer.Shutdown();
+        return 0;
+    }
 
     // Start at the scene's camera, or where --camera x,y,z,yaw,pitch (degrees) says.
     Camera camera = SceneCamera(world);
@@ -494,16 +522,16 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     // When a scripted setting's second frame began: its first waits on loading and compiles.
     std::chrono::steady_clock::time_point settingStart;
 
-    // The shape files, and the files they import, are watched while the program runs. When one changes they are
-    // read again into shapesScene, the scene with the latest files asked for, and compile in the background while
-    // the frames draw the shapes from before.
+    // The shape files, and the files they import, are watched while the program runs, unless it is a release run.
+    // When one changes they are read again into shapesScene, the scene with the latest files asked for, and compile
+    // in the background while the frames draw the shapes from before.
     auto watched = [](const Scene& of) {
         std::vector<std::string> paths;
         for (const ShapeModule& module : of.ShapeModules()) paths.push_back(module.path);
         return paths;
     };
     FileWatcher watcher;
-    watcher.Watch(watched(world));
+    if (!release) watcher.Watch(watched(world));
     Scene shapesScene = world;
     float nextFileCheck = 0.0f;
     float reloadStart = 0.0f;
@@ -556,7 +584,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             time = (float)scriptedFrame++ * dt;
         }
 
-        if (time >= nextFileCheck) {
+        if (!release && time >= nextFileCheck) {
             nextFileCheck = time + 0.25f;
             if (!watcher.Changed().empty()) {
                 try {

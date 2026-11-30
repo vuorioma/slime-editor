@@ -19,8 +19,7 @@ Today a program reads its shape files from the source tree (`ENGINE_ROOT_DIR`), 
    found relative to the executable instead of `ENGINE_ROOT_DIR`.
 4. **A release flag** that turns off file watching, the stats window and the debug views.
 
-*Done when:* the wall example, copied to a clean Windows machine without the build tools, starts in a few seconds
-and shows the same picture.
+*Done when:* the packaged wall example starts in a few seconds and shows the same picture. 
 
 ## 2. Things that move and collide
 

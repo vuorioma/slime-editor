@@ -1,5 +1,6 @@
 #include "core/Shape.h"
 
+#include "core/Paths.h"
 #include "core/Rig.h"
 
 #include <algorithm>
@@ -76,7 +77,7 @@ const std::vector<std::string>& ObjectLibraryFolders() {
     static const std::vector<std::string> folders = [] {
         std::vector<std::string> found;
         std::error_code error;
-        for (const auto& entry : std::filesystem::directory_iterator(ENGINE_ROOT_DIR "/content/objects", error))
+        for (const auto& entry : std::filesystem::directory_iterator(ContentPath("content/objects"), error))
             if (entry.is_directory()) found.push_back(entry.path().generic_string());
         std::sort(found.begin(), found.end());
         return found;

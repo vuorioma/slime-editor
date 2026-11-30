@@ -16,7 +16,7 @@ constexpr float kRing = kHalf + kWingDepth / 2;
 
 // A shape of the courtyard, from shapes/<name>.slang beside this file, with values for its Params.
 ShapeWithParams Part(const char* name, ShapeParams params = {}) {
-    return {Shape::Load(std::string(ENGINE_ROOT_DIR "/examples/courtyard/shapes/") + name + ".slang"), std::move(params)};
+    return {Shape::Load(ContentPath(std::string("examples/courtyard/shapes/") + name + ".slang")), std::move(params)};
 }
 
 // --- The garden: four lawns, each its own Objects ------------------------------------------------

@@ -1,6 +1,7 @@
 #include "Renderer.h"
 
 #include "common/Shared.h"
+#include "core/Paths.h"
 #include "core/SceneModule.h"
 
 #include <imgui.h>
@@ -46,6 +47,13 @@ std::vector<ShapeLayout> ReflectLayouts(slang::ISession* session, const Scene& s
     return layouts;
 }
 
+// Every compute pass of the renderer and SceneGpu, for a precompile (LoadScene).
+const ShaderCompiler::Entries kComputePasses = {
+    {"march/march", "csTileDepth"}, {"march/march", "csMain"},      {"march/march", "csBakeSunVisibility"},
+    {"accel/bounds", "csMain"},     {"accel/tiles", "csMain"},      {"accel/bvh", "csMortonCodes"},
+    {"accel/bvh", "csSortStep"},    {"accel/bvh", "csHierarchy"},   {"accel/bvh", "csRefit"},
+};
+
 // A checkbox that is on while the kSkip* flag is off.
 void FeatureCheckbox(const char* label, uint32_t& skip, uint32_t flag) {
     bool on = (skip & flag) == 0;
@@ -68,20 +76,20 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
 
     m_uploadRing.Init(m_device.Get(), kUploadBytesPerFrame, kFramesInFlight);
     m_uploader.Init(m_device.Get(), m_queue.Get());
-    m_pipelines.Init(m_device.Get(), ENGINE_SHADER_DIR, ENGINE_CACHE_DIR);
+    m_pipelines.Init(m_device.Get(), ShaderDir().c_str(), CacheDir());
     m_profiler.Init(m_device.Get(), m_queue.Get(), kFramesInFlight);
     m_gui.Init(hwnd, m_device.Get(), m_queue.Get(), &m_srvHeap, kFramesInFlight, kBackBufferFormat);
-    m_loadingScreen.Init(m_device.Get(), m_uploader, m_srvHeap, ENGINE_RESOURCE_DIR "/splash.png");
+    m_loadingScreen.Init(m_device.Get(), m_uploader, m_srvHeap, ResourceDir() + "/splash.png");
 
     // NGX writes its logs to the cache folder, so it must exist.
     std::error_code ignored;
-    std::filesystem::create_directories(ENGINE_CACHE_DIR, ignored);
+    std::filesystem::create_directories(CacheDir(), ignored);
     m_dlss = CreateDlssUpscaler(m_device.Get(), m_uploader);
     m_fsr = CreateFsr3Upscaler(m_device.Get());
     ConfigureUpscaler();
 }
 
-void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress) {
+void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool precompile) {
     // The shape files, what reflection finds in them, and the scene module generated from that.
     std::vector<ShapeLayout> layouts;
     try {
@@ -93,13 +101,18 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress) {
     } catch (const std::exception& error) {
         Fatal("%s", error.what());
     }
-    m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, layouts, kTextureDir, ENGINE_CACHE_DIR,
+    if (precompile) {
+        if (progress) progress(std::format("Compiling shaders... ({} at once)", kComputePasses.size()));
+        m_pipelines.PrecompileCompute(kComputePasses);
+        m_pipelines.Graphics("post/present", "vsMain", "psMain", kBackBufferFormat);
+    }
+    m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, layouts, TextureDir(kTextureDir), CacheDir(),
                  m_debugLayer, progress);
     // The passes that march the scene, which its shapes are compiled into, all at once.
-    std::vector<const char*> marchPasses = {"csTileDepth", "csMain"};
-    if (m_scene.BakePending()) marchPasses.push_back("csBakeSunVisibility");
-    if (progress) progress(std::format("Compiling shaders... ({} at once)", marchPasses.size()));
-    m_pipelines.PrecompileCompute("march/march", marchPasses);
+    ShaderCompiler::Entries marchPasses = {{"march/march", "csTileDepth"}, {"march/march", "csMain"}};
+    if (m_scene.BakePending()) marchPasses.emplace_back("march/march", "csBakeSunVisibility");
+    if (progress && !precompile) progress(std::format("Compiling shaders... ({} at once)", marchPasses.size()));
+    m_pipelines.PrecompileCompute(marchPasses);
     WaitForGpu();
     m_loadingScreen.Release();
 }
@@ -602,7 +615,7 @@ void Renderer::Render(const FrameView& view) {
 
         {
             GpuScope scope(m_profiler, m_cmd.Get(), "ImGui");
-            DrawStatsWindow();
+            if (statsWindow) DrawStatsWindow();
             m_gui.Render(m_cmd.Get());
         }
     }

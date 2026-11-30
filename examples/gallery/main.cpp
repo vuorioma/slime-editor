@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
         // A goblet, a bulb with soft joins and a bar from a rounded segment.
         {{"RevolveGoblet", 0.4f}, {"RevolveSmooth", 0.225f}, {"ExtrudeSegment", 0.26f}},
     };
-    Shape stations = Shape::Load(ENGINE_ROOT_DIR "/examples/gallery/shapes/stations.slang");
+    Shape stations = Shape::Load(ContentPath("examples/gallery/shapes/stations.slang"));
 
     // Stations are four to a row, and each section starts on a new row. The floor's top is at y = 0.
     const float columns[] = {-2.7f, -0.9f, 0.9f, 2.7f};

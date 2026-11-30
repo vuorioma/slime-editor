@@ -23,6 +23,12 @@ the mouse back. Every example takes the options listed in `src/Engine.h`, such a
 `--frames n --capture dir` for a scripted run: it steps a fixed sixtieth of a second and takes no input, so it
 draws the same frames every time.
 
+To ship one, `scripts\build.cmd release wall_package` makes `build\release\package\wall\`: a folder that runs
+on another Windows machine with a D3D12 GPU, with the program, its DLLs (the MSVC runtime too), the shaders,
+textures and shape files, and its shaders compiled and its scene baked in its `cache/` (layout in
+`src/core/Paths.h`). `packages` makes every example's. Run from a package, a program is a release run: no shape
+file watching, stats window or debug views (`--dev` gives them back).
+
 The examples, in [`examples/`](examples/README.md): `hello` (a few objects and a lamp), `hall` (the reference
 scene, a furnished hall), `courtyard` (a castle courtyard), `city`, `gallery` (every primitive, modifier and
 operation), `rig` (a mannequin following a glTF skeleton) and `materials`.
@@ -189,7 +195,11 @@ the frame draws. See `examples/rig`.
   boxes (a box per part), per-tile Object lists and start depths, sphere tracing, PBR shading with soft shadows, baked sun visibility and ambient
   occlusion for the static Objects, then DLSS or FSR 3.1 and a present pass (tone mapping, fog, grading).
 - **Compile cost**: DXC is nearly all of it, and it grows with the scene's code times its call sites. Compiled
-  shaders are cached in `build/<preset>/cache` by their inputs.
+  shaders are cached in `build/<preset>/cache` by their inputs. The `<example>_precompile` targets (all of them:
+  `precompile`) fill it at build time by running the program with `--precompile`, which also bakes the sun and
+  point light visibility (`sun_*.vis`) there, so its first start reads both; a shape file changed since compiles,
+  and a changed scene bakes, at start as before. A package (`<example>_package`) has a cache of its own, filled
+  the same way when it is made.
 
 ## Tests
 

@@ -2,6 +2,7 @@
 
 #include "Dds.h"
 #include "core/Bvh.h"
+#include "core/Paths.h"
 #include "core/SunVisibility.h"
 
 #include <DirectXPackedVector.h>
@@ -76,7 +77,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
         if (inserted) {
             // The example's own textures, else the object library's (<object>/<stem>).
             std::string path = textureDir + "/" + stem + ".dds";
-            if (!std::filesystem::exists(path)) path = std::string(ENGINE_OBJECT_TEXTURE_DIR) + "/" + stem + ".dds";
+            if (!std::filesystem::exists(path)) path = ObjectTextureDir() + "/" + stem + ".dds";
             it->second = LoadTexture(path);
         }
         return it->second;

@@ -37,7 +37,7 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 3. Build with `scripts\build.cmd release garden` and run `build\release\bin\garden.exe`.
 
 An example's own shapes are `.slang` files in a `shapes/` folder beside its `main.cpp`, loaded with
-`Shape::Load(ENGINE_ROOT_DIR "/examples/garden/shapes/pond.slang")`; see the main README for what such a file holds, and reuse `Objects::` from `content/objects` where one fits.
+`Shape::Load(ContentPath("examples/garden/shapes/pond.slang"))`; see the main README for what such a file holds, and reuse `Objects::` from `content/objects` where one fits.
 
 Every example takes the same command-line options (`--size`, `--vsync`, `--frames`, ...), listed
 in `src/Engine.h`.

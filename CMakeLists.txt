@@ -232,8 +232,14 @@ file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h con
 add_library(engine_core STATIC ${CORE_SOURCES})
 target_include_directories(engine_core PUBLIC src content slang)
 target_compile_options(engine_core PUBLIC /W4 /permissive- /utf-8 /Zc:__cplusplus)
-# The shape library's files (content/shapes/*.slang) are read from the source tree at run time.
-target_compile_definitions(engine_core PUBLIC ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}")
+# Where a program run from the build finds its files (core/Paths.cpp); a package has them beside the executable.
+set(ENGINE_DIRS
+    ENGINE_SHADER_DIR="${CMAKE_SOURCE_DIR}/slang"
+    ENGINE_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources"
+    ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
+    ENGINE_CACHE_DIR="${CMAKE_BINARY_DIR}/cache"
+    ENGINE_OBJECT_TEXTURE_DIR="${OBJECT_TEXTURE_DIR}")
+target_compile_definitions(engine_core PRIVATE ${ENGINE_DIRS})
 # Jolt's headers are only included by core/Physics.cpp, so they stay out of the public include path.
 target_link_libraries(engine_core PRIVATE Jolt)
 target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}" "${cgltf_SOURCE_DIR}"
@@ -257,12 +263,7 @@ target_include_directories(sdf_engine SYSTEM PRIVATE "${DLSS_DIR}/include" "${FF
 set(ENGINE_DEFINITIONS
     NOMINMAX
     WIN32_LEAN_AND_MEAN
-    UNICODE _UNICODE
-    ENGINE_SHADER_DIR="${CMAKE_SOURCE_DIR}/slang"
-    ENGINE_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources"
-    ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
-    ENGINE_CACHE_DIR="${CMAKE_BINARY_DIR}/cache"
-    ENGINE_OBJECT_TEXTURE_DIR="${OBJECT_TEXTURE_DIR}")
+    UNICODE _UNICODE)
 target_compile_definitions(sdf_engine PRIVATE ${ENGINE_DEFINITIONS})
 
 target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid windowscodecs "${slang_SOURCE_DIR}/lib/slang.lib"
@@ -280,11 +281,58 @@ function(add_example name)
     add_executable(${name} ${sources} "${CMAKE_SOURCE_DIR}/src/entry/AgilitySdk.cpp" "${CMAKE_SOURCE_DIR}/src/entry/TextureDir.cpp")
     target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/examples/${name}")
     target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION}
-        EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures" ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}")
+        EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures")
     target_link_libraries(${name} PRIVATE sdf_engine)
     add_example_textures(${name} ${texture_source})
     add_dependencies(${name} ${name}_textures object_textures)
+
+    # <name>_precompile runs the program with --precompile, which compiles its shaders into the shader cache
+    # (build/<preset>/cache/shaders) and bakes its sun and point light visibility (cache/sun_*.vis), so its next
+    # start reads both. It runs again when the program, the engine's
+    # shaders or any shape file changes; which shape files a program loads is up to its code, so all of them count.
+    set(stamp "${CMAKE_BINARY_DIR}/precompiled/${name}.stamp")
+    add_custom_command(OUTPUT "${stamp}"
+        COMMAND $<TARGET_FILE:${name}> --precompile --size 640x480
+        COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
+        DEPENDS ${name} ${ENGINE_SHADERS} ${SHAPE_FILES}
+        WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+        JOB_POOL gpu
+        COMMENT "Precompiling the shaders of ${name}"
+        VERBATIM)
+    add_custom_target(${name}_precompile DEPENDS "${stamp}")
+    add_dependencies(precompile ${name}_precompile)
+
+    # <name>_package: the program in a folder of its own, package/<name>, that runs on another machine
+    # (cmake/Package.cmake). Made afresh each time, with its shaders compiled and its scene baked in it.
+    add_custom_target(${name}_package
+        COMMAND ${CMAKE_COMMAND} -DNAME=${name} -DBIN_DIR=${CMAKE_RUNTIME_OUTPUT_DIRECTORY} -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+            -DASSET_DIR=${CMAKE_BINARY_DIR}/assets -DPACKAGE_DIR=${CMAKE_BINARY_DIR}/package/${name}
+            "-DRUNTIME_LIBS=${RUNTIME_LIBS}" -P "${CMAKE_SOURCE_DIR}/cmake/Package.cmake"
+        JOB_POOL gpu
+        COMMENT "Packaging ${name}"
+        VERBATIM)
+    add_dependencies(${name}_package ${name})
+    add_dependencies(packages ${name}_package)
 endfunction()
+
+# precompile: every example's shaders, one program at a time (each compiles on every core and holds a GPU device).
+set_property(GLOBAL APPEND PROPERTY JOB_POOLS gpu=1)
+file(GLOB_RECURSE SHAPE_FILES CONFIGURE_DEPENDS examples/*.slang content/*.slang)
+add_custom_target(precompile)
+
+# packages: every example's package. A package ships the MSVC runtime's DLLs, as the engine links it dynamically.
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+include(InstallRequiredSystemLibraries)
+set(runtime_libs ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS})
+if(NOT runtime_libs)
+    # Build Tools without the redistributable folder: the same DLLs as the installed runtime has them, which the
+    # program and the FSR DLL import.
+    foreach(dll msvcp140 vcruntime140 vcruntime140_1)
+        list(APPEND runtime_libs "$ENV{SystemRoot}/System32/${dll}.dll")
+    endforeach()
+endif()
+string(REPLACE ";" "|" RUNTIME_LIBS "${runtime_libs}")
+add_custom_target(packages)
 
 add_subdirectory(examples)
 
@@ -300,6 +348,6 @@ target_include_directories(sdf_engine_tests BEFORE PRIVATE "${AGILITY_SDK_DIR}/b
 target_include_directories(sdf_engine_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}")
 target_include_directories(sdf_engine_tests PRIVATE "${slang_SOURCE_DIR}/include" examples/hall)
 # Include the standard headers instead of doctest's forward declarations, which newer MSVC rejects (C5285).
-target_compile_definitions(sdf_engine_tests PRIVATE ${ENGINE_DEFINITIONS} DOCTEST_CONFIG_USE_STD_HEADERS AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION})
+target_compile_definitions(sdf_engine_tests PRIVATE ${ENGINE_DEFINITIONS} ${ENGINE_DIRS} DOCTEST_CONFIG_USE_STD_HEADERS AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION})
 target_link_libraries(sdf_engine_tests PRIVATE sdf_engine)
 add_test(NAME sdf_engine_tests COMMAND sdf_engine_tests)

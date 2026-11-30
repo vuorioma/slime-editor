@@ -14,7 +14,7 @@ namespace {
 
 // The mannequin, with each Bone of its Params bound to the Mixamo joint it follows. Slot 0 is the suit, slot 1 the skin.
 Object Mannequin(std::vector<uint32_t> materials) {
-    Object mannequin("Hero", Shape::Load(ENGINE_ROOT_DIR "/examples/rig/shapes/mannequin.slang"), std::move(materials));
+    Object mannequin("Hero", Shape::Load(ContentPath("examples/rig/shapes/mannequin.slang")), std::move(materials));
     auto bind = [&](const std::string& field, const std::string& joint) { mannequin.Bind(field, "mixamorig:" + joint); };
     bind("hips", "Hips");
     bind("spine", "Spine");
@@ -44,7 +44,7 @@ Object Mannequin(std::vector<uint32_t> materials) {
 int main(int argc, char** argv) {
     RigAsset asset;
     try {
-        asset = LoadRigGltf(ENGINE_ROOT_DIR "/examples/rig/Armature.glb");
+        asset = LoadRigGltf(ContentPath("examples/rig/Armature.glb"));
     } catch (const std::exception& error) {
         fprintf(stderr, "%s\n", error.what());
         return 1;

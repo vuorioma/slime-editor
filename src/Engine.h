@@ -5,6 +5,7 @@
 // Windows or D3D12 types. Dear ImGui is available too: the update function may draw UI with ImGui::.
 
 #include "core/MaterialBuilders.h"
+#include "core/Paths.h"
 #include "core/Primitives.h"
 #include "objects/Objects.h"
 #include "core/Camera.h"
@@ -57,5 +58,11 @@ using UpdateFunction = std::function<void(Frame&)>;
 // The command line can override the settings: --size 1920x1080, --vsync, --no-vsync, --debug (D3D12
 // debug layer), --camera x,y,z,yaw,pitch (degrees). For scripted measurements: --frames n,
 // --capture dir, --view, --skip, --upscaler off,dlss,fsr, --quality n, --jitter, --turn degrees, --normals
-// analytic|tetrahedral (how hit normals are taken).
+// analytic|tetrahedral (how hit normals are taken). --precompile loads the scene in a hidden window, compiles every
+// shader into the shader cache, bakes the sun and point light visibility into it and returns: the build runs it (the
+// <name>_precompile targets), so a run finds both ready.
+//
+// Run from a package (core/Paths.h), a program is a release run: shape files are not watched, and there is no
+// stats window and no debug view (--view is ignored). --dev gives a package the tools back; --release takes them
+// away in the build.
 int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& settings = {}, const UpdateFunction& update = {});

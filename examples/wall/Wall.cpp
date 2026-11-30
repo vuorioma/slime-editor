@@ -21,7 +21,7 @@ float TowerX(int i) { return (i - (kTowers - 1) * 0.5f) * kTowerSpacing; }
 
 // A shape of the wall, from shapes/<name>.slang beside this file, with values for its Params.
 ShapeWithParams Part(const char* name, ShapeParams params = {}) {
-    return {Shape::Load(std::string(ENGINE_ROOT_DIR "/examples/wall/shapes/") + name + ".slang"), std::move(params)};
+    return {Shape::Load(ContentPath(std::string("examples/wall/shapes/") + name + ".slang")), std::move(params)};
 }
 
 // The same clutter on every run: a linear congruential generator.

@@ -2,10 +2,13 @@
 // CMake). NGX loads nvngx_dlss.dll from the executable's folder.
 
 #include "Upscaler.h"
+#include "core/Paths.h"
 
 #include <nvsdk_ngx_helpers_d3d.h>
 
 #include <cstdio>
+#include <filesystem>
+#include <string>
 
 namespace {
 
@@ -93,8 +96,9 @@ std::unique_ptr<Upscaler> CreateDlssUpscaler(ID3D12Device* device, Uploader& upl
     // Without an application ID from NVIDIA (NGX rejects 0), a custom engine identifies itself by a
     // project GUID of its own. NGX writes its logs to the cache folder.
     const char* kProjectId = "6f0d3c1e-8b52-4c4e-9a3d-2e7b5f1c9a48";
+    std::wstring logDir = std::filesystem::path(CacheDir()).wstring();
     NVSDK_NGX_Result result =
-        NVSDK_NGX_D3D12_Init_with_ProjectID(kProjectId, NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", L"" ENGINE_CACHE_DIR, device);
+        NVSDK_NGX_D3D12_Init_with_ProjectID(kProjectId, NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", logDir.c_str(), device);
     if (NVSDK_NGX_FAILED(result)) {
         printf("DLSS: unavailable, NGX did not initialize (0x%08X)\n", (unsigned)result);
         return nullptr;

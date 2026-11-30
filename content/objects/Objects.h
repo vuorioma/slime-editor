@@ -8,6 +8,7 @@
 // A shape file anywhere can import an object's shape file by name, for its parts (import fluted_column;).
 
 #include "core/MaterialBuilders.h"
+#include "core/Paths.h"
 #include "core/Scene.h"
 
 #include <string>
@@ -16,7 +17,7 @@
 namespace Objects {
 
 // The shape in content/objects/<name>/<name>.slang, for the builders.
-inline Shape LoadShape(const std::string& name) { return Shape::Load(std::string(ENGINE_ROOT_DIR "/content/objects/") + name + "/" + name + ".slang"); }
+inline Shape LoadShape(const std::string& name) { return Shape::Load(ContentPath("content/objects/" + name + "/" + name + ".slang")); }
 
 // How bright the bulbs of the lamps glow: warm by default.
 constexpr float3 kWarmBulb = {4.0f, 3.4f, 2.4f};

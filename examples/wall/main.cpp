@@ -27,7 +27,7 @@ constexpr float kLift = 0.025f;
 // The knight of the object library rigged (examples/courtyard/shapes/walking_knight.slang), each Bone of its Params
 // bound to the Mixamo joint it follows, with the library knight's materials.
 Object WalkingKnight(std::vector<uint32_t> materials) {
-    Object knight("Knight", Shape::Load(ENGINE_ROOT_DIR "/examples/courtyard/shapes/walking_knight.slang"), std::move(materials));
+    Object knight("Knight", Shape::Load(ContentPath("examples/courtyard/shapes/walking_knight.slang")), std::move(materials));
     auto bind = [&](const std::string& field, const std::string& joint) { knight.Bind(field, "mixamorig:" + joint); };
     bind("hips", "Hips");
     bind("spine2", "Spine2");
@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
     // The walk clip and its skeleton, from the rig example.
     RigAsset asset;
     try {
-        asset = LoadRigGltf(ENGINE_ROOT_DIR "/examples/rig/Armature.glb");
+        asset = LoadRigGltf(ContentPath("examples/rig/Armature.glb"));
     } catch (const std::exception& error) {
         fprintf(stderr, "%s\n", error.what());
         return 1;

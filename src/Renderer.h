@@ -76,8 +76,9 @@ public:
     using LoadProgress = std::function<void(const std::string& step)>;
 
     // Once, after Init and before the first frame: the scene's shapes become part of the march shader.
-    // Also compiles the frame's shaders for them, which the first frame would otherwise wait for.
-    void LoadScene(const Scene& scene, const LoadProgress& progress = {});
+    // Also compiles the frame's shaders for them, which the first frame would otherwise wait for. With precompile,
+    // every shader the renderer may use is compiled first, all at once, filling the shader cache for later runs.
+    void LoadScene(const Scene& scene, const LoadProgress& progress = {}, bool precompile = false);
     // Draws and presents the loading screen (LoadingScreen.h), until LoadScene returns.
     void RenderLoadingScreen(const std::string& step);
     void Shutdown();
@@ -108,6 +109,8 @@ public:
     std::optional<Scene> FinishReload(std::string& error);
     // The update function changed the values of an Object's Params: they reach the next frame (SceneGpu::SetParams).
     void SetParams(uint32_t sceneObject, const Object& object) { m_scene.SetParams(sceneObject, object); }
+    // Whether the sun and point light visibility is still baking over the frames (SceneGpu::BakePending).
+    bool BakePending() const { return m_scene.BakePending(); }
 
     const std::vector<GpuProfiler::Timing>& GpuTimings() const { return m_profiler.Timings(); }
     // The last rendered frame's inputs for a temporal upscaler.
@@ -119,6 +122,7 @@ public:
     void CaptureNextFrame(std::string path) { m_capturePath = std::move(path); }
 
     bool vsync = false;
+    bool statsWindow = true;  // the ImGui window of GPU times, settings and debug views
     RenderSettings settings;
 
 private:

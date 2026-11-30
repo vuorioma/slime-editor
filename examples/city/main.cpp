@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
     scene.Add(street.At({0, -0.5f, 0}));
 
     // One lamp post, placed at a corner of every block, and the buildings' shape.
-    Shape buildingShape = Shape::Load(ENGINE_ROOT_DIR "/examples/city/shapes/building.slang");
+    Shape buildingShape = Shape::Load(ContentPath("examples/city/shapes/building.slang"));
     Object lamp = Objects::LampPost(scene);
 
     // Seeded, so the city is the same every run.

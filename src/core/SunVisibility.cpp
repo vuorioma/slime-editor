@@ -22,9 +22,10 @@ uint64_t Hash(const T& value, uint64_t hash) {
 
 }  // namespace
 
-SunVisibilityGrid SunVisibilityGridFor(const Aabb& bounds, float voxelSize) {
+SunVisibilityGrid SunVisibilityGridFor(const Aabb& bounds, float voxelSize, uint32_t bytesPerVoxel) {
     SunVisibilityGrid grid;
     grid.voxelSize = voxelSize;
+    grid.bytesPerVoxel = bytesPerVoxel;
     float3 pad = {voxelSize, voxelSize, voxelSize};
     grid.origin = bounds.min - pad;
     float3 extent = bounds.max - bounds.min + pad * 2.0f;
@@ -33,19 +34,19 @@ SunVisibilityGrid SunVisibilityGridFor(const Aabb& bounds, float voxelSize) {
     return grid;
 }
 
-SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, uint64_t maxBytes) {
-    SunVisibilityGrid grid = SunVisibilityGridFor(bounds, voxelSize);
+SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, uint64_t maxBytes, uint32_t bytesPerVoxel) {
+    SunVisibilityGrid grid = SunVisibilityGridFor(bounds, voxelSize, bytesPerVoxel);
     // The voxel count goes with the inverse cube of their size: grow it by the cube root of the
     // excess, then by a little more until the padded, rounded-up grid fits.
     while (grid.Bytes() > maxBytes) {
         double excess = (double)grid.Bytes() / maxBytes;
         voxelSize *= std::max(1.001f, (float)std::cbrt(excess));
-        grid = SunVisibilityGridFor(bounds, voxelSize);
+        grid = SunVisibilityGridFor(bounds, voxelSize, bytesPerVoxel);
     }
     // And no axis longer than a 3D texture may be: a long, flat scene reaches that before the budget.
     while (std::max({grid.size.x, grid.size.y, grid.size.z}) > kSunVisibilityMaxAxis) {
         voxelSize *= std::max(1.001f, (float)std::max({grid.size.x, grid.size.y, grid.size.z}) / kSunVisibilityMaxAxis);
-        grid = SunVisibilityGridFor(bounds, voxelSize);
+        grid = SunVisibilityGridFor(bounds, voxelSize, bytesPerVoxel);
     }
     return grid;
 }

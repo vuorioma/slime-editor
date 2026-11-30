@@ -24,28 +24,37 @@ static constexpr uint32_t kSunVisibilityVersion = 6;
 static constexpr float kSunVisibilityVoxelSize = 0.05f;
 // Bytes per voxel: sun visibility, then AO distance (kAoBakeBelow and kAoBakeAbove in Shared.h).
 static constexpr uint32_t kSunVisibilityChannels = 2;
-// The most a bake's sun and AO channels may take on the GPU (its cache file is a little smaller); larger scenes get
-// coarser voxels. The point light and tint channels are not counted, so that baking them leaves the sun's voxels as
-// fine as they were.
+// And of the point light channel and the tint channel, when baked.
+static constexpr uint32_t kSunLightChannels = 1;
 static constexpr uint32_t kSunTintChannels = 4;
+// The most a bake may take on the GPU, every channel it bakes counted (its cache file is a little smaller); larger
+// scenes get coarser voxels. So a scene that bakes point lights and tint has coarser voxels than one that bakes the sun
+// alone, over the same bounds.
 static constexpr uint64_t kSunVisibilityMaxBytes = 512ull << 20;
 // The most voxels along an axis: D3D12_REQ_TEXTURE3D_U_V_OR_W_DIMENSION.
 static constexpr uint32_t kSunVisibilityMaxAxis = 2048;
+
+// The bytes a voxel takes in every channel a bake has.
+constexpr uint32_t SunVisibilityBytesPerVoxel(bool lights, bool tint) {
+    return kSunVisibilityChannels + (lights ? kSunLightChannels : 0) + (tint ? kSunTintChannels : 0);
+}
 
 struct SunVisibilityGrid {
     float3 origin;  // world-space corner
     float voxelSize = 0.0f;
     uint3 size;     // voxels per axis
+    uint32_t bytesPerVoxel = kSunVisibilityChannels;  // over every channel (SunVisibilityBytesPerVoxel)
 
     uint64_t VoxelCount() const { return (uint64_t)size.x * size.y * size.z; }
-    uint64_t Bytes() const { return VoxelCount() * kSunVisibilityChannels; }
+    uint64_t Bytes() const { return VoxelCount() * bytesPerVoxel; }
 };
 
 // The grid around bounds with a voxel to spare on every side.
-SunVisibilityGrid SunVisibilityGridFor(const Aabb& bounds, float voxelSize);
-// The same with voxelSize, or with the finest larger voxels whose grid takes at most maxBytes and has at most
-// kSunVisibilityMaxAxis voxels along each axis.
-SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, uint64_t maxBytes);
+SunVisibilityGrid SunVisibilityGridFor(const Aabb& bounds, float voxelSize, uint32_t bytesPerVoxel = kSunVisibilityChannels);
+// The same with voxelSize, or with the finest larger voxels whose grid takes at most maxBytes, bytesPerVoxel a voxel,
+// and has at most kSunVisibilityMaxAxis voxels along each axis.
+SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, uint64_t maxBytes,
+                                          uint32_t bytesPerVoxel = kSunVisibilityChannels);
 
 // Identifies a bake: the static Objects (their shapes, by the text of the shape files and what they import, the
 // values of their Params and their world transforms), the sun direction, the point lights that cast shadows (where

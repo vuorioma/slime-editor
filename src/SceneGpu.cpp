@@ -689,24 +689,34 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
     };
     // Ambient occlusion reads the bake as well, so it is made without a sun too.
     if (m_staticObjectCount == 0) return;
-    // The GPU pads the texture beyond its voxels' bytes: aim the grid lower by as much until the
-    // allocation itself fits.
+    bool lights = BakesPointLights(scene);
+    bool tint = BakesTint(scene);
+    // Every channel the bake has counts against the budget. The GPU pads each texture beyond its voxels' bytes: aim
+    // the grid lower by as much until the allocations themselves fit.
     report("Sizing the sun visibility bake...");
+    std::vector<DXGI_FORMAT> formats = {DXGI_FORMAT_R8G8_UNORM};
+    if (lights) formats.push_back(DXGI_FORMAT_R8_UNORM);
+    if (tint) formats.push_back(DXGI_FORMAT_R8G8B8A8_UNORM);
     SunVisibilityGrid grid;
     for (uint64_t budget = kSunVisibilityMaxBytes;;) {
-        grid = SunVisibilityGridWithin(FiniteStaticBounds(), kSunVisibilityVoxelSize, budget);
-        D3D12_RESOURCE_DESC desc = {};
-        desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
-        desc.Width = grid.size.x;
-        desc.Height = grid.size.y;
-        desc.DepthOrArraySize = (UINT16)std::min(grid.size.z, 65535u);
-        desc.MipLevels = 1;
-        desc.Format = DXGI_FORMAT_R8G8_UNORM;
-        desc.SampleDesc.Count = 1;
-        desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-        uint64_t bytes = m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
-        // UINT64_MAX for a texture D3D12 cannot make at all: lowering the budget would not change that.
-        if (bytes == UINT64_MAX) Fatal("Sun visibility grid %ux%ux%u cannot be a 3D texture", grid.size.x, grid.size.y, grid.size.z);
+        grid = SunVisibilityGridWithin(FiniteStaticBounds(), kSunVisibilityVoxelSize, budget, SunVisibilityBytesPerVoxel(lights, tint));
+        uint64_t bytes = 0;
+        for (DXGI_FORMAT format : formats) {
+            D3D12_RESOURCE_DESC desc = {};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+            desc.Width = grid.size.x;
+            desc.Height = grid.size.y;
+            desc.DepthOrArraySize = (UINT16)std::min(grid.size.z, 65535u);
+            desc.MipLevels = 1;
+            desc.Format = format;
+            desc.SampleDesc.Count = 1;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            uint64_t textureBytes = m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
+            // UINT64_MAX for a texture D3D12 cannot make at all: lowering the budget would not change that.
+            if (textureBytes == UINT64_MAX)
+                Fatal("Sun visibility grid %ux%ux%u cannot be a 3D texture", grid.size.x, grid.size.y, grid.size.z);
+            bytes += textureBytes;
+        }
         if (bytes <= kSunVisibilityMaxBytes) break;
         budget = budget * kSunVisibilityMaxBytes / bytes - 1;
     }
@@ -720,8 +730,6 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
     snprintf(name, sizeof(name), "/sun_%016llx.vis", (unsigned long long)key);
     std::string path = cacheDir + name;
 
-    bool lights = BakesPointLights(scene);
-    bool tint = BakesTint(scene);
     SunVisibility visibility;
     std::string error;
     report("Reading baked sun visibility...");

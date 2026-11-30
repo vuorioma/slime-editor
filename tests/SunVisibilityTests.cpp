@@ -88,6 +88,22 @@ TEST_CASE("a sun visibility grid over its budget gets coarser voxels until it fi
     CHECK(coarse.origin.x + coarse.size.x * coarse.voxelSize >= bounds.max.x + coarse.voxelSize - 1e-4f);
 }
 
+TEST_CASE("a sun visibility grid counts the point light and tint channels against its budget") {
+    Aabb bounds = {{0, 0, 0}, {10, 4, 10}};
+    uint64_t budget = SunVisibilityGridFor(bounds, 0.1f).Bytes();
+    SunVisibilityGrid sunOnly = SunVisibilityGridWithin(bounds, 0.1f, budget);
+    CHECK(sunOnly.voxelSize == 0.1f);
+
+    uint32_t bytesPerVoxel = SunVisibilityBytesPerVoxel(true, true);
+    CHECK(bytesPerVoxel == kSunVisibilityChannels + kSunLightChannels + kSunTintChannels);
+    SunVisibilityGrid everything = SunVisibilityGridWithin(bounds, 0.1f, budget, bytesPerVoxel);
+    CHECK(everything.bytesPerVoxel == bytesPerVoxel);
+    CHECK(everything.Bytes() <= budget);
+    // 3.5 times the bytes a voxel: about the cube root of that coarser.
+    CHECK(everything.voxelSize > 0.15f);
+    CHECK(everything.voxelSize < 0.17f);
+}
+
 TEST_CASE("sun visibility files round-trip and reject other bakes") {
     SunVisibility visibility;
     visibility.grid = SunVisibilityGridFor({{0, 0, 0}, {1, 0.5f, 0.3f}}, 0.1f);

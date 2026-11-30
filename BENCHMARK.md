@@ -167,6 +167,29 @@ Seven views, the ones the example's keys 1–7 jump to, each with everything on,
 3. **Count the point-light and tint channels in the bake budget**, or cap the total. As it stands, a scene with glass
    and point lights takes 3.5× the intended memory, and a larger scene could run out of VRAM.
 
+### After the changes
+
+- **Tried and dropped: shading reflected hits from the bakes alone**, with no shadow ray and no distance taken for
+  the sun, the point lights or the ambient occlusion. It saved too little for what it cost (below): moving Objects
+  lost their shadows and occlusion in what a mirror shows, and mirrors are used sparingly. Not profiled first.
+- **Done: the bake budget counts every channel** (`SunVisibilityBytesPerVoxel`): 512 MB for the sun, AO, point
+  light and tint channels together. `lookdev`'s bake is now 891 x 80 x 891 voxels of about 8 cm (5 cm before): 429 MB
+  on the GPU read from the cache and 512 MB while baking (the bake's textures allow writes), against 1.78 GB. Its
+  baked shadows are that much coarser. It bakes in 4.9 s in a precompile run, against 13.1 s.
+
+What the dropped shading measured, reflections in GPU ms with analytic normals. Same build and bake, the two shadings
+run one after the other, twice over. The live runs varied by up to 3.6 ms between repeats; another program was using
+the GPU during some of them:
+
+| View | Live shading | Bakes only |
+|---|---|---|
+| 4 Mirror hall | 18.36, 14.80 | 13.63, 13.74 |
+| 6 Centerpiece over the pool | 19.85, 17.24 | 16.44, 15.88 |
+
+So shading the reflected hits was about 1–1.5 ms of the 14–20 ms against the less noisy live runs. The captures showed
+no visible difference. Most of csReflect's cost is marching the reflected ray through the BVHs, which is where a saving
+would have to come from: half-resolution reflections, or cone/tile acceleration for reflection rays.
+
 ## 3. Visual correctness
 
 Captures of every view and setting were looked at by eye, plus one extra close-up of the knight in the glass case

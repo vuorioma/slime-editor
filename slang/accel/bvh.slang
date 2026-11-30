@@ -2,7 +2,7 @@
 // src/core/Bvh.cpp. Node layout in GpuBvhNode (common/Shared.h). Passes, in order:
 //
 // The leaves are the first count Objects of the object table (the static ones), or the Objects of a list
-// (leavesIndex: the movable ones).
+// (leavesIndex: the dynamic ones).
 //
 // 1. csMortonCodes: a Morton code per Object box center. Padding up to a power of two sorts last.
 // 2. csSortStep: one step of a bitonic sort of (code, Object) pairs, dispatched once per step.

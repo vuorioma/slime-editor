@@ -1,8 +1,8 @@
 #pragma once
 
-// Collision: each Object with colliders (Object::colliders) becomes a static body in a Jolt physics world, made of
-// its boxes. The colliders are declared in C++ and have nothing to do with the Object's shape, which only the GPU
-// evaluates.
+// Collision: each Object with colliders (Object::colliders) becomes a body in a Jolt physics world, made of its
+// boxes: static, or kinematic for a kinematic Object (Object::kinematic), which follows the Object as it moves. The
+// colliders are declared in C++ and have nothing to do with the Object's shape, which only the GPU evaluates.
 
 #include "core/Scene.h"
 
@@ -11,7 +11,7 @@
 #include <optional>
 #include <vector>
 
-// The static bodies of a Scene's Objects with colliders.
+// The bodies of a Scene's Objects with colliders.
 class PhysicsWorld {
 public:
     explicit PhysicsWorld(const Scene& scene);
@@ -21,8 +21,12 @@ public:
 
     uint32_t BodyCount() const;
 
-    // Builds the static body of an Object again from its colliders as they are now, after they changed.
+    // Builds the body of an Object again from its colliders as they are now, after they changed, where the Object is.
     void RebuildBody(const Scene& scene, uint32_t object);
+
+    // Sets every kinematic Object's body moving toward where its Object is now, to arrive there at the end of the
+    // next Step of seconds. Bodies it meets on the way are pushed.
+    void MoveKinematicBodies(const Scene& scene, float seconds);
 
     // Distance along a ray to the first collision surface within maxDistance, or nothing when the ray
     // hits none. direction has unit length. The capsule ignoredBody, if given, is passed through.

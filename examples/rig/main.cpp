@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
 
     // Two Objects share the shape and the rig; each has its own place in the clip.
     Object hero = Mannequin({suit, skin});
-    hero.movable = true;
+    hero.dynamic = true;
     hero.rig = Rig{&asset, /*clip*/ 0};
     uint32_t first = scene.Add(hero.At({-0.8f, 0, 0}));
     uint32_t second = scene.Add(hero.At({0.8f, 0, 0}, -30));

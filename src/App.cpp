@@ -254,7 +254,7 @@ float LerpAngle(float from, float to, float t) { return from + std::remainder(to
 // and the body stays where it was. Source movement and the third person walk are ported from Player.cs.
 class Player {
 public:
-    // avatarObject is the movable Object of the scene that draws the body in third person.
+    // avatarObject is the dynamic Object of the scene that draws the body in third person.
     Player(uint32_t avatarObject, PhysicsWorld& physics, const Camera& camera, PlayerMode mode)
         : m_avatarObject(avatarObject), m_physics(physics),
           m_spawn(camera.position - float3{0, kEyeOffset, 0}),
@@ -475,11 +475,11 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         }
         renderer.RenderLoadingScreen(step);
     };
-    // The scene plus the player's avatar: a movable capsule, placed every frame.
+    // The scene plus the player's avatar: a dynamic capsule, placed every frame.
     Scene world = scene;
     uint32_t avatarMaterial = world.AddMaterial({.name = "Avatar", .baseColor = {0.9f, 0.45f, 0.15f}, .roughness = 0.5f});
     Object avatar("Avatar", Primitives::Capsule(kCapsuleRadius, 2 * (kCapsuleHalfHeight + kCapsuleRadius)), {avatarMaterial});
-    avatar.movable = true;
+    avatar.dynamic = true;
     uint32_t avatarObject = world.Add(avatar);
 
     showStep("Loading...");
@@ -511,10 +511,10 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     FreeFlyController controller;
     InputState previousInput;
     std::vector<uint32_t> rigged;  // the Objects posed every frame
-    std::vector<uint32_t> moving;  // and the other movable ones, placed every frame where update left them
+    std::vector<uint32_t> moving;  // and the other dynamic ones, placed every frame where update left them
     for (uint32_t i = 0; i < world.objects.size(); ++i) {
         const Object& object = world.objects[i];
-        if (!object.shape || !object.visible || !object.movable || i == avatarObject) continue;
+        if (!object.shape || !object.visible || !object.dynamic || i == avatarObject) continue;
         (object.rig ? rigged : moving).push_back(i);
     }
     uint32_t frameCount = 0;
@@ -636,8 +636,11 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         if (ImGui::GetIO().WantCaptureKeyboard) memset(input.keyDown, 0, sizeof(input.keyDown));
         player.Control(camera, input, previousInput, dt);
         if (player.Mode() == PlayerMode::FreeFly) controller.Update(camera, input, dt);
-        // The physics step and the placement of the camera and avatar, in every example.
-        physics.Step(std::min(dt, 1.0f / 20.0f));
+        // The physics step, with the kinematic Objects' bodies moving to where update left them, and the placement of
+        // the camera and avatar, in every example.
+        float step = std::min(dt, 1.0f / 20.0f);
+        physics.MoveKinematicBodies(world, step);
+        physics.Step(step);
         player.Follow(camera, renderer);
         bool closing = false;
         if (update) {
@@ -661,7 +664,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             appliedParams[i] = object.params;
             shapesScene.objects[i].params = object.params;
         }
-        // The movable Objects, where update left them; the rigged ones with each clip sampled at its time.
+        // The dynamic Objects, where update left them; the rigged ones with each clip sampled at its time.
         if (!rigged.empty() || !moving.empty()) {
             std::vector<Transform> transforms = world.WorldTransforms();
             for (uint32_t index : moving) renderer.PlaceObject(index, transforms[index]);

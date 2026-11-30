@@ -83,12 +83,14 @@ std::vector<std::string> Scene::Validate() const {
     for (size_t i = 0; i < objects.size(); ++i) {
         const Object& object = objects[i];
         if (object.parent >= (int32_t)i) problems.push_back(std::format("object {} ({}) has parent {} after it", i, object.name, object.parent));
-        if (!object.colliders.empty() && object.movable)
-            problems.push_back(std::format("object {} ({}) is movable and has colliders; only static collision is supported", i, object.name));
+        if (object.kinematic && !object.dynamic)
+            problems.push_back(std::format("object {} ({}) is kinematic but not dynamic", i, object.name));
+        if (!object.colliders.empty() && object.dynamic && !object.kinematic)
+            problems.push_back(std::format("object {} ({}) is dynamic and has colliders but is not kinematic", i, object.name));
         if (object.rig) {
             const Rig& rig = *object.rig;
             if (!object.shape) problems.push_back(std::format("object {} ({}) has a rig but no shape", i, object.name));
-            if (!object.movable) problems.push_back(std::format("object {} ({}) has a rig but is not movable", i, object.name));
+            if (!object.dynamic) problems.push_back(std::format("object {} ({}) has a rig but is not dynamic", i, object.name));
             if (!rig.asset) problems.push_back(std::format("object {} ({}) has a rig without an asset", i, object.name));
             else if (rig.clip >= rig.asset->clips.size())
                 problems.push_back(std::format("object {} ({}) plays missing clip {}", i, object.name, rig.clip));

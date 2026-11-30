@@ -23,11 +23,11 @@ Today a program reads its shape files from the source tree (`ENGINE_ROOT_DIR`), 
 
 ## 2. Things that move and collide
 
-Collision is static boxes (`Object::colliders`) plus the player's capsule; a movable Object cannot collide.
+Collision is boxes (`Object::colliders`) plus the player's capsule: a static body, or a kinematic one for a
+kinematic Object (`Object::kinematic`, moved by the game, pushes the player).
 
-1. **Dynamic and kinematic bodies.** A movable Object gets a Jolt body: kinematic (moved by the game, pushes the
-   player) or dynamic (simulated, its transform written back each step). `Scene::Validate` stops rejecting
-   movable + collision.
+1. **Simulated bodies.** A dynamic Object may also be simulated by Jolt (it falls, tumbles and is pushed), its
+   transform written back each step.
 2. **Collision shapes beyond boxes**: spheres, capsules, and convex hulls, still declared in C++.
 3. **Queries and events**: raycasts and shape casts against every body, with the Object hit; triggers (overlap
    volumes) and contact callbacks reaching the update function.
@@ -103,7 +103,7 @@ The engine is authored in Slang and C++; most of a game's time goes into content
 
 ## 8. Robustness
 
-1. **Lights that move**: today point lights are fixed (their shadows are baked). A light flagged movable is
+1. **Lights that move**: today point lights are fixed (their shadows are baked). A light flagged dynamic is
    traced live and left out of the bake.
 2. **Scene limits checked up front**: materials (256), physics bodies, list sizes and bake memory reported at load
    with what to change, instead of failing or slowing down silently.

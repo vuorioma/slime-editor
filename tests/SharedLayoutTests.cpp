@@ -70,14 +70,14 @@ TEST_CASE("FrameConstants scene members sit at their constant buffer offsets") {
     CHECK(offsetof(FrameConstants, sunVisibilityIndex) == 540);
     CHECK(offsetof(FrameConstants, sunShadowStrength) == 556);
     CHECK(offsetof(FrameConstants, staticObjectsIndex) == 560);
-    CHECK(offsetof(FrameConstants, movableObjectCount) == 572);
+    CHECK(offsetof(FrameConstants, dynamicObjectCount) == 572);
     CHECK(offsetof(FrameConstants, unjitteredViewProjection) == 576);
     CHECK(offsetof(FrameConstants, previousViewProjection) == 640);
     CHECK(offsetof(FrameConstants, jitter) == 704);
     CHECK(offsetof(FrameConstants, previousObjectsIndex) == 712);
     CHECK(offsetof(FrameConstants, lightVisibilityIndex) == 716);
     CHECK(offsetof(FrameConstants, shadowObjectsIndex) == 720);
-    CHECK(offsetof(FrameConstants, movableBvhNodesIndex) == 728);
+    CHECK(offsetof(FrameConstants, dynamicBvhNodesIndex) == 728);
     CHECK(offsetof(FrameConstants, shadowBvhNodesIndex) == 732);
 }
 

@@ -50,14 +50,14 @@ overlap little.
 
 ## Shadow shape (optional)
 
-A shape may also implement `IShadowShape`, so a movable Object of it casts its sun and point light shadows and ambient
+A shape may also implement `IShadowShape`, so a dynamic Object of it casts its sun and point light shadows and ambient
 occlusion with something cheaper than itself, usually a few capsules or boxes. See
 `examples/courtyard/shapes/walking_knight.slang`.
 - `shadowBounds(prm)`: a box around the shadow shape.
 - `shadow(p, prm)`: its distance, a plain `float` (exact or an underestimate).
 
 An Object does not shadow itself with it. Static Objects bake their shadows from their own shape, so it only matters
-for movable ones; leave it out otherwise.
+for dynamic ones; leave it out otherwise.
 
 ## The SDF API
 

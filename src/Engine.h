@@ -31,7 +31,7 @@ struct Frame {
     Camera& camera;  // the player sets it before update runs, so a change made here lasts until the next frame
     const InputState& input;
     const InputState& previousInput;
-    // The running scene. After update, the engine reads every movable Object again: where it is, and for a rigged
+    // The running scene. After update, the engine reads every dynamic Object again: where it is, and for a rigged
     // one its rig's clip and time, so update moves the Object by its transform and plays a clip by advancing its
     // time. It also reads the values of every shape's Params (Object::params), which show the next frame,
     // and every Object's colliders. Nothing else changed here reaches the frame: the materials and the static

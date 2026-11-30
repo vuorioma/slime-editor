@@ -88,13 +88,16 @@ struct Object {
     std::vector<uint32_t> materials;  // material ID per material slot of the shape
     uint32_t shapeIndex = 0;          // index into Scene::shapes, set by Scene::Add
     // The shape's bone parts follow this rig's clip: the Bone fields of its Params are bound to the rig's joints
-    // (Bind). Needs movable.
+    // (Bind). Needs dynamic.
     std::optional<Rig> rig;
-    // Moves at run time: left out of baked data (sun visibility), so its shadow is traced live.
-    bool movable = false;
-    // What the Object collides as: a static body in the physics world, made of these boxes (see core/Physics.h).
-    // They are declared here and not taken from the shape, so they follow the shape only where the program sets
-    // both. The update function may change them.
+    // Will probably move at run time: left out of baked data (sun visibility), so its shadow is traced live.
+    bool dynamic = false;
+    // Its colliders are a kinematic body in the physics world, which follows the Object wherever update moves it
+    // and pushes the player out of its way. Needs dynamic.
+    bool kinematic = false;
+    // What the Object collides as: a body in the physics world made of these boxes (see core/Physics.h), static
+    // unless the Object is kinematic. They are declared here and not taken from the shape, so they follow the shape
+    // only where the program sets both. The update function may change them.
     std::vector<Collider> colliders;
     // Drawn, and in the sun visibility bake. Off: left out of both, but it still collides.
     bool visible = true;

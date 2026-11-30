@@ -33,16 +33,16 @@ public:
     // Fills the environment and scene fields of the frame constants.
     void FillFrameConstants(FrameConstants& constants) const;
 
-    // Moves a movable Object of the scene to world, for the frame WriteMovedObjects records. Only movable Objects
+    // Moves a dynamic Object of the scene to world, for the frame WriteMovedObjects records. Only dynamic Objects
     // move.
     void PlaceObject(uint32_t sceneObject, const Transform& world);
-    // Takes a movable Object out of the frame: it moves far away and no longer counts toward the scene bounds.
+    // Takes a dynamic Object out of the frame: it moves far away and no longer counts toward the scene bounds.
     void HideObject(uint32_t sceneObject);
     // Places a rigged Object as PlaceObject does, with its bones in pose (SamplePose in core/Rig.h). Call it
     // every frame: the pose before becomes last frame's, which the motion vectors are taken from.
     void PoseObject(uint32_t sceneObject, const Transform& world, Pose pose);
     // After the shape files changed: takes their new layouts, every Object's shape entry and values, and the static
-    // Objects' new boxes, and with them the BVH's and the scene's. Movable Objects take theirs when next placed.
+    // Objects' new boxes, and with them the BVH's and the scene's. Dynamic Objects take theirs when next placed.
     // Where the layouts changed, the GPU must be done with the frames before.
     void UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts, PipelineCache& pipelines);
     // The values of an Object's Params changed: they reach the next frame. Throws ShapeError when they do not fit
@@ -58,19 +58,19 @@ public:
     // Params changed (BoundsStale). The GPU must be done with the frames before.
     void ComputeBounds(PipelineCache& pipelines);
     bool BoundsStale() const { return m_boundsStale; }
-    // The movable Objects', every frame: records the pass after WriteMovedObjects, so the frame's passes read boxes
+    // The dynamic Objects', every frame: records the pass after WriteMovedObjects, so the frame's passes read boxes
     // for where the Objects are and what their Params and bones are now. frameSlot is the frame's index among the
-    // frames in flight; once it has finished on the GPU, ReadMovableBounds takes its boxes for the CPU, which
+    // frames in flight; once it has finished on the GPU, ReadDynamicBounds takes its boxes for the CPU, which
     // places the Objects with them from then on.
-    void RecordMovableBounds(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler, uint32_t frameSlot);
-    void ReadMovableBounds(uint32_t frameSlot);
+    void RecordDynamicBounds(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler, uint32_t frameSlot);
+    void ReadDynamicBounds(uint32_t frameSlot);
     // The box around an Object in the world as the CPU has it: exact for a static Object, a little large and a
-    // few frames late for a movable one. Empty for an Object that is not drawn.
+    // few frames late for a dynamic one. Empty for an Object that is not drawn.
     Aabb WorldBounds(uint32_t sceneObject) const;
 
     // Records the Object BVH builds (slang/accel/bvh.slang): the static Objects' if they changed since the last one
-    // (the first frame always builds it), and the movable Objects' two every frame, over the boxes
-    // RecordMovableBounds gave them. The frame constants must be bound. Leaves the BVH nodes ready to read as a
+    // (the first frame always builds it), and the dynamic Objects' two every frame, over the boxes
+    // RecordDynamicBounds gave them. The frame constants must be bound. Leaves the BVH nodes ready to read as a
     // non-pixel shader resource.
     void BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler);
 
@@ -156,7 +156,7 @@ private:
 
     // The bounds pass: the object table as the pass writes it, each entry's box in its shape's space as the pass
     // gives it and as last read back, and the readbacks: one of every box for ComputeBounds, and per frame in
-    // flight one of the movable Objects' boxes.
+    // flight one of the dynamic Objects' boxes.
     void DispatchBounds(ID3D12GraphicsCommandList* cmd, ID3D12PipelineState* pipeline, uint32_t first, uint32_t count);
     void ReadLocalBounds(ID3D12Resource* readback, uint32_t first, uint32_t count);
     // The static Objects' boxes as the BVH has them, the scene's bounds and the Morton frame, from the object table.
@@ -168,14 +168,14 @@ private:
     uint32_t m_localBoundsUav = 0;
     ComPtr<ID3D12Resource> m_localBoundsReadback;
     std::vector<Aabb> m_localBounds;
-    struct MovableReadback {
+    struct DynamicReadback {
         ComPtr<ID3D12Resource> buffer;
         bool written = false;  // by a frame, and not read since
     };
-    std::vector<MovableReadback> m_movableReadback;
+    std::vector<DynamicReadback> m_dynamicReadback;
     bool m_boundsStale = false;
     std::vector<uint32_t> m_movedObjects;  // entries placed since the last WriteMovedObjects
-    // Per movable Object: whether it is placed in the frame, and where. The scene bounds grow to hold them.
+    // Per dynamic Object: whether it is placed in the frame, and where. The scene bounds grow to hold them.
     std::vector<bool> m_placed;
     std::vector<Aabb> m_placedBounds;
     uint32_t m_lightCount = 0;
@@ -211,8 +211,8 @@ private:
     BvhTree m_bvh;
     ComPtr<ID3D12Resource> m_bvhReadback;
     std::vector<Aabb> m_leafBounds;
-    // The movable Objects' BVHs, over the movable list and the shadow list.
-    BvhTree m_movableBvh;
+    // The dynamic Objects' BVHs, over the dynamic list and the shadow list.
+    BvhTree m_dynamicBvh;
     BvhTree m_shadowBvh;
     bool m_bvhDirty = true;
     bool m_validateBvh = false;
@@ -220,12 +220,12 @@ private:
 
     DescriptorHeap* m_samplerHeap = nullptr;
     ComPtr<ID3D12Resource> m_staticObjects;
-    ComPtr<ID3D12Resource> m_movableObjects;
+    ComPtr<ID3D12Resource> m_dynamicObjects;
     uint32_t m_staticObjectsSrv = 0;
-    uint32_t m_movableObjectsSrv = 0;
+    uint32_t m_dynamicObjectsSrv = 0;
     uint32_t m_staticObjectCount = 0;
-    uint32_t m_movableObjectCount = 0;
-    // What the movable Objects cast shadows and occlusion with (FrameConstants::shadowObjectsIndex).
+    uint32_t m_dynamicObjectCount = 0;
+    // What the dynamic Objects cast shadows and occlusion with (FrameConstants::shadowObjectsIndex).
     ComPtr<ID3D12Resource> m_shadowObjects;
     uint32_t m_shadowObjectsSrv = 0;
     uint32_t m_shadowObjectCount = 0;

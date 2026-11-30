@@ -69,11 +69,11 @@ public struct Knight : IShapeParts {
 - An Object takes one `GpuObject` per part: its transform, Params, pose and materials, and its `part` and the index
   of its `object`. `GpuObject` grows from 80 bytes to 96.
 - Everything that walks Objects walks entries: the bounds pass (`mapBounds(shape, part, pose)`), the BVH over the
-  static ones, the movable list, tile lists, ray lists, the sun visibility bake and its key.
+  static ones, the dynamic list, tile lists, ray lists, the sun visibility bake and its key.
 - The generated `mapDist`, `mapMaterial`, `mapGradient` and `mapBounds` take the part and pass it on. A shape
   without parts ignores it.
 - What is per Object stays per Object: the Object IDs view and anything that reports a hit's Object use `object`;
-  colliders, `params` and `movable` are the Object's.
+  colliders, `params` and `dynamic` are the Object's.
 - Motion vectors read last frame's entry, as they read last frame's Object now: entries keep their order between
   frames.
 
@@ -113,9 +113,9 @@ public struct Knight : IShapeParts {
 
 ## Risks
 
-- **Movable entries are scanned, not culled by a BVH.** Two 22-part mannequins are 44 entries in the movable list,
+- **Dynamic entries are scanned, not culled by a BVH.** Two 22-part mannequins are 44 entries in the dynamic list,
   which shadow ray lists, AO and overflowing tiles walk linearly. Tile lists still filter primary rays. If it
-  shows, the movable entries get a BVH of their own, rebuilt each frame.
+  shows, the dynamic entries get a BVH of their own, rebuilt each frame.
 - **Shadow ray lists hold 16 entries** (`kRayListMax`). Two walking knights are 26, so a shadow ray that passes
   both searches every Object at each step, as it did before ray lists. Correct, but slower where it happens.
 - **Tile lists hold 63 entries.** A tile that sees more falls back to the BVH. A scene of 50 Objects at 10 parts

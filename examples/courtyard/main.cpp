@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
     // Knights spaced evenly round the walk, out of step with each other.
     constexpr int kKnights = 10;
     Object knight = WalkingKnight(Objects::Knight(scene).materials);
-    knight.movable = true;
+    knight.dynamic = true;
     knight.rig = Rig{&asset, /*clip*/ 0};
     constexpr float kPi = 3.14159265f;
     float duration = asset.clips[0].duration;

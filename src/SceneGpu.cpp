@@ -38,7 +38,7 @@ constexpr D3D12_RESOURCE_STATES kSunVisibilityReadState = D3D12_RESOURCE_STATE_N
 // The box around a shape's local box placed by world: scaled, then turned, then moved.
 Aabb WorldBox(const Aabb& local, const Transform& world) { return local.Scale(world.scale).Rotate(world.rotation).Translate(world.position); }
 
-// The CPU learns a movable Object's local box a few frames after the GPU does, so the box it works with is grown
+// The CPU learns a dynamic Object's local box a few frames after the GPU does, so the box it works with is grown
 // by this much of its size, plus a little, for what the shape may have grown since.
 constexpr float kLateBoundsGrowth = 0.1f;
 constexpr float kLateBoundsMargin = 0.05f;
@@ -99,20 +99,20 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
 
     // Objects with shapes, then lights.
     // Where each Object's entries go, one per part of its shape, one after the other: the static ones first, then the
-    // movable ones, as built below. A movable Object whose shape has a shadow shape has its shadow entry after its parts.
+    // dynamic ones, as built below. A dynamic Object whose shape has a shadow shape has its shadow entry after its parts.
     auto drawn = [](const Object& object) { return object.shape && object.visible; };
-    auto hasShadowEntry = [&](const Object& object) { return object.movable && m_layouts[object.shapeIndex].shadow; };
+    auto hasShadowEntry = [&](const Object& object) { return object.dynamic && m_layouts[object.shapeIndex].shadow; };
     uint32_t staticCount = 0;
     for (const Object& object : scene.objects)
-        if (drawn(object) && !object.movable) staticCount += m_layouts[object.shapeIndex].PartCount();
+        if (drawn(object) && !object.dynamic) staticCount += m_layouts[object.shapeIndex].PartCount();
     m_gpuIndex.assign(scene.objects.size(), kInvalidIndex);
     m_partCount.assign(scene.objects.size(), 0);
-    uint32_t nextStatic = 0, nextMovable = staticCount;
+    uint32_t nextStatic = 0, nextDynamic = staticCount;
     m_drawnObjectCount = 0;
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         if (!drawn(object)) continue;
-        uint32_t& next = object.movable ? nextMovable : nextStatic;
+        uint32_t& next = object.dynamic ? nextDynamic : nextStatic;
         m_gpuIndex[i] = next;
         m_partCount[i] = m_layouts[object.shapeIndex].PartCount() + (hasShadowEntry(object) ? 1 : 0);
         next += m_partCount[i];
@@ -120,12 +120,12 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     }
 
     std::vector<Transform> world = scene.WorldTransforms();
-    std::vector<GpuObject> staticGpu, movableGpu;  // the BVH holds the static ones; the movable ones are listed
+    std::vector<GpuObject> staticGpu, dynamicGpu;  // the BVH holds the static ones; the dynamic ones are listed
     std::vector<uint32_t> objectMaterials;
     std::vector<GpuLight> lights;
     std::vector<GpuBoneMatrix> poses;
     m_rigIndex.assign(scene.objects.size(), kInvalidIndex);
-    m_world.assign(nextMovable, Transform{});
+    m_world.assign(nextDynamic, Transform{});
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         const Transform& transform = world[i];
@@ -158,7 +158,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             for (uint32_t part = 0; part < m_partCount[i]; ++part) {
                 gpu.part = part < parts ? part : kShadowPart;
                 m_world[m_gpuIndex[i] + part] = transform;
-                (object.movable ? movableGpu : staticGpu).push_back(gpu);
+                (object.dynamic ? dynamicGpu : staticGpu).push_back(gpu);
             }
         }
     }
@@ -175,19 +175,19 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             lights.push_back(gpu);
         }
     }
-    // Static Objects first: the BVH covers the first m_bvhCount, and the movable ones follow them.
+    // Static Objects first: the BVH covers the first m_bvhCount, and the dynamic ones follow them.
     std::vector<GpuObject> objects = staticGpu;
-    objects.insert(objects.end(), movableGpu.begin(), movableGpu.end());
+    objects.insert(objects.end(), dynamicGpu.begin(), dynamicGpu.end());
     m_bvhCount = (uint32_t)staticGpu.size();
     m_objectCount = (uint32_t)objects.size();
-    // Shadow entries are only for shadows and occlusion: what the movable Objects cast them with is each one's shadow
+    // Shadow entries are only for shadows and occlusion: what the dynamic Objects cast them with is each one's shadow
     // entry when it has one, else its parts.
-    std::vector<uint32_t> staticObjects, movableObjects, shadowObjects;
+    std::vector<uint32_t> staticObjects, dynamicObjects, shadowObjects;
     for (uint32_t i = 0; i < m_bvhCount; ++i) staticObjects.push_back(i);
     for (uint32_t i = m_bvhCount; i < m_objectCount; ++i)
-        if (objects[i].part != kShadowPart) movableObjects.push_back(i);
+        if (objects[i].part != kShadowPart) dynamicObjects.push_back(i);
     for (size_t i = 0; i < scene.objects.size(); ++i) {
-        if (m_gpuIndex[i] == kInvalidIndex || !scene.objects[i].movable) continue;
+        if (m_gpuIndex[i] == kInvalidIndex || !scene.objects[i].dynamic) continue;
         uint32_t first = m_gpuIndex[i], end = first + m_partCount[i];
         if (hasShadowEntry(scene.objects[i])) first = end - 1;
         for (uint32_t index = first; index < end; ++index) shadowObjects.push_back(index);
@@ -199,8 +199,8 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
         Fatal("Invalid scene: %s", error.what());
     }
     objects = m_objectsCpu;
-    m_placed.assign(movableGpu.size(), false);
-    m_placedBounds.assign(movableGpu.size(), Aabb{});
+    m_placed.assign(dynamicGpu.size(), false);
+    m_placedBounds.assign(dynamicGpu.size(), Aabb{});
     m_lightCount = (uint32_t)lights.size();
 
     m_objectsSrv = CreateStructuredBuffer(objects, m_objects, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
@@ -215,10 +215,10 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_posesSrv = CreateStructuredBuffer(poses, m_poses);
     m_paramsSrv = CreateStructuredBuffer(m_paramsCpu, m_params);
     m_staticObjectsSrv = CreateStructuredBuffer(staticObjects, m_staticObjects);
-    m_movableObjectsSrv = CreateStructuredBuffer(movableObjects, m_movableObjects);
+    m_dynamicObjectsSrv = CreateStructuredBuffer(dynamicObjects, m_dynamicObjects);
     m_shadowObjectsSrv = CreateStructuredBuffer(shadowObjects, m_shadowObjects);
     m_staticObjectCount = (uint32_t)staticObjects.size();
-    m_movableObjectCount = (uint32_t)movableObjects.size();
+    m_dynamicObjectCount = (uint32_t)dynamicObjects.size();
     m_shadowObjectCount = (uint32_t)shadowObjects.size();
     report("Measuring the shapes...");
     ComputeBounds(pipelines);
@@ -231,7 +231,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
 
 void SceneGpu::PlaceObject(uint32_t sceneObject, const Transform& world) {
     uint32_t first = sceneObject < m_gpuIndex.size() ? m_gpuIndex[sceneObject] : kInvalidIndex;
-    if (first == kInvalidIndex || first < m_bvhCount) throw std::invalid_argument("only a movable Object with a shape can be placed");
+    if (first == kInvalidIndex || first < m_bvhCount) throw std::invalid_argument("only a dynamic Object with a shape can be placed");
     for (uint32_t index = first; index < first + m_partCount[sceneObject]; ++index) {
         GpuObject& gpu = m_objectsCpu[index];
         gpu.position = world.position;
@@ -317,7 +317,7 @@ void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
     if (packed.empty()) return;
     std::copy(packed.begin(), packed.end(), m_paramsCpu.begin() + m_paramsOffset[sceneObject]);
     m_paramsChanged = true;
-    // A static Object's box, and the BVH with it, follow before the next frame. A movable one's is measured every frame.
+    // A static Object's box, and the BVH with it, follow before the next frame. A dynamic one's is measured every frame.
     uint32_t index = m_gpuIndex[sceneObject];
     if (index != kInvalidIndex && index < m_bvhCount) m_boundsStale = true;
 }
@@ -394,7 +394,7 @@ void SceneGpu::ComputeBounds(PipelineCache& pipelines) {
         });
         ReadLocalBounds(m_localBoundsReadback.Get(), 0, m_objectCount);
 
-        // The static Objects' boxes in the world are the CPU's: the BVH is checked against them. A movable Object's
+        // The static Objects' boxes in the world are the CPU's: the BVH is checked against them. A dynamic Object's
         // is the GPU's every frame, and this one serves until then.
         for (uint32_t i = 0; i < m_objectCount; ++i) {
             Aabb box = WorldBox(m_localBounds[i], m_world[i]);
@@ -410,26 +410,26 @@ void SceneGpu::ComputeBounds(PipelineCache& pipelines) {
     RebuildStaticBounds();
 }
 
-void SceneGpu::RecordMovableBounds(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler, uint32_t frameSlot) {
-    uint32_t movable = m_objectCount - m_bvhCount;
-    if (movable == 0) return;
+void SceneGpu::RecordDynamicBounds(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler, uint32_t frameSlot) {
+    uint32_t dynamic = m_objectCount - m_bvhCount;
+    if (dynamic == 0) return;
     GpuScope scope(profiler, cmd, "Bounds");
-    DispatchBounds(cmd, pipelines.Compute("accel/bounds", "csMain"), m_bvhCount, movable);
+    DispatchBounds(cmd, pipelines.Compute("accel/bounds", "csMain"), m_bvhCount, dynamic);
 
-    // Copied back for the CPU, which reads it once this frame is done on the GPU (ReadMovableBounds).
-    if (frameSlot >= m_movableReadback.size()) m_movableReadback.resize(frameSlot + 1);
-    MovableReadback& readback = m_movableReadback[frameSlot];
-    if (!readback.buffer) readback.buffer = CreateBuffer(m_device, (uint64_t)movable * sizeof(GpuLocalBounds), D3D12_HEAP_TYPE_READBACK);
+    // Copied back for the CPU, which reads it once this frame is done on the GPU (ReadDynamicBounds).
+    if (frameSlot >= m_dynamicReadback.size()) m_dynamicReadback.resize(frameSlot + 1);
+    DynamicReadback& readback = m_dynamicReadback[frameSlot];
+    if (!readback.buffer) readback.buffer = CreateBuffer(m_device, (uint64_t)dynamic * sizeof(GpuLocalBounds), D3D12_HEAP_TYPE_READBACK);
     cmd->CopyBufferRegion(readback.buffer.Get(), 0, m_localBoundsBuffer.Get(), (uint64_t)m_bvhCount * sizeof(GpuLocalBounds),
-                          (uint64_t)movable * sizeof(GpuLocalBounds));
+                          (uint64_t)dynamic * sizeof(GpuLocalBounds));
     readback.written = true;
     Barriers().Transition(m_localBoundsBuffer.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON).Flush(cmd);
 }
 
-void SceneGpu::ReadMovableBounds(uint32_t frameSlot) {
-    if (frameSlot >= m_movableReadback.size() || !m_movableReadback[frameSlot].written) return;
-    m_movableReadback[frameSlot].written = false;
-    ReadLocalBounds(m_movableReadback[frameSlot].buffer.Get(), m_bvhCount, m_objectCount - m_bvhCount);
+void SceneGpu::ReadDynamicBounds(uint32_t frameSlot) {
+    if (frameSlot >= m_dynamicReadback.size() || !m_dynamicReadback[frameSlot].written) return;
+    m_dynamicReadback[frameSlot].written = false;
+    ReadLocalBounds(m_dynamicReadback[frameSlot].buffer.Get(), m_bvhCount, m_objectCount - m_bvhCount);
 }
 
 Aabb SceneGpu::WorldBounds(uint32_t sceneObject) const {
@@ -526,7 +526,7 @@ void SceneGpu::CreateBvhBuffers() {
     m_bvh.build.centerScale = frame.scale;
     if (m_validateBvh) m_bvhReadback = CreateBuffer(m_device, (uint64_t)(std::max(2 * m_bvhCount, 2u) - 1) * sizeof(GpuBvhNode), D3D12_HEAP_TYPE_READBACK);
 
-    CreateBvhTree(m_movableBvh, m_movableObjectCount, m_movableObjectsSrv);
+    CreateBvhTree(m_dynamicBvh, m_dynamicObjectCount, m_dynamicObjectsSrv);
     CreateBvhTree(m_shadowBvh, m_shadowObjectCount, m_shadowObjectsSrv);
 }
 
@@ -576,16 +576,16 @@ void SceneGpu::BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines
         }
     }
     m_bvhDirty = false;
-    if (m_movableObjectCount == 0) return;
+    if (m_dynamicObjectCount == 0) return;
 
-    // The movable Objects' trees, over this frame's boxes. Their Morton codes quantize within the box around where
+    // The dynamic Objects' trees, over this frame's boxes. Their Morton codes quantize within the box around where
     // the CPU last had the placed ones: a few frames late, which only makes the tree a little less tight.
-    GpuScope scope(profiler, cmd, "Movable BVH build");
+    GpuScope scope(profiler, cmd, "Dynamic BVH build");
     std::vector<Aabb> placed;
     for (size_t i = 0; i < m_placed.size(); ++i)
         if (m_placed[i]) placed.push_back(m_placedBounds[i]);
     MortonFrame frame = MortonFrameOf(placed.empty() ? m_placedBounds : placed);
-    for (BvhTree* tree : {&m_movableBvh, &m_shadowBvh}) {
+    for (BvhTree* tree : {&m_dynamicBvh, &m_shadowBvh}) {
         if (tree->build.count == 0) continue;
         tree->build.centerMin = frame.min;
         tree->build.centerScale = frame.scale;
@@ -859,21 +859,21 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.materialsIndex = m_materialsSrv;
     constants.lightsIndex = m_lightsSrv;
     constants.bvhNodesIndex = m_bvh.nodesSrv;
-    constants.movableBvhNodesIndex = m_movableBvh.nodesSrv;
+    constants.dynamicBvhNodesIndex = m_dynamicBvh.nodesSrv;
     constants.shadowBvhNodesIndex = m_shadowBvh.nodesSrv;
     constants.posesIndex = m_posesSrv;
     constants.paramsIndex = m_paramsSrv;
     constants.staticObjectsIndex = m_staticObjectsSrv;
     constants.staticObjectCount = m_staticObjectCount;
-    constants.movableObjectsIndex = m_movableObjectsSrv;
-    constants.movableObjectCount = m_movableObjectCount;
+    constants.dynamicObjectsIndex = m_dynamicObjectsSrv;
+    constants.dynamicObjectCount = m_dynamicObjectCount;
     constants.shadowObjectsIndex = m_shadowObjectsSrv;
     constants.shadowObjectCount = m_shadowObjectCount;
     constants.sunVisibilityIndex = m_sunVisibilitySrv;
     constants.lightVisibilityIndex = m_lightVisibilitySrv;
     constants.sunVisibilityOrigin = m_sunVisibilityOrigin;
     constants.sunVisibilityScale = m_sunVisibilityScale;
-    // The static scene plus the movable Objects placed this frame: rays are only marched inside these bounds.
+    // The static scene plus the dynamic Objects placed this frame: rays are only marched inside these bounds.
     Aabb bounds = m_bounds;
     for (size_t i = 0; i < m_placed.size(); ++i)
         if (m_placed[i]) bounds = bounds.Union(m_placedBounds[i]);

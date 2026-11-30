@@ -5,7 +5,8 @@ sky and fog (`Environment`).
 
 **Object**: a shape placed in the world: its transform (under an optional parent Object), values for the shape's
 Params, and a material ID per material slot of the shape. Copies made with `At` share the shape. An Object may also
-be movable, follow a rig, or collide as boxes (`colliders`); one without a shape only collides.
+be dynamic (it will probably move, so it is left out of the bakes), follow a rig, or collide as boxes (`colliders`):
+a static body, or a kinematic one that follows the Object for a kinematic Object. One without a shape only collides.
 
 **Shape**: a signed distance function: a built-in primitive (`Primitives::`) or a `.slang` file whose struct
 implements `IShape` (`bounds`, `eval`) or `IShapeParts`. It says what is where and which material slot paints it,

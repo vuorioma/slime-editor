@@ -25,10 +25,10 @@ int main(int argc, char** argv) {
     scene.Add(ring);
 
     // Ready-made Objects from the library in content/objects, which bring their shapes and materials.
-    // The blob is a stone sphere melted into a red rounded box. Movable, as update changes its shape every frame
+    // The blob is a stone sphere melted into a red rounded box. Dynamic, as update changes its shape every frame
     // (see below).
     Object blob = Objects::Blob(scene, 0.6f, 0.2f);
-    blob.movable = true;
+    blob.dynamic = true;
     uint32_t blobObject = scene.Add(blob.At({-1.5f, 0, 0}));
 
     scene.Add(Objects::FlutedColumn(scene, 0.3f, 3).At({0, 0, -2.5f}));

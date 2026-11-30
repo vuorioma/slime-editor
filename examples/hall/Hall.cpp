@@ -23,13 +23,19 @@ Scene BuildHall() {
     // Outer walls, 3.25 m tall.
     Object wallX("Wall", Primitives::Box(24.6f, 3.25f, 0.3f), {plaster});
     Object wallZ("Wall", Primitives::Box(0.3f, 3.25f, 24), {plaster});
+    wallX.colliders = {Collider::Box({24.6f, 3.25f, 0.3f})};
+    wallZ.colliders = {Collider::Box({0.3f, 3.25f, 24})};
     scene.Add(wallX.At({0, 1.625f, -12.15f}));
     scene.Add(wallX.At({0, 1.625f, 12.15f}));
     scene.Add(wallZ.At({-12.15f, 1.625f, 0}));
     scene.Add(wallZ.At({12.15f, 1.625f, 0}));
 
-    // The partition: one wall with a 3 m wide, 2.5 m tall doorway carved out at z = 0.
-    scene.Add(Objects::WallWithDoorway(scene, 24, 3.25f, 0.3f, 3, 2.5f));
+    // The partition: one wall with a 3 m wide, 2.5 m tall doorway carved out at z = 0. It collides as the wall on
+    // either side of the doorway and the lintel above it.
+    Object partition = Objects::WallWithDoorway(scene, 24, 3.25f, 0.3f, 3, 2.5f);
+    partition.colliders = {Collider::Box({0.3f, 3.25f, 10.5f}, {0, 1.625f, -6.75f}), Collider::Box({0.3f, 3.25f, 10.5f}, {0, 1.625f, 6.75f}),
+                           Collider::Box({0.3f, 0.75f, 3}, {0, 2.875f, 0})};
+    scene.Add(partition);
 
     // Roof beams resting on the walls.
     Object beam("Beam", Primitives::Box(24, 0.25f, 0.24f, 0.01f), {beamWood});
@@ -45,18 +51,28 @@ Scene BuildHall() {
     };
     for (const auto& [platform, pos] : platforms) scene.Add(platform.At(pos));
 
+    // The loose things (crates, barrels, the balls on the tables) are kinematic: a game may move them, and their
+    // colliders follow.
+    auto loose = [](Object object, std::vector<Collider> colliders) {
+        object.dynamic = true;
+        object.kinematic = true;
+        object.colliders = std::move(colliders);
+        return object;
+    };
+
     // Statue on a pedestal; crates and barrels by the east wall, some of darker wood.
     Object pedestal("Pedestal", Primitives::Box(0.8f, 0.8f, 0.8f, 0.02f), {concrete});
     Object statue("Statue", Primitives::Sphere(0.45f), {marble});
     scene.Add(pedestal.At({5.5f, 0.4f, 1.5f}));
     scene.Add(statue.At({5.5f, 1.25f, 1.5f}));
-    Object crate = Objects::Crate(scene);
-    Object darkCrate = Objects::Crate(scene, 0.7f, 0.88f);
+    Object crate = loose(Objects::Crate(scene), {Collider::Box({0.7f, 0.7f, 0.7f})});
+    Object darkCrate = loose(Objects::Crate(scene, 0.7f, 0.88f), {Collider::Box({0.7f, 0.7f, 0.7f})});
+    std::vector<Collider> barrelColliders = {Collider::Box({0.78f, 0.9f, 0.78f}, {0, 0.45f, 0})};
     scene.Add(crate.At({11, 0.35f, 3}));
     scene.Add(darkCrate.At({10.15f, 0.35f, 2.55f}, 20));
     scene.Add(crate.At({10.9f, 1.05f, 3.1f}, -8));
-    scene.Add(Objects::Barrel(scene, 0.88f).At({11.2f, 0, 4.4f}));
-    scene.Add(Objects::Barrel(scene).At({10.4f, 0, 5}));
+    scene.Add(loose(Objects::Barrel(scene, 0.88f), barrelColliders).At({11.2f, 0, 4.4f}));
+    scene.Add(loose(Objects::Barrel(scene), barrelColliders).At({10.4f, 0, 5}));
 
     // Fluted columns under the outer beams, east of the partition.
     Object column = Objects::FlutedColumn(scene, 0.3f, 3);
@@ -65,7 +81,7 @@ Scene BuildHall() {
     // West hall: two dining sets, each a table with a chair on every side and a lamp above.
     Object table = Objects::DiningTable(scene);
     Object chair = Objects::Chair(scene);
-    Object ball("Ball", Primitives::Sphere(0.08f), {redPaint});
+    Object ball = loose(Object("Ball", Primitives::Sphere(0.08f), {redPaint}), {Collider::Box({0.16f, 0.16f, 0.16f})});
     Object hangingLamp = Objects::HangingLamp(scene, 0.75f);
     for (float z : {-6.0f, 6.0f}) {
         float3 center = {-5, 0, z};

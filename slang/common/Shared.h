@@ -52,7 +52,7 @@ struct FrameConstants {
     float3 sunColor;      // zero when the scene has no sun
     float pixelSpreadAngle;  // radians covered by one pixel, for texture filtering
     uint lightCount;
-    uint objectCount;  // Objects in the BVH: the static ones, first in objectsIndex; movable ones follow them
+    uint objectCount;  // Objects in the BVH: the static ones, first in objectsIndex; dynamic ones follow them
     uint objectsIndex;  // StructuredBuffer<GpuObject>
     uint skyIndex;      // Texture2D<float4>, equirectangular sky radiance with mips (core/SkyMap.h)
     float4 skyIrradiance[9];  // diffuse sky light as spherical harmonics (SkyIrradiance), rgb
@@ -73,11 +73,11 @@ struct FrameConstants {
     uint sunVisibilityIndex;  // Texture3D<float2>: sun visibility, AO distance; kInvalidIndex when there is none
     float3 sunVisibilityScale;
     float sunShadowStrength;  // 0 the sun casts no shadows, 1 full shadows
-    // Static Objects (in the bake) and movable ones (traced live), as StructuredBuffer<uint> of Object indices.
+    // Static Objects (in the bake) and dynamic ones (traced live), as StructuredBuffer<uint> of Object indices.
     uint staticObjectsIndex;
     uint staticObjectCount;
-    uint movableObjectsIndex;
-    uint movableObjectCount;
+    uint dynamicObjectsIndex;
+    uint dynamicObjectCount;
 
     // Temporal upscaler inputs. viewProjection above includes the jitter; motion vectors use these.
     float4x4 unjitteredViewProjection;
@@ -88,13 +88,13 @@ struct FrameConstants {
     // Objects (core/SunVisibility.h); kInvalidIndex when there is none.
     uint lightVisibilityIndex;
 
-    // What the movable Objects cast shadows and occlusion with, as StructuredBuffer<uint> of Object indices: the
+    // What the dynamic Objects cast shadows and occlusion with, as StructuredBuffer<uint> of Object indices: the
     // shadow entry of each one whose shape has a shadow shape, and the parts of each other one.
     uint shadowObjectsIndex;
     uint shadowObjectCount;
-    // BVHs over the movable lists, rebuilt every frame: StructuredBuffer<GpuBvhNode> over movableObjectCount leaves
-    // (the movable Objects' entries) and over shadowObjectCount leaves (the shadow list's).
-    uint movableBvhNodesIndex;
+    // BVHs over the dynamic lists, rebuilt every frame: StructuredBuffer<GpuBvhNode> over dynamicObjectCount leaves
+    // (the dynamic Objects' entries) and over shadowObjectCount leaves (the shadow list's).
+    uint dynamicBvhNodesIndex;
     uint shadowBvhNodesIndex;
 };
 SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 20 * 16);
@@ -118,7 +118,7 @@ struct GpuObject {
     uint materialCount;  // the slots the Object gives a material: a slot past them shows the last
     // An Object of a shape in parts has an entry per part, one after the other, each with the part's box and the
     // rest of the Object's. object is the Object's first entry, the same for all its parts: what the Object IDs view
-    // colors by. A movable Object whose shape has a shadow shape has one more entry after its parts, with part
+    // colors by. A dynamic Object whose shape has a shadow shape has one more entry after its parts, with part
     // kShadowPart: its shadow shape, which only shadows and occlusion see.
     uint part;
     uint object;
@@ -186,7 +186,7 @@ SHARED_CHECK_SIZE(BoundsConstants, 32);
 // An Object BVH (TLAS): count - 1 internal nodes, then count leaves. Node 0 is the root (a leaf when there is one
 // Object). An internal node's left and right are node indices; a leaf's left is its Object (its entry in the object
 // table) and its right is kInvalidIndex. The static Objects' (bvhNodesIndex, objectCount leaves) is rebuilt when they
-// change; the movable Objects' two (movableBvhNodesIndex, shadowBvhNodesIndex) every frame.
+// change; the dynamic Objects' two (dynamicBvhNodesIndex, shadowBvhNodesIndex) every frame.
 struct GpuBvhNode {
     float3 min;
     uint left;
@@ -272,7 +272,7 @@ static const uint kSkipSunShadow = 1;
 static const uint kSkipPointLights = 2;
 static const uint kSkipAmbientOcclusion = 4;
 static const uint kSkipBakedSun = 32;  // the sun shadow is traced live all the way
-static const uint kSkipRayLists = 64;  // shadow rays search the BVH (or the static or movable list) every step
+static const uint kSkipRayLists = 64;  // shadow rays search the BVH (or the static or dynamic list) every step
 static const uint kSkipBakedAo = 128;  // ambient occlusion measures every Object live
 static const uint kSkipTileDepth = 256;  // primary rays start at the camera, not at their tile's cone-marched depth
 static const uint kSkipBakedLights = 512;  // point light shadows are traced live through every Object

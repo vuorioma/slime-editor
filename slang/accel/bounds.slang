@@ -3,7 +3,7 @@
 // in the shape's space to the local bounds buffer and the box around it in the world into the Object's entry.
 //
 // It runs when the scene loads and after the values of a static Object's Params change, and the CPU reads the local
-// boxes back for the Object BVH. For the movable Objects it runs every frame, after their transforms, values and
+// boxes back for the Object BVH. For the dynamic Objects it runs every frame, after their transforms, values and
 // bones are uploaded, so the frame's passes read boxes that are never a frame late; the CPU reads those back
 // later, for the scene's bounds.
 

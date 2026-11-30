@@ -89,7 +89,7 @@ public:
     void BeginFrame();
     void Render(const FrameView& view);
 
-    // Moves a movable Object of the loaded scene for the next frame (see SceneGpu::PlaceObject).
+    // Moves a dynamic Object of the loaded scene for the next frame (see SceneGpu::PlaceObject).
     void PlaceObject(uint32_t sceneObject, const Transform& world) { m_scene.PlaceObject(sceneObject, world); }
     void HideObject(uint32_t sceneObject) { m_scene.HideObject(sceneObject); }
     // The box around an Object of the loaded scene in the world (see SceneGpu::WorldBounds).

@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
     scene.Add(floor.At({0, -0.5f, 0}));
 
     Object blob = Objects::Blob(scene, 0.6f, 0.2f);  // a ready-made Object: shape and materials
-    blob.movable = true;
+    blob.dynamic = true;
     uint32_t index = scene.Add(blob);
     scene.AddCamera({0, 1.5f, 4}, {0, 0.5f, 0});
     return RunApp(argc, argv, scene, {.title = "Blob"}, [&](Frame& frame) {
@@ -72,10 +72,12 @@ int main(int argc, char** argv) {
 - **Materials**: glTF-style metallic-roughness, made with the builders of `src/core/MaterialBuilders.h`
   (`Plain`, `Textured`, `Tinted`, `Pbr`, `Glowing`). A texture is a stem in the example's `textures/` folder, or
   `<object>/<stem>` for an object's. The build compresses JPEGs and PNGs to BC7 DDS files.
-- **Movable** Objects can be moved every frame, and are left out of the baked sun shadows and ambient occlusion,
+- **Dynamic** Objects can be moved every frame, and are left out of the baked sun shadows and ambient occlusion,
   which a static Object is in: their sun shadows and occlusion are traced live.
 - **Collision**: an Object collides as the boxes in `colliders`, which become a static Jolt body. They are
-  declared in C++, not taken from the shape. A movable Object cannot have them yet.
+  declared in C++, not taken from the shape. A **kinematic** Object (`kinematic`, which needs `dynamic`) is a
+  kinematic body instead: it follows the Object wherever update moves it, and pushes the player out of its way. A
+  dynamic Object with colliders must be kinematic.
 
 ## A shape file
 
@@ -175,7 +177,7 @@ R skull = b.apply(sdfSphere<R>(b.p - prm.head.rest(), 0.12, 1));
 ```cpp
 Object hero("Hero", Shape::Load(".../mannequin.slang"), {suit, skin});
 hero.Bind("head", "mixamorig:Head");
-hero.movable = true;
+hero.dynamic = true;
 hero.rig = Rig{&asset, /*clip*/ 0};  // the update function advances hero.rig->time
 ```
 
@@ -191,7 +193,7 @@ the frame draws. See `examples/rig`.
   switches over the shapes in `mapDist`, `mapMaterial`, `mapGradient` and `mapBounds`. Nothing evaluates a shape
   on the CPU.
 - **Frame** (`src/Renderer.cpp`, `slang/`): a bounds pass calls each shape's `bounds`, or each part's (at load and
-  when a static Object's values change; every frame for movable ones), a GPU-built BVH over the static Objects'
+  when a static Object's values change; every frame for dynamic ones), a GPU-built BVH over the static Objects'
   boxes (a box per part), per-tile Object lists and start depths, sphere tracing, PBR shading with soft shadows, baked sun visibility and ambient
   occlusion for the static Objects, then DLSS or FSR 3.1 and a present pass (tone mapping, fog, grading).
 - **Compile cost**: DXC is nearly all of it, and it grows with the scene's code times its call sites. Compiled
@@ -222,7 +224,7 @@ tests/            doctest
 ## Limits and what is next
 
 - **Cost follows the shape under each pixel.** A shape with many parts should come in parts (above), and `reaches`
-  culls within a part. Movable Objects' entries have BVHs of their own, rebuilt every frame. A shadow ray's list
+  culls within a part. Dynamic Objects' entries have BVHs of their own, rebuilt every frame. A shadow ray's list
   holds 16 entries, and a tile's list the nearest 64 (the stats window's "Cone list size"): a tile that sees more
   drops the farthest.
 - **A shape file edit recompiles the scene module** for every pass (a few seconds to tens of seconds on the

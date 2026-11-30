@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
 
     // The column marches in step, facing east (+X; the knight faces +Z).
     Object knight = WalkingKnight(Objects::Knight(scene).materials);
-    knight.movable = true;
+    knight.dynamic = true;
     knight.rig = Rig{&asset, /*clip*/ 0};
     float duration = asset.clips[0].duration;
     struct Marcher {

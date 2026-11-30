@@ -3,7 +3,7 @@
 // Baked sun visibility: a dense world-space grid over the static Objects. Each voxel
 // holds the soft sun shadow of a ray from its center through the static Objects, and their
 // distance from it for ambient occlusion, baked by csBakeSunVisibility in slang/march/march.slang. Shading reads the
-// grid at the surface point; movable Objects (Object::movable) get a live ray of their own.
+// grid at the surface point; dynamic Objects (Object::dynamic) get a live ray of their own.
 //
 // A scene with point lights that cast shadows bakes one more channel on the same grid, in a texture of its own: the
 // soft shadow through the static Objects of the nearest such light in range (the one shading shadows, kShadowed-

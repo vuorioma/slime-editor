@@ -28,7 +28,7 @@ TEST_CASE("the sun visibility grid covers its bounds with a voxel to spare") {
     CHECK(grid.origin.x + grid.size.x * grid.voxelSize >= bounds.max.x + 0.1f - 1e-5f);
 }
 
-TEST_CASE("the sun visibility key follows static Objects, their values and the sun, not movable ones") {
+TEST_CASE("the sun visibility key follows static Objects, their values and the sun, not dynamic ones") {
     Scene scene = TwoBoxes();
     float3 sun = Normalize(float3{0.3f, 1, 0.2f});
     uint64_t key = SunVisibilityKey(scene, sun, 0.025f);
@@ -43,12 +43,12 @@ TEST_CASE("the sun visibility key follows static Objects, their values and the s
     rounded.objects[1].params["rounding"] = 0.1f;
     CHECK(key != SunVisibilityKey(rounded, sun, 0.025f));
 
-    // Moving a movable Object does not invalidate the bake.
-    Scene withMovable = TwoBoxes();
-    withMovable.objects[1].movable = true;
-    uint64_t movableKey = SunVisibilityKey(withMovable, sun, 0.025f);
-    withMovable.objects[1].local.position.x += 1.0f;
-    CHECK(movableKey == SunVisibilityKey(withMovable, sun, 0.025f));
+    // Moving a dynamic Object does not invalidate the bake.
+    Scene withDynamic = TwoBoxes();
+    withDynamic.objects[1].dynamic = true;
+    uint64_t dynamicKey = SunVisibilityKey(withDynamic, sun, 0.025f);
+    withDynamic.objects[1].local.position.x += 1.0f;
+    CHECK(dynamicKey == SunVisibilityKey(withDynamic, sun, 0.025f));
 }
 
 TEST_CASE("the sun visibility key follows the point lights that cast shadows") {

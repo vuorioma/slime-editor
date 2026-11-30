@@ -51,7 +51,7 @@ void InitJolt() {
     });
 }
 
-// Two object layers: static collision (floors) and moving bodies, which nothing creates yet.
+// Two object layers: static collision (floors) and moving bodies (the player's capsule, kinematic Objects).
 namespace Layers {
 constexpr JPH::ObjectLayer NON_MOVING = 0;
 constexpr JPH::ObjectLayer MOVING = 1;
@@ -94,16 +94,15 @@ JPH::Quat ToJolt(quat q) { return JPH::Quat(q.x, q.y, q.z, q.w); }
 
 // --- Collision shapes -----------------------------------------------------------
 
-// The Jolt shape of an Object's colliders in the world, so the body itself sits at the origin: its boxes, each
-// placed by the Object and then by its own center and rotation, and sized by the Object's scale.
-JPH::ShapeRefC BodyShape(const std::vector<Collider>& colliders, const Transform& world) {
+// The Jolt shape of an Object's colliders, in the Object's space but sized by its scale in the world, so the body
+// takes the rest of the Object's transform: its boxes, each placed by its own center and rotation.
+JPH::ShapeRefC BodyShape(const std::vector<Collider>& colliders, float scale) {
     JPH::StaticCompoundShapeSettings compound;
     for (const Collider& collider : colliders) {
-        Transform at = world * Transform{collider.center, collider.rotation, 1.0f};
-        float3 half = collider.size * (0.5f * world.scale);
+        float3 half = collider.size * (0.5f * scale);
         // Jolt rounds a box's edges by its convex radius, which has to fit inside the box.
         float convexRadius = std::min(JPH::cDefaultConvexRadius, std::min(half.x, std::min(half.y, half.z)));
-        compound.AddShape(ToJolt(at.position), ToJolt(at.rotation), new JPH::BoxShape(JPH::Vec3(half.x, half.y, half.z), convexRadius));
+        compound.AddShape(ToJolt(collider.center * scale), ToJolt(collider.rotation), new JPH::BoxShape(JPH::Vec3(half.x, half.y, half.z), convexRadius));
     }
     JPH::ShapeSettings::ShapeResult result = compound.Create();
     if (result.HasError()) throw std::runtime_error(result.GetError().c_str());
@@ -131,37 +130,64 @@ struct PhysicsWorld::Impl : JoltSetup {
     ObjectLayerPairs objectLayerPairs;
     JPH::PhysicsSystem physics;  // declared last, so it is destroyed before the filters it refers to
     std::vector<JPH::BodyID> capsules;  // the upright capsules, by handle
-    std::vector<JPH::BodyID> objectBodies;  // per scene Object, its static body (invalid for none)
+    std::vector<JPH::BodyID> objectBodies;  // per scene Object, its body (invalid for none)
+    std::vector<float> bodyScales;          // and the scale its shape was built at
 
-    JPH::BodyID AddStaticBody(const std::vector<Collider>& colliders, const Transform& world) {
-        JPH::ShapeRefC shape = BodyShape(colliders, world);
-        JPH::BodyCreationSettings settings(shape.GetPtr(), JPH::RVec3::sZero(), JPH::Quat::sIdentity(), JPH::EMotionType::Static, Layers::NON_MOVING);
-        JPH::BodyID id = physics.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+    // The body of an Object with colliders, placed where the Object is: static, or kinematic for a kinematic Object.
+    void AddBody(uint32_t object, const Object& of, const Transform& world) {
+        JPH::ShapeRefC shape = BodyShape(of.colliders, world.scale);
+        JPH::EMotionType motion = of.kinematic ? JPH::EMotionType::Kinematic : JPH::EMotionType::Static;
+        JPH::ObjectLayer layer = of.kinematic ? Layers::MOVING : Layers::NON_MOVING;
+        JPH::BodyCreationSettings settings(shape.GetPtr(), ToJolt(world.position), ToJolt(world.rotation), motion, layer);
+        JPH::EActivation activation = of.kinematic ? JPH::EActivation::Activate : JPH::EActivation::DontActivate;
+        JPH::BodyID id = physics.GetBodyInterface().CreateAndAddBody(settings, activation);
         if (id.IsInvalid()) throw std::runtime_error("the physics world is full");
-        return id;
+        objectBodies[object] = id;
+        bodyScales[object] = world.scale;
+    }
+
+    void RemoveBody(uint32_t object) {
+        JPH::BodyID& id = objectBodies[object];
+        if (id.IsInvalid()) return;
+        JPH::BodyInterface& bodies = physics.GetBodyInterface();
+        bodies.RemoveBody(id);
+        bodies.DestroyBody(id);
+        id = JPH::BodyID();
     }
 };
 
 PhysicsWorld::PhysicsWorld(const Scene& scene) : m_impl(std::make_unique<Impl>()) {
     m_impl->objectBodies.resize(scene.objects.size());
+    m_impl->bodyScales.resize(scene.objects.size());
     std::vector<Transform> world = scene.WorldTransforms();
-    for (size_t i = 0; i < scene.objects.size(); ++i) {
+    for (uint32_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
-        if (!object.colliders.empty()) m_impl->objectBodies[i] = m_impl->AddStaticBody(object.colliders, world[i]);
+        if (!object.colliders.empty()) m_impl->AddBody(i, object, world[i]);
     }
     m_impl->physics.OptimizeBroadPhase();
 }
 
 void PhysicsWorld::RebuildBody(const Scene& scene, uint32_t object) {
-    JPH::BodyID& id = m_impl->objectBodies.at(object);
+    const Object& of = scene.objects.at(object);
+    m_impl->RemoveBody(object);
+    if (!of.colliders.empty()) m_impl->AddBody(object, of, scene.WorldTransforms()[object]);
+}
+
+void PhysicsWorld::MoveKinematicBodies(const Scene& scene, float seconds) {
+    std::vector<Transform> world = scene.WorldTransforms();
     JPH::BodyInterface& bodies = m_impl->physics.GetBodyInterface();
-    if (!id.IsInvalid()) {
-        bodies.RemoveBody(id);
-        bodies.DestroyBody(id);
-        id = JPH::BodyID();
+    for (uint32_t i = 0; i < m_impl->objectBodies.size(); ++i) {
+        JPH::BodyID id = m_impl->objectBodies[i];
+        if (id.IsInvalid() || !scene.objects[i].kinematic) continue;
+        // The shape holds the scale, so a new scale is a new shape.
+        if (world[i].scale != m_impl->bodyScales[i]) {
+            RebuildBody(scene, i);
+            continue;
+        }
+        // Moved over the step, with the velocity that takes it there, so it pushes what it meets.
+        if (seconds > 0) bodies.MoveKinematic(id, ToJolt(world[i].position), ToJolt(world[i].rotation), seconds);
+        else bodies.SetPositionAndRotation(id, ToJolt(world[i].position), ToJolt(world[i].rotation), JPH::EActivation::Activate);
     }
-    const std::vector<Collider>& colliders = scene.objects[object].colliders;
-    if (!colliders.empty()) id = m_impl->AddStaticBody(colliders, scene.WorldTransforms()[object]);
 }
 
 PhysicsWorld::~PhysicsWorld() = default;

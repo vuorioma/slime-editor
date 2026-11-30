@@ -102,14 +102,14 @@ TEST_CASE("a scene checks its rigged Objects") {
         Scene scene;
         Object object("Hero", Primitives::Sphere(0.1f), {scene.AddMaterial({})});
         object.Bind("hips", "mixamorig:Hips");
-        object.movable = true;
+        object.dynamic = true;
         object.rig = Rig{&asset, 0};
         change(object);
         scene.Add(object);
         return scene.Validate();
     };
     CHECK(problems([](Object&) {}).empty());
-    CHECK(problems([](Object& o) { o.movable = false; }).size() == 1);
+    CHECK(problems([](Object& o) { o.dynamic = false; }).size() == 1);
     CHECK(problems([](Object& o) { o.rig.reset(); }).size() == 1);  // it binds a bone
     CHECK(problems([](Object& o) { o.rig->clip = 1; }).size() == 1);
     CHECK(problems([](Object& o) { o.rig->asset = nullptr; }).size() == 1);

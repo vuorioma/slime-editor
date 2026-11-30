@@ -97,10 +97,39 @@ TEST_CASE("a body follows its Object's colliders when it is built again") {
     CHECK(world.BodyCount() == 0);
 }
 
-TEST_CASE("a movable Object with colliders fails validation") {
+TEST_CASE("a dynamic Object with colliders is kinematic, and a kinematic one is dynamic") {
     Object floor = Floor();
-    floor.movable = true;
-    CHECK_FALSE(SceneWith(floor).Validate().empty());
+    floor.dynamic = true;
+    CHECK(SceneWith(floor).Validate().size() == 1);
+    floor.kinematic = true;
+    CHECK(SceneWith(floor).Validate().empty());
+    floor.dynamic = false;
+    CHECK(SceneWith(floor).Validate().size() == 1);
+}
+
+TEST_CASE("a kinematic Object's body follows the Object over a step and pushes a capsule") {
+    Scene scene = SceneWith(Floor({0, -0.5f, 0}));
+    Object wall;
+    wall.name = "Wall";
+    wall.dynamic = wall.kinematic = true;
+    wall.colliders = {Collider::Box({1, 2, 4}, {0, 1, 0})};
+    wall.local.position = {-2, 0, 0};
+    scene.Add(wall);
+    PhysicsWorld world(scene);
+    CHECK(world.BodyCount() == 2);
+    uint32_t player = world.AddUprightCapsule({0, 0.95f, 0}, 0.3f, 0.6f);
+    for (int i = 0; i < 30; ++i) world.Step(1.0f / 60.0f);  // the capsule settles on the floor
+
+    // The wall slides 3 m along +X in a second, through where the capsule stands.
+    for (int i = 1; i <= 60; ++i) {
+        scene.objects[1].local.position.x = -2 + 3 * (float)i / 60;
+        world.MoveKinematicBodies(scene, 1.0f / 60.0f);
+        world.Step(1.0f / 60.0f);
+    }
+    // The wall's face is at x = 1.5: a ray along -X from x = 4 at knee height reaches it, and the capsule was pushed
+    // ahead of it.
+    CHECK(world.Raycast({4, 0.5f, 1.5f}, {-1, 0, 0}, 10).value_or(0) == doctest::Approx(2.5f).epsilon(0.01));
+    CHECK(world.Position(player).x > 1.5f);
 }
 
 TEST_CASE("the physics world steps without changing static floors") {

@@ -410,7 +410,7 @@ void Renderer::BeginFrame() {
 
     // This frame signals m_fenceValue + 1 when it is submitted.
     m_srvHeap.BeginFrame(m_fenceValue + 1, m_fence->GetCompletedValue());
-    m_scene.ReadMovableBounds(m_frameIndex);
+    m_scene.ReadDynamicBounds(m_frameIndex);
     m_uploadRing.BeginFrame(m_frameIndex);
     m_profiler.BeginFrame(m_frameIndex);
     m_gui.NewFrame();
@@ -469,7 +469,7 @@ void Renderer::Render(const FrameView& view) {
         GpuScope frameScope(m_profiler, m_cmd.Get(), "Frame");
 
         m_scene.WriteMovedObjects(m_cmd.Get(), m_uploadRing);
-        m_scene.RecordMovableBounds(m_cmd.Get(), m_pipelines, m_profiler, m_frameIndex);
+        m_scene.RecordDynamicBounds(m_cmd.Get(), m_pipelines, m_profiler, m_frameIndex);
         m_scene.BuildBvh(m_cmd.Get(), m_pipelines, m_profiler);
         bakeCopied = m_scene.ContinueBake(m_cmd.Get(), m_pipelines, m_profiler);
 

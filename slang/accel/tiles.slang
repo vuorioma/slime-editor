@@ -1,4 +1,4 @@
-// Per-tile culling: one thread per 8x8 pixel tile walks the static Objects' BVH and the movable Objects' and lists
+// Per-tile culling: one thread per 8x8 pixel tile walks the static Objects' BVH and the dynamic Objects' and lists
 // the Objects whose boxes meet the tile's frustum, nearest box first (layout at kTileListStride in common/Shared.h).
 // A tile keeps the listSize nearest; once its list is full, subtrees no nearer than its farthest are skipped.
 // The frustum is four planes through the camera and the tile's edges, and a far plane at
@@ -84,23 +84,23 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     uint limit = clamp(g_pass.listSize, 1, kMaxTileObjects);
     bool truncated = false;
 
-    // The static Objects' tree, then the movable Objects'. inMovable says which is walked.
+    // The static Objects' tree, then the dynamic Objects'. inDynamic says which is walked.
     StructuredBuffer<GpuBvhNode> staticNodes = ResourceDescriptorHeap[g_frame.bvhNodesIndex];
-    StructuredBuffer<GpuBvhNode> movableNodes = ResourceDescriptorHeap[g_frame.movableBvhNodesIndex];
-    bool inMovable = g_frame.objectCount == 0;
-    uint leaves = inMovable ? g_frame.movableObjectCount : g_frame.objectCount;
+    StructuredBuffer<GpuBvhNode> dynamicNodes = ResourceDescriptorHeap[g_frame.dynamicBvhNodesIndex];
+    bool inDynamic = g_frame.objectCount == 0;
+    uint leaves = inDynamic ? g_frame.dynamicObjectCount : g_frame.objectCount;
     uint stack[kBvhMaxDepth];
     uint stackSize = leaves > 0 ? 1 : 0;
     stack[0] = 0;
     while (true) {
         if (stackSize == 0) {
-            if (inMovable || g_frame.movableObjectCount == 0) break;
-            inMovable = true;
-            leaves = g_frame.movableObjectCount;
+            if (inDynamic || g_frame.dynamicObjectCount == 0) break;
+            inDynamic = true;
+            leaves = g_frame.dynamicObjectCount;
             stack[stackSize++] = 0;
         }
         uint node = stack[--stackSize];
-        GpuBvhNode n = inMovable ? movableNodes[node] : staticNodes[node];
+        GpuBvhNode n = inDynamic ? dynamicNodes[node] : staticNodes[node];
         if (!inFrustum(n.min, n.max, planes, forward, g_pass.maxDistance)) continue;
         // A full list takes nothing farther than its farthest, so neither does anything in this box.
         float distance = boxDistanceFromCamera(n.min, n.max);

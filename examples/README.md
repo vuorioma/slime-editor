@@ -13,6 +13,7 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 - `kinematic`: 33 kinematic balls, moved by update, rolling around a bowl hollowed out of a block and pushing the player out of their way. Its textures come from several examples (`add_example` takes more than one texture folder).
 - `city`: a downtown of box buildings, all one shape with a side, a height and a kind.
 - `materials`: a grid of cubes, one per texture set and variant.
+- `lookdev`: a look-development scene for judging reflections, transmission and the overall image by eye: a black mirror pool with orbiting balls and turning mirror panels, a material chart (eight materials by seven roughnesses, 0 a mirror), a glass gallery (clear, tinted by thickness, jelly, frosted, milky, stained), a mirror hall with rigged knights and sliding glass doors, every texture on a sphere and a cube, the library's props, the gallery's stations and some 260 random primitives, a few dozen of them kinematic. 1 to 7 jump to each area, Tab orbits.
 - `viewer`: one object of the library (`content/objects`), named on the command line (`viewer yellow_sports_car`), on a checkered floor with the camera orbiting it. Only that object's shape is compiled; the dropdown restarts the viewer with another.
 
 ## Adding one

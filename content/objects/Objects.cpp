@@ -17,9 +17,12 @@ const std::vector<LibraryEntry>& Library() {
         {"hanging_lamp", [](Scene& scene) { return HangingLamp(scene, 0.75f); }, 1.2f, 2.5f, 1.4f},
         {"lamp_post", [](Scene& scene) { return LampPost(scene); }, 0, 4.5f, 1.3f},
         {"wall_light", [](Scene& scene) { return WallLight(scene); }, 1.5f, 1.5f, 1.5f},
+        {"wall_torch", [](Scene& scene) { return WallTorch(scene); }, 1.5f, 1.5f, 1.65f},
         {"urn", Urn, 0, 3, 0.6f},
         {"yellow_sports_car", YellowSportsCar, 0, 7, 0.6f},
         {"knight", Knight, 0, 3.5f, 1.0f},
+        {"weapon_rack", [](Scene& scene) { return WeaponRack(scene); }, 0, 4, 1.1f},
+        {"banner", [](Scene& scene) { return Banner(scene); }, 0, 8, 3.2f},
     };
     return entries;
 }

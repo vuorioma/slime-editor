@@ -1,6 +1,7 @@
 #include "core/SkyMap.h"
 
 #include <doctest/doctest.h>
+#include <tinyexr.h>
 
 #include <filesystem>
 #include <fstream>
@@ -127,5 +128,27 @@ TEST_CASE("a truncated .hdr file is rejected") {
     SkyMap sky;
     std::string error;
     CHECK_FALSE(LoadHdr(path, sky, error));
+    CHECK(!error.empty());
+}
+
+TEST_CASE(".exr skies decode, and the extension picks the reader") {
+    // Two by one, RGB as half floats; tinyexr (built into the engine core) writes it.
+    const float rgb[] = {1.0f, 0.5f, 0.0f, 2.0f, 4.0f, 8.0f};
+    std::string path = (std::filesystem::temp_directory_path() / "sky.exr").string();
+    const char* message = nullptr;
+    REQUIRE(SaveEXR(rgb, 2, 1, 3, 1, path.c_str(), &message) == TINYEXR_SUCCESS);
+    SkyMap sky;
+    std::string error;
+    REQUIRE(LoadSkyMap(path, sky, error));
+    CHECK(sky.width == 2);
+    CHECK(sky.height == 1);
+    CheckNear(sky.At(0, 0), {1.0f, 0.5f, 0.0f}, 1e-6f);
+    CheckNear(sky.At(1, 0), {2.0f, 4.0f, 8.0f}, 1e-6f);
+}
+
+TEST_CASE("a sky that is not .hdr or .exr is rejected") {
+    SkyMap sky;
+    std::string error;
+    CHECK_FALSE(LoadSkyMap("sky.png", sky, error));
     CHECK(!error.empty());
 }

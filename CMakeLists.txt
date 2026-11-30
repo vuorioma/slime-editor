@@ -79,7 +79,13 @@ FetchContent_Declare(cgltf
     URL "https://github.com/jkuhlmann/cgltf/archive/refs/tags/v${CGLTF_VERSION}.tar.gz"
     DOWNLOAD_EXTRACT_TIMESTAMP FALSE
     SOURCE_SUBDIR _none)
-FetchContent_MakeAvailable(imgui doctest cgltf)
+# tinyexr reads OpenEXR skies (core/SkyMap.cpp): one header, with the bundled miniz for ZIP-compressed files.
+set(TINYEXR_VERSION 1.0.13)
+FetchContent_Declare(tinyexr
+    URL "https://github.com/syoyo/tinyexr/archive/refs/tags/v${TINYEXR_VERSION}.tar.gz"
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+    SOURCE_SUBDIR _none)
+FetchContent_MakeAvailable(imgui doctest cgltf tinyexr)
 
 add_library(imgui STATIC
     "${imgui_SOURCE_DIR}/imgui.cpp"
@@ -111,7 +117,7 @@ endif()
 
 # add_example_textures(name [source]): examples/<source>/textures/ (default: <name>) to assets/<name>/textures/
 # in the build folder, as the target <name>_textures. JPGs and PNGs become DDS files; HDR skies are copied as they
-# are. Color maps are sRGB; ORM and normal maps (stems ending _ORM or _Normal) hold data, so they stay
+# are (.hdr and .exr). Color maps are sRGB; ORM and normal maps (stems ending _ORM or _Normal) hold data, so they stay
 # linear.
 function(add_example_textures name)
     if(ARGC GREATER 1)
@@ -122,7 +128,7 @@ function(add_example_textures name)
     set(source_dir "${CMAKE_SOURCE_DIR}/examples/${texture_source}/textures")
     set(output_dir "${CMAKE_BINARY_DIR}/assets/${name}/textures")
     file(GLOB images CONFIGURE_DEPENDS "${source_dir}/*.jpg" "${source_dir}/*.png")
-    file(GLOB skies CONFIGURE_DEPENDS "${source_dir}/*.hdr")
+    file(GLOB skies CONFIGURE_DEPENDS "${source_dir}/*.hdr" "${source_dir}/*.exr")
     set(outputs)
     foreach(source ${images})
         get_filename_component(stem "${source}" NAME_WE)
@@ -230,7 +236,8 @@ target_compile_options(engine_core PUBLIC /W4 /permissive- /utf-8 /Zc:__cplusplu
 target_compile_definitions(engine_core PUBLIC ENGINE_ROOT_DIR="${CMAKE_SOURCE_DIR}")
 # Jolt's headers are only included by core/Physics.cpp, so they stay out of the public include path.
 target_link_libraries(engine_core PRIVATE Jolt)
-target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}" "${cgltf_SOURCE_DIR}")
+target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}" "${cgltf_SOURCE_DIR}"
+    "${tinyexr_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}/deps/nanozlib")
 
 # --- Engine -------------------------------------------------------------------
 # The renderer and the window and game loop behind RunApp (src/Engine.h), as a library that the
@@ -290,7 +297,7 @@ file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp tests/*.h)
 add_executable(sdf_engine_tests ${TEST_SOURCES} examples/hall/Hall.cpp src/entry/AgilitySdk.cpp)
 add_dependencies(sdf_engine_tests runtime_dlls)
 target_include_directories(sdf_engine_tests BEFORE PRIVATE "${AGILITY_SDK_DIR}/build/native/include")
-target_include_directories(sdf_engine_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}")
+target_include_directories(sdf_engine_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}")
 target_include_directories(sdf_engine_tests PRIVATE "${slang_SOURCE_DIR}/include" examples/hall)
 # Include the standard headers instead of doctest's forward declarations, which newer MSVC rejects (C5285).
 target_compile_definitions(sdf_engine_tests PRIVATE ${ENGINE_DEFINITIONS} DOCTEST_CONFIG_USE_STD_HEADERS AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION})

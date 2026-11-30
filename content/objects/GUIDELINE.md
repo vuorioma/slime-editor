@@ -14,8 +14,9 @@ Read these first:
 
 An object's files:
 - `<name>.slang`: one struct implementing `IShape`, with `Params` (what C++ can vary), `bounds` (a box that holds the
-  shape tightly) and a `[Differentiable]` `eval`. Start the file with a one-line comment: its size, where its origin
-  is, and what each material slot is for.
+  shape tightly) and a `[Differentiable]` `eval` (or `IShapeParts` for a shape in parts), and optionally
+  `IShadowShape` as well (see below). Start the file with a one-line comment: its size, where its origin is, and what
+  each material slot is for.
 - `<name>.cpp`: a builder in `namespace Objects` that adds the materials to the scene and returns
   `Object("<Name>", LoadShape("<name>"), {slot0, slot1, ...})`.
 - `Objects.h`: declare the builder, with a comment giving the object's size and where its origin is.
@@ -34,6 +35,29 @@ An object's files:
 - Use mirroring and repetition for locally repeated parts. 
 - Keep the distance field correct: an operation that makes the distance wrong (such as a large non-uniform scale)
   makes the march slower or wrong.
+
+## Parts (optional)
+
+A large shape with several separate pieces can implement `IShapeParts` instead of `IShape`, so the renderer culls each
+part by its own box and a hit evaluates only the part it hit. See `knight/knight.slang`.
+- `static const uint kParts`: how many parts.
+- `partBounds(part, prm)`: a tight box around that part's surface.
+- `[Differentiable] evalPart<R>(part, p, prm)`: that part's value, as `eval`'s.
+
+The shape is the union of its parts: anything that blends, carves or paints across two pieces must go in one part.
+Every part paints with the shape's material slots. Split where pieces meet with a plain union, into parts whose boxes
+overlap little.
+
+## Shadow shape (optional)
+
+A shape may also implement `IShadowShape`, so a movable Object of it casts its sun and point light shadows and ambient
+occlusion with something cheaper than itself, usually a few capsules or boxes. See
+`examples/courtyard/shapes/walking_knight.slang`.
+- `shadowBounds(prm)`: a box around the shadow shape.
+- `shadow(p, prm)`: its distance, a plain `float` (exact or an underestimate).
+
+An Object does not shadow itself with it. Static Objects bake their shadows from their own shape, so it only matters
+for movable ones; leave it out otherwise.
 
 ## The SDF API
 

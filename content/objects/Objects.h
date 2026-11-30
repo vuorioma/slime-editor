@@ -69,6 +69,13 @@ constexpr float kWallLightBulbRadius = 0.08f;
 constexpr float kWallLightBulbOffset = 0.26f;
 Object WallLight(Scene& scene, float3 bulb = kWarmBulb);
 
+// A wooden torch in an iron bracket, for a wall facing +Z, 0.8 m tall, leaning out of the wall with a flame on top.
+// Origin on the wall face; the flame's center is at kWallTorchFlame. Light it with a point light there.
+constexpr float3 kTorchFlame = {6.0f, 2.6f, 0.7f};
+constexpr float3 kWallTorchFlame = {0, 0.43f, 0.3f};
+constexpr float kWallTorchFlameRadius = 0.06f;
+Object WallTorch(Scene& scene, float3 flame = kTorchFlame);
+
 // A stone urn 0.75 m tall with a bush of flowers rising out of it, 1.25 m tall in all. Origin on the floor under
 // its center.
 Object Urn(Scene& scene);
@@ -80,6 +87,14 @@ Object YellowSportsCar(Scene& scene);
 // A knight in steel plate with brass trim and a blue tabard, 1.85 m tall and 0.72 m wide at the pauldrons. Origin on
 // the floor between the feet; the knight faces +Z.
 Object Knight(Scene& scene);
+
+// A wooden rack 2 m long with seven spears and two round shields painted paint, 2.4 m tall at the spear tips. Origin
+// on the floor under its middle; its back is on -Z, so it stands against a wall facing +Z.
+Object WeaponRack(Scene& scene, float3 paint = {0.55f, 0.1f, 0.08f});
+
+// A banner on a pole 5.1 m tall: a cloth 1.1 x 2.3 m with a diamond emblem hanging from a crossbar 4.7 m up. Origin on
+// the floor at the pole's foot; the cloth faces +Z.
+Object Banner(Scene& scene, float3 cloth = {0.5f, 0.06f, 0.05f}, float3 emblem = {0.85f, 0.65f, 0.2f});
 
 // An object of the library as the viewer (examples/viewer) shows it: a name for the command line, how to build it
 // (with example arguments), where its origin stands (lift: some are built around their center) and how far away the

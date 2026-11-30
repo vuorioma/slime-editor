@@ -5,6 +5,7 @@
 
 #include <imgui.h>
 
+#include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -490,6 +491,8 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     }
     uint32_t frameCount = 0;
     uint32_t scriptedFrame = 0;  // frames drawn by a scripted run (--frames), across its settings
+    // When a scripted setting's second frame began: its first waits on loading and compiles.
+    std::chrono::steady_clock::time_point settingStart;
 
     // The shape files, and the files they import, are watched while the program runs. When one changes they are
     // read again into shapesScene, the scene with the latest files asked for, and compile in the background while
@@ -658,9 +661,13 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         renderer.Render(view);
 
         // With --frames, print the smoothed GPU times of each skip setting for scripted measurements.
-        if (frameLimit && ++frameCount >= frameLimit) {
+        if (frameLimit && ++frameCount == 1) settingStart = std::chrono::steady_clock::now();
+        if (frameLimit && frameCount >= frameLimit) {
             printf("Resolution %u x %u, %u frames, upscaler %d, skip %u, view %u\n", window.width, window.height, frameCount,
                    (int)renderer.settings.upscaler, renderer.settings.skip, renderer.settings.view);
+            if (frameCount > 1)
+                printf("Wall clock %.3f ms per frame\n",
+                       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - settingStart).count() / (frameCount - 1));
             for (const GpuProfiler::Timing& timing : renderer.GpuTimings())
                 printf("GPU %*s%s %.3f ms\n", (int)timing.depth * 2, "", timing.name, timing.ms);
             if (++setting == upscalers.size() * skips.size() * views.size()) break;

@@ -51,6 +51,29 @@ TEST_CASE("the sun visibility key follows static Objects, their values and the s
     CHECK(movableKey == SunVisibilityKey(withMovable, sun, 0.025f));
 }
 
+TEST_CASE("the sun visibility key follows the point lights that cast shadows") {
+    Scene scene = TwoBoxes();
+    float3 sun = Normalize(float3{0.3f, 1, 0.2f});
+    CHECK(!BakesPointLights(scene));
+    scene.AddPointLight({1, 2, 0}, {1, 1, 1}, 5, 0.05f);
+    CHECK(BakesPointLights(scene));
+    uint64_t key = SunVisibilityKey(scene, sun, 0.025f);
+    CHECK(key != SunVisibilityKey(TwoBoxes(), sun, 0.025f));
+
+    Scene moved = scene;
+    moved.lights[0].position.x += 0.01f;
+    CHECK(key != SunVisibilityKey(moved, sun, 0.025f));
+    Scene longer = scene;
+    longer.lights[0].range = 6;
+    CHECK(key != SunVisibilityKey(longer, sun, 0.025f));
+
+    // A light without shadows is not baked: it neither needs the channel nor changes the key.
+    Scene unshadowed = scene;
+    unshadowed.lights[0].castsShadows = false;
+    CHECK(!BakesPointLights(unshadowed));
+    CHECK(SunVisibilityKey(unshadowed, sun, 0.025f) == SunVisibilityKey(TwoBoxes(), sun, 0.025f));
+}
+
 TEST_CASE("a sun visibility grid over its budget gets coarser voxels until it fits") {
     Aabb bounds = {{0, 0, 0}, {10, 4, 10}};
     SunVisibilityGrid fine = SunVisibilityGridWithin(bounds, 0.1f, 1ull << 30);
@@ -78,7 +101,15 @@ TEST_CASE("sun visibility files round-trip and reject other bakes") {
     CHECK(read.grid.size.x == visibility.grid.size.x);
     CHECK(read.grid.origin == visibility.grid.origin);
     CHECK(read.voxels == visibility.voxels);
+    CHECK(read.lightVoxels.empty());
     CHECK(!ReadSunVisibility(path, 43, read, error));
+
+    // With the point light channel.
+    for (uint64_t i = 0; i < visibility.grid.VoxelCount(); ++i) visibility.lightVoxels.push_back((uint8_t)(i * 3));
+    REQUIRE(WriteSunVisibility(path, visibility, 42));
+    REQUIRE(ReadSunVisibility(path, 42, read, error));
+    CHECK(read.voxels == visibility.voxels);
+    CHECK(read.lightVoxels == visibility.lightVoxels);
 
     std::filesystem::resize_file(path, std::filesystem::file_size(path) - 1);
     CHECK(!ReadSunVisibility(path, 42, read, error));

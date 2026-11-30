@@ -105,9 +105,9 @@ struct Object {
 
 // Sky and fog.
 struct Environment {
-    // Equirectangular Radiance .hdr file stem in the texture directory. Texels brighter than
-    // sunThreshold become the sun, unless the scene has its own directional light.
-    std::string sky = "sky";
+    // Equirectangular Radiance .hdr or OpenEXR .exr file name in the texture directory. Texels
+    // brighter than sunThreshold become the sun, unless the scene has its own directional light.
+    std::string sky = "sky.hdr";
     float skyIntensity = 1.0f;
     float sunThreshold = 20.0f;
     float fogDensity = 0.0002f;

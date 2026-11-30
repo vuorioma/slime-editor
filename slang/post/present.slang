@@ -96,7 +96,7 @@ float4 psMain(VsOut input) : SV_Target {
         return float4(turbo(float(steps.Load(pixel)) / float(g_pass.maxSteps)), 1.0);
     }
     if (g_pass.view == kViewTileObjects) {
-        // The march pass wrote each tile's Object count; magenta for tiles that overflowed to the BVH.
+        // The march pass wrote each tile's Object count; magenta for tiles that saw more than they kept.
         Texture2D<uint> counts = ResourceDescriptorHeap[g_pass.stepsIndex];
         uint count = counts.Load(pixel);
         if (count > kMaxTileObjects) return float4(1.0, 0.0, 1.0, 1.0);
@@ -131,7 +131,9 @@ float4 psMain(VsOut input) : SV_Target {
 
     Texture2D<float4> color = ResourceDescriptorHeap[g_pass.colorIndex];
     // The march pass wrote these views as display colors.
-    if (g_pass.view == kViewNormals || g_pass.view == kViewMaterials || g_pass.view == kViewObjects) return float4(color.Load(pixel).rgb, 1.0);
+    if (g_pass.view == kViewNormals || g_pass.view == kViewMaterials || g_pass.view == kViewObjects ||
+        g_pass.view == kViewParts)
+        return float4(color.Load(pixel).rgb, 1.0);
 
     int2 p = int2(input.position.xy);
     float3 display = litDisplay(p);

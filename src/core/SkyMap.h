@@ -1,6 +1,6 @@
 #pragma once
 
-// An equirectangular sky: radiance by direction, read from a Radiance .hdr file. The sun is cut
+// An equirectangular sky: radiance by direction, read from a Radiance .hdr or OpenEXR .exr file. The sun is cut
 // out of the image into a directional light, and the rest is projected to spherical harmonics
 // for diffuse sky light. The march shader samples the same mapping (slang/march/march.slang).
 
@@ -22,6 +22,13 @@ struct SkyMap {
 // Returns false and sets error when the file can't be read or isn't a supported .hdr
 // (RGBE, -Y height +X width, flat or new-style run-length scanlines).
 bool LoadHdr(const std::string& path, SkyMap& sky, std::string& error);
+
+// Returns false and sets error when the file can't be read as an OpenEXR image with R, G and B
+// (or a single Y) channels, in any of the format's compressions. Alpha is dropped.
+bool LoadExr(const std::string& path, SkyMap& sky, std::string& error);
+
+// LoadHdr or LoadExr by the file's extension.
+bool LoadSkyMap(const std::string& path, SkyMap& sky, std::string& error);
 
 // u runs once around the horizon (u = 0.5 looks down -Z, u = 0.75 down +X), v from up (0) to down (1).
 float3 SkyDirection(float2 uv);

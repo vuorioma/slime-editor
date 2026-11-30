@@ -20,6 +20,7 @@ struct uint3 {
 #endif
 
 static const uint kInvalidIndex = 0xFFFFFFFF;
+static const uint kShadowPart = 0xFFFFFFFE;  // GpuObject.part of an Object's shadow entry
 
 // --- Root signature ---------------------------------------------------------
 // One root signature for every pass:
@@ -83,9 +84,20 @@ struct FrameConstants {
     float4x4 previousViewProjection;  // last frame's, unjittered
     float2 jitter;                    // this frame's projection offset in pixels, (0, 0) when off
     uint previousObjectsIndex;        // StructuredBuffer<GpuObject>, last frame's placements
-    uint pad3;
+    // Texture3D<float> on the sun visibility's grid: the nearest shadowing point light's visibility through the static
+    // Objects (core/SunVisibility.h); kInvalidIndex when there is none.
+    uint lightVisibilityIndex;
+
+    // What the movable Objects cast shadows and occlusion with, as StructuredBuffer<uint> of Object indices: the
+    // shadow entry of each one whose shape has a shadow shape, and the parts of each other one.
+    uint shadowObjectsIndex;
+    uint shadowObjectCount;
+    // BVHs over the movable lists, rebuilt every frame: StructuredBuffer<GpuBvhNode> over movableObjectCount leaves
+    // (the movable Objects' entries) and over shadowObjectCount leaves (the shadow list's).
+    uint movableBvhNodesIndex;
+    uint shadowBvhNodesIndex;
 };
-SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 19 * 16);
+SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 20 * 16);
 
 // An Object with a shape. local -> world: position + rotate(rotation, p * scale).
 struct GpuObject {
@@ -106,7 +118,8 @@ struct GpuObject {
     uint materialCount;  // the slots the Object gives a material: a slot past them shows the last
     // An Object of a shape in parts has an entry per part, one after the other, each with the part's box and the
     // rest of the Object's. object is the Object's first entry, the same for all its parts: what the Object IDs view
-    // colors by.
+    // colors by. A movable Object whose shape has a shadow shape has one more entry after its parts, with part
+    // kShadowPart: its shadow shape, which only shadows and occlusion see.
     uint part;
     uint object;
     uint pad0;
@@ -170,9 +183,10 @@ struct BoundsConstants {
 };
 SHARED_CHECK_SIZE(BoundsConstants, 32);
 
-// The Object BVH (TLAS): objectCount - 1 internal nodes, then objectCount leaves. Node 0 is the
-// root (a leaf when there is one Object). An internal node's left and right are node indices; a
-// leaf's left is its Object and its right is kInvalidIndex.
+// An Object BVH (TLAS): count - 1 internal nodes, then count leaves. Node 0 is the root (a leaf when there is one
+// Object). An internal node's left and right are node indices; a leaf's left is its Object (its entry in the object
+// table) and its right is kInvalidIndex. The static Objects' (bvhNodesIndex, objectCount leaves) is rebuilt when they
+// change; the movable Objects' two (movableBvhNodesIndex, shadowBvhNodesIndex) every frame.
 struct GpuBvhNode {
     float3 min;
     uint left;
@@ -199,24 +213,38 @@ struct BvhBuildConstants {
     uint sortBlock;     // bitonic sort step: the size of the blocks sorted in alternating directions
     uint sortStride;    // and the distance between the elements compared
     uint nodesRawIndex; // RWByteAddressBuffer over the nodes, for the refit's atomic box reads and writes
+    // StructuredBuffer<uint> of the count Objects that are the leaves; kInvalidIndex for the first count Objects of
+    // the object table (the static ones).
+    uint leavesIndex;
+    uint pad0;
+    uint pad1;
+    uint pad2;
 };
-SHARED_CHECK_SIZE(BvhBuildConstants, 64);
+SHARED_CHECK_SIZE(BvhBuildConstants, 80);
 
 // Per-tile Object lists (slang/accel/tiles.slang). A tile is one 8x8 thread group of the march
 // pass. Its list is kTileListStride uints: the count, the depth its rays start at (asuint, 0 until
 // csTileDepth in slang/march/march.slang sets it), then that many Object indices, nearest first.
+// A list holds at most TileConstants::listSize Objects (up to kMaxTileObjects): a tile that sees more keeps the
+// nearest boxes and drops the rest, and its count has kTileTruncated set. Its rays march the list alone, so an Object
+// that was dropped does not show in that tile.
 static const uint kTileSize = 8;
 static const uint kTileListHeader = 2;
-static const uint kMaxTileObjects = 63;
+static const uint kMaxTileObjects = 64;
 static const uint kTileListStride = kTileListHeader + kMaxTileObjects;
-static const uint kTileOverflow = 0xFFFFFFFF;  // the count of a tile with too many Objects: march searches the BVH
+static const uint kTileTruncated = 0x80000000;  // in a list's count: the tile saw more Objects than it kept
+static const uint kDefaultTileListSize = 64;
 
 struct TileConstants {
     uint listsIndex;  // RWStructuredBuffer<uint>
     uint2 tileCount;
     float maxDistance;  // the far plane of every tile's frustum
+    uint listSize;      // the most Objects a tile keeps, 1 to kMaxTileObjects
+    uint pad0;
+    uint pad1;
+    uint pad2;
 };
-SHARED_CHECK_SIZE(TileConstants, 16);
+SHARED_CHECK_SIZE(TileConstants, 32);
 
 // --- Sphere tracing (slang/march/march.slang) ---------------------------
 
@@ -226,7 +254,7 @@ static const uint kViewSteps = 1;      // step-count heatmap, 0 to maxSteps
 static const uint kViewDistance = 2;   // hit distance, 0 to maxDistance
 static const uint kViewNormals = 3;
 static const uint kViewMaterials = 4;  // a color per material ID, blended like the materials
-static const uint kViewTileObjects = 5;  // Objects in each tile's list, 0 to kMaxTileObjects
+static const uint kViewTileObjects = 5;  // Objects in each tile's list, 0 to kMaxTileObjects; magenta where truncated
 
 // How a hit's normal is taken. Analytic: the gradient of the distance, computed with it. Tetrahedral: the gradient
 // by four taps of the distance at the corners of a tetrahedron (a finite difference).
@@ -236,17 +264,18 @@ static const uint kViewDepth = 6;           // upscaler input: device depth (rev
 static const uint kViewMotionVectors = 7;   // upscaler input: hue is direction, brightness is length
 static const uint kViewReactive = 8;        // upscaler input: reactive mask
 static const uint kViewObjects = 9;         // a color per Object (its index among the Objects with shapes)
-static const uint kViewCount = 10;
+static const uint kViewParts = 10;           // a color per part of the shape (the part's number, 0 for a whole shape)
+static const uint kViewCount = 11;
 
 // Stages the march pass can skip, for profiling.
 static const uint kSkipSunShadow = 1;
 static const uint kSkipPointLights = 2;
 static const uint kSkipAmbientOcclusion = 4;
-static const uint kSkipTileLists = 8;  // primary rays search the BVH instead of their tile's list
 static const uint kSkipBakedSun = 32;  // the sun shadow is traced live all the way
 static const uint kSkipRayLists = 64;  // shadow rays search the BVH (or the static or movable list) every step
 static const uint kSkipBakedAo = 128;  // ambient occlusion measures every Object live
 static const uint kSkipTileDepth = 256;  // primary rays start at the camera, not at their tile's cone-marched depth
+static const uint kSkipBakedLights = 512;  // point light shadows are traced live through every Object
 
 // The baked AO distance channel holds the static Objects' distance from -kAoBakeBelow to
 // kAoBakeAbove meters, as 0 to 1: only the range ambientOcclusion measures (up to 0.18 m), with
@@ -273,8 +302,14 @@ struct MarchConstants {
     uint reactiveIndex;  // RWTexture2D<float>, reactive mask for upscalers: the emissive share of the color
     float aoStrength;    // scales ambient occlusion: 0 none, 1 the default
     uint normalMode;     // kNormals*: how a hit's normal is taken
+    // csBakeSunVisibility only: the RWTexture3D<float> of the point light channel, kInvalidIndex when not baked.
+    uint lightBakeIndex;
+    // The steps of the shadow rays traced live while shading: the sun's and the point lights'.
+    uint sunShadowSteps;
+    uint pointShadowSteps;
+    uint aoSteps;  // ambient occlusion's distance samples along the normal
 };
-SHARED_CHECK_SIZE(MarchConstants, 68);
+SHARED_CHECK_SIZE(MarchConstants, 84);
 
 // --- Present (slang/post/present.slang) -----------------------------------
 

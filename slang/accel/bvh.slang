@@ -1,6 +1,9 @@
 // Builds the Object BVH (TLAS) as a linear BVH (Karras 2012), the same tree as BuildBvh in
 // src/core/Bvh.cpp. Node layout in GpuBvhNode (common/Shared.h). Passes, in order:
 //
+// The leaves are the first count Objects of the object table (the static ones), or the Objects of a list
+// (leavesIndex: the movable ones).
+//
 // 1. csMortonCodes: a Morton code per Object box center. Padding up to a power of two sorts last.
 // 2. csSortStep: one step of a bitonic sort of (code, Object) pairs, dispatched once per step.
 //    Ties sort by Object, so the tree does not depend on thread timing.
@@ -38,8 +41,13 @@ void csMortonCodes(uint3 id : SV_DispatchThreadID) {
     RWStructuredBuffer<uint> values = ResourceDescriptorHeap[g_pass.valuesIndex];
     if (i < g_pass.count) {
         StructuredBuffer<GpuObject> objects = ResourceDescriptorHeap[g_frame.objectsIndex];
-        keys[i] = mortonCode((objects[i].boundsCenter - g_pass.centerMin) * g_pass.centerScale);
-        values[i] = i;
+        uint object = i;
+        if (g_pass.leavesIndex != kInvalidIndex) {
+            StructuredBuffer<uint> leaves = ResourceDescriptorHeap[g_pass.leavesIndex];
+            object = leaves[i];
+        }
+        keys[i] = mortonCode((objects[object].boundsCenter - g_pass.centerMin) * g_pass.centerScale);
+        values[i] = object;
     } else {
         keys[i] = 0xFFFFFFFF;
         values[i] = 0xFFFFFFFF;

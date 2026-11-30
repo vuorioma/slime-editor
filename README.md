@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
   (`Plain`, `Textured`, `Tinted`, `Pbr`, `Glowing`). A texture is a stem in the example's `textures/` folder, or
   `<object>/<stem>` for an object's. The build compresses JPEGs and PNGs to BC7 DDS files.
 - **Movable** Objects can be moved every frame, and are left out of the baked sun shadows and ambient occlusion,
-  which a static Object is in.
+  which a static Object is in: their sun shadows and occlusion are traced live.
 - **Collision**: an Object collides as the boxes in `colliders`, which become a static Jolt body. They are
   declared in C++, not taken from the shape. A movable Object cannot have them yet.
 
@@ -195,8 +195,7 @@ the frame draws. See `examples/rig`.
 
 `build\release\bin\sdf_engine_tests.exe`. Besides the CPU tests, `tests/GpuShapes.h` evaluates shapes on the GPU:
 distances, slots, gradients against finite differences, bone parts, and that every shape's bounds hold its
-surface. A picture test renders `hello` and compares it with `tests/captures/hello.bmp`; set
-`ENGINE_UPDATE_CAPTURES` to write that anew after a change meant to change the picture.
+surface.
 
 ## Layout
 
@@ -213,12 +212,11 @@ tests/            doctest
 ## Limits and what is next
 
 - **Cost follows the shape under each pixel.** A shape with many parts should come in parts (above), and `reaches`
-  culls within a part. Scenes are sized for about 50 Objects. Movable Objects' entries are listed, not in a BVH, and
-  a shadow ray's list holds 16 entries.
+  culls within a part. Movable Objects' entries have BVHs of their own, rebuilt every frame. A shadow ray's list
+  holds 16 entries, and a tile's list the nearest 64 (the stats window's "Cone list size"): a tile that sees more
+  drops the farthest.
 - **A shape file edit recompiles the scene module** for every pass (a few seconds to tens of seconds on the
   larger examples); value edits never compile.
 - **Lighting is direct light plus sky**: no bounce light, no reflections of the scene, no glass. The sun is baked
   and cannot move. This is a choice, for performance.
-- **Next**, by need: clip blending; bounce light and reflections; a baked distance
-  representation for large static worlds; a shape editor (a file watched in an external editor, sliders for
-  `Params` from reflection); colliders that follow animated or baked shapes.
+- **Next**: the steps to game development are in [ROADMAP.md](ROADMAP.md).

@@ -133,7 +133,8 @@ ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::st
     if (!module) Fail(std::format("the shape module {} is not loaded", moduleName), diagnostics);
     std::string file = module->getFilePath() ? module->getFilePath() : moduleName + ".slang";
 
-    // The shape is the struct with a Params struct in it. A shape in parts has kParts as well.
+    // The shape is the struct with a Params struct in it. A shape in parts has kParts as well, and one with a shadow
+    // shape a shadow function.
     ShapeLayout layout;
     layout.module = moduleName;
     slang::DeclReflection* params = nullptr;
@@ -141,14 +142,17 @@ ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::st
         if (decl->getKind() != slang::DeclReflection::Kind::Struct || (!type.empty() && type != decl->getName())) continue;
         slang::DeclReflection* found = nullptr;
         slang::VariableReflection* parts = nullptr;
+        bool shadow = false;
         for (slang::DeclReflection* member : decl->getChildren()) {
             std::string name = member->getName() ? member->getName() : "";
             if (member->getKind() == slang::DeclReflection::Kind::Struct && name == "Params") found = member;
             if (member->getKind() == slang::DeclReflection::Kind::Variable && name == "kParts") parts = member->asVariable();
+            if (member->getKind() == slang::DeclReflection::Kind::Func && name == "shadow") shadow = true;
         }
         if (!found) continue;
         if (params) throw ShaderError(std::format("{}: {} and {} both have Params: a file holds one shape", file, layout.type, decl->getName()));
         layout.type = decl->getName();
+        layout.shadow = shadow;
         params = found;
         if (parts) {
             Slang::ComPtr<ISlangBlob> value;

@@ -66,7 +66,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
 
     // The sky, whose sun a directional light in the scene replaces.
     report("Loading the sky...");
-    LoadSky(textureDir + "/" + m_environment.sky + ".hdr");
+    LoadSky(textureDir + "/" + m_environment.sky);
 
     // Materials, loading each texture once.
     std::unordered_map<std::string, uint32_t> textures;
@@ -98,8 +98,9 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
 
     // Objects with shapes, then lights.
     // Where each Object's entries go, one per part of its shape, one after the other: the static ones first, then the
-    // movable ones, as built below.
+    // movable ones, as built below. A movable Object whose shape has a shadow shape has its shadow entry after its parts.
     auto drawn = [](const Object& object) { return object.shape && object.visible; };
+    auto hasShadowEntry = [&](const Object& object) { return object.movable && m_layouts[object.shapeIndex].shadow; };
     uint32_t staticCount = 0;
     for (const Object& object : scene.objects)
         if (drawn(object) && !object.movable) staticCount += m_layouts[object.shapeIndex].PartCount();
@@ -112,7 +113,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
         if (!drawn(object)) continue;
         uint32_t& next = object.movable ? nextMovable : nextStatic;
         m_gpuIndex[i] = next;
-        m_partCount[i] = m_layouts[object.shapeIndex].PartCount();
+        m_partCount[i] = m_layouts[object.shapeIndex].PartCount() + (hasShadowEntry(object) ? 1 : 0);
         next += m_partCount[i];
         ++m_drawnObjectCount;
     }
@@ -152,8 +153,9 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             }
             objectMaterials.insert(objectMaterials.end(), object.materials.begin(), object.materials.end());
             gpu.object = m_gpuIndex[i];
+            uint32_t parts = m_layouts[object.shapeIndex].PartCount();
             for (uint32_t part = 0; part < m_partCount[i]; ++part) {
-                gpu.part = part;
+                gpu.part = part < parts ? part : kShadowPart;
                 m_world[m_gpuIndex[i] + part] = transform;
                 (object.movable ? movableGpu : staticGpu).push_back(gpu);
             }
@@ -177,8 +179,18 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     objects.insert(objects.end(), movableGpu.begin(), movableGpu.end());
     m_bvhCount = (uint32_t)staticGpu.size();
     m_objectCount = (uint32_t)objects.size();
-    std::vector<uint32_t> staticObjects, movableObjects;
-    for (uint32_t i = 0; i < m_objectCount; ++i) (i < m_bvhCount ? staticObjects : movableObjects).push_back(i);
+    // Shadow entries are only for shadows and occlusion: what the movable Objects cast them with is each one's shadow
+    // entry when it has one, else its parts.
+    std::vector<uint32_t> staticObjects, movableObjects, shadowObjects;
+    for (uint32_t i = 0; i < m_bvhCount; ++i) staticObjects.push_back(i);
+    for (uint32_t i = m_bvhCount; i < m_objectCount; ++i)
+        if (objects[i].part != kShadowPart) movableObjects.push_back(i);
+    for (size_t i = 0; i < scene.objects.size(); ++i) {
+        if (m_gpuIndex[i] == kInvalidIndex || !scene.objects[i].movable) continue;
+        uint32_t first = m_gpuIndex[i], end = first + m_partCount[i];
+        if (hasShadowEntry(scene.objects[i])) first = end - 1;
+        for (uint32_t index = first; index < end; ++index) shadowObjects.push_back(index);
+    }
     m_objectsCpu = objects;
     try {
         LayOutParams(scene);
@@ -203,8 +215,10 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_paramsSrv = CreateStructuredBuffer(m_paramsCpu, m_params);
     m_staticObjectsSrv = CreateStructuredBuffer(staticObjects, m_staticObjects);
     m_movableObjectsSrv = CreateStructuredBuffer(movableObjects, m_movableObjects);
+    m_shadowObjectsSrv = CreateStructuredBuffer(shadowObjects, m_shadowObjects);
     m_staticObjectCount = (uint32_t)staticObjects.size();
     m_movableObjectCount = (uint32_t)movableObjects.size();
+    m_shadowObjectCount = (uint32_t)shadowObjects.size();
     report("Measuring the shapes...");
     ComputeBounds(pipelines);
     CreateBvhBuffers();
@@ -327,8 +341,8 @@ void SceneGpu::RebuildStaticBounds() {
     }
     if (m_objectCount == 0) m_bounds = {};
     MortonFrame frame = MortonFrameOf(m_leafBounds);
-    m_bvhBuild.centerMin = frame.min;
-    m_bvhBuild.centerScale = frame.scale;
+    m_bvh.build.centerMin = frame.min;
+    m_bvh.build.centerScale = frame.scale;
     m_bvhDirty = true;
 }
 
@@ -484,39 +498,41 @@ uint32_t SceneGpu::CreateUavBuffer(uint32_t elementCount, uint32_t stride, ComPt
     return uav;
 }
 
-void SceneGpu::CreateBvhBuffers() {
-    uint32_t count = m_bvhCount;
+void SceneGpu::CreateBvhTree(BvhTree& tree, uint32_t count, uint32_t leavesSrv) {
     uint32_t nodeCount = std::max(2 * count, 2u) - 1;
     uint32_t padded = std::bit_ceil(std::max(count, 1u));
 
-    BvhBuildConstants& build = m_bvhBuild;
-    MortonFrame frame = MortonFrameOf(m_leafBounds);
-    build.centerMin = frame.min;
-    build.centerScale = frame.scale;
+    BvhBuildConstants& build = tree.build;
     build.count = count;
     build.paddedCount = padded;
-    build.keysIndex = CreateUavBuffer(padded, 4, m_bvhKeys);
-    build.valuesIndex = CreateUavBuffer(padded, 4, m_bvhValues);
-    build.nodesIndex = CreateUavBuffer(nodeCount, sizeof(GpuBvhNode), m_bvhNodes);
-    build.parentsIndex = CreateUavBuffer(nodeCount, 4, m_bvhParents);
-    build.countersIndex = CreateUavBuffer(std::max(count, 2u) - 1, 4, m_bvhCounters);
+    build.leavesIndex = leavesSrv;
+    build.keysIndex = CreateUavBuffer(padded, 4, tree.keys);
+    build.valuesIndex = CreateUavBuffer(padded, 4, tree.values);
+    build.nodesIndex = CreateUavBuffer(nodeCount, sizeof(GpuBvhNode), tree.nodes);
+    build.parentsIndex = CreateUavBuffer(nodeCount, 4, tree.parents);
+    build.countersIndex = CreateUavBuffer(std::max(count, 2u) - 1, 4, tree.counters);
 
     build.nodesRawIndex = m_heap->Allocate();
-    CreateRawUav(m_device, m_bvhNodes.Get(), m_heap->Cpu(build.nodesRawIndex));
-    m_bvhNodesSrv = m_heap->Allocate();
-    CreateStructuredSrv(m_device, m_bvhNodes.Get(), nodeCount, sizeof(GpuBvhNode), m_heap->Cpu(m_bvhNodesSrv));
-    if (m_validateBvh) m_bvhReadback = CreateBuffer(m_device, (uint64_t)nodeCount * sizeof(GpuBvhNode), D3D12_HEAP_TYPE_READBACK);
+    CreateRawUav(m_device, tree.nodes.Get(), m_heap->Cpu(build.nodesRawIndex));
+    tree.nodesSrv = m_heap->Allocate();
+    CreateStructuredSrv(m_device, tree.nodes.Get(), nodeCount, sizeof(GpuBvhNode), m_heap->Cpu(tree.nodesSrv));
 }
 
-void SceneGpu::BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler) {
-    if (!m_bvhDirty) return;
-    m_bvhDirty = false;
-    if (m_bvhCount == 0) return;
+void SceneGpu::CreateBvhBuffers() {
+    CreateBvhTree(m_bvh, m_bvhCount, kInvalidIndex);
+    MortonFrame frame = MortonFrameOf(m_leafBounds);
+    m_bvh.build.centerMin = frame.min;
+    m_bvh.build.centerScale = frame.scale;
+    if (m_validateBvh) m_bvhReadback = CreateBuffer(m_device, (uint64_t)(std::max(2 * m_bvhCount, 2u) - 1) * sizeof(GpuBvhNode), D3D12_HEAP_TYPE_READBACK);
 
-    GpuScope scope(profiler, cmd, "BVH build");
+    CreateBvhTree(m_movableBvh, m_movableObjectCount, m_movableObjectsSrv);
+    CreateBvhTree(m_shadowBvh, m_shadowObjectCount, m_shadowObjectsSrv);
+}
+
+void SceneGpu::RecordBvhBuild(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, BvhTree& tree) {
     // Buffers decay to COMMON after every command list.
     Barriers toUav;
-    for (ID3D12Resource* buffer : {m_bvhNodes.Get(), m_bvhKeys.Get(), m_bvhValues.Get(), m_bvhParents.Get(), m_bvhCounters.Get()})
+    for (ID3D12Resource* buffer : {tree.nodes.Get(), tree.keys.Get(), tree.values.Get(), tree.parents.Get(), tree.counters.Get()})
         toUav.Transition(buffer, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     toUav.Flush(cmd);
 
@@ -524,32 +540,56 @@ void SceneGpu::BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines
         cmd->Dispatch((threads + 63) / 64, 1, 1);
         Barriers().Uav(nullptr).Flush(cmd);
     };
-    cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(m_bvhBuild) / 4, &m_bvhBuild, 0);
+    const BvhBuildConstants& build = tree.build;
+    cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(build) / 4, &build, 0);
     cmd->SetPipelineState(pipelines.Compute("accel/bvh", "csMortonCodes"));
-    dispatch(m_bvhBuild.paddedCount);
+    dispatch(build.paddedCount);
 
     cmd->SetPipelineState(pipelines.Compute("accel/bvh", "csSortStep"));
-    for (uint32_t block = 2; block <= m_bvhBuild.paddedCount; block *= 2) {
+    for (uint32_t block = 2; block <= build.paddedCount; block *= 2) {
         for (uint32_t stride = block / 2; stride > 0; stride /= 2) {
             uint32_t step[2] = {block, stride};
             cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, 2, step, offsetof(BvhBuildConstants, sortBlock) / 4);
-            dispatch(m_bvhBuild.paddedCount);
+            dispatch(build.paddedCount);
         }
     }
 
     cmd->SetPipelineState(pipelines.Compute("accel/bvh", "csHierarchy"));
-    dispatch(m_bvhCount);
+    dispatch(build.count);
     cmd->SetPipelineState(pipelines.Compute("accel/bvh", "csRefit"));
-    dispatch(m_bvhCount);
+    dispatch(build.count);
+}
 
+void SceneGpu::BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler) {
     D3D12_RESOURCE_STATES after = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-    if (m_validateBvh) {
-        Barriers().Transition(m_bvhNodes.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE).Flush(cmd);
-        cmd->CopyResource(m_bvhReadback.Get(), m_bvhNodes.Get());
-        Barriers().Transition(m_bvhNodes.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, after).Flush(cmd);
-        m_bvhCheckPending = true;
-    } else {
-        Barriers().Transition(m_bvhNodes.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, after).Flush(cmd);
+    if (m_bvhDirty && m_bvhCount > 0) {
+        GpuScope scope(profiler, cmd, "BVH build");
+        RecordBvhBuild(cmd, pipelines, m_bvh);
+        if (m_validateBvh) {
+            Barriers().Transition(m_bvh.nodes.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE).Flush(cmd);
+            cmd->CopyResource(m_bvhReadback.Get(), m_bvh.nodes.Get());
+            Barriers().Transition(m_bvh.nodes.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, after).Flush(cmd);
+            m_bvhCheckPending = true;
+        } else {
+            Barriers().Transition(m_bvh.nodes.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, after).Flush(cmd);
+        }
+    }
+    m_bvhDirty = false;
+    if (m_movableObjectCount == 0) return;
+
+    // The movable Objects' trees, over this frame's boxes. Their Morton codes quantize within the box around where
+    // the CPU last had the placed ones: a few frames late, which only makes the tree a little less tight.
+    GpuScope scope(profiler, cmd, "Movable BVH build");
+    std::vector<Aabb> placed;
+    for (size_t i = 0; i < m_placed.size(); ++i)
+        if (m_placed[i]) placed.push_back(m_placedBounds[i]);
+    MortonFrame frame = MortonFrameOf(placed.empty() ? m_placedBounds : placed);
+    for (BvhTree* tree : {&m_movableBvh, &m_shadowBvh}) {
+        if (tree->build.count == 0) continue;
+        tree->build.centerMin = frame.min;
+        tree->build.centerScale = frame.scale;
+        RecordBvhBuild(cmd, pipelines, *tree);
+        Barriers().Transition(tree->nodes.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, after).Flush(cmd);
     }
 }
 
@@ -584,6 +624,7 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
     if (m_staticObjectCount == 0) return;
     // The GPU pads the texture beyond its voxels' bytes: aim the grid lower by as much until the
     // allocation itself fits.
+    report("Sizing the sun visibility bake...");
     SunVisibilityGrid grid;
     for (uint64_t budget = kSunVisibilityMaxBytes;;) {
         grid = SunVisibilityGridWithin(FiniteStaticBounds(), kSunVisibilityVoxelSize, budget);
@@ -597,6 +638,8 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
         desc.SampleDesc.Count = 1;
         desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
         uint64_t bytes = m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
+        // UINT64_MAX for a texture D3D12 cannot make at all: lowering the budget would not change that.
+        if (bytes == UINT64_MAX) Fatal("Sun visibility grid %ux%ux%u cannot be a 3D texture", grid.size.x, grid.size.y, grid.size.z);
         if (bytes <= kSunVisibilityMaxBytes) break;
         budget = budget * kSunVisibilityMaxBytes / bytes - 1;
     }
@@ -610,14 +653,20 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
     snprintf(name, sizeof(name), "/sun_%016llx.vis", (unsigned long long)key);
     std::string path = cacheDir + name;
 
+    bool lights = BakesPointLights(scene);
     SunVisibility visibility;
     std::string error;
     report("Reading baked sun visibility...");
-    if (ReadSunVisibility(path, key, visibility, error)) {
+    if (ReadSunVisibility(path, key, visibility, error) && visibility.lightVoxels.empty() != lights) {
         m_sunVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8_UNORM, D3D12_RESOURCE_STATE_COPY_DEST);
         m_uploader->UploadTexture(m_sunVisibility.Get(), {{visibility.voxels.data(), grid.size.x * kSunVisibilityChannels, grid.size.y, grid.size.z}},
                                   kSunVisibilityReadState);
-        printf("Sun visibility: %ux%ux%u read from the cache\n", grid.size.x, grid.size.y, grid.size.z);
+        if (lights) {
+            m_lightVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8_UNORM, D3D12_RESOURCE_STATE_COPY_DEST);
+            m_uploader->UploadTexture(m_lightVisibility.Get(), {{visibility.lightVoxels.data(), grid.size.x, grid.size.y, grid.size.z}},
+                                      kSunVisibilityReadState);
+        }
+        printf("Sun visibility: %ux%ux%u%s read from the cache\n", grid.size.x, grid.size.y, grid.size.z, lights ? " with point lights" : "");
         UseSunVisibility();
         return;
     }
@@ -629,21 +678,55 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
     m_bake.pending = true;
     m_bake.uav = m_heap->Allocate();
     CreateTexture3DUav(m_device, m_sunVisibility.Get(), m_heap->Cpu(m_bake.uav));
+    if (lights) {
+        m_lightVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8_UNORM,
+                                            D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+        m_bake.lightUav = m_heap->Allocate();
+        CreateTexture3DUav(m_device, m_lightVisibility.Get(), m_heap->Cpu(m_bake.lightUav));
+    }
     m_bake.grid = grid;
     m_bake.key = key;
     m_bake.cacheDir = cacheDir;
     m_bake.path = path;
     m_bake.start = std::chrono::steady_clock::now();
-    printf("Sun visibility: baking %ux%ux%u while rendering\n", grid.size.x, grid.size.y, grid.size.z);
+    printf("Sun visibility: baking %ux%ux%u%s while rendering\n", grid.size.x, grid.size.y, grid.size.z, lights ? " with point lights" : "");
+}
+
+void SceneGpu::RecordBakeReadback(ID3D12GraphicsCommandList* cmd, ID3D12Resource* texture, BakeReadback& readback) {
+    D3D12_RESOURCE_DESC desc = texture->GetDesc();
+    m_device->GetCopyableFootprints(&desc, 0, 1, 0, &readback.footprint, &readback.rows, nullptr, &readback.bytes);
+    readback.buffer = CreateBuffer(m_device, readback.bytes, D3D12_HEAP_TYPE_READBACK);
+    Barriers().Transition(texture, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE).Flush(cmd);
+    D3D12_TEXTURE_COPY_LOCATION dst = {readback.buffer.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
+    dst.PlacedFootprint = readback.footprint;
+    D3D12_TEXTURE_COPY_LOCATION src = {texture, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
+    cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    Barriers().Transition(texture, D3D12_RESOURCE_STATE_COPY_SOURCE, kSunVisibilityReadState).Flush(cmd);
+}
+
+std::vector<uint8_t> SceneGpu::ReadBakeReadback(const BakeReadback& readback, const SunVisibilityGrid& grid, uint32_t bytesPerVoxel) {
+    std::vector<uint8_t> voxels(grid.VoxelCount() * bytesPerVoxel);
+    uint8_t* data = nullptr;
+    D3D12_RANGE range = {0, (SIZE_T)readback.bytes};
+    CHECK_HR(readback.buffer->Map(0, &range, (void**)&data));
+    for (uint32_t z = 0; z < grid.size.z; ++z)
+        for (uint32_t y = 0; y < grid.size.y; ++y)
+            memcpy(&voxels[((size_t)z * grid.size.y + y) * grid.size.x * bytesPerVoxel],
+                   data + readback.footprint.Offset + ((UINT64)z * readback.rows + y) * readback.footprint.Footprint.RowPitch,
+                   grid.size.x * bytesPerVoxel);
+    D3D12_RANGE noWrite = {};
+    readback.buffer->Unmap(0, &noWrite);
+    return voxels;
 }
 
 bool SceneGpu::ContinueBake(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler) {
-    if (!m_bake.pending || m_bake.readback) return false;
+    if (!m_bake.pending || m_bake.readback.buffer) return false;
     const SunVisibilityGrid& grid = m_bake.grid;
     {
         GpuScope scope(profiler, cmd, "Sun bake");
         MarchConstants pass = {};
         pass.sunBakeIndex = m_bake.uav;
+        pass.lightBakeIndex = m_bake.lightUav;
         pass.sunBakeFirstSlice = m_bake.nextSlice;
         cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
         cmd->SetPipelineState(pipelines.Compute("march/march", "csBakeSunVisibility"));
@@ -652,20 +735,16 @@ bool SceneGpu::ContinueBake(ID3D12GraphicsCommandList* cmd, PipelineCache& pipel
         m_bake.nextSlice += slices;
     }
     if (m_bake.nextSlice < grid.size.z) {
-        Barriers().Uav(m_sunVisibility.Get()).Flush(cmd);
+        Barriers barriers;
+        barriers.Uav(m_sunVisibility.Get());
+        if (m_lightVisibility) barriers.Uav(m_lightVisibility.Get());
+        barriers.Flush(cmd);
         return false;
     }
 
     // The last slices: copy it all back for the cache, and leave it ready to read.
-    D3D12_RESOURCE_DESC desc = m_sunVisibility->GetDesc();
-    m_device->GetCopyableFootprints(&desc, 0, 1, 0, &m_bake.footprint, &m_bake.rows, nullptr, &m_bake.readbackBytes);
-    m_bake.readback = CreateBuffer(m_device, m_bake.readbackBytes, D3D12_HEAP_TYPE_READBACK);
-    Barriers().Transition(m_sunVisibility.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE).Flush(cmd);
-    D3D12_TEXTURE_COPY_LOCATION dst = {m_bake.readback.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
-    dst.PlacedFootprint = m_bake.footprint;
-    D3D12_TEXTURE_COPY_LOCATION src = {m_sunVisibility.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
-    cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
-    Barriers().Transition(m_sunVisibility.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, kSunVisibilityReadState).Flush(cmd);
+    RecordBakeReadback(cmd, m_sunVisibility.Get(), m_bake.readback);
+    if (m_lightVisibility) RecordBakeReadback(cmd, m_lightVisibility.Get(), m_bake.lightReadback);
     return true;
 }
 
@@ -674,21 +753,13 @@ void SceneGpu::FinishBake() {
     double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_bake.start).count();
     printf("Sun visibility: baked %ux%ux%u in %.2f s\n", grid.size.x, grid.size.y, grid.size.z, seconds);
     m_heap->Free(m_bake.uav);
+    if (m_bake.lightUav != kInvalidIndex) m_heap->Free(m_bake.lightUav);
     UseSunVisibility();
 
     SunVisibility visibility;
     visibility.grid = grid;
-    visibility.voxels.resize(grid.VoxelCount() * kSunVisibilityChannels);
-    uint8_t* data = nullptr;
-    D3D12_RANGE range = {0, (SIZE_T)m_bake.readbackBytes};
-    CHECK_HR(m_bake.readback->Map(0, &range, (void**)&data));
-    for (uint32_t z = 0; z < grid.size.z; ++z)
-        for (uint32_t y = 0; y < grid.size.y; ++y)
-            memcpy(&visibility.voxels[((size_t)z * grid.size.y + y) * grid.size.x * kSunVisibilityChannels],
-                   data + m_bake.footprint.Offset + ((UINT64)z * m_bake.rows + y) * m_bake.footprint.Footprint.RowPitch,
-                   grid.size.x * kSunVisibilityChannels);
-    D3D12_RANGE noWrite = {};
-    m_bake.readback->Unmap(0, &noWrite);
+    visibility.voxels = ReadBakeReadback(m_bake.readback, grid, kSunVisibilityChannels);
+    if (m_bake.lightReadback.buffer) visibility.lightVoxels = ReadBakeReadback(m_bake.lightReadback, grid, 1);
 
     // Written on a thread of its own: hundreds of megabytes would stall a frame.
     if (m_cacheWriter.joinable()) m_cacheWriter.join();
@@ -706,6 +777,12 @@ void SceneGpu::UseSunVisibility() {
     CreateTextureSrv(m_device, m_sunVisibility.Get(), m_heap->Cpu(m_sunVisibilitySrv));
     D3D12_RESOURCE_DESC desc = m_sunVisibility->GetDesc();
     m_sunVisibilityBytes = m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
+    if (m_lightVisibility) {
+        m_lightVisibilitySrv = m_heap->Allocate();
+        CreateTextureSrv(m_device, m_lightVisibility.Get(), m_heap->Cpu(m_lightVisibilitySrv));
+        desc = m_lightVisibility->GetDesc();
+        m_sunVisibilityBytes += m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
+    }
     printf("Sun visibility: %.1f MB\n", m_sunVisibilityBytes / 1048576.0);
 }
 
@@ -734,7 +811,7 @@ uint32_t SceneGpu::LoadTexture(const std::string& path) {
 void SceneGpu::LoadSky(const std::string& path) {
     SkyMap sky;
     std::string error;
-    if (!LoadHdr(path, sky, error)) Fatal("Sky: %s", error.c_str());
+    if (!LoadSkyMap(path, sky, error)) Fatal("Sky: %s", error.c_str());
     for (float3& texel : sky.texels) texel = texel * m_environment.skyIntensity;
 
     SkySun sun = ExtractSun(sky, m_environment.sunThreshold);
@@ -780,14 +857,19 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.objectMaterialsIndex = m_objectMaterialsSrv;
     constants.materialsIndex = m_materialsSrv;
     constants.lightsIndex = m_lightsSrv;
-    constants.bvhNodesIndex = m_bvhNodesSrv;
+    constants.bvhNodesIndex = m_bvh.nodesSrv;
+    constants.movableBvhNodesIndex = m_movableBvh.nodesSrv;
+    constants.shadowBvhNodesIndex = m_shadowBvh.nodesSrv;
     constants.posesIndex = m_posesSrv;
     constants.paramsIndex = m_paramsSrv;
     constants.staticObjectsIndex = m_staticObjectsSrv;
     constants.staticObjectCount = m_staticObjectCount;
     constants.movableObjectsIndex = m_movableObjectsSrv;
     constants.movableObjectCount = m_movableObjectCount;
+    constants.shadowObjectsIndex = m_shadowObjectsSrv;
+    constants.shadowObjectCount = m_shadowObjectCount;
     constants.sunVisibilityIndex = m_sunVisibilitySrv;
+    constants.lightVisibilityIndex = m_lightVisibilitySrv;
     constants.sunVisibilityOrigin = m_sunVisibilityOrigin;
     constants.sunVisibilityScale = m_sunVisibilityScale;
     // The static scene plus the movable Objects placed this frame: rays are only marched inside these bounds.

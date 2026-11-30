@@ -42,6 +42,11 @@ SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, u
         voxelSize *= std::max(1.001f, (float)std::cbrt(excess));
         grid = SunVisibilityGridFor(bounds, voxelSize);
     }
+    // And no axis longer than a 3D texture may be: a long, flat scene reaches that before the budget.
+    while (std::max({grid.size.x, grid.size.y, grid.size.z}) > kSunVisibilityMaxAxis) {
+        voxelSize *= std::max(1.001f, (float)std::max({grid.size.x, grid.size.y, grid.size.z}) / kSunVisibilityMaxAxis);
+        grid = SunVisibilityGridFor(bounds, voxelSize);
+    }
     return grid;
 }
 
@@ -61,7 +66,19 @@ uint64_t SunVisibilityKey(const Scene& scene, float3 sunDirection, float voxelSi
         hash = Hash(world[i].rotation, hash);
         hash = Hash(world[i].scale, hash);
     }
+    for (const Light& light : scene.lights) {
+        if (light.type == Light::Type::Directional || !light.castsShadows) continue;
+        hash = Hash(light.position, hash);
+        hash = Hash(light.range, hash);
+        hash = Hash(light.bulbRadius, hash);
+    }
     return hash;
+}
+
+bool BakesPointLights(const Scene& scene) {
+    for (const Light& light : scene.lights)
+        if (light.type != Light::Type::Directional && light.castsShadows) return true;
+    return false;
 }
 
 bool WriteSunVisibility(const std::string& path, const SunVisibility& visibility, uint64_t key) {
@@ -72,6 +89,9 @@ bool WriteSunVisibility(const std::string& path, const SunVisibility& visibility
     out.write((const char*)&key, sizeof(key));
     out.write((const char*)&visibility.grid, sizeof(visibility.grid));
     out.write((const char*)visibility.voxels.data(), (std::streamsize)visibility.voxels.size());
+    uint8_t lights = visibility.lightVoxels.empty() ? 0 : 1;
+    out.write((const char*)&lights, 1);
+    out.write((const char*)visibility.lightVoxels.data(), (std::streamsize)visibility.lightVoxels.size());
     return (bool)out;
 }
 
@@ -95,9 +115,17 @@ bool ReadSunVisibility(const std::string& path, uint64_t key, SunVisibility& vis
         return false;
     }
     result.voxels.resize(result.grid.VoxelCount() * kSunVisibilityChannels);
-    if (!in.read((char*)result.voxels.data(), (std::streamsize)result.voxels.size())) {
+    uint8_t lights = 0;
+    if (!in.read((char*)result.voxels.data(), (std::streamsize)result.voxels.size()) || !in.read((char*)&lights, 1)) {
         error = "truncated";
         return false;
+    }
+    if (lights) {
+        result.lightVoxels.resize(result.grid.VoxelCount());
+        if (!in.read((char*)result.lightVoxels.data(), (std::streamsize)result.lightVoxels.size())) {
+            error = "truncated";
+            return false;
+        }
     }
     visibility = std::move(result);
     return true;

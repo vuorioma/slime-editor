@@ -115,6 +115,8 @@ struct ShapeLayout {
     // The kParts of a shape in parts (IShapeParts in slang/sdf/core.slang); 0 for a shape that is one, its bounds
     // and eval.
     uint32_t parts = 0;
+    // Whether it has a shadow shape (IShadowShape): shadowBounds and shadow.
+    bool shadow = false;
 
     uint32_t PartCount() const { return parts == 0 ? 1 : parts; }
     uint32_t Size() const { return fields.empty() ? 0 : fields.back().offset + fields.back().components; }

@@ -2,6 +2,7 @@
 add_example(hello)
 add_example(hall)
 add_example(courtyard)
+add_example(wall courtyard)
 add_example(materials)
 add_example(city)
 add_example(gallery)

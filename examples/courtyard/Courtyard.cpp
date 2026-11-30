@@ -2,6 +2,7 @@
 
 #include "core/MaterialBuilders.h"
 #include "core/Primitives.h"
+#include "objects/Objects.h"
 
 #include <string>
 
@@ -83,6 +84,30 @@ void AddTrees(Scene& scene, std::vector<uint32_t> materials) {
     }
 }
 
+// Twenty torches around the courtyard, each lit by a point light at its flame: four on each wing's face, on the piers
+// between its arches 10 and 15 m either side of its middle (the gatehouses cover the piers 5 m out), and one each
+// side of each gatehouse's doorway, at the same height above its threshold (1.2 m up the steps).
+void AddTorches(Scene& scene) {
+    constexpr float height = 2.3f;
+    Object torch = Objects::WallTorch(scene);
+    auto add = [&](float3 mount, float3 normal, float yaw) {
+        scene.Add(torch.At(mount, yaw));
+        float3 flame = normal * Objects::kWallTorchFlame.z + float3{0, Objects::kWallTorchFlame.y, 0};
+        scene.AddPointLight(mount + flame, {4.8f, 2.6f, 0.9f}, 14, Objects::kWallTorchFlameRadius);
+    };
+    // Each face: the wall's normal, toward the center, and the yaw that turns the torch (made for a wall facing +Z)
+    // to it.
+    const std::pair<float3, float> faces[] ={{{0, 0, 1}, 0}, {{0, 0, -1}, 180}, {{1, 0, 0}, 90}, {{-1, 0, 0}, -90}};
+    for (auto [normal, yaw] : faces) {
+        float3 along = {normal.z, 0, -normal.x};
+        for (float offset : {-15.0f, -10.0f, 10.0f, 15.0f}) add(normal * -kHalf + along * offset + float3{0, height, 0}, normal, yaw);
+    }
+    // The gatehouses' fronts stand 4 m out of the north and south faces; their doorways are 3.6 m wide.
+    for (auto [normal, yaw] : {faces[0], faces[1]}) {
+        for (float x : {-3.0f, 3.0f}) add(normal * -(kHalf - 4) + float3{x, 1.2f + height, 0}, normal, yaw);
+    }
+}
+
 }  // namespace
 
 Scene BuildCourtyard() {
@@ -141,8 +166,10 @@ Scene BuildCourtyard() {
         for (float z : {-kRing, kRing}) scene.Add(tower.At({x, 0, z}));
     }
 
-    // The sky is the Hall's for now: the demo's Kloofendal HDRI is not here.
+    AddTorches(scene);
+
     scene.environment = Environment{};
+    scene.environment.sky = "sky.exr";
 
     // The demo's spawn point on the plaza, at eye height, facing the north gatehouse.
     scene.AddCamera({0, 1.65f, 5.5f}, {0, 1.65f, 4.5f});

@@ -115,9 +115,15 @@ void Renderer::ReloadShapes(const Scene& scene) {
     auto generate = [scene, layouts = reload.layouts, loaded = m_scene.Layouts()](slang::ISession* session) {
         *layouts = ReflectLayouts(session, scene);
         for (size_t i = 0; i < layouts->size() && i < loaded.size(); ++i)
+        {
             if ((*layouts)[i].PartCount() != loaded[i].PartCount())
                 throw ShaderError(std::format("{}: {} has {} parts now, {} when the program started: restart to see them", scene.shapes[i].Path(),
                                               (*layouts)[i].type, (*layouts)[i].PartCount(), loaded[i].PartCount()));
+            if ((*layouts)[i].shadow != loaded[i].shadow)
+                throw ShaderError(std::format("{}: {} {} a shadow shape now, and {} when the program started: restart to see it",
+                                              scene.shapes[i].Path(), (*layouts)[i].type, (*layouts)[i].shadow ? "has" : "has no",
+                                              loaded[i].shadow ? "had one" : "had none"));
+        }
         return ShaderCompiler::Modules{{"scene", GenerateSceneModule(*layouts), {}}};
     };
     // Every pass that the scene module is compiled into.
@@ -462,6 +468,7 @@ void Renderer::Render(const FrameView& view) {
             pass.listsIndex = m_tileListsUav;
             pass.tileCount = {m_tilesX, m_tilesY};
             pass.maxDistance = settings.maxDistance;
+            pass.listSize = (uint32_t)std::clamp(settings.tileListSize, 1, (int)kMaxTileObjects);
             m_cmd->SetPipelineState(m_pipelines.Compute("accel/tiles", "csMain"));
             m_cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
             m_cmd->Dispatch((m_tilesX + 7) / 8, (m_tilesY + 7) / 8, 1);
@@ -497,6 +504,9 @@ void Renderer::Render(const FrameView& view) {
             pass.skip = settings.skip;
             pass.aoStrength = settings.aoStrength;
             pass.normalMode = settings.normals;
+            pass.sunShadowSteps = (uint32_t)std::max(settings.sunShadowSteps, 1);
+            pass.pointShadowSteps = (uint32_t)std::max(settings.pointShadowSteps, 1);
+            pass.aoSteps = (uint32_t)std::max(settings.aoSteps, 1);
             pass.tileListsIndex = m_tileListsSrv;
             pass.tilesPerRow = m_tilesX;
             // One thread group per tile.
@@ -646,7 +656,7 @@ void Renderer::DrawStatsWindow() {
 
     ImGui::SeparatorText("Render");
     const char* views[kViewCount] = {"Lit",    "Step count", "Hit distance", "Normals",        "Material IDs",
-                                     "Tile objects", "Depth",  "Motion vectors", "Reactive mask", "Object IDs"};
+                                     "Tile objects", "Depth",  "Motion vectors", "Reactive mask", "Object IDs", "Part IDs"};
     int view = (int)settings.view;
     if (ImGui::Combo("View", &view, views, kViewCount)) settings.view = (uint32_t)view;
     int normals = (int)settings.normals;
@@ -679,9 +689,14 @@ void Renderer::DrawStatsWindow() {
         std::copy_n(defaults.gain, 3, settings.gain);
     }
     FeatureCheckbox("Sun shadows", settings.skip, kSkipSunShadow);
+    ImGui::SliderInt("Sun shadow steps", &settings.sunShadowSteps, 1, 64);
     FeatureCheckbox("Point lights", settings.skip, kSkipPointLights);
+    ImGui::SliderInt("Point shadow steps", &settings.pointShadowSteps, 1, 64);
     FeatureCheckbox("Ambient occlusion", settings.skip, kSkipAmbientOcclusion);
-    FeatureCheckbox("Cone marching", settings.skip, kSkipTileLists | kSkipTileDepth);
+    ImGui::SliderInt("AO steps", &settings.aoSteps, 1, 8);
+    FeatureCheckbox("Cone marching", settings.skip, kSkipTileDepth);
+    // A tile keeps this many of the nearest Objects it sees, and its rays see no others.
+    ImGui::SliderInt("Cone list size", &settings.tileListSize, 1, (int)kMaxTileObjects);
     FeatureCheckbox("Bake sun shadows", settings.skip, kSkipBakedSun);
     FeatureCheckbox("Bake ambient occlusion", settings.skip, kSkipBakedAo);
 

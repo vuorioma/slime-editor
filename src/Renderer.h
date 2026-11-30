@@ -25,22 +25,29 @@ enum class UpscalerChoice { Off, Dlss, Fsr, Count };
 
 struct RenderSettings {
     uint32_t view = kViewLit;
-    int maxSteps = 256;
-    float maxDistance = 200.0f;
+    int maxSteps = 150;
+    float maxDistance = 100.0f;
     float hitEpsilon = 0.001f;  // relative to the distance travelled
     uint32_t normals = kNormalsAnalytic;  // kNormals*: the analytic gradient, or the tetrahedral finite difference
     float exposure = 0.35f;  // the HDR sky is bright; 0.3 matches the reference look
     float aoStrength = 2.0f;  // 0 turns ambient occlusion off; 2 darkens twice as much as 1
     float shadowStrength = 1.0f;  // 0 to 1: how dark the sun's shadows are
+    // The steps of the shadow rays traced live while shading (the bake's are its own): fewer is faster, and coarser.
+    int sunShadowSteps = 12;
+    int pointShadowSteps = 8;
+    int aoSteps = 2;  // ambient occlusion's distance samples: fewer is faster, and flatter
     uint32_t skip = 0;  // kSkip* flags, for profiling
+    // The most Objects a tile lists (kMaxTileObjects at most): one that sees more keeps the nearest, and its rays see
+    // only those.
+    int tileListSize = (int)kDefaultTileListSize;
     bool jitter = false;  // sub-pixel projection jitter without an upscaler (one always jitters), to look at the inputs
     UpscalerChoice upscaler = UpscalerChoice::Dlss;
-    UpscalerQuality quality = UpscalerQuality::Quality;
+    UpscalerQuality quality = UpscalerQuality::Performance;
     float sharpness = 0.5f;  // 0 to 1, FSR only
 
     // The look, applied by the present pass to the lit image.
     uint32_t tonemap = kTonemapAces;
-    float fogDensity = 0.005f;  // per meter; 0 turns fog off
+    float fogDensity = 0.001f;  // per meter; 0 turns fog off
     float fogColor[3] = {1, 1, 1};  // linear HDR
     float saturation = 1.1f;
     float contrast = 1.1f;

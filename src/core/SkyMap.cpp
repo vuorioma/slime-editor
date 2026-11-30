@@ -2,8 +2,19 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
+
+// tinyexr decodes every OpenEXR compression; its ZIP path uses the header-only nanozlib, so no C sources are built.
+#pragma warning(push, 0)
+#define TINYEXR_IMPLEMENTATION
+#define TINYEXR_USE_MINIZ 0
+#define TINYEXR_USE_NANOZLIB 1
+#define TINYEXR_USE_THREAD 1
+#include <tinyexr.h>
+#pragma warning(pop)
 
 namespace {
 
@@ -91,6 +102,34 @@ bool LoadHdr(const std::string& path, SkyMap& sky, std::string& error) {
         for (uint32_t x = 0; x < sky.width; ++x) sky.At(x, y) = FromRgbe(&rgbe[4 * (size_t)x]);
     }
     return true;
+}
+
+bool LoadExr(const std::string& path, SkyMap& sky, std::string& error) {
+    float* rgba = nullptr;
+    int width = 0, height = 0;
+    const char* message = nullptr;
+    if (LoadEXR(&rgba, &width, &height, path.c_str(), &message) != TINYEXR_SUCCESS) {
+        error = path + ": " + (message ? message : "cannot read");
+        FreeEXRErrorMessage(message);
+        return false;
+    }
+    sky.width = (uint32_t)width;
+    sky.height = (uint32_t)height;
+    sky.texels.resize((size_t)width * height);
+    for (size_t i = 0; i < sky.texels.size(); ++i) sky.texels[i] = {rgba[4 * i], rgba[4 * i + 1], rgba[4 * i + 2]};
+    free(rgba);
+    return true;
+}
+
+bool LoadSkyMap(const std::string& path, SkyMap& sky, std::string& error) {
+    auto endsWith = [&](const char* suffix) {
+        size_t n = strlen(suffix);
+        return path.size() >= n && _stricmp(path.c_str() + path.size() - n, suffix) == 0;
+    };
+    if (endsWith(".hdr")) return LoadHdr(path, sky, error);
+    if (endsWith(".exr")) return LoadExr(path, sky, error);
+    error = path + ": not a .hdr or .exr file";
+    return false;
 }
 
 float3 SkyDirection(float2 uv) {

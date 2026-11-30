@@ -1,5 +1,6 @@
-// Per-tile culling: one thread per 8x8 pixel tile walks the Object BVH and lists the Objects whose
-// boxes meet the tile's frustum, nearest box first (layout at kTileListStride in common/Shared.h).
+// Per-tile culling: one thread per 8x8 pixel tile walks the static Objects' BVH and the movable Objects' and lists
+// the Objects whose boxes meet the tile's frustum, nearest box first (layout at kTileListStride in common/Shared.h).
+// A tile keeps the listSize nearest; once its list is full, subtrees no nearer than its farthest are skipped.
 // The frustum is four planes through the camera and the tile's edges, and a far plane at
 // maxDistance along the view direction. A primary ray of the tile only ever enters the boxes of
 // listed Objects, so marching it against the list alone steps no farther than against them all.
@@ -38,9 +39,14 @@ float boxDistanceFromCamera(float3 lo, float3 hi) {
     return max(sdBox(g_frame.cameraPosition - (lo + hi) * 0.5, (hi - lo) * 0.5), 0.0);
 }
 
-// Adds an Object to the list of a tile, kept sorted by distance, nearest first.
-void addTileObject(inout uint objects[kMaxTileObjects], inout float distances[kMaxTileObjects], inout uint count, uint object,
-                   float distance) {
+// Adds an Object to the list of a tile, kept sorted by distance, nearest first. A full list (count == limit) drops
+// its farthest for it, or leaves it out when it is no nearer.
+void addTileObject(inout uint objects[kMaxTileObjects], inout float distances[kMaxTileObjects], inout uint count, uint limit,
+                   uint object, float distance) {
+    if (count == limit) {
+        if (distance >= distances[count - 1]) return;
+        --count;
+    }
     uint at = count++;
     for (; at > 0 && distances[at - 1] > distance; --at) {
         objects[at] = objects[at - 1];
@@ -75,48 +81,46 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     objects[0] = 0;
     distances[0] = 0.0;
     uint count = 0;
-    bool overflow = false;
+    uint limit = clamp(g_pass.listSize, 1, kMaxTileObjects);
+    bool truncated = false;
 
-    StructuredBuffer<GpuBvhNode> nodes = ResourceDescriptorHeap[g_frame.bvhNodesIndex];
-    uint leafStart = g_frame.objectCount - 1;
+    // The static Objects' tree, then the movable Objects'. inMovable says which is walked.
+    StructuredBuffer<GpuBvhNode> staticNodes = ResourceDescriptorHeap[g_frame.bvhNodesIndex];
+    StructuredBuffer<GpuBvhNode> movableNodes = ResourceDescriptorHeap[g_frame.movableBvhNodesIndex];
+    bool inMovable = g_frame.objectCount == 0;
+    uint leaves = inMovable ? g_frame.movableObjectCount : g_frame.objectCount;
     uint stack[kBvhMaxDepth];
-    uint stackSize = g_frame.objectCount > 0 ? 1 : 0;
+    uint stackSize = leaves > 0 ? 1 : 0;
     stack[0] = 0;
-    while (stackSize > 0 && !overflow) {
+    while (true) {
+        if (stackSize == 0) {
+            if (inMovable || g_frame.movableObjectCount == 0) break;
+            inMovable = true;
+            leaves = g_frame.movableObjectCount;
+            stack[stackSize++] = 0;
+        }
         uint node = stack[--stackSize];
-        GpuBvhNode n = nodes[node];
+        GpuBvhNode n = inMovable ? movableNodes[node] : staticNodes[node];
         if (!inFrustum(n.min, n.max, planes, forward, g_pass.maxDistance)) continue;
+        // A full list takes nothing farther than its farthest, so neither does anything in this box.
+        float distance = boxDistanceFromCamera(n.min, n.max);
+        if (count == limit && distance >= distances[count - 1]) {
+            truncated = true;
+            continue;
+        }
 
-        if (node < leafStart) {
+        if (node < leaves - 1) {
             stack[stackSize++] = n.left;
             stack[stackSize++] = n.right;
             continue;
         }
-        if (count == kMaxTileObjects) {
-            overflow = true;
-            break;
-        }
-        addTileObject(objects, distances, count, n.left, boxDistanceFromCamera(n.min, n.max));
-    }
-
-    // The movable Objects are not in the BVH: each whose box meets the frustum joins the list as well.
-    StructuredBuffer<uint> movable = ResourceDescriptorHeap[g_frame.movableObjectsIndex];
-    StructuredBuffer<GpuObject> gpuObjects = ResourceDescriptorHeap[g_frame.objectsIndex];
-    for (uint m = 0; m < g_frame.movableObjectCount && !overflow; ++m) {
-        GpuObject o = gpuObjects[movable[m]];
-        float3 lo = o.boundsCenter - o.boundsHalfSize;
-        float3 hi = o.boundsCenter + o.boundsHalfSize;
-        if (!inFrustum(lo, hi, planes, forward, g_pass.maxDistance)) continue;
-        if (count == kMaxTileObjects) {
-            overflow = true;
-            break;
-        }
-        addTileObject(objects, distances, count, movable[m], boxDistanceFromCamera(lo, hi));
+        truncated = truncated || count == limit;
+        addTileObject(objects, distances, count, limit, n.left, distance);
     }
 
     RWStructuredBuffer<uint> lists = ResourceDescriptorHeap[g_pass.listsIndex];
     uint base = (id.y * g_pass.tileCount.x + id.x) * kTileListStride;
-    lists[base] = overflow ? kTileOverflow : count;
+    lists[base] = count | (truncated ? kTileTruncated : 0);
     lists[base + 1] = asuint(0.0);
-    for (uint i = 0; i < count && !overflow; ++i) lists[base + kTileListHeader + i] = objects[i];
+    for (uint i = 0; i < count; ++i) lists[base + kTileListHeader + i] = objects[i];
 }

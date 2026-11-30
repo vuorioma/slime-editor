@@ -4,11 +4,12 @@
 // the rig's, the knight's limb turned from the rig's rest direction (a T pose) to its own and stretched to the rig's
 // length. The right side is the left mirrored. Slots are the knight's. At rest (no pose) it is the knight as authored.
 // It is in thirteen parts, each with a box that follows its bone: the body below the belt, the chest, the helm, and
-// each side's upper arm, forearm, thigh, shin and sabaton, the left side's first.
+// each side's upper arm, forearm, thigh, shin and sabaton, the left side's first. It casts its shadows with fourteen
+// capsules on its bones.
 import sdf;
 import knight;
 
-public struct WalkingKnight : IShapeParts {
+public struct WalkingKnight : IShapeParts, IShadowShape {
     public struct Params {
         public Bone hips;
         public Bone spine2;
@@ -229,5 +230,63 @@ public struct WalkingKnight : IShapeParts {
         if (which == 2) return pieceBox(s.upLeg, s.upLeg.rest(), s.leg.rest(), 0.14);
         if (which == 3) return pieceBox(s.leg, s.leg.rest(), s.foot.rest(), 0.14);
         return pieceBox(s.foot, s.foot.rest() + float3(0, -0.05, -0.08), s.foot.rest() + float3(0, -0.06, 0.26), 0.12);
+    }
+
+    // The shadow shape: capsules from a to b in the rig's rest pose, of radius r, each following its bone. The body's
+    // are where the knight has them; then each side's upper arm, forearm, thigh, shin and sabaton, from the rig's
+    // joints.
+    static const uint kCapsules = 14;
+    struct Capsule {
+        Bone bone;
+        float3 a, b;
+        float r;
+    }
+    static Capsule capsule(uint i, Params prm) {
+        Capsule c;
+        if (i == 0) { c.bone = prm.hips;   c.a = float3(0, 0.62, 0);     c.b = float3(0, 1.1, 0);      c.r = 0.19; return c; }
+        if (i == 1) { c.bone = prm.spine2; c.a = float3(0, 1.15, 0);     c.b = float3(0, 1.4, 0);      c.r = 0.19; return c; }
+        if (i == 2) { c.bone = prm.spine2; c.a = float3(-0.22, 1.44, 0); c.b = float3(0.22, 1.44, 0);  c.r = 0.09; return c; }
+        if (i == 3) { c.bone = prm.head;   c.a = float3(0, 1.62, 0.01);  c.b = float3(0, 1.74, 0.01);  c.r = 0.13; return c; }
+        Side s = sideOf(i < 9 ? kLeft : kRight, prm);
+        uint which = (i - 4) % 5;
+        if (which == 0) { c.bone = s.arm;     c.a = s.arm.rest();     c.b = s.foreArm.rest(); c.r = 0.07; return c; }
+        if (which == 1) { c.bone = s.foreArm; c.a = s.foreArm.rest(); c.b = lerp(s.foreArm.rest(), s.hand.rest(), 1.5); c.r = 0.06; return c; }
+        if (which == 2) { c.bone = s.upLeg;   c.a = s.upLeg.rest();   c.b = s.leg.rest();     c.r = 0.08; return c; }
+        if (which == 3) { c.bone = s.leg;     c.a = s.leg.rest();     c.b = s.foot.rest();    c.r = 0.07; return c; }
+        c.bone = s.foot;
+        c.a = s.foot.rest() + float3(0, -0.04, -0.04);
+        c.b = s.foot.rest() + float3(0, -0.05, 0.2);
+        c.r = 0.05;
+        return c;
+    }
+
+    public static float shadow(float3 p, Params prm) {
+        // Without a pose, the knight's box.
+        if (!Pose.bound().posed()) {
+            Knight.Params none = {};
+            Aabb box = Knight.bounds(none);
+            return sdfBox<float>(p - box.center(), box.halfSize(), 0, 0);
+        }
+        float d = kSdfFar;
+        [loop]
+        for (uint i = 0; i < kCapsules; ++i) {
+            Capsule c = capsule(i, prm);
+            d = min(d, sdfCapsule<float>(p, c.bone.apply(c.a), c.bone.apply(c.b), c.r, 0));
+        }
+        return d;
+    }
+
+    public static Aabb shadowBounds(Params prm) {
+        if (!Pose.bound().posed()) {
+            Knight.Params none = {};
+            return Knight.bounds(none);
+        }
+        Capsule c = capsule(0, prm);
+        Aabb box = Aabb.around(c.bone.apply(c.a), c.bone.apply(c.b), c.r);
+        for (uint i = 1; i < kCapsules; ++i) {
+            c = capsule(i, prm);
+            box = box.join(Aabb.around(c.bone.apply(c.a), c.bone.apply(c.b), c.r));
+        }
+        return box.grown(0.01);
     }
 }

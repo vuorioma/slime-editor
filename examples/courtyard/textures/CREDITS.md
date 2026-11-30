@@ -12,6 +12,6 @@ All CC0, base color maps from the shared texture library (`tools/omni-slurp`, `l
 | Hedge001_Albedo.jpg | 3D Textures, Hedge 001 | - |
 | BarkPine002_Albedo.jpg | 3D Textures, Bark Pine 002 | - |
 
-`sky.hdr` is a copy of the Hall's sky, standing in for the demo's Kloofendal 48d Partly Cloudy (Poly Haven), which is not here.
+`sky.exr` is the courtyard's sky (8192 x 4096, half float, PIZ). `sky.hdr` is a copy of the Hall's sky, no longer used here.
 
 The build compresses each JPEG or PNG to a BC7 DDS with mips, 1024 x 1024, in `build/<preset>/assets/courtyard/textures/` (see `add_example_textures` in `CMakeLists.txt`). Color maps are sRGB; `_ORM` and `_Normal` maps are data, so they are linear. The `.import` files are left over from the Godot demo and unused.

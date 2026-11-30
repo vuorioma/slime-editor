@@ -1,4 +1,4 @@
-// A castle courtyard in the sun, built in Courtyard.cpp, with two knights walking round the fountain.
+﻿// A castle courtyard in the sun, built in Courtyard.cpp, with ten knights walking round the fountain.
 // F1 to F3 choose how to move; Escape frees the mouse.
 
 #include "Courtyard.h"
@@ -58,22 +58,25 @@ int main(int argc, char** argv) {
     ground.colliders = {Collider::Box({200, 1, 200}, {0, -0.5f, 0})};
     scene.Add(ground);
 
-    // Two knights on opposite sides of the walk, out of step with each other.
+    // Knights spaced evenly round the walk, out of step with each other.
+    constexpr int kKnights = 10;
     Object knight = WalkingKnight(Objects::Knight(scene).materials);
     knight.movable = true;
     knight.rig = Rig{&asset, /*clip*/ 0};
     constexpr float kPi = 3.14159265f;
-    const float starts[] = {0, kPi};
-    const float offsets[] = {0, 0.4f};  // seconds into the clip
-    uint32_t knights[2];
-    for (int i = 0; i < 2; ++i) {
+    float duration = asset.clips[0].duration;
+    float starts[kKnights];
+    float offsets[kKnights];  // seconds into the clip
+    uint32_t knights[kKnights];
+    for (int i = 0; i < kKnights; ++i) {
+        starts[i] = 2 * kPi * i / kKnights;
+        offsets[i] = std::fmod(0.4f * i, duration);
         knights[i] = scene.Add(knight);
         PlaceOnWalk(scene.objects[knights[i]], starts[i]);
     }
 
-    float duration = asset.clips[0].duration;
     auto update = [&](Frame& frame) {
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < kKnights; ++i) {
             Object& walker = frame.scene.objects[knights[i]];
             walker.rig->time = std::fmod(frame.time + offsets[i], duration);
             PlaceOnWalk(walker, starts[i] + frame.time * kWalkSpeed / kWalkRadius);

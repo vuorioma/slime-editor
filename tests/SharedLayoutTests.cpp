@@ -36,7 +36,11 @@ TEST_CASE("MarchConstants members sit at their constant buffer offsets") {
 TEST_CASE("MarchConstants normalMode sits after aoStrength") {
     CHECK(offsetof(MarchConstants, aoStrength) == 60);
     CHECK(offsetof(MarchConstants, normalMode) == 64);
-    CHECK(sizeof(MarchConstants) == 68);
+    CHECK(offsetof(MarchConstants, lightBakeIndex) == 68);
+    CHECK(offsetof(MarchConstants, sunShadowSteps) == 72);
+    CHECK(offsetof(MarchConstants, pointShadowSteps) == 76);
+    CHECK(offsetof(MarchConstants, aoSteps) == 80);
+    CHECK(sizeof(MarchConstants) == 84);
 }
 
 TEST_CASE("acceleration structs match their shader layout") {
@@ -45,8 +49,10 @@ TEST_CASE("acceleration structs match their shader layout") {
     CHECK(offsetof(BvhBuildConstants, centerScale) == 16);
     CHECK(offsetof(BvhBuildConstants, keysIndex) == 32);
     CHECK(offsetof(BvhBuildConstants, sortBlock) == 52);
+    CHECK(offsetof(BvhBuildConstants, leavesIndex) == 64);
     CHECK(offsetof(TileConstants, tileCount) == 4);
     CHECK(offsetof(TileConstants, maxDistance) == 12);
+    CHECK(offsetof(TileConstants, listSize) == 16);
 }
 
 TEST_CASE("FrameConstants scene members sit at their constant buffer offsets") {
@@ -69,6 +75,10 @@ TEST_CASE("FrameConstants scene members sit at their constant buffer offsets") {
     CHECK(offsetof(FrameConstants, previousViewProjection) == 640);
     CHECK(offsetof(FrameConstants, jitter) == 704);
     CHECK(offsetof(FrameConstants, previousObjectsIndex) == 712);
+    CHECK(offsetof(FrameConstants, lightVisibilityIndex) == 716);
+    CHECK(offsetof(FrameConstants, shadowObjectsIndex) == 720);
+    CHECK(offsetof(FrameConstants, movableBvhNodesIndex) == 728);
+    CHECK(offsetof(FrameConstants, shadowBvhNodesIndex) == 732);
 }
 
 TEST_CASE("scene buffer elements match their shader layout") {

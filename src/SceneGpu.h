@@ -68,9 +68,10 @@ public:
     // few frames late for a movable one. Empty for an Object that is not drawn.
     Aabb WorldBounds(uint32_t sceneObject) const;
 
-    // Records the Object BVH build (slang/accel/bvh.slang) if the Objects changed since the last
-    // one; the first frame always builds. The frame constants must be bound. Leaves the BVH nodes
-    // ready to read as a non-pixel shader resource.
+    // Records the Object BVH builds (slang/accel/bvh.slang): the static Objects' if they changed since the last one
+    // (the first frame always builds it), and the movable Objects' two every frame, over the boxes
+    // RecordMovableBounds gave them. The frame constants must be bound. Leaves the BVH nodes ready to read as a
+    // non-pixel shader resource.
     void BuildBvh(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler);
 
     // A validated build was recorded: once its frame has finished on the GPU, call CheckBvh, which
@@ -106,7 +107,19 @@ private:
 
     // A default-heap buffer with a structured UAV, for buffers the GPU writes.
     uint32_t CreateUavBuffer(uint32_t elementCount, uint32_t stride, ComPtr<ID3D12Resource>& buffer);
+
+    // An Object BVH, its build's scratch buffers, and the build's constants.
+    struct BvhTree {
+        ComPtr<ID3D12Resource> nodes, keys, values, parents, counters;
+        uint32_t nodesSrv = 0;
+        BvhBuildConstants build = {};
+    };
+    // Makes tree's buffers for count leaves: the Objects listed in leavesSrv (a StructuredBuffer<uint>), or for
+    // kInvalidIndex the first count of the object table.
+    void CreateBvhTree(BvhTree& tree, uint32_t count, uint32_t leavesSrv);
     void CreateBvhBuffers();
+    // Records tree's build passes; its nodes are left as unordered access.
+    void RecordBvhBuild(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, BvhTree& tree);
 
     // Reads the static Objects' sun visibility from the cache, or sets up its bake over the first
     // frames (ContinueBake). progress is called before each of its steps.
@@ -137,7 +150,7 @@ private:
     uint32_t m_drawnObjectCount = 0;
     uint32_t m_bvhCount = 0;  // the static Objects' entries: the BVH leaves, the first m_bvhCount of the objects
     std::vector<uint32_t> m_gpuIndex;     // per scene Object, its first entry in the object table (kInvalidIndex: no shape)
-    std::vector<uint32_t> m_partCount;    // per scene Object, its entries there: its shape's parts
+    std::vector<uint32_t> m_partCount;    // per scene Object, its entries there: its shape's parts, then any shadow entry
     std::vector<GpuObject> m_objectsCpu; // the object table as uploaded, with the placements applied
     std::vector<Transform> m_world;      // per entry of the object table, where the Object is
 
@@ -194,17 +207,13 @@ private:
     std::vector<RigSpan> m_rigs;
     std::vector<uint32_t> m_rigIndex;  // per scene Object, its entry in m_rigs (kInvalidIndex: no rig)
 
-    // The Object BVH, its build's scratch buffers, and the build's constants. Leaf boxes are kept
-    // for checking the GPU's tree.
-    ComPtr<ID3D12Resource> m_bvhNodes;
-    ComPtr<ID3D12Resource> m_bvhKeys;
-    ComPtr<ID3D12Resource> m_bvhValues;
-    ComPtr<ID3D12Resource> m_bvhParents;
-    ComPtr<ID3D12Resource> m_bvhCounters;
+    // The static Objects' BVH. Leaf boxes are kept for checking the GPU's tree.
+    BvhTree m_bvh;
     ComPtr<ID3D12Resource> m_bvhReadback;
-    uint32_t m_bvhNodesSrv = 0;
-    BvhBuildConstants m_bvhBuild = {};
     std::vector<Aabb> m_leafBounds;
+    // The movable Objects' BVHs, over the movable list and the shadow list.
+    BvhTree m_movableBvh;
+    BvhTree m_shadowBvh;
     bool m_bvhDirty = true;
     bool m_validateBvh = false;
     bool m_bvhCheckPending = false;
@@ -216,27 +225,45 @@ private:
     uint32_t m_movableObjectsSrv = 0;
     uint32_t m_staticObjectCount = 0;
     uint32_t m_movableObjectCount = 0;
+    // What the movable Objects cast shadows and occlusion with (FrameConstants::shadowObjectsIndex).
+    ComPtr<ID3D12Resource> m_shadowObjects;
+    uint32_t m_shadowObjectsSrv = 0;
+    uint32_t m_shadowObjectCount = 0;
 
     ComPtr<ID3D12Resource> m_sunVisibility;
     uint32_t m_sunVisibilitySrv = kInvalidIndex;
+    // The point light channel on the same grid (core/SunVisibility.h), for a scene with shadowing point lights.
+    ComPtr<ID3D12Resource> m_lightVisibility;
+    uint32_t m_lightVisibilitySrv = kInvalidIndex;
     float3 m_sunVisibilityOrigin;
     float3 m_sunVisibilityScale;
     uint64_t m_sunVisibilityBytes = 0;
+
+    // A texture's copy back from the GPU, for the cache.
+    struct BakeReadback {
+        ComPtr<ID3D12Resource> buffer;  // set once the last slices are recorded
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint = {};
+        UINT rows = 0;
+        UINT64 bytes = 0;
+    };
+    // Records texture's copy into a new readback, and leaves texture ready to read.
+    void RecordBakeReadback(ID3D12GraphicsCommandList* cmd, ID3D12Resource* texture, BakeReadback& readback);
+    // The voxels of a readback, bytesPerVoxel each, rows packed.
+    static std::vector<uint8_t> ReadBakeReadback(const BakeReadback& readback, const SunVisibilityGrid& grid, uint32_t bytesPerVoxel);
 
     // A bake under way: the grid, how far it has got, and where it is cached once read back.
     struct Bake {
         bool pending = false;
         uint32_t uav = kInvalidIndex;
+        uint32_t lightUav = kInvalidIndex;  // the point light channel's, when it is baked
         uint32_t nextSlice = 0;
         SunVisibilityGrid grid;
         uint64_t key = 0;
         std::string cacheDir;
         std::string path;
         std::chrono::steady_clock::time_point start;
-        ComPtr<ID3D12Resource> readback;  // set once the last slices are recorded
-        D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint = {};
-        UINT rows = 0;
-        UINT64 readbackBytes = 0;
+        BakeReadback readback;
+        BakeReadback lightReadback;
     };
     Bake m_bake;
     std::thread m_cacheWriter;

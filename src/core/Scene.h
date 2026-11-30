@@ -6,6 +6,7 @@
 #include "core/Camera.h"
 #include "core/Rig.h"
 #include "core/Shape.h"
+#include "core/Sound.h"
 #include "core/Transform.h"
 
 #include <optional>
@@ -101,6 +102,9 @@ struct Object {
     std::vector<Collider> colliders;
     // Drawn, and in the sun visibility bake. Off: left out of both, but it still collides.
     bool visible = true;
+    // What the Object sounds like, from the moment the scene starts: a looping one plays until the program ends, any
+    // other once. Each follows the Object as it moves. Audio::Play plays one at a time from update.
+    std::vector<Sound> sounds;
 
     // The Bone field of the shape's Params follows the joint of this name in the Object's rig.
     void Bind(std::string field, std::string joint) { bones[std::move(field)] = std::move(joint); }

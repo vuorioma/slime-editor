@@ -122,6 +122,9 @@ public:
     void CaptureNextFrame(std::string path) { m_capturePath = std::move(path); }
 
     bool vsync = false;
+    // Whether the app starts frames at most maxFps times a second (App.cpp paces the loop; the stats window toggles it).
+    bool capFps = false;
+    uint32_t maxFps = 120;
     bool statsWindow = true;  // the ImGui window of GPU times, settings and debug views
     RenderSettings settings;
 

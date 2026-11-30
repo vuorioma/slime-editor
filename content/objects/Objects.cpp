@@ -21,6 +21,7 @@ const std::vector<LibraryEntry>& Library() {
         {"urn", Urn, 0, 3, 0.6f},
         {"yellow_sports_car", YellowSportsCar, 0, 7, 0.6f},
         {"knight", Knight, 0, 3.5f, 1.0f},
+        {"walking_knight", WalkingKnight, 0, 3.5f, 1.0f},
         {"weapon_rack", [](Scene& scene) { return WeaponRack(scene); }, 0, 4, 1.1f},
         {"banner", [](Scene& scene) { return Banner(scene); }, 0, 8, 3.2f},
     };

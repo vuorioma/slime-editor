@@ -158,7 +158,7 @@ public struct Knight : IShapeParts {
 - The shape is the union of its parts, a hard one: what blends, carves or paints across two parts goes in one part.
   A limb that blends into a body can take in the body's piece it joins and be cut back to the blend's reach of the
   limb, the cut inside the body's part (`examples/rig/shapes/mannequin.slang`).
-- A rigged shape's part boxes follow their bones (`examples/courtyard/shapes/walking_knight.slang`).
+- A rigged shape's part boxes follow their bones (`content/objects/walking_knight/walking_knight.slang`).
 - Changing `kParts` while the program runs needs a restart; the reload says so.
 - The knight, the sports car, the walking knight, the mannequin and the courtyard's wing are in parts; `ACCEL.md`
   has what it measured.
@@ -185,6 +185,35 @@ Each part is rigid to its bone; the shape joins neighboring bones' parts with `R
 joints. `apply` also sets where the surface was last frame, so the upscalers get motion vectors that follow the
 bones. The shape's `bounds` moves its parts' rest positions with `Bone.apply`, and runs every frame for the pose
 the frame draws. See `examples/rig`.
+
+## Sound
+
+Sound plays through XAudio2 (`src/Audio.h`), heard from the camera: each sound is panned by where it is and turned
+down with its distance (`SoundGain` in `src/core/Sound.h`: full within `reference`, half as loud at each doubling past
+it, silent at `range`). Walls do not muffle it yet.
+
+```cpp
+Object fountain("Fountain", Shape::Load(...), {stone});
+fountain.sounds = {{.file = "water.ogg", .loop = true, .offset = {0, 1, 0}, .reference = 2, .range = 25}};
+
+RunApp(argc, argv, scene, {.title = "Garden", .music = "theme.ogg"}, [&](Frame& frame) {
+    if (landed) frame.audio.Play(Objects::WalkingKnightStep(n), knight);  // follows the knight while it plays
+});
+```
+
+The wall torch crackles (its builder gives it the sound), and the wall example plays a knight's step at each foot as
+it lands, found in the run by `Footfalls` (`core/Rig.h`).
+
+- **Files**: `.ogg` or `.wav`, in the example's `sounds/` folder (read as they are, copied into a package's `sounds/`),
+  or `<object>/<file>` for one in `content/objects/<object>/sounds/`. A sound on an Object is played mono.
+- **An Object's sounds** (`Object::sounds`) start with the scene, looping ones each at their own point in the file,
+  and follow the Object as it moves.
+- **One-shots**: `frame.audio.Play(sound, object)` or `PlayAt(sound, point)`. One out of range is not started, nor one
+  past the 64 already playing.
+- **Music** belongs to the program, not the scene: `AppSettings::music` starts it before the loading screen, and
+  `frame.audio.PlayMusic` / `StopMusic` change it with a cross-fade. It streams on its own thread (`.ogg` only), so it
+  plays on while a scene loads.
+- `--mute` runs without sound; a precompile has none.
 
 ## How it works
 
@@ -213,7 +242,7 @@ surface.
 
 ```
 src/core/         scene, shapes, rigs, collision, math, the scene module's generation; no D3D12
-src/              renderer, GPU resources, upscalers, app (the sdf_engine library)
+src/              renderer, GPU resources, upscalers, audio, app (the sdf_engine library)
 slang/            Slang: sdf/ (what shapes are written with, and the built-in primitives), march/, accel/, shade/,
                   post/; common/Shared.h is shared with C++
 content/objects/  the object library: <name>/<name>.cpp, <name>.slang, textures/

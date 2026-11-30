@@ -179,6 +179,23 @@ std::vector<uint32_t> ParseList(char* text) {
     return values;
 }
 
+// Waits until the counter reaches until: asleep on a high-resolution timer for most of it, then spinning the last
+// fraction of a millisecond, which a timer cannot hit exactly.
+void WaitUntil(HANDLE timer, LONGLONG until, LONGLONG frequency) {
+    constexpr LONGLONG kSpinMicroseconds = 500;
+    for (;;) {
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        LONGLONG left = until - now.QuadPart;
+        if (left <= 0) return;
+        LONGLONG microseconds = left * 1000000 / frequency;
+        if (microseconds <= kSpinMicroseconds || !timer) continue;
+        LARGE_INTEGER due;
+        due.QuadPart = -(microseconds - kSpinMicroseconds) * 10;  // relative, in 100 ns units
+        if (SetWaitableTimerEx(timer, &due, 0, nullptr, nullptr, nullptr, 0)) WaitForSingleObject(timer, INFINITE);
+    }
+}
+
 // Starts at the scene's first camera, if it has one.
 Camera SceneCamera(const Scene& scene) { return scene.cameras.empty() ? Camera{} : scene.cameras[0]; }
 
@@ -385,6 +402,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     debugLayer = true;
 #endif
     bool vsync = appSettings.vsync;
+    uint32_t maxFps = appSettings.maxFps;
     uint32_t width = appSettings.width, height = appSettings.height;
     uint32_t frameLimit = 0;  // 0: run until closed
     // With --frames, every upscaler with every skip setting (kSkip* flags) and every view in turn, each for that many
@@ -400,6 +418,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     float cameraArgs[5] = {};
     bool cameraOverride = false;
     bool precompile = false;
+    bool mute = false;
     // A release run, the default in a package, has no tools: no shape file watching, no stats window and no debug
     // views. --dev turns them on in a package, --release off in the build.
     bool release = Packaged();
@@ -408,8 +427,10 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         else if (strcmp(argv[i], "--release") == 0) release = true;
         else if (strcmp(argv[i], "--dev") == 0) release = false;
         else if (strcmp(argv[i], "--precompile") == 0) precompile = g_unattended = true;
+        else if (strcmp(argv[i], "--mute") == 0) mute = true;
         else if (strcmp(argv[i], "--vsync") == 0) vsync = true;
         else if (strcmp(argv[i], "--no-vsync") == 0) vsync = false;
+        else if (strcmp(argv[i], "--max-fps") == 0 && i + 1 < argc) maxFps = (uint32_t)atoi(argv[++i]);
         else if (strcmp(argv[i], "--size") == 0 && i + 1 < argc) sscanf_s(argv[++i], "%ux%u", &width, &height);        else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frameLimit = (uint32_t)atoi(argv[++i]);
         else if (strcmp(argv[i], "--view") == 0 && i + 1 < argc) views = ParseList(argv[++i]);
         else if (strcmp(argv[i], "--skip") == 0 && i + 1 < argc) skips = ParseList(argv[++i]);
@@ -439,6 +460,9 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     Renderer renderer;
     renderer.Init(hwnd, window.width, window.height, debugLayer);
     renderer.vsync = vsync;
+    // A scripted run draws as fast as it can.
+    renderer.capFps = maxFps != 0 && frameLimit == 0;
+    if (maxFps) renderer.maxFps = maxFps;
     renderer.statsWindow = !release;
     if (views.empty() || release) views = {kViewLit};
     if (skips.empty()) skips = {RenderSettings().skip};
@@ -482,6 +506,11 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     avatar.dynamic = true;
     uint32_t avatarObject = world.Add(avatar);
 
+    // Sound, but not for a precompile. The music starts now, so it plays through the loading screen.
+    Audio audio;
+    if (!precompile && !mute) audio.Init();
+    if (!appSettings.music.empty()) audio.PlayMusic(appSettings.music, appSettings.musicVolume);
+
     showStep("Loading...");
     renderer.LoadScene(world, showStep, precompile);
     if (precompile) {
@@ -509,6 +538,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     // A scripted run flies, so its camera stays where it was put.
     Player player(avatarObject, physics, camera, frameLimit ? PlayerMode::FreeFly : PlayerMode::Source);
     FreeFlyController controller;
+    audio.Start(world, camera);
     InputState previousInput;
     std::vector<uint32_t> rigged;  // the Objects posed every frame
     std::vector<uint32_t> moving;  // and the other dynamic ones, placed every frame where update left them
@@ -553,6 +583,8 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&start);
     previous = start;
+    // While the cap is on, frames start at most renderer.maxFps times a second.
+    HANDLE frameTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
 
     for (;;) {
         MSG msg;
@@ -573,6 +605,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             renderer.Resize(window.width, window.height);
         }
 
+        if (renderer.capFps) WaitUntil(frameTimer, previous.QuadPart + frequency.QuadPart / renderer.maxFps, frequency.QuadPart);
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
         float dt = (float)(now.QuadPart - previous.QuadPart) / (float)frequency.QuadPart;
@@ -644,7 +677,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         player.Follow(camera, renderer);
         bool closing = false;
         if (update) {
-            Frame frame{dt, time, camera, input, previousInput, world};
+            Frame frame{dt, time, camera, input, previousInput, world, audio};
             update(frame);
             closing = frame.close;
         }
@@ -664,9 +697,11 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             appliedParams[i] = object.params;
             shapesScene.objects[i].params = object.params;
         }
-        // The dynamic Objects, where update left them; the rigged ones with each clip sampled at its time.
+        // The dynamic Objects, where update left them; the rigged ones with each clip sampled at its time. The sounds
+        // follow them.
+        std::vector<Transform> transforms;
+        if (!rigged.empty() || !moving.empty() || audio.Enabled()) transforms = world.WorldTransforms();
         if (!rigged.empty() || !moving.empty()) {
-            std::vector<Transform> transforms = world.WorldTransforms();
             for (uint32_t index : moving) renderer.PlaceObject(index, transforms[index]);
             for (uint32_t index : rigged) {
                 const Object& object = world.objects[index];
@@ -677,6 +712,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             }
         }
         camera.yaw += Radians(turn);
+        audio.Update(camera, transforms);
         previousInput = input;
         window.input.mouseDelta = {};
         window.input.wheel = 0.0f;
@@ -711,6 +747,8 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
 
     window.captured = false;
     ApplyCursor(hwnd, &window);
+    if (frameTimer) CloseHandle(frameTimer);
+    audio.Shutdown();
     renderer.Shutdown();
     return 0;
 }

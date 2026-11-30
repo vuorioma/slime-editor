@@ -1,7 +1,7 @@
 // A knight in plate armour and a tabard, 1.85 m tall at the tip of the helm, 0.72 m wide at the pauldrons. Origin on
 // the floor between the feet; the knight faces +Z. Slot 0 steel, 1 brass trim, 2 tabard cloth, 3 leather, 4 padding
 // (under the plates), 5 the tabard's chest (its lion and lines), 6 the dark inside the helm, 7 the tabard's back,
-// 8 its hanging panels. Its parts are public for shapes that rig it (examples/courtyard/shapes/walking_knight.slang).
+// 8 its hanging panels. Its parts are public for shapes that rig it (walking_knight/walking_knight.slang).
 // It is in ten parts, each culled by its own box: the body, the helm, and the tassets, pauldron, arm and leg of the
 // left side, then of the right.
 import sdf;

@@ -10,9 +10,14 @@
 
 namespace {
 
-// The splash image is scaled down to this many pixels on its longer side: it never shows larger,
-// and the texture has no mips to shrink it with.
-constexpr uint32_t kSplashMaxSize = 1024;
+// The splash image is scaled down to this many pixels on its longer side: the texture has no mips
+// to shrink it with. 2560 keeps splash.png whole.
+constexpr uint32_t kSplashMaxSize = 2560;
+
+// The step's size in pixels: ProggyClean is a bitmap-style font, crisp only at 13 px.
+constexpr float kStepSize = 13.0f;
+// The top of the step on the splash image, as a fraction of its height: y = 1184 of splash.png's 1920.
+constexpr float kStepTop = 1184.0f / 1920.0f;
 
 // The image at path as 8-bit RGBA rows, scaled down to at most maxSize pixels on its longer side;
 // empty when WIC cannot read it.
@@ -57,7 +62,8 @@ void CenteredText(ImDrawList* draw, float x, float y, ImU32 color, const char* t
 
 }  // namespace
 
-void LoadingScreen::Init(ID3D12Device* device, Uploader& uploader, DescriptorHeap& heap, const std::string& splashPath) {
+void LoadingScreen::Init(ID3D12Device* device, Uploader& uploader, DescriptorHeap& heap, const std::string& splashPath,
+                         const std::string& stepFontPath) {
     m_heap = &heap;
 
     uint32_t width = 0, height = 0;
@@ -75,13 +81,13 @@ void LoadingScreen::Init(ID3D12Device* device, Uploader& uploader, DescriptorHea
         m_background = IM_COL32(pixels[0], pixels[1], pixels[2], 255);
     }
 
-    // The title in Segoe UI, from Windows; the default font stays the UI's (the first one added).
+    // The default font stays the UI's (the first one added).
     ImFontAtlas* fonts = ImGui::GetIO().Fonts;
     if (fonts->Fonts.empty()) fonts->AddFontDefault();
-    char windowsDir[MAX_PATH];
-    GetWindowsDirectoryA(windowsDir, MAX_PATH);
-    std::string fontPath = std::string(windowsDir) + "\\Fonts\\segoeuil.ttf";
-    if (std::filesystem::exists(fontPath)) m_font = fonts->AddFontFromFileTTF(fontPath.c_str(), 32.0f);
+    if (std::filesystem::exists(stepFontPath))
+        m_stepFont = fonts->AddFontFromFileTTF(stepFontPath.c_str(), kStepSize);
+    else
+        printf("Loading screen: cannot read %s\n", stepFontPath.c_str());
 }
 
 void LoadingScreen::Release() {
@@ -95,31 +101,18 @@ void LoadingScreen::Draw(const std::string& step) const {
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     draw->AddRectFilled({0, 0}, display, m_background);
 
-    // From the top: the image, the title and the step, centered as a block.
-    float titleSize = std::clamp(display.y * 0.07f, 24.0f, 84.0f);
-    float textSize = std::clamp(display.y * 0.026f, 13.0f, 26.0f);
-    float gap = display.y * 0.03f;
-    float textBlock = titleSize + gap * 0.6f + textSize;
-    float imageHeight = 0, imageWidth = 0;
-    if (m_splash) {
-        imageHeight = 0.25f * std::max(0.0f, std::min(display.y * 0.92f - textBlock - gap, display.x * 0.9f / m_splashAspect));
-        imageWidth = imageHeight * m_splashAspect;
-    }
+    // The image covers the display, centered and cropped to its aspect; the step sits on it at kStepTop.
     float x = display.x / 2;
-    float y = std::floor((display.y - (imageHeight + (m_splash ? gap : 0) + textBlock)) / 2);
-
+    float y = std::floor((display.y - kStepSize) / 2);
     if (m_splash) {
-        ImTextureID texture = m_heap->Gpu(m_splashSrv).ptr;
-        draw->AddImage(texture, {std::floor(x - imageWidth / 2), y}, {std::floor(x - imageWidth / 2) + imageWidth, y + imageHeight});
-        y += imageHeight + gap;
+        float imageWidth = std::max(display.x, display.y * m_splashAspect);
+        float imageHeight = imageWidth / m_splashAspect;
+        ImVec2 min = {(display.x - imageWidth) / 2, (display.y - imageHeight) / 2};
+        draw->AddImage(m_heap->Gpu(m_splashSrv).ptr, min, {min.x + imageWidth, min.y + imageHeight});
+        y = std::floor(min.y + imageHeight * kStepTop);
     }
 
-    ImGui::PushFont(m_font, titleSize);
-    CenteredText(draw, x, y, IM_COL32(238, 226, 205, 255), "Mandelbox Engine");
-    ImGui::PopFont();
-    y += titleSize + gap * 0.6f;
-
-    ImGui::PushFont(m_font, textSize);
-    CenteredText(draw, x, y, IM_COL32(170, 170, 180, 255), step.c_str());
+    ImGui::PushFont(m_stepFont, kStepSize);
+    CenteredText(draw, x, y, IM_COL32(170, 170, 180, 150), step.c_str());
     ImGui::PopFont();
 }

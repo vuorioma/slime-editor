@@ -52,6 +52,11 @@ github_files(GPUOpen-LibrariesAndSDKs/FidelityFX-SDK ${FFX_VERSION} FFX_DIR
     ffx-api/include/ffx_api/dx12/ffx_api_dx12.h
     ffx-api/include/ffx_api/dx12/ffx_api_dx12.hpp
     PrebuiltSignedDLL/amd_fidelityfx_dx12.dll)
+# stb_vorbis decodes the .ogg sounds (src/Audio.cpp): one file, at a pinned commit (stb has no tags).
+set(STB_COMMIT 6b5799bae8a1fe3792691ef4b72ae26434c3e799)
+github_files(nothings/stb ${STB_COMMIT} STB_DIR
+    LICENSE
+    stb_vorbis.c)
 
 # --- Slang (prebuilt release) -------------------------------------------------
 include(FetchContent)
@@ -281,7 +286,7 @@ add_dependencies(sdf_engine runtime_dlls)
 # Agility SDK headers must come before the Windows SDK's d3d12.h.
 target_include_directories(sdf_engine BEFORE PRIVATE "${AGILITY_SDK_DIR}/build/native/include")
 target_include_directories(sdf_engine PRIVATE "${slang_SOURCE_DIR}/include")
-target_include_directories(sdf_engine SYSTEM PRIVATE "${DLSS_DIR}/include" "${FFX_DIR}/ffx-api/include")
+target_include_directories(sdf_engine SYSTEM PRIVATE "${DLSS_DIR}/include" "${FFX_DIR}/ffx-api/include" "${STB_DIR}")
 
 set(ENGINE_DEFINITIONS
     NOMINMAX
@@ -289,18 +294,20 @@ set(ENGINE_DEFINITIONS
     UNICODE _UNICODE)
 target_compile_definitions(sdf_engine PRIVATE ${ENGINE_DEFINITIONS})
 
-target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid windowscodecs "${slang_SOURCE_DIR}/lib/slang.lib"
+target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid windowscodecs xaudio2 "${slang_SOURCE_DIR}/lib/slang.lib"
     "${DLSS_DIR}/lib/Windows_x86_64/x64/nvsdk_ngx_d$<$<CONFIG:Debug>:_dbg>.lib")
 
 # add_example(name [texture_source...]): a program built on the engine from examples/<name>/*.cpp, written to
 # bin/<name>.exe, with its textures from examples/<texture_source>/textures/ of each source (default: <name>; see
-# add_example_textures).
+# add_example_textures). Its sounds are read from examples/<name>/sounds/ as they are.
 function(add_example name)
     file(GLOB sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/examples/${name}/*.cpp" "${CMAKE_SOURCE_DIR}/examples/${name}/*.h")
-    add_executable(${name} ${sources} "${CMAKE_SOURCE_DIR}/src/entry/AgilitySdk.cpp" "${CMAKE_SOURCE_DIR}/src/entry/TextureDir.cpp")
+    add_executable(${name} ${sources} "${CMAKE_SOURCE_DIR}/src/entry/AgilitySdk.cpp" "${CMAKE_SOURCE_DIR}/src/entry/TextureDir.cpp"
+        "${CMAKE_SOURCE_DIR}/src/entry/SoundDir.cpp")
     target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/examples/${name}")
     target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION}
-        EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures")
+        EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures"
+        EXAMPLE_SOUND_DIR="${CMAKE_SOURCE_DIR}/examples/${name}/sounds")
     target_link_libraries(${name} PRIVATE sdf_engine)
     add_example_textures(${name} ${ARGN})
     add_dependencies(${name} ${name}_textures object_textures)

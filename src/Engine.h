@@ -4,6 +4,7 @@
 // opens a window and runs the game loop until it closes. Everything here is plain C++ with no
 // Windows or D3D12 types. Dear ImGui is available too: the update function may draw UI with ImGui::.
 
+#include "Audio.h"
 #include "core/MaterialBuilders.h"
 #include "core/Paths.h"
 #include "core/Primitives.h"
@@ -21,7 +22,12 @@ struct AppSettings {
     uint32_t width = 2560;  // window client size
     uint32_t height = 1920;
     bool vsync = true;
+    uint32_t maxFps = 120;     // frames per second at most, 0 for no cap
     bool captureMouse = true;  // whether the mouse starts captured; false starts it released, for a UI (Escape toggles)
+    // An .ogg file of the program's sounds to play as music from the start, through the loading screen
+    // (Audio::PlayMusic); empty for none.
+    std::string music;
+    float musicVolume = 0.5f;
 };
 
 // One turn of the game loop, handed to the update function before the frame renders.
@@ -37,6 +43,9 @@ struct Frame {
     // and every Object's colliders. Nothing else changed here reaches the frame: the materials and the static
     // Objects' places are fixed.
     Scene& scene;
+    // Sounds played once from an Object or a point, and the music. The Objects' own sounds (Object::sounds) start
+    // with the scene; after update, each sound is placed where its Object is and heard from the camera.
+    Audio& audio;
     // Set to close the window once this frame is drawn: RunApp then returns.
     bool close = false;
 
@@ -55,8 +64,9 @@ using UpdateFunction = std::function<void(Frame&)>;
 // baked sun and ambient occlusion of a static Object stay as they were until the next start.
 // The player moves the camera each frame: F1 Source movement (the default), F2 third person, F3 free fly.
 //
-// The command line can override the settings: --size 1920x1080, --vsync, --no-vsync, --debug (D3D12
-// debug layer), --camera x,y,z,yaw,pitch (degrees). For scripted measurements: --frames n,
+// The command line can override the settings: --size 1920x1080, --vsync, --no-vsync, --max-fps n (0: no cap,
+// as in a scripted run), --debug (D3D12
+// debug layer), --camera x,y,z,yaw,pitch (degrees), --mute (no sound). For scripted measurements: --frames n,
 // --capture dir, --view, --skip, --upscaler off,dlss,fsr, --quality n, --jitter, --turn degrees, --normals
 // analytic|tetrahedral (how hit normals are taken). --precompile loads the scene in a hidden window, compiles every
 // shader into the shader cache, bakes the sun and point light visibility into it and returns: the build runs it (the

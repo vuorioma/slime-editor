@@ -1,4 +1,4 @@
-﻿// A castle courtyard in the sun, built in Courtyard.cpp, with ten knights walking round the fountain.
+﻿// A castle courtyard in the sun, built in Courtyard.cpp, with ten knights running round the fountain.
 // F1 to F3 choose how to move; Escape frees the mouse.
 
 #include "Courtyard.h"
@@ -8,30 +8,14 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
-#include <string>
 
 namespace {
 
-// The walk round the fountain: on the plaza, between the basin and the hedges, at about the clip's pace.
+// The run round the fountain: on the plaza, between the basin and the hedges, at about the clip's pace.
 constexpr float kWalkRadius = 4.3f;
-constexpr float kWalkSpeed = 1.3f;  // m/s
+constexpr float kWalkSpeed = 4.5f;  // m/s
 // The rig's ankles are lower than the knight's: lifted this much, the sabatons stand on the floor.
 constexpr float kLift = 0.025f;
-
-// The knight of the object library rigged (shapes/walking_knight.slang), each Bone of its Params bound to the Mixamo
-// joint it follows, with the library knight's materials.
-Object WalkingKnight(std::vector<uint32_t> materials) {
-    Object knight("Knight", Shape::Load(ContentPath("examples/courtyard/shapes/walking_knight.slang")), std::move(materials));
-    auto bind = [&](const std::string& field, const std::string& joint) { knight.Bind(field, "mixamorig:" + joint); };
-    bind("hips", "Hips");
-    bind("spine2", "Spine2");
-    bind("head", "Head");
-    for (const char* side : {"Left", "Right"}) {
-        std::string field = side[0] == 'L' ? "left" : "right";
-        for (const char* joint : {"Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot"}) bind(field + joint, std::string(side) + joint);
-    }
-    return knight;
-}
 
 // A knight angle radians round the fountain, facing along the walk (counter-clockwise from above).
 void PlaceOnWalk(Object& knight, float angle) {
@@ -42,10 +26,10 @@ void PlaceOnWalk(Object& knight, float angle) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    // The walk clip and its skeleton, from the rig example.
+    // The walking knight's skeleton and its run.
     RigAsset asset;
     try {
-        asset = LoadRigGltf(ContentPath("examples/rig/Armature.glb"));
+        asset = Objects::WalkingKnightRig();
     } catch (const std::exception& error) {
         fprintf(stderr, "%s\n", error.what());
         return 1;
@@ -60,11 +44,11 @@ int main(int argc, char** argv) {
 
     // Knights spaced evenly round the walk, out of step with each other.
     constexpr int kKnights = 10;
-    Object knight = WalkingKnight(Objects::Knight(scene).materials);
-    knight.dynamic = true;
-    knight.rig = Rig{&asset, /*clip*/ 0};
+    Object knight = Objects::WalkingKnight(scene);
+    uint32_t run = *asset.FindClip("move");
+    knight.rig = Rig{&asset, run};
     constexpr float kPi = 3.14159265f;
-    float duration = asset.clips[0].duration;
+    float duration = asset.clips[run].duration;
     float starts[kKnights];
     float offsets[kKnights];  // seconds into the clip
     uint32_t knights[kKnights];

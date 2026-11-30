@@ -79,7 +79,7 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
     m_pipelines.Init(m_device.Get(), ShaderDir().c_str(), CacheDir());
     m_profiler.Init(m_device.Get(), m_queue.Get(), kFramesInFlight);
     m_gui.Init(hwnd, m_device.Get(), m_queue.Get(), &m_srvHeap, kFramesInFlight, kBackBufferFormat);
-    m_loadingScreen.Init(m_device.Get(), m_uploader, m_srvHeap, ResourceDir() + "/splash.png");
+    m_loadingScreen.Init(m_device.Get(), m_uploader, m_srvHeap, ResourceDir() + "/splash.png", ResourceDir() + "/fonts/ProggyClean.ttf");
 
     // NGX writes its logs to the cache folder, so it must exist.
     std::error_code ignored;
@@ -662,6 +662,10 @@ void Renderer::DrawStatsWindow() {
     ImGui::Text("%.1f FPS  %.2f ms", io.Framerate, 1000.0f / io.Framerate);
     ImGui::Text("Render %u x %u, display %u x %u", m_width, m_height, m_displayWidth, m_displayHeight);
     ImGui::Checkbox("V-Sync", &vsync);
+    ImGui::SameLine();
+    char cap[32];
+    snprintf(cap, sizeof(cap), "Cap %u FPS", maxFps);
+    ImGui::Checkbox(cap, &capFps);
 
     ImGui::SeparatorText("GPU (ms)");
     for (const GpuProfiler::Timing& timing : m_profiler.Timings())

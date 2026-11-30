@@ -6,7 +6,8 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 - `hello`: a few shapes, materials and a lamp, with an update function that orbits the camera.
 - `hall`: the reference scene built in `Hall.cpp`.
 - `courtyard`: a castle courtyard in the sun, built in `Courtyard.cpp`.
-- `wall`: a 200 m curtain wall with six towers, built in `Wall.cpp` to load the engine with Objects: a column of 32 rigged knights marching along its walkway, among 44 lit torches, sentries, banners, weapon racks, barrels and crates, some 220 Objects in all.
+- `wall`: a 200 m curtain wall with six towers, built in `Wall.cpp` to load the engine with Objects: a column of 32 rigged knights marching along its walkway, among 44 lit torches, sentries, banners, weapon racks, barrels and crates, some 220 Objects in all. The torches crackle and the knights' steps sound at their feet.
+- `wall2`: the wall example's curtain wall with its column of 32 knights standing still, each playing a clip of the walking knight's rig picked at random (all but the run), and another when it ends.
 - `rig`: a mannequin whose parts follow the bones of a glTF rig (`Armature.glb`), playing its clip on two Objects.
 - `gallery`: every primitive, modifier, operation and profile (extrusions and revolutions), each on its own station on a concrete floor.
 - `kinematic`: 33 kinematic balls, moved by update, rolling around a bowl hollowed out of a block and pushing the player out of their way. Its textures come from several examples (`add_example` takes more than one texture folder).

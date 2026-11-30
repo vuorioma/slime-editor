@@ -12,17 +12,22 @@ file(GLOB dlls "${BIN_DIR}/*.dll")
 file(COPY "${BIN_DIR}/${NAME}.exe" ${dlls} ${runtime_libs} DESTINATION "${PACKAGE_DIR}")
 file(COPY "${BIN_DIR}/D3D12/D3D12Core.dll" DESTINATION "${PACKAGE_DIR}/D3D12")
 
-# The engine's shaders and splash screen, and the textures as the build compressed them.
+# The engine's shaders and loading screen, and the textures as the build compressed them.
 file(COPY "${SOURCE_DIR}/slang/" DESTINATION "${PACKAGE_DIR}/shaders")
 file(COPY "${SOURCE_DIR}/resources/splash.png" DESTINATION "${PACKAGE_DIR}/resources")
+file(COPY "${SOURCE_DIR}/resources/fonts/ProggyClean.ttf" DESTINATION "${PACKAGE_DIR}/resources/fonts")
 file(COPY "${ASSET_DIR}/${NAME}/textures/" DESTINATION "${PACKAGE_DIR}/textures")
+if(EXISTS "${SOURCE_DIR}/examples/${NAME}/sounds")
+    file(COPY "${SOURCE_DIR}/examples/${NAME}/sounds/" DESTINATION "${PACKAGE_DIR}/sounds")
+endif()
 if(EXISTS "${ASSET_DIR}/objects")
     file(COPY "${ASSET_DIR}/objects/" DESTINATION "${PACKAGE_DIR}/objects")
 endif()
 
-# Every shape file and rig, at its path in the source tree: which ones a program loads is up to its code.
-file(GLOB_RECURSE content RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/content/*.slang" "${SOURCE_DIR}/examples/*.slang"
-     "${SOURCE_DIR}/examples/*.glb")
+# Every shape file and rig, and the object library's sounds, at their paths in the source tree: which ones a program
+# loads is up to its code.
+file(GLOB_RECURSE content RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/content/*.slang" "${SOURCE_DIR}/content/*.glb" "${SOURCE_DIR}/examples/*.slang"
+     "${SOURCE_DIR}/examples/*.glb" "${SOURCE_DIR}/content/*.ogg" "${SOURCE_DIR}/content/*.wav")
 foreach(file ${content})
     get_filename_component(dir "${file}" DIRECTORY)
     file(COPY "${SOURCE_DIR}/${file}" DESTINATION "${PACKAGE_DIR}/${dir}")

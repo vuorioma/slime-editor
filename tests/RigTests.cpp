@@ -46,6 +46,22 @@ TEST_CASE("the reference rig loads its skin and clip") {
     CHECK(clip.tracks[0].rotations.front().time == doctest::Approx(0.0f));
 }
 
+TEST_CASE("the walking knight's rig has its clips and is scaled to the knight") {
+    RigAsset asset = Objects::WalkingKnightRig();
+    for (const char* name : {"idle", "unarmed_idle", "move", "light_attack", "heavy_attack", "ranged_attack", "catalyst_attack", "unarmed_attack"})
+        CHECK(asset.FindClip(name).has_value());
+    CHECK_FALSE(asset.FindClip("no such clip").has_value());
+
+    // The file's head is 1.93 m up; scaled, it is about the knight's neck.
+    std::vector<Transform> rest = asset.skeleton.RestWorld();
+    float3 head = rest[*asset.skeleton.Find("mixamorig:Head")].position;
+    CHECK(head.y == doctest::Approx(1.574f).epsilon(0.01));
+    // A scaled clip still starts from the scaled rest pose: its hips are near the floor's height above it.
+    std::vector<Transform> pose = SamplePose(asset, *asset.FindClip("idle"), 0);
+    uint32_t hips = *asset.skeleton.Find("mixamorig:Hips");
+    CHECK(Near(pose[hips].Apply(rest[hips].position), rest[hips].position, 0.2f));
+}
+
 TEST_CASE("the rest pose is the glTF nodes', in meters with Y up") {
     const Skeleton& skeleton = Armature().skeleton;
     std::vector<Transform> rest = skeleton.RestWorld();
@@ -113,4 +129,21 @@ TEST_CASE("a scene checks its rigged Objects") {
     CHECK(problems([](Object& o) { o.rig.reset(); }).size() == 1);  // it binds a bone
     CHECK(problems([](Object& o) { o.rig->clip = 1; }).size() == 1);
     CHECK(problems([](Object& o) { o.rig->asset = nullptr; }).size() == 1);
+}
+
+TEST_CASE("the walking knight's run lands each foot once a stride, the feet in turn, on the floor") {
+    RigAsset asset = Objects::WalkingKnightRig();
+    uint32_t run = *asset.FindClip("move");
+    std::vector<Footfall> left = Footfalls(asset, run, *asset.skeleton.Find("mixamorig:LeftFoot"));
+    std::vector<Footfall> right = Footfalls(asset, run, *asset.skeleton.Find("mixamorig:RightFoot"));
+    REQUIRE(left.size() == 1);
+    REQUIRE(right.size() == 1);
+    // Half a stride apart, give or take.
+    float duration = asset.clips[run].duration;
+    float apart = std::fabs(left[0].time - right[0].time) / duration;
+    CHECK(apart == doctest::Approx(0.5f).epsilon(0.15));
+    // The ankles are low, and on their own sides of the body (the knight faces +Z, so its left is +X).
+    CHECK(left[0].position.y < 0.3f);
+    CHECK(right[0].position.y < 0.3f);
+    CHECK(left[0].position.x > right[0].position.x);
 }

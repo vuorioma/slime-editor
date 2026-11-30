@@ -87,6 +87,13 @@ std::vector<std::string> Scene::Validate() const {
             problems.push_back(std::format("object {} ({}) is kinematic but not dynamic", i, object.name));
         if (!object.colliders.empty() && object.dynamic && !object.kinematic)
             problems.push_back(std::format("object {} ({}) is dynamic and has colliders but is not kinematic", i, object.name));
+        for (const Sound& sound : object.sounds) {
+            if (sound.file.empty()) problems.push_back(std::format("object {} ({}) has a sound without a file", i, object.name));
+            if (!(sound.reference > 0 && sound.range > sound.reference))
+                problems.push_back(std::format("object {} ({}) sound {} needs 0 < reference < range", i, object.name, sound.file));
+            if (!(sound.pitch > 0 && sound.pitch <= 4))
+                problems.push_back(std::format("object {} ({}) sound {} has pitch {}, not in (0, 4]", i, object.name, sound.file, sound.pitch));
+        }
         if (object.rig) {
             const Rig& rig = *object.rig;
             if (!object.shape) problems.push_back(std::format("object {} ({}) has a rig but no shape", i, object.name));

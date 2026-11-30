@@ -1,6 +1,7 @@
-// A curtain wall in the sun, built in Wall.cpp, with a column of knights marching east along its walkway, through the
+// A curtain wall in the sun, built in Wall.cpp, with a column of knights running east along its walkway, through the
 // towers' passages, into the blind chamber at the east end and out of the one at the west end again. Made to load the
-// engine: change the column's size below. F1 to F3 choose how to move; Escape frees the mouse.
+// engine: change the column's size below. The torches crackle, and the knights' steps sound at their feet. F1 to F3
+// choose how to move; Escape frees the mouse.
 
 #include "Engine.h"
 #include "Wall.h"
@@ -9,35 +10,19 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
-#include <string>
 #include <vector>
 
 namespace {
 
-// The column: kFiles abreast, kRanks deep, its head starting at kHead and marching at about the clip's pace.
+// The column: kFiles abreast, kRanks deep, its head starting at kHead and running at about the clip's pace.
 constexpr int kFiles = 2;
 constexpr int kRanks = 16;
 constexpr float kFileSpacing = 1.2f;
 constexpr float kRankSpacing = 1.6f;
 constexpr float kHead = -40;
-constexpr float kMarchSpeed = 1.3f;  // m/s
+constexpr float kMarchSpeed = 4.5f;  // m/s
 // The rig's ankles are lower than the knight's: lifted this much, the sabatons stand on the floor.
 constexpr float kLift = 0.025f;
-
-// The knight of the object library rigged (examples/courtyard/shapes/walking_knight.slang), each Bone of its Params
-// bound to the Mixamo joint it follows, with the library knight's materials.
-Object WalkingKnight(std::vector<uint32_t> materials) {
-    Object knight("Knight", Shape::Load(ContentPath("examples/courtyard/shapes/walking_knight.slang")), std::move(materials));
-    auto bind = [&](const std::string& field, const std::string& joint) { knight.Bind(field, "mixamorig:" + joint); };
-    bind("hips", "Hips");
-    bind("spine2", "Spine2");
-    bind("head", "Head");
-    for (const char* side : {"Left", "Right"}) {
-        std::string field = side[0] == 'L' ? "left" : "right";
-        for (const char* joint : {"Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot"}) bind(field + joint, std::string(side) + joint);
-    }
-    return knight;
-}
 
 // x moved into the walkway's run, from its east end back to its west end.
 float OnWalkway(float x) {
@@ -49,10 +34,10 @@ float OnWalkway(float x) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    // The walk clip and its skeleton, from the rig example.
+    // The walking knight's skeleton and its run.
     RigAsset asset;
     try {
-        asset = LoadRigGltf(ContentPath("examples/rig/Armature.glb"));
+        asset = Objects::WalkingKnightRig();
     } catch (const std::exception& error) {
         fprintf(stderr, "%s\n", error.what());
         return 1;
@@ -61,10 +46,14 @@ int main(int argc, char** argv) {
     Scene scene = BuildWall();
 
     // The column marches in step, facing east (+X; the knight faces +Z).
-    Object knight = WalkingKnight(Objects::Knight(scene).materials);
-    knight.dynamic = true;
-    knight.rig = Rig{&asset, /*clip*/ 0};
-    float duration = asset.clips[0].duration;
+    Object knight = Objects::WalkingKnight(scene);
+    uint32_t run = *asset.FindClip("move");
+    knight.rig = Rig{&asset, run};
+    float duration = asset.clips[run].duration;
+    // Where in the run each foot lands, for its step sound.
+    std::vector<Footfall> footfalls;
+    for (const char* foot : {"mixamorig:LeftFoot", "mixamorig:RightFoot"})
+        for (const Footfall& footfall : Footfalls(asset, run, *asset.skeleton.Find(foot))) footfalls.push_back(footfall);
     struct Marcher {
         uint32_t object;
         float start;  // x at time 0
@@ -78,6 +67,8 @@ int main(int argc, char** argv) {
         }
     }
 
+    float previousTime = 0;
+    uint32_t steps = 0;
     auto update = [&](Frame& frame) {
         float time = std::fmod(frame.time, duration);
         for (const Marcher& marcher : column) {
@@ -85,6 +76,22 @@ int main(int argc, char** argv) {
             walker.rig->time = time;
             walker.local.position.x = OnWalkway(marcher.start + frame.time * kMarchSpeed);
         }
+        // A step at each knight's foot as it lands (passed since the last frame, the run looping): each knight's its
+        // own recording and pitch, so the column does not sound as one.
+        for (const Footfall& footfall : footfalls) {
+            bool landed = previousTime <= time ? previousTime < footfall.time && footfall.time <= time
+                                               : previousTime < footfall.time || footfall.time <= time;
+            if (!landed) continue;
+            ++steps;
+            for (uint32_t i = 0; i < column.size(); ++i) {
+                uint32_t hash = (i + 1) * 2654435761u ^ steps * 40503u;
+                Sound step = Objects::WalkingKnightStep(hash >> 8);
+                step.offset = footfall.position;
+                step.pitch = 0.9f + 0.2f * ((hash >> 16) & 255) / 255.0f;
+                frame.audio.Play(step, column[i].object);
+            }
+        }
+        previousTime = time;
     };
     return RunApp(argc, argv, scene, {.title = "Wall"}, update);
 }

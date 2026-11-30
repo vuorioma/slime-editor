@@ -56,6 +56,12 @@ struct Clip {
 struct RigAsset {
     Skeleton skeleton;
     std::vector<Clip> clips;
+
+    // The index of the clip with this name.
+    std::optional<uint32_t> FindClip(std::string_view name) const;
+    // Scales the skeleton and every clip by k, about the object's origin: a rig made for a taller character
+    // fitted to a shape's size.
+    void Scale(float k);
 };
 
 // Loads the first skin of a glTF file (.gltf or .glb) and every animation as a clip; meshes and materials are
@@ -68,6 +74,16 @@ RigAsset LoadRigGltf(const std::filesystem::path& path);
 // The pose of a clip at time (clamped to the clip): per joint, its displacement from rest in object space,
 // worldPose * inverse(worldRest). At rest every joint's is the identity.
 std::vector<Transform> SamplePose(const RigAsset& asset, uint32_t clip, float time);
+
+// A foot coming down in a clip: when, and where its joint is then, in object space.
+struct Footfall {
+    float time;
+    float3 position;
+};
+
+// When joint comes down in a looping clip, as a foot lands: each time its height drops into the lowest quarter of
+// what it spans over the clip (sampled 240 times). For a step sound at the foot.
+std::vector<Footfall> Footfalls(const RigAsset& asset, uint32_t clip, uint32_t joint);
 
 // A rig's pose: per joint, its displacement from the rest pose (SamplePose).
 using Pose = std::span<const Transform>;

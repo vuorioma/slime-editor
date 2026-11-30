@@ -54,3 +54,5 @@ const std::string& ObjectTextureDir() {
 }
 
 std::string TextureDir(const std::string& devDir) { return Packaged() ? ExecutableDir() + "/textures" : devDir; }
+
+std::string SoundDir(const std::string& devDir) { return Packaged() ? ExecutableDir() + "/sounds" : devDir; }

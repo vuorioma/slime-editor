@@ -1,5 +1,6 @@
 // The knight of the object library (content/objects/knight), rigged: its parts follow the bones of a Mixamo rig
-// (examples/rig/Armature.glb). The body below the belt follows the hips, the chest, gorget and pauldrons the upper
+// (Armature.glb beside it, scaled to the knight by WalkingKnightRig in walking_knight.cpp, so its joints are about
+// the knight's). The body below the belt follows the hips, the chest, gorget and pauldrons the upper
 // spine, the helm the head. Each limb is cut at its joints into pieces, each laid on its bone: the knight's joint on
 // the rig's, the knight's limb turned from the rig's rest direction (a T pose) to its own and stretched to the rig's
 // length. The right side is the left mirrored. Slots are the knight's. At rest (no pose) it is the knight as authored.

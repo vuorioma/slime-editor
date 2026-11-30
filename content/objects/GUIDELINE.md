@@ -52,7 +52,7 @@ overlap little.
 
 A shape may also implement `IShadowShape`, so a dynamic Object of it casts its sun and point light shadows and ambient
 occlusion with something cheaper than itself, usually a few capsules or boxes. See
-`examples/courtyard/shapes/walking_knight.slang`.
+`walking_knight/walking_knight.slang`.
 - `shadowBounds(prm)`: a box around the shadow shape.
 - `shadow(p, prm)`: its distance, a plain `float` (exact or an underestimate).
 

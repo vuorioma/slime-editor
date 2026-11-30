@@ -204,6 +204,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_lightCount = (uint32_t)lights.size();
 
     m_objectsSrv = CreateStructuredBuffer(objects, m_objects, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+    m_previousObjectsSrv = CreateStructuredBuffer(objects, m_previousObjects);
     m_objectsUav = m_heap->Allocate();
     CreateStructuredUav(m_device, m_objects.Get(), std::max(m_objectCount, 1u), sizeof(GpuObject), m_heap->Cpu(m_objectsUav));
     m_localBoundsUav = CreateUavBuffer(m_objectCount, sizeof(GpuLocalBounds), m_localBoundsBuffer);
@@ -234,6 +235,7 @@ void SceneGpu::PlaceObject(uint32_t sceneObject, const Transform& world) {
     if (first == kInvalidIndex || first < m_bvhCount) throw std::invalid_argument("only a dynamic Object with a shape can be placed");
     for (uint32_t index = first; index < first + m_partCount[sceneObject]; ++index) {
         GpuObject& gpu = m_objectsCpu[index];
+        if (!m_placed[index - m_bvhCount]) m_appearedObjects.push_back(index);
         gpu.position = world.position;
         gpu.scale = world.scale;
         gpu.rotation = {world.rotation.x, world.rotation.y, world.rotation.z, world.rotation.w};
@@ -261,20 +263,18 @@ void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, Pose pos
     if (index == kInvalidIndex) throw std::invalid_argument("only an Object with a rig can be posed");
     RigSpan& rig = m_rigs[index];
     if (pose.size() != rig.jointCount) throw std::invalid_argument("the pose does not have the rig's joints");
+    uint32_t first = m_gpuIndex[sceneObject];
+    bool appearing = first == kInvalidIndex || first < m_bvhCount || !m_placed[first - m_bvhCount];
     PlaceObject(sceneObject, world);
 
-    // Before the first pose there is no last frame: the surface was where it is.
-    if (!rig.posed) {
-        rig.world = world;
-        rig.pose.assign(pose.begin(), pose.end());
-    }
-    // A point at rest was at previousWorld * previousPose; in the Object's space of this frame, that is:
-    Transform sinceLast = world.Inverse() * rig.world;
+    // Before the first pose, and when the Object comes back into view, there is no last frame: the surface was
+    // where it is.
+    if (!rig.posed || appearing) rig.pose.assign(pose.begin(), pose.end());
+    // Last frame's bones are in the Object's space of last frame: the march places them with last frame's entry.
     for (uint32_t joint = 0; joint < rig.jointCount; ++joint) {
         rig.matrices[joint] = BoneMatrix(pose[joint]);
-        rig.matrices[rig.jointCount + joint] = BoneMatrix(sinceLast * rig.pose[joint]);
+        rig.matrices[rig.jointCount + joint] = BoneMatrix(rig.pose[joint]);
     }
-    rig.world = world;
     rig.pose.assign(pose.begin(), pose.end());
     rig.posed = true;
     rig.changed = true;
@@ -443,16 +443,35 @@ Aabb SceneGpu::WorldBounds(uint32_t sceneObject) const {
 
 void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring) {
     // Buffers are in COMMON between command lists, and the frame's passes read them from there.
-    if (!m_movedObjects.empty()) {
-        Barriers().Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
+    uint32_t dynamic = m_objectCount - m_bvhCount;
+    if (dynamic > 0) {
+        // Last frame's placements are the table before this frame's: the dynamic entries, as static ones never move.
+        uint64_t offset = (uint64_t)m_bvhCount * sizeof(GpuObject);
+        Barriers()
+            .Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE)
+            .Transition(m_previousObjects.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST)
+            .Flush(cmd);
+        cmd->CopyBufferRegion(m_previousObjects.Get(), offset, m_objects.Get(), offset, (uint64_t)dynamic * sizeof(GpuObject));
+        Barriers().Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
         for (uint32_t index : m_movedObjects) {
             UploadRing::Allocation upload = ring.Allocate(sizeof(GpuObject));
             memcpy(upload.cpu, &m_objectsCpu[index], sizeof(GpuObject));
             cmd->CopyBufferRegion(m_objects.Get(), (uint64_t)index * sizeof(GpuObject), upload.resource, upload.offset, sizeof(GpuObject));
         }
-        Barriers().Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON).Flush(cmd);
-        m_movedObjects.clear();
+        // An Object that appears has no last frame: it was where it is.
+        for (uint32_t index : m_appearedObjects) {
+            UploadRing::Allocation upload = ring.Allocate(sizeof(GpuObject));
+            memcpy(upload.cpu, &m_objectsCpu[index], sizeof(GpuObject));
+            cmd->CopyBufferRegion(m_previousObjects.Get(), (uint64_t)index * sizeof(GpuObject), upload.resource, upload.offset,
+                                  sizeof(GpuObject));
+        }
+        Barriers()
+            .Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON)
+            .Transition(m_previousObjects.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON)
+            .Flush(cmd);
     }
+    m_movedObjects.clear();
+    m_appearedObjects.clear();
 
     if (m_paramsChanged && !m_paramsCpu.empty()) {
         uint64_t size = m_paramsCpu.size() * sizeof(uint32_t);
@@ -854,7 +873,7 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.lightCount = m_lightCount;
     constants.objectCount = m_bvhCount;
     constants.objectsIndex = m_objectsSrv;
-    constants.previousObjectsIndex = m_objectsSrv;  // nothing moves yet: last frame's placements are this frame's
+    constants.previousObjectsIndex = m_previousObjectsSrv;
     constants.objectMaterialsIndex = m_objectMaterialsSrv;
     constants.materialsIndex = m_materialsSrv;
     constants.lightsIndex = m_lightsSrv;

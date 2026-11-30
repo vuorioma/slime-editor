@@ -71,7 +71,8 @@ constexpr float kWallLightBulbOffset = 0.26f;
 Object WallLight(Scene& scene, float3 bulb = kWarmBulb);
 
 // A wooden torch in an iron bracket, for a wall facing +Z, 0.8 m tall, leaning out of the wall with a flame on top.
-// Origin on the wall face; the flame's center is at kWallTorchFlame. Light it with a point light there.
+// Origin on the wall face; the flame's center is at kWallTorchFlame. Light it with a point light there. The flame
+// crackles (wall_torch/sounds/torch_fire.ogg, heard within 18 m).
 constexpr float3 kTorchFlame = {6.0f, 2.6f, 0.7f};
 constexpr float3 kWallTorchFlame = {0, 0.43f, 0.3f};
 constexpr float kWallTorchFlameRadius = 0.06f;
@@ -88,6 +89,21 @@ Object YellowSportsCar(Scene& scene);
 // A knight in steel plate with brass trim and a blue tabard, 1.85 m tall and 0.72 m wide at the pauldrons. Origin on
 // the floor between the feet; the knight faces +Z.
 Object Knight(Scene& scene);
+
+// The knight rigged, with the knight's materials: dynamic, each Bone of its shape bound to the Mixamo joint it
+// follows. Give it a Rig of WalkingKnightRig() to move it; without one it stands as the knight. Origin and facing
+// as the knight's.
+Object WalkingKnight(Scene& scene);
+
+// The walking knight's rig (walking_knight/Armature.glb), scaled to the knight. Its clips, by name (FindClip):
+// idle, unarmed_idle, move (a run, its feet pushing back at about 4.5 m/s), light_attack, heavy_attack,
+// ranged_attack, catalyst_attack and unarmed_attack. Throws std::runtime_error when the file cannot be read.
+RigAsset WalkingKnightRig();
+
+// A step of the walking knight in chainmail (walking_knight/sounds/step_<variant>.ogg, variant 0 to
+// kWalkingKnightSteps - 1). Play it at a foot as it lands (Footfalls in core/Rig.h).
+constexpr uint32_t kWalkingKnightSteps = 5;
+Sound WalkingKnightStep(uint32_t variant);
 
 // A wooden rack 2 m long with seven spears and two round shields painted paint, 2.4 m tall at the spear tips. Origin
 // on the floor under its middle; its back is on -Z, so it stands against a wall facing +Z.

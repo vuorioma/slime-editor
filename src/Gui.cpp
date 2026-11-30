@@ -22,6 +22,19 @@ void FreeSrv(ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HANDLE cpu, D3D
     heap->Free(heap->IndexOf(cpu));
 }
 
+// The dark style with its blue accents in the engine's green (0x4ab72c). Each blue keeps its alpha
+// and its brightness relative to the style's main accent (0.26, 0.59, 0.98), so hovered, active and
+// title colors stay distinct.
+void StyleColorsSlime() {
+    ImGui::StyleColorsDark();
+    const ImVec4 accent = {0x4a / 255.0f, 0xb7 / 255.0f, 0x2c / 255.0f, 1.0f};
+    for (ImVec4& color : ImGui::GetStyle().Colors) {
+        if (color.z - color.x < 0.2f) continue;  // greys, and the yellow plot and drag-drop colors
+        float brightness = color.z / 0.98f;
+        color = {accent.x * brightness, accent.y * brightness, accent.z * brightness, color.w};
+    }
+}
+
 }  // namespace
 
 void Gui::Init(HWND hwnd, ID3D12Device* device, ID3D12CommandQueue* queue, DescriptorHeap* srvHeap,
@@ -30,7 +43,7 @@ void Gui::Init(HWND hwnd, ID3D12Device* device, ID3D12CommandQueue* queue, Descr
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;  // window layout is not persisted
-    ImGui::StyleColorsDark();
+    StyleColorsSlime();
 
     ImGui_ImplWin32_Init(hwnd);
 

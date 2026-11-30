@@ -292,20 +292,19 @@ TEST_CASE("a bone part's distance, gradient, motion and bounds follow its bone")
     CHECK(PointsOutsideBounds(gpu, 0, pose) == 0);
 }
 
-TEST_CASE("the walking knight's part boxes hold their pieces in every pose of its clip") {
-    const RigAsset& asset = Armature();
-    Object knight = ExampleShape("courtyard", "walking_knight");
-    knight.Bind("hips", "mixamorig:Hips");
-    knight.Bind("spine2", "mixamorig:Spine2");
-    knight.Bind("head", "mixamorig:Head");
-    for (const char* side : {"Left", "Right"})
-        for (const char* joint : {"Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot"})
-            knight.Bind(std::string(side[0] == 'L' ? "left" : "right") + joint, std::string("mixamorig:") + side + joint);
+TEST_CASE("the walking knight's part boxes hold their pieces in every pose of its clips") {
+    static const RigAsset asset = Objects::WalkingKnightRig();
+    Scene scene;
+    Object knight = Objects::WalkingKnight(scene);
     GpuShapes gpu({knight}, &asset.skeleton);
     REQUIRE(gpu.PartCount(0) == 13);
-    for (float time : {0.0f, 0.3f, 0.7f}) {
-        CAPTURE(time);
-        CHECK(PointsOutsideBounds(gpu, 0, SamplePose(asset, 0, time)) == 0);
+    for (const char* name : {"move", "heavy_attack"}) {
+        CAPTURE(name);
+        uint32_t clip = *asset.FindClip(name);
+        for (float time : {0.0f, 0.3f, 0.7f}) {
+            CAPTURE(time);
+            CHECK(PointsOutsideBounds(gpu, 0, SamplePose(asset, clip, time)) == 0);
+        }
     }
 }
 

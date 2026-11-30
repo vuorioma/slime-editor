@@ -101,6 +101,20 @@ std::optional<uint32_t> Skeleton::Find(std::string_view name) const {
     return std::nullopt;
 }
 
+std::optional<uint32_t> RigAsset::FindClip(std::string_view name) const {
+    for (uint32_t i = 0; i < clips.size(); ++i)
+        if (clips[i].name == name) return i;
+    return std::nullopt;
+}
+
+void RigAsset::Scale(float k) {
+    // Joints have scale 1, so scaling every translation scales the whole skeleton in every pose.
+    for (Joint& joint : skeleton.joints) joint.rest.position = joint.rest.position * k;
+    for (Clip& clip : clips)
+        for (JointTrack& track : clip.tracks)
+            for (Keyframe<float3>& key : track.translations) key.value = key.value * k;
+}
+
 std::vector<Transform> Skeleton::RestWorld() const {
     std::vector<Transform> local;
     for (const Joint& joint : joints) local.push_back(joint.rest);
@@ -231,4 +245,24 @@ std::vector<Transform> SamplePose(const RigAsset& asset, uint32_t clipIndex, flo
     std::vector<Transform> rest = skeleton.RestWorld();
     for (size_t i = 0; i < pose.size(); ++i) pose[i] = pose[i] * rest[i].Inverse();
     return pose;
+}
+
+std::vector<Footfall> Footfalls(const RigAsset& asset, uint32_t clip, uint32_t joint) {
+    constexpr uint32_t kSamples = 240;
+    float duration = asset.clips[clip].duration;
+    float3 rest = asset.skeleton.RestWorld()[joint].position;
+    std::vector<float3> positions(kSamples);
+    float low = INFINITY, high = -INFINITY;
+    for (uint32_t i = 0; i < kSamples; ++i) {
+        positions[i] = SamplePose(asset, clip, duration * i / kSamples)[joint].Apply(rest);
+        low = std::min(low, positions[i].y);
+        high = std::max(high, positions[i].y);
+    }
+    float ground = low + 0.25f * (high - low);
+    std::vector<Footfall> footfalls;
+    for (uint32_t i = 0; i < kSamples; ++i) {
+        float before = positions[(i + kSamples - 1) % kSamples].y;
+        if (positions[i].y < ground && before >= ground) footfalls.push_back({duration * i / kSamples, positions[i]});
+    }
+    return footfalls;
 }

@@ -34,7 +34,8 @@ public:
     void FillFrameConstants(FrameConstants& constants) const;
 
     // Moves a dynamic Object of the scene to world, for the frame WriteMovedObjects records. Only dynamic Objects
-    // move.
+    // move. Its motion vectors come from where it was last frame, unless it was hidden or not yet placed: then it
+    // appears where it is, without motion.
     void PlaceObject(uint32_t sceneObject, const Transform& world);
     // Takes a dynamic Object out of the frame: it moves far away and no longer counts toward the scene bounds.
     void HideObject(uint32_t sceneObject);
@@ -48,8 +49,8 @@ public:
     // The values of an Object's Params changed: they reach the next frame. Throws ShapeError when they do not fit
     // the shape's Params, and leaves the values from before.
     void SetParams(uint32_t sceneObject, const Object& object);
-    // Copies the placed Objects into the object table and the posed Objects' bones into the poses buffer,
-    // through the upload ring.
+    // Keeps the object table as it was as last frame's, then copies the placed Objects into the object table and
+    // the posed Objects' bones into the poses buffer, through the upload ring.
     void WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring);
 
     // The Objects' boxes come from the GPU, which calls each shape's bounds function (slang/accel/bounds.slang).
@@ -136,12 +137,14 @@ private:
     Uploader* m_uploader = nullptr;
 
     ComPtr<ID3D12Resource> m_objects;
+    ComPtr<ID3D12Resource> m_previousObjects;  // the object table as last frame had it, for motion vectors
     ComPtr<ID3D12Resource> m_objectMaterials;
     ComPtr<ID3D12Resource> m_materials;
     ComPtr<ID3D12Resource> m_lights;
     std::vector<ComPtr<ID3D12Resource>> m_textures;
 
     uint32_t m_objectsSrv = 0;
+    uint32_t m_previousObjectsSrv = 0;
     uint32_t m_objectMaterialsSrv = 0;
     uint32_t m_materialsSrv = 0;
     uint32_t m_lightsSrv = 0;
@@ -175,6 +178,7 @@ private:
     std::vector<DynamicReadback> m_dynamicReadback;
     bool m_boundsStale = false;
     std::vector<uint32_t> m_movedObjects;  // entries placed since the last WriteMovedObjects
+    std::vector<uint32_t> m_appearedObjects;  // of those, the ones that were not placed: last frame's is this frame's
     // Per dynamic Object: whether it is placed in the frame, and where. The scene bounds grow to hold them.
     std::vector<bool> m_placed;
     std::vector<Aabb> m_placedBounds;
@@ -196,9 +200,8 @@ private:
     struct RigSpan {
         uint32_t offset = 0;      // into the poses buffer
         uint32_t jointCount = 0;
-        bool posed = false;       // PoseObject has been called: world and pose hold the last call's
+        bool posed = false;       // PoseObject has been called: pose holds the last call's
         bool changed = false;     // since the last WriteMovedObjects
-        Transform world;
         std::vector<Transform> pose;
         std::vector<GpuBoneMatrix> matrices;  // the span as uploaded
     };

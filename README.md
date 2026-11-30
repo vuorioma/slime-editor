@@ -70,8 +70,13 @@ int main(int argc, char** argv) {
   `Objects::LampPost(scene)`) builds it from its shape file and its materials, which it adds to the scene, with
   textures in the object's `textures/` folder. Examples reuse these rather than build their own.
 - **Materials**: glTF-style metallic-roughness, made with the builders of `src/core/MaterialBuilders.h`
-  (`Plain`, `Textured`, `Tinted`, `Pbr`, `Glowing`). A texture is a stem in the example's `textures/` folder, or
-  `<object>/<stem>` for an object's. The build compresses JPEGs and PNGs to BC7 DDS files.
+  (`Plain`, `Textured`, `Tinted`, `Pbr`, `Glowing`, `Glass`). A texture is a stem in the example's `textures/` folder,
+  or `<object>/<stem>` for an object's. The build compresses JPEGs and PNGs to BC7 DDS files.
+- **Transparency**: a material with `transmission` (glTF's, with `attenuationColor` and `attenuationDistance` for
+  absorption) makes its Object transparent. The camera sees through it one layer deep, in a straight line (light does
+  not bend): what is behind keeps what the surface does not reflect, tinted, and darkened by the thickness the ray
+  crosses. A static transparent Object's shadow is tinted, in the bake; a dynamic one casts none. `hello` has a
+  glass ball.
 - **Dynamic** Objects can be moved every frame, and are left out of the baked sun shadows and ambient occlusion,
   which a static Object is in: their sun shadows and occlusion are traced live.
 - **Collision**: an Object collides as the boxes in `colliders`, which become a static Jolt body. They are
@@ -223,7 +228,7 @@ it lands, found in the run by `Footfalls` (`core/Rig.h`).
   on the CPU.
 - **Frame** (`src/Renderer.cpp`, `slang/`): a bounds pass calls each shape's `bounds`, or each part's (at load and
   when a static Object's values change; every frame for dynamic ones), a GPU-built BVH over the static Objects'
-  boxes (a box per part), per-tile Object lists and start depths, sphere tracing, PBR shading with soft shadows, baked sun visibility and ambient
+  boxes (a box per part), per-tile Object lists and start depths, sphere tracing, PBR shading with soft shadows, the transparent Objects over that (csTransmit), baked sun visibility and ambient
   occlusion for the static Objects, then DLSS or FSR 3.1 and a present pass (tone mapping, fog, grading).
 - **Compile cost**: DXC is nearly all of it, and it grows with the scene's code times its call sites. Compiled
   shaders are cached in `build/<preset>/cache` by their inputs. The `<example>_precompile` targets (all of them:
@@ -258,6 +263,6 @@ tests/            doctest
   drops the farthest.
 - **A shape file edit recompiles the scene module** for every pass (a few seconds to tens of seconds on the
   larger examples); value edits never compile.
-- **Lighting is direct light plus sky**: no bounce light, no reflections of the scene, no glass. The sun is baked
+- **Lighting is direct light plus sky**: no bounce light, no reflections of the scene, no refraction. The sun is baked
   and cannot move. This is a choice, for performance.
 - **Next**: the steps to game development are in [ROADMAP.md](ROADMAP.md).

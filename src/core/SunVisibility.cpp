@@ -65,6 +65,7 @@ uint64_t SunVisibilityKey(const Scene& scene, float3 sunDirection, float voxelSi
         hash = Hash(world[i].position, hash);
         hash = Hash(world[i].rotation, hash);
         hash = Hash(world[i].scale, hash);
+        hash = Hash(scene.ShadowTint(object), hash);
     }
     for (const Light& light : scene.lights) {
         if (light.type == Light::Type::Directional || !light.castsShadows) continue;
@@ -81,6 +82,15 @@ bool BakesPointLights(const Scene& scene) {
     return false;
 }
 
+bool BakesTint(const Scene& scene) {
+    for (const Object& object : scene.objects) {
+        if (!object.shape || !object.visible || object.dynamic) continue;
+        float3 tint = scene.ShadowTint(object);
+        if (tint.x > 0.0f || tint.y > 0.0f || tint.z > 0.0f) return true;
+    }
+    return false;
+}
+
 bool WriteSunVisibility(const std::string& path, const SunVisibility& visibility, uint64_t key) {
     std::ofstream out(path, std::ios::binary);
     if (!out) return false;
@@ -92,6 +102,9 @@ bool WriteSunVisibility(const std::string& path, const SunVisibility& visibility
     uint8_t lights = visibility.lightVoxels.empty() ? 0 : 1;
     out.write((const char*)&lights, 1);
     out.write((const char*)visibility.lightVoxels.data(), (std::streamsize)visibility.lightVoxels.size());
+    uint8_t tint = visibility.tintVoxels.empty() ? 0 : 1;
+    out.write((const char*)&tint, 1);
+    out.write((const char*)visibility.tintVoxels.data(), (std::streamsize)visibility.tintVoxels.size());
     return (bool)out;
 }
 
@@ -123,6 +136,18 @@ bool ReadSunVisibility(const std::string& path, uint64_t key, SunVisibility& vis
     if (lights) {
         result.lightVoxels.resize(result.grid.VoxelCount());
         if (!in.read((char*)result.lightVoxels.data(), (std::streamsize)result.lightVoxels.size())) {
+            error = "truncated";
+            return false;
+        }
+    }
+    uint8_t tint = 0;
+    if (!in.read((char*)&tint, 1)) {
+        error = "truncated";
+        return false;
+    }
+    if (tint) {
+        result.tintVoxels.resize(result.grid.VoxelCount() * kSunTintChannels);
+        if (!in.read((char*)result.tintVoxels.data(), (std::streamsize)result.tintVoxels.size())) {
             error = "truncated";
             return false;
         }

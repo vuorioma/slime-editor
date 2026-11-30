@@ -245,6 +245,9 @@ private:
     // The point light channel on the same grid (core/SunVisibility.h), for a scene with shadowing point lights.
     ComPtr<ID3D12Resource> m_lightVisibility;
     uint32_t m_lightVisibilitySrv = kInvalidIndex;
+    // The tint channel on the same grid, for a scene with transparent static Objects.
+    ComPtr<ID3D12Resource> m_tintVisibility;
+    uint32_t m_tintVisibilitySrv = kInvalidIndex;
     float3 m_sunVisibilityOrigin;
     float3 m_sunVisibilityScale;
     uint64_t m_sunVisibilityBytes = 0;
@@ -266,6 +269,7 @@ private:
         bool pending = false;
         uint32_t uav = kInvalidIndex;
         uint32_t lightUav = kInvalidIndex;  // the point light channel's, when it is baked
+        uint32_t tintUav = kInvalidIndex;   // the tint channel's, when it is baked
         uint32_t nextSlice = 0;
         SunVisibilityGrid grid;
         uint64_t key = 0;
@@ -274,6 +278,7 @@ private:
         std::chrono::steady_clock::time_point start;
         BakeReadback readback;
         BakeReadback lightReadback;
+        BakeReadback tintReadback;
     };
     Bake m_bake;
     std::thread m_cacheWriter;

@@ -115,7 +115,7 @@ The engine is authored in Slang and C++; most of a game's time goes into content
 
 ## Not on this list
 
-Rendering features a game can do without at first, for when one needs them: bounce light and reflections, glass,
+Rendering features a game can do without at first, for when one needs them: bounce light and reflections, refraction,
 a moving sun, and a baked distance representation for large static worlds.
 
 ## Order

@@ -86,7 +86,10 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     for (const Material& material : scene.materials) {
         report(std::format("Loading materials... ({}/{})", materials.size() + 1, scene.materials.size()));
         GpuMaterial gpu = {};
-        gpu.baseColor = material.baseColor;
+        // A transparent material lets through transmission of what it does not reflect, tinted by its base color, and
+        // scatters back the rest.
+        gpu.baseColor = material.baseColor * (1.0f - material.transmission);
+        gpu.transmission = material.baseColor * material.transmission;
         gpu.baseColorTexture = textureIndex(material.baseColorTexture);
         gpu.ormTexture = textureIndex(material.ormTexture);
         gpu.normalTexture = textureIndex(material.normalTexture);
@@ -94,6 +97,12 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
         gpu.textureScale = material.textureScale;
         gpu.metallic = material.metallic;
         gpu.roughness = material.roughness;
+        // glTF's attenuation as a coefficient: the light keeps attenuationColor of itself over attenuationDistance.
+        if (material.attenuationDistance > 0.0f) {
+            auto coefficient = [&](float kept) { return -std::log(std::max(kept, 1e-4f)) / material.attenuationDistance; };
+            gpu.absorption = {coefficient(material.attenuationColor.x), coefficient(material.attenuationColor.y),
+                              coefficient(material.attenuationColor.z)};
+        }
         materials.push_back(gpu);
     }
 
@@ -154,6 +163,9 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             }
             objectMaterials.insert(objectMaterials.end(), object.materials.begin(), object.materials.end());
             gpu.object = m_gpuIndex[i];
+            float3 tint = scene.ShadowTint(object);
+            auto channel = [](float c) { return (uint32_t)std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f); };
+            gpu.shadowTint = channel(tint.x) | channel(tint.y) << 8 | channel(tint.z) << 16;
             uint32_t parts = m_layouts[object.shapeIndex].PartCount();
             for (uint32_t part = 0; part < m_partCount[i]; ++part) {
                 gpu.part = part < parts ? part : kShadowPart;
@@ -706,10 +718,12 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
     std::string path = cacheDir + name;
 
     bool lights = BakesPointLights(scene);
+    bool tint = BakesTint(scene);
     SunVisibility visibility;
     std::string error;
     report("Reading baked sun visibility...");
-    if (ReadSunVisibility(path, key, visibility, error) && visibility.lightVoxels.empty() != lights) {
+    if (ReadSunVisibility(path, key, visibility, error) && visibility.lightVoxels.empty() != lights &&
+        visibility.tintVoxels.empty() != tint) {
         m_sunVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8_UNORM, D3D12_RESOURCE_STATE_COPY_DEST);
         m_uploader->UploadTexture(m_sunVisibility.Get(), {{visibility.voxels.data(), grid.size.x * kSunVisibilityChannels, grid.size.y, grid.size.z}},
                                   kSunVisibilityReadState);
@@ -718,7 +732,13 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
             m_uploader->UploadTexture(m_lightVisibility.Get(), {{visibility.lightVoxels.data(), grid.size.x, grid.size.y, grid.size.z}},
                                       kSunVisibilityReadState);
         }
-        printf("Sun visibility: %ux%ux%u%s read from the cache\n", grid.size.x, grid.size.y, grid.size.z, lights ? " with point lights" : "");
+        if (tint) {
+            m_tintVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8B8A8_UNORM, D3D12_RESOURCE_STATE_COPY_DEST);
+            m_uploader->UploadTexture(m_tintVisibility.Get(), {{visibility.tintVoxels.data(), grid.size.x * kSunTintChannels, grid.size.y, grid.size.z}},
+                                      kSunVisibilityReadState);
+        }
+        printf("Sun visibility: %ux%ux%u%s%s read from the cache\n", grid.size.x, grid.size.y, grid.size.z, lights ? " with point lights" : "",
+               tint ? " with tint" : "");
         UseSunVisibility();
         return;
     }
@@ -736,12 +756,19 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
         m_bake.lightUav = m_heap->Allocate();
         CreateTexture3DUav(m_device, m_lightVisibility.Get(), m_heap->Cpu(m_bake.lightUav));
     }
+    if (tint) {
+        m_tintVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8B8A8_UNORM,
+                                           D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+        m_bake.tintUav = m_heap->Allocate();
+        CreateTexture3DUav(m_device, m_tintVisibility.Get(), m_heap->Cpu(m_bake.tintUav));
+    }
     m_bake.grid = grid;
     m_bake.key = key;
     m_bake.cacheDir = cacheDir;
     m_bake.path = path;
     m_bake.start = std::chrono::steady_clock::now();
-    printf("Sun visibility: baking %ux%ux%u%s while rendering\n", grid.size.x, grid.size.y, grid.size.z, lights ? " with point lights" : "");
+    printf("Sun visibility: baking %ux%ux%u%s%s while rendering\n", grid.size.x, grid.size.y, grid.size.z, lights ? " with point lights" : "",
+           tint ? " with tint" : "");
 }
 
 void SceneGpu::RecordBakeReadback(ID3D12GraphicsCommandList* cmd, ID3D12Resource* texture, BakeReadback& readback) {
@@ -779,6 +806,7 @@ bool SceneGpu::ContinueBake(ID3D12GraphicsCommandList* cmd, PipelineCache& pipel
         MarchConstants pass = {};
         pass.sunBakeIndex = m_bake.uav;
         pass.lightBakeIndex = m_bake.lightUav;
+        pass.tintBakeIndex = m_bake.tintUav;
         pass.sunBakeFirstSlice = m_bake.nextSlice;
         cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
         cmd->SetPipelineState(pipelines.Compute("march/march", "csBakeSunVisibility"));
@@ -790,6 +818,7 @@ bool SceneGpu::ContinueBake(ID3D12GraphicsCommandList* cmd, PipelineCache& pipel
         Barriers barriers;
         barriers.Uav(m_sunVisibility.Get());
         if (m_lightVisibility) barriers.Uav(m_lightVisibility.Get());
+        if (m_tintVisibility) barriers.Uav(m_tintVisibility.Get());
         barriers.Flush(cmd);
         return false;
     }
@@ -797,6 +826,7 @@ bool SceneGpu::ContinueBake(ID3D12GraphicsCommandList* cmd, PipelineCache& pipel
     // The last slices: copy it all back for the cache, and leave it ready to read.
     RecordBakeReadback(cmd, m_sunVisibility.Get(), m_bake.readback);
     if (m_lightVisibility) RecordBakeReadback(cmd, m_lightVisibility.Get(), m_bake.lightReadback);
+    if (m_tintVisibility) RecordBakeReadback(cmd, m_tintVisibility.Get(), m_bake.tintReadback);
     return true;
 }
 
@@ -806,12 +836,14 @@ void SceneGpu::FinishBake() {
     printf("Sun visibility: baked %ux%ux%u in %.2f s\n", grid.size.x, grid.size.y, grid.size.z, seconds);
     m_heap->Free(m_bake.uav);
     if (m_bake.lightUav != kInvalidIndex) m_heap->Free(m_bake.lightUav);
+    if (m_bake.tintUav != kInvalidIndex) m_heap->Free(m_bake.tintUav);
     UseSunVisibility();
 
     SunVisibility visibility;
     visibility.grid = grid;
     visibility.voxels = ReadBakeReadback(m_bake.readback, grid, kSunVisibilityChannels);
     if (m_bake.lightReadback.buffer) visibility.lightVoxels = ReadBakeReadback(m_bake.lightReadback, grid, 1);
+    if (m_bake.tintReadback.buffer) visibility.tintVoxels = ReadBakeReadback(m_bake.tintReadback, grid, kSunTintChannels);
 
     // Written on a thread of its own: hundreds of megabytes would stall a frame.
     if (m_cacheWriter.joinable()) m_cacheWriter.join();
@@ -833,6 +865,12 @@ void SceneGpu::UseSunVisibility() {
         m_lightVisibilitySrv = m_heap->Allocate();
         CreateTextureSrv(m_device, m_lightVisibility.Get(), m_heap->Cpu(m_lightVisibilitySrv));
         desc = m_lightVisibility->GetDesc();
+        m_sunVisibilityBytes += m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
+    }
+    if (m_tintVisibility) {
+        m_tintVisibilitySrv = m_heap->Allocate();
+        CreateTextureSrv(m_device, m_tintVisibility.Get(), m_heap->Cpu(m_tintVisibilitySrv));
+        desc = m_tintVisibility->GetDesc();
         m_sunVisibilityBytes += m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
     }
     printf("Sun visibility: %.1f MB\n", m_sunVisibilityBytes / 1048576.0);
@@ -923,6 +961,7 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.shadowObjectCount = m_shadowObjectCount;
     constants.sunVisibilityIndex = m_sunVisibilitySrv;
     constants.lightVisibilityIndex = m_lightVisibilitySrv;
+    constants.sunTintIndex = m_tintVisibilitySrv;
     constants.sunVisibilityOrigin = m_sunVisibilityOrigin;
     constants.sunVisibilityScale = m_sunVisibilityScale;
     // The static scene plus the dynamic Objects placed this frame: rays are only marched inside these bounds.

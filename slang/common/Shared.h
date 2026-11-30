@@ -97,7 +97,10 @@ struct FrameConstants {
     uint dynamicBvhNodesIndex;
     uint shadowBvhNodesIndex;
     uint previousParamsIndex;  // StructuredBuffer<uint>, last frame's values of the Params, for motion vectors
-    uint pad0;
+    // Texture3D<float4> on the sun visibility's grid, baked when static Objects are transparent: the color the sun's
+    // light keeps through them (rgb) and the nearest shadowing point light's (a, one value); kInvalidIndex for none.
+    // The sun and light channels hold the shadow of the opaque Objects only.
+    uint sunTintIndex;
     uint pad1;
     uint pad2;
 };
@@ -129,7 +132,9 @@ struct GpuObject {
     // Nonzero when the values of the Params changed for this frame: only then can the shape have moved since last
     // frame, which the motion vectors look for.
     uint paramsChanged;
-    uint pad1;
+    // A transparent Object (Scene::ShadowTint): the light it lets through in shadows, as RGB8 (red lowest). 0 for an
+    // opaque Object. The camera sees a transparent Object in csTransmit.
+    uint shadowTint;
 };
 SHARED_CHECK_SIZE(GpuObject, 96);
 
@@ -154,8 +159,13 @@ struct GpuMaterial {
     float roughness;     // a factor: multiplied by the ORM's green channel
     uint ormTexture;     // Texture2D: R occlusion, G roughness, B metalness; kInvalidIndex for none
     uint normalTexture;  // Texture2D: tangent-space normal, OpenGL convention; kInvalidIndex for none
+    // Transparency (csTransmit). baseColor above is what the surface scatters back, without what it lets through.
+    float3 absorption;   // the light inside the material falls off as exp(-absorption * meters), per channel
+    float pad0;
+    float3 transmission;  // the share of the light that is not reflected that passes through, per channel: 0 opaque
+    float pad1;
 };
-SHARED_CHECK_SIZE(GpuMaterial, 48);
+SHARED_CHECK_SIZE(GpuMaterial, 80);
 
 struct GpuLight {
     float3 position;
@@ -282,6 +292,7 @@ static const uint kSkipRayLists = 64;  // shadow rays search the BVH (or the sta
 static const uint kSkipBakedAo = 128;  // ambient occlusion measures every Object live
 static const uint kSkipTileDepth = 256;  // primary rays start at the camera, not at their tile's cone-marched depth
 static const uint kSkipBakedLights = 512;  // point light shadows are traced live through every Object
+static const uint kSkipTransparency = 1024;  // transparent materials are drawn opaque
 
 // The baked AO distance channel holds the static Objects' distance from -kAoBakeBelow to
 // kAoBakeAbove meters, as 0 to 1: only the range ambientOcclusion measures (up to 0.18 m), with
@@ -314,8 +325,14 @@ struct MarchConstants {
     uint sunShadowSteps;
     uint pointShadowSteps;
     uint aoSteps;  // ambient occlusion's distance samples along the normal
+    // csBakeSunVisibility only: the RWTexture3D<float4> of the tint channel (sunTintIndex), kInvalidIndex when not baked.
+    uint tintBakeIndex;
+    // csMain and csTransmit: nonzero when transparent Objects are seen through (the scene has a transparent material,
+    // and neither kSkipTransparency nor a debug view is on): csMain's rays pass through them, and csTransmit draws them.
+    // Zero: they are drawn as opaque.
+    uint seeThrough;
 };
-SHARED_CHECK_SIZE(MarchConstants, 84);
+SHARED_CHECK_SIZE(MarchConstants, 92);
 
 // --- Present (slang/post/present.slang) -----------------------------------
 

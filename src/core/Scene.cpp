@@ -31,6 +31,17 @@ Object Object::At(float3 position, float yawDegrees) const {
     return placed;
 }
 
+float3 Scene::ShadowTint(const Object& object) const {
+    float3 tint = {};
+    for (uint32_t id : object.materials) {
+        const Material& m = materials[id];
+        if (m.transmission <= 0.0f) continue;
+        float3 absorbed = m.attenuationDistance > 0.0f ? m.attenuationColor : float3{1, 1, 1};
+        tint = Max(tint, m.transmission * m.baseColor * absorbed);
+    }
+    return tint;
+}
+
 uint32_t Scene::Add(Object object) {
     objects.push_back(std::move(object));
     uint32_t index = (uint32_t)objects.size() - 1;

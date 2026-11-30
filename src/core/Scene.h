@@ -28,6 +28,15 @@ struct Material {
     float metallic = 0.0f;
     float roughness = 0.6f;
     float3 emissive;
+    // Transparency, as glTF's KHR_materials_transmission and _volume. transmission is the share of the light that is
+    // not reflected that passes through, tinted by baseColor: 0 opaque, 1 clear glass. Inside, the light keeps
+    // attenuationColor of itself over every attenuationDistance meters (0: it is not absorbed). The light passes
+    // straight through: nothing refracts. An Object with a transparent material is transparent as a whole: the camera
+    // sees through it one layer deep, and in shadows it lets its light through, tinted (Scene::ShadowTint), in the bake;
+    // live shadow rays (a dynamic Object's) pass it by, so a dynamic transparent Object casts no shadow.
+    float transmission = 0.0f;
+    float3 attenuationColor = {1, 1, 1};
+    float attenuationDistance = 0.0f;
 };
 
 static constexpr uint32_t kMaxMaterials = 256;  // material IDs are 8-bit
@@ -141,6 +150,11 @@ public:
 
     // World transform of every Object, in Object order.
     std::vector<Transform> WorldTransforms() const;
+
+    // The light that passes through an Object in shadows, per channel: zero for an opaque one. A transparent one lets
+    // through its most transparent material's share, tinted by its base color and by one attenuationDistance of
+    // absorption, whatever the Object's thickness.
+    float3 ShadowTint(const Object& object) const;
 
     // Empty when the Scene is consistent; otherwise one line per problem.
     std::vector<std::string> Validate() const;

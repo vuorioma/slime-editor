@@ -200,6 +200,7 @@ private:
     RenderTarget m_motionVectors;
     RenderTarget m_reactive;
     RenderTarget m_upscaled;  // display size, only with an upscaler
+    bool m_transparency = false;  // the scene has a transparent material: csTransmit runs after csMain
 
     // Upscalers, each null when unavailable, and the one in use.
     std::unique_ptr<Upscaler> m_dlss;

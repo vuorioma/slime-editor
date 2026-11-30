@@ -24,6 +24,10 @@ int main(int argc, char** argv) {
     ring.local = {{1.5f, 0.75f, 0}, AxisAngle({1, 0, 0}, Radians(90)), 1.0f};
     scene.Add(ring);
 
+    // A ball of glass, faintly blue where it is thick: what is behind it shows through, and its shadow is tinted.
+    uint32_t glass = scene.AddMaterial(Glass("Glass", {0.55f, 0.8f, 1.0f}, 0.4f));
+    scene.Add(Object("Glass ball", Primitives::Sphere(0.45f), {glass}).At({0.2f, 0.45f, 1.2f}));
+
     // Ready-made Objects from the library in content/objects, which bring their shapes and materials.
     // The blob is a stone sphere melted into a red rounded box. Dynamic, as update changes its shape every frame
     // (see below).

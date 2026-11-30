@@ -40,3 +40,13 @@ Material Glowing(const char* name, float3 emissive) {
     m.emissive = emissive;
     return m;
 }
+
+Material Glass(const char* name, float3 tint, float tintDistance, float roughness) {
+    Material m;
+    m.name = name;
+    m.roughness = roughness;
+    m.transmission = 1.0f;
+    m.attenuationColor = tint;
+    m.attenuationDistance = tintDistance;
+    return m;
+}

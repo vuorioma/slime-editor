@@ -54,6 +54,13 @@ const ShaderCompiler::Entries kComputePasses = {
     {"accel/bvh", "csSortStep"},    {"accel/bvh", "csHierarchy"},   {"accel/bvh", "csRefit"},
 };
 
+// Whether a material of the scene is transparent, which csTransmit draws.
+bool HasTransparency(const Scene& scene) {
+    for (const Material& material : scene.materials)
+        if (material.transmission > 0.0f) return true;
+    return false;
+}
+
 // A checkbox that is on while the kSkip* flag is off.
 void FeatureCheckbox(const char* label, uint32_t& skip, uint32_t flag) {
     bool on = (skip & flag) == 0;
@@ -101,9 +108,12 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool 
     } catch (const std::exception& error) {
         Fatal("%s", error.what());
     }
+    m_transparency = HasTransparency(scene);
     if (precompile) {
-        if (progress) progress(std::format("Compiling shaders... ({} at once)", kComputePasses.size()));
-        m_pipelines.PrecompileCompute(kComputePasses);
+        ShaderCompiler::Entries passes = kComputePasses;
+        if (m_transparency) passes.emplace_back("march/march", "csTransmit");
+        if (progress) progress(std::format("Compiling shaders... ({} at once)", passes.size()));
+        m_pipelines.PrecompileCompute(passes);
         m_pipelines.Graphics("post/present", "vsMain", "psMain", kBackBufferFormat);
     }
     m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, layouts, TextureDir(kTextureDir), CacheDir(),
@@ -111,6 +121,7 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool 
     // The passes that march the scene, which its shapes are compiled into, all at once.
     ShaderCompiler::Entries marchPasses = {{"march/march", "csTileDepth"}, {"march/march", "csMain"}};
     if (m_scene.BakePending()) marchPasses.emplace_back("march/march", "csBakeSunVisibility");
+    if (m_transparency) marchPasses.emplace_back("march/march", "csTransmit");
     if (progress && !precompile) progress(std::format("Compiling shaders... ({} at once)", marchPasses.size()));
     m_pipelines.PrecompileCompute(marchPasses);
     WaitForGpu();
@@ -522,10 +533,27 @@ void Renderer::Render(const FrameView& view) {
             pass.aoSteps = (uint32_t)std::max(settings.aoSteps, 1);
             pass.tileListsIndex = m_tileListsSrv;
             pass.tilesPerRow = m_tilesX;
+            // Debug views show the surfaces themselves.
+            bool seeThrough = m_transparency && settings.view == kViewLit && (settings.skip & kSkipTransparency) == 0;
+            pass.seeThrough = seeThrough ? 1 : 0;
             // One thread group per tile.
             m_cmd->SetPipelineState(m_pipelines.Compute("march/march", "csMain"));
             m_cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
             m_cmd->Dispatch(m_tilesX, m_tilesY, 1);
+
+            // The transparent Objects, over what csMain drew behind them: a group per tile again.
+            if (seeThrough) {
+                Barriers()
+                    .Uav(m_sceneColor.resource.Get())
+                    .Uav(m_hitDistance.resource.Get())
+                    .Uav(m_depth.resource.Get())
+                    .Uav(m_motionVectors.resource.Get())
+                    .Uav(m_reactive.resource.Get())
+                    .Flush(m_cmd.Get());
+                GpuScope transmitScope(m_profiler, m_cmd.Get(), "Transparency");
+                m_cmd->SetPipelineState(m_pipelines.Compute("march/march", "csTransmit"));
+                m_cmd->Dispatch(m_tilesX, m_tilesY, 1);
+            }
         }
 
         // The march's images are read by the upscaler (compute) and the present pass (pixel).
@@ -711,6 +739,7 @@ void Renderer::DrawStatsWindow() {
     ImGui::SliderInt("Point shadow steps", &settings.pointShadowSteps, 1, 64);
     FeatureCheckbox("Ambient occlusion", settings.skip, kSkipAmbientOcclusion);
     ImGui::SliderInt("AO steps", &settings.aoSteps, 1, 8);
+    FeatureCheckbox("Transparency", settings.skip, kSkipTransparency);
     FeatureCheckbox("Cone marching", settings.skip, kSkipTileDepth);
     // A tile keeps this many of the nearest Objects it sees, and its rays see no others.
     ImGui::SliderInt("Cone list size", &settings.tileListSize, 1, (int)kMaxTileObjects);

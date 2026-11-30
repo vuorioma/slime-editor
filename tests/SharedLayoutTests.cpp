@@ -40,7 +40,9 @@ TEST_CASE("MarchConstants normalMode sits after aoStrength") {
     CHECK(offsetof(MarchConstants, sunShadowSteps) == 72);
     CHECK(offsetof(MarchConstants, pointShadowSteps) == 76);
     CHECK(offsetof(MarchConstants, aoSteps) == 80);
-    CHECK(sizeof(MarchConstants) == 84);
+    CHECK(offsetof(MarchConstants, tintBakeIndex) == 84);
+    CHECK(offsetof(MarchConstants, seeThrough) == 88);
+    CHECK(sizeof(MarchConstants) == 92);
 }
 
 TEST_CASE("acceleration structs match their shader layout") {

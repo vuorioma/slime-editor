@@ -21,3 +21,7 @@ Material Plain(const char* name, float3 color, float roughness, float metallic =
 
 // Black, lit only by its own emissive glow.
 Material Glowing(const char* name, float3 emissive);
+
+// Clear glass, or a colored one such as jelly: light inside keeps tint of itself over every tintDistance meters, so
+// thick parts are darker. Polished at roughness 0.
+Material Glass(const char* name, float3 tint = {1, 1, 1}, float tintDistance = 0.0f, float roughness = 0.02f);

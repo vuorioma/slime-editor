@@ -4,12 +4,13 @@
 // import and a function that reads the Params from the Object's span of the params buffer, and for all of them
 //   float mapDist(uint shape, uint part, float3 p, Pose pose);
 //   float mapMaterial(uint shape, uint part, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion);  // m holds material slots
-//   float3 mapGradient(uint shape, uint part, float3 p, Pose pose);  // the gradient of the distance: fwd_diff of eval<float>
+//   float4 mapGradient(uint shape, uint part, float3 p, Pose pose);  // the distance's gradient (xyz) by fwd_diff of eval<float>, and the distance (w)
 //   Aabb mapBounds(uint shape, uint part, Pose pose);  // the part's box in the shape's space, from its bounds function
 // which pick the shape with a switch and call it: a shape in parts (IShapeParts in slang/sdf/core.slang) with the
 // part, a shape that is one ignoring it. pose holds the Object's bones and the values of its Params (Pose in
 // slang/sdf/core.slang), and motion is where the surface was last frame, relative to p. Objects of one file share
-// its case, whatever their values.
+// its case, whatever their values. mapGradient is there whichever normals the march is compiled for: no kernel calls it
+// with tetrahedral normals, but Slang still checks that every shape is [Differentiable] when it loads the module.
 
 #include "core/Shape.h"
 

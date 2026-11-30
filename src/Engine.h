@@ -68,9 +68,10 @@ using UpdateFunction = std::function<void(Frame&)>;
 // as in a scripted run), --debug (D3D12
 // debug layer), --camera x,y,z,yaw,pitch (degrees), --mute (no sound). For scripted measurements: --frames n,
 // --capture dir, --view, --skip, --upscaler off,dlss,fsr, --quality n, --jitter, --turn degrees, --normals
-// analytic|tetrahedral (how hit normals are taken). --precompile loads the scene in a hidden window, compiles every
-// shader into the shader cache, bakes the sun and point light visibility into it and returns: the build runs it (the
-// <name>_precompile targets), so a run finds both ready.
+// analytic|tetrahedral (how hit normals are taken; the shaders are compiled for one, by default tetrahedral in a dev
+// run, which compiles faster, and analytic in a release run, which looks cleaner). --precompile loads the scene in a
+// hidden window, compiles every shader into the shader cache, bakes the sun and point light visibility into it and
+// returns: the build runs it (the <name>_precompile targets), so a run finds both ready.
 //
 // Run from a package (core/Paths.h), a program is a release run: shape files are not watched, and there is no
 // stats window and no debug view (--view is ignored). --dev gives a package the tools back; --release takes them

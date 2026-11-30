@@ -448,21 +448,58 @@ float3 tetrahedronCorner(uint i) {
     return float3(i == 0 || i == 3 ? 1.0 : -1.0, i >= 2 ? 1.0 : -1.0, i == 1 || i == 3 ? 1.0 : -1.0);
 }
 
-// The normal of one Object at local, in world space: the gradient of its distance, by automatic differentiation
-// (mapGradient), or with kNormalsTetrahedral the tetrahedral gradient of its distance over the step h. The
-// tetrahedral one takes one tap per pass of a loop, so the shape code is compiled once rather than four times.
-float3 objectNormal(GpuObject o, float3 local, float h) {
-    float3 n = 0;
-    if (g_pass.normalMode != kNormalsTetrahedral) {
-        n = mapGradient(o.shape, o.part, local, objectPose(o));
-    } else {
-        [loop]
-        for (uint i = 0; i < 4; ++i) {
-            float3 k = tetrahedronCorner(i);
-            n += k * mapDist(o.shape, o.part, local + k * h, objectPose(o));
-        }
+// The gradient of one Object's distance at local in its own space (xyz), and the distance there (w), for one of its
+// poses: by automatic differentiation (mapGradient), or with NORMALS_TETRAHEDRAL by the tetrahedral finite difference
+// over the step h, which compiles in a fraction of the time (kNormals* in common/Shared.h). The tetrahedral one takes one
+// tap per pass of a loop, so the shape code is compiled once rather than four times.
+float4 shapeGradient(GpuObject o, float3 local, float h, Pose pose) {
+#if NORMALS_TETRAHEDRAL
+    // The corners sum to zero and their outer products to 4 I, so the taps weighted by the corners sum to 4 h times the
+    // gradient, and their mean is the distance at local, both up to h squared.
+    float4 sum = 0;
+    [loop]
+    for (uint i = 0; i < 4; ++i) {
+        float3 k = tetrahedronCorner(i);
+        float d = mapDist(o.shape, o.part, local + k * h, pose);
+        sum += float4(k * d, d);
     }
-    return normalize(rotate(o.rotation, n));
+    return float4(sum.xyz / (4.0 * h), 0.25 * sum.w);
+#else
+    return mapGradient(o.shape, o.part, local, pose);
+#endif
+}
+
+// The normal of one Object at local, in world space, with the gradient over the step h (shapeGradient).
+//
+// With motion, previousLocal is where the surface at local, a point of this frame's shape, was last frame, in the
+// Object's space, for an Object whose Params changed for this frame (local otherwise): one Newton step along last
+// frame's gradient by how much the distance changed since. (Not by last frame's distance: the march stops short of the
+// surface, and that would read as motion.) It sees the surface move along its normal, which is how its outline moves,
+// and not slide along itself. A step longer than kMaxShapeMotion (in the shape's meters) is not onto the same surface,
+// and gives no motion. A rigged Object's bones give the exact motion of the surface (mapMaterial), which the estimate
+// falls far short of on limbs moving across the view. Both frames' gradients come from one call in a loop, as each call
+// compiles the scene's shape code again.
+static const float kMaxShapeMotion = 0.5;
+float3 objectNormal(GpuObject o, float3 local, float h, bool motion, out float3 previousLocal) {
+    bool changed = motion && o.paramsOffset != kInvalidIndex && o.paramsChanged != 0;
+    float4 now = 0;
+    float4 before = 0;
+    [loop]
+    for (uint frame = 0; frame < (changed ? 2u : 1u); ++frame) {
+        float4 g = shapeGradient(o, local, h, frame == 0 ? objectPose(o) : previousObjectPose(o));
+        if (frame == 0) now = g;
+        else before = g;
+    }
+    previousLocal = local;
+    float change = before.w - now.w;
+    float g2 = dot(before.xyz, before.xyz);
+    if (changed && change != 0.0 && abs(change) <= kMaxShapeMotion && g2 >= 1e-8) previousLocal = local - before.xyz * (change / g2);
+    return normalize(rotate(o.rotation, now.xyz));
+}
+
+float3 objectNormal(GpuObject o, float3 local, float h) {
+    float3 unused;
+    return objectNormal(o, local, h, false, unused);
 }
 
 // --- Lighting (ported from sdf-demo/sdf/SdfShader.cs) ----------------------------
@@ -634,34 +671,62 @@ float bakedLightVisibility(float3 p) {
     return visibility.SampleLevel(samplerState, (p - g_frame.sunVisibilityOrigin) * g_frame.sunVisibilityScale, 0) * bakedTint(p).a;
 }
 
+// A shadow ray that shading traces live (softShadow's arguments), when trace is set.
+struct LiveShadow {
+    bool trace;
+    float3 origin;
+    float3 direction;
+    float tEnd;
+    float k;
+    uint steps;
+    uint objects;  // kShadow*
+};
+
+LiveShadow noLiveShadow() {
+    LiveShadow ray = {};
+    ray.trace = false;
+    return ray;
+}
+
 // One point light: it fades to zero at its range, so out-of-range pixels skip the shadow ray. shadowed: whether it
 // casts a shadow here (kShadowedPointLights); baked: whether its shadow through the static Objects is the bake's, so
 // that only the dynamic Objects are traced live. geometric is the surface's normal before any normal map: shadow rays
-// start off it, so the map's bumps don't shadow the surface they sit on.
-float3 pointLight(GpuLight light, bool shadowed, bool baked, float3 p, float3 geometric, float3 n, float3 v, Surface s, uint self) {
+// start off it, so the map's bumps don't shadow the surface they sit on. The light is lit * lerp(1, shadow, fade), with
+// shadow the darker of the baked one given and the live ray returned, which shade traces.
+LiveShadow pointLight(GpuLight light, bool shadowed, bool baked, float3 p, float3 geometric, float3 n, float3 v, Surface s,
+                      out float3 lit, out float3 shadow, out float fade) {
+    lit = 0;
+    shadow = 1.0;
+    fade = 0.0;
     float3 toLight = light.position - p;
     float dist = length(toLight);
-    if (dist > light.range) return 0;
+    if (dist > light.range) return noLiveShadow();
     float3 l = toLight / dist;
     float3 reflected = evalBrdf(s, n, v, l);
-    if (all(reflected <= 0.0)) return 0;
+    if (all(reflected <= 0.0)) return noLiveShadow();
 
     float window = 1.0 - dist / light.range;
     float3 radiance = light.color * (window * window / (1.0 + 0.5 * dist * dist));
-    float3 lit = reflected * radiance;
+    lit = reflected * radiance;
     // Too faint for a shadow to show: skip the shadow ray. Between 0.02 and 0.06 the shadow fades
     // in, so there is no seam where shadowing starts.
     float strength = max(radiance.r, max(radiance.g, radiance.b)) * saturate(dot(n, l));
-    if (!shadowed || strength < 0.02 || light.bulbRadius < 0.0) return lit;
+    if (!shadowed || strength < 0.02 || light.bulbRadius < 0.0) return noLiveShadow();
+    fade = smoothstep(0.02, 0.06, strength);
     // Stop well short of the bulb so its own surface doesn't darken the light.
     float3 origin = p + geometric * 0.002;
-    float3 shadow = baked ? bakedLightVisibility(origin) : 1.0;
+    shadow = baked ? bakedLightVisibility(origin) : 1.0;
+    LiveShadow ray = noLiveShadow();
     if (any(shadow > 0.0) && (!baked || g_frame.shadowObjectCount > 0)) {
-        float4 live = softShadow(origin, l, dist - light.bulbRadius - 0.15, kPointShadowSharpness, g_pass.pointShadowSteps, 0.4,
-                                 baked ? kShadowDynamic : kShadowAll, self, false);
-        shadow = min(shadow, live.a);
+        ray.trace = true;
+        ray.origin = origin;
+        ray.direction = l;
+        ray.tEnd = dist - light.bulbRadius - 0.15;
+        ray.k = kPointShadowSharpness;
+        ray.steps = g_pass.pointShadowSteps;
+        ray.objects = baked ? kShadowDynamic : kShadowAll;
     }
-    return lit * lerp(1.0, shadow, smoothstep(0.02, 0.06, strength));
+    return ray;
 }
 
 // The static Objects' sun visibility baked at a world point (core/SunVisibility.h), tinted by the transparent ones.
@@ -676,22 +741,29 @@ float3 bakedSunVisibility(float3 p) {
 // traced live; the darker of the two, so where both cast a shadow it is not darkened twice. Without a bake, or with
 // kSkipBakedSun, every Object live. The dynamic Objects cast it as kShadowDynamic says, as far as
 // kDynamicSunShadowLength from the point: a shadow ray reaches a tenth of its length to the side for the penumbra, so a
-// longer one would march near far more of them. self is the Object p is on.
+// longer one would march near far more of them. The shadow is the darker of visibility, the baked one, and the live
+// ray returned, which shade traces.
 static const float kDynamicSunShadowLength = 4.0;
-float3 sunShadow(float3 p, float3 n, uint self) {
+LiveShadow sunShadow(float3 p, float3 n, out float3 visibility) {
     float3 l = g_frame.sunDirection;
     float3 origin = p + n * 0.002;
     float tEnd = min(sceneRange(p, l).y, 20.0);
     bool baked = g_frame.sunVisibilityIndex != kInvalidIndex && (g_pass.skip & kSkipBakedSun) == 0;
-    float3 visibility = 1.0;
+    visibility = 1.0;
     if (baked) {
         visibility = bakedSunVisibility(origin);
-        if (all(visibility <= 0.0) || g_frame.shadowObjectCount == 0) return visibility;
+        if (all(visibility <= 0.0) || g_frame.shadowObjectCount == 0) return noLiveShadow();
         tEnd = min(tEnd, kDynamicSunShadowLength);
     }
-    // One call for both: softShadow is compiled once per call.
-    float4 live = softShadow(origin, l, tEnd, 10.0, g_pass.sunShadowSteps, 0.4, baked ? kShadowDynamic : kShadowAll, self, false);
-    return min(visibility, live.a);
+    LiveShadow ray;
+    ray.trace = true;
+    ray.origin = origin;
+    ray.direction = l;
+    ray.tEnd = tEnd;
+    ray.k = 10.0;
+    ray.steps = g_pass.sunShadowSteps;
+    ray.objects = baked ? kShadowDynamic : kShadowAll;
+    return ray;
 }
 
 // n is the shading normal (after any normal map), for the BRDF and the sky. geometric is the normal before
@@ -706,23 +778,36 @@ float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, uint sel
     float3 l = g_frame.sunDirection;
     // How much of the sun reaches the point, per channel: none on faces turned away from it.
     float3 sunVisibility = dot(geometric, l) > 0.0 ? 1.0 : 0.0;
-    if (any(sunVisibility > 0.0) && (g_pass.skip & kSkipSunShadow) == 0 && g_frame.sunShadowStrength > 0.0)
-        sunVisibility = sunShadow(p, geometric, self);
-    sunVisibility = lerp(1.0, sunVisibility, g_frame.sunShadowStrength);
-    color += evalBrdf(s, n, v, l) * g_frame.sunColor * sunVisibility;
+    bool sunShadowed = any(sunVisibility > 0.0) && (g_pass.skip & kSkipSunShadow) == 0 && g_frame.sunShadowStrength > 0.0;
 
-    if ((g_pass.skip & kSkipPointLights) == 0) {
-        StructuredBuffer<GpuLight> lights = ResourceDescriptorHeap[g_frame.lightsIndex];
-        uint shadowing[kShadowedPointLights];
-        nearestShadowingLights(p, shadowing);
-        // The bake holds the nearest one's shadow.
-        bool bake = g_frame.lightVisibilityIndex != kInvalidIndex && (g_pass.skip & kSkipBakedLights) == 0;
-        for (uint i = 0; i < g_frame.lightCount; ++i) {
+    StructuredBuffer<GpuLight> lights = ResourceDescriptorHeap[g_frame.lightsIndex];
+    uint lightCount = (g_pass.skip & kSkipPointLights) == 0 ? g_frame.lightCount : 0;
+    uint shadowing[kShadowedPointLights];
+    nearestShadowingLights(p, shadowing);
+    // The bake holds the nearest one's shadow.
+    bool bake = g_frame.lightVisibilityIndex != kInvalidIndex && (g_pass.skip & kSkipBakedLights) == 0;
+    // The sun's shadow (light 0), then the point lights (light i + 1 is lights[i]), in one loop: softShadow is compiled
+    // once per call.
+    [loop]
+    for (uint light = 0; light <= lightCount; ++light) {
+        LiveShadow ray = noLiveShadow();
+        float3 lit = 0;
+        float3 shadow = 1.0;
+        float fade = 0.0;
+        if (light == 0) {
+            if (sunShadowed) ray = sunShadow(p, geometric, shadow);
+        } else {
+            uint i = light - 1;
             bool shadowed = false;
             for (uint k = 0; k < kShadowedPointLights; ++k) shadowed = shadowed || shadowing[k] == i;
-            color += pointLight(lights[i], shadowed, bake && shadowing[0] == i, p, geometric, n, v, s, self);
+            ray = pointLight(lights[i], shadowed, bake && shadowing[0] == i, p, geometric, n, v, s, lit, shadow, fade);
         }
+        if (ray.trace) shadow = min(shadow, softShadow(ray.origin, ray.direction, ray.tEnd, ray.k, ray.steps, 0.4, ray.objects, self, false).a);
+        if (light != 0) color += lit * lerp(1.0, shadow, fade);
+        else if (sunShadowed) sunVisibility = shadow;
     }
+    sunVisibility = lerp(1.0, sunVisibility, g_frame.sunShadowStrength);
+    color += evalBrdf(s, n, v, l) * g_frame.sunColor * sunVisibility;
 
     float ao = (g_pass.skip & kSkipAmbientOcclusion) == 0 ? ambientOcclusion(p, geometric, self) : 1.0;
     ao *= s.occlusion;
@@ -893,25 +978,6 @@ float2 motionVector(float4 previousWorld, float4 world) {
     return projectToPixel(g_frame.previousViewProjection, previousWorld) - projectToPixel(g_frame.unjitteredViewProjection, world);
 }
 
-// Where the surface at local, a point of this frame's shape, was last frame, in the Object's space: one Newton step
-// along last frame's gradient by how much the distance changed since. (Not by last frame's distance: the march stops
-// short of the surface, and that would read as motion.) It sees the surface move along its normal, which is how its
-// outline moves, and not slide along itself. A step longer than kMaxShapeMotion (in the shape's meters) is not onto
-// the same surface, and gives no motion. For an Object whose Params changed for this frame; a rigged one's bones
-// give the exact motion of the surface (mapMaterial), which the estimate falls far short of on limbs moving across
-// the view.
-static const float kMaxShapeMotion = 0.5;
-float3 previousShapePoint(GpuObject o, float3 local) {
-    if (o.paramsOffset == kInvalidIndex || o.paramsChanged == 0) return local;
-    Pose pose = previousObjectPose(o);
-    float change = mapDist(o.shape, o.part, local, pose) - mapDist(o.shape, o.part, local, objectPose(o));
-    if (change == 0.0 || abs(change) > kMaxShapeMotion) return local;
-    float3 g = mapGradient(o.shape, o.part, local, pose);
-    float g2 = dot(g, g);
-    if (g2 < 1e-8) return local;
-    return local - g * (change / g2);
-}
-
 // A local point of an Object placed as it was last frame.
 float3 previousWorldPosition(uint object, float3 local) {
     StructuredBuffer<GpuObject> objects = ResourceDescriptorHeap[g_frame.previousObjectsIndex];
@@ -1011,7 +1077,8 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         float3 p = origin + direction * t;
         GpuObject o = loadObject(nearest);
         float3 local = toLocal(o, p);
-        float3 n = objectNormal(o, local, max(g_pass.hitEpsilon * t, 1e-4) / o.scale);
+        float3 previousLocal;
+        float3 n = objectNormal(o, local, max(g_pass.hitEpsilon * t, 1e-4) / o.scale, o.poseOffset == kInvalidIndex, previousLocal);
         float3 localNormal = rotateInverse(o.rotation, n);
         SurfaceUv uv;
         float3 localMotion;
@@ -1021,7 +1088,7 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         uv.wrap *= o.scale;
         float4 clip = mul(g_frame.viewProjection, float4(p, 1.0));
         depth = clip.z / clip.w;
-        float3 previousLocal = o.poseOffset != kInvalidIndex ? local + localMotion : previousShapePoint(o, local);
+        if (o.poseOffset != kInvalidIndex) previousLocal = local + localMotion;
         motion = motionVector(float4(previousWorldPosition(nearest, previousLocal), 1.0), float4(p, 1.0));
 
         float3 v = -direction;
@@ -1202,7 +1269,8 @@ void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint t
     float3 p = origin + direction * t;
     GpuObject o = loadObject(glass);
     float3 local = toLocal(o, p);
-    float3 n = objectNormal(o, local, tolerance / o.scale);
+    float3 previousLocal;
+    float3 n = objectNormal(o, local, tolerance / o.scale, o.poseOffset == kInvalidIndex, previousLocal);
     float3 localNormal = rotateInverse(o.rotation, n);
     SurfaceUv uv;
     float3 localMotion;
@@ -1237,7 +1305,7 @@ void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint t
         RWTexture2D<float> depthOut = ResourceDescriptorHeap[g_pass.depthIndex];
         RWTexture2D<float2> motionOut = ResourceDescriptorHeap[g_pass.motionVectorsIndex];
         float4 clip = mul(g_frame.viewProjection, float4(p, 1.0));
-        float3 previousLocal = o.poseOffset != kInvalidIndex ? local + localMotion : previousShapePoint(o, local);
+        if (o.poseOffset != kInvalidIndex) previousLocal = local + localMotion;
         depthOut[id.xy] = clip.z / clip.w;
         motionOut[id.xy] = motionVector(float4(previousWorldPosition(glass, previousLocal), 1.0), float4(p, 1.0));
         reactiveOut[id.xy] = saturate(luminance(s.emissive) * (1.0 - fog) / max(luminance(color), 1e-4));
@@ -1246,17 +1314,6 @@ void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint t
 }
 
 // --- Sun visibility bake (core/SunVisibility.h) ---------------------------------------
-
-// Tetrahedral gradient of the static Objects' distance, one tap per pass of a loop (see objectNormal).
-float3 staticNormal(float3 p, float h) {
-    float3 n = 0;
-    [loop]
-    for (uint i = 0; i < 4; ++i) {
-        float3 k = tetrahedronCorner(i);
-        n += k * objectsDistance(p + k * h, kSourceStatic);
-    }
-    return normalize(n);
-}
 
 // Shading reads the sun channel only at surfaces, so only from voxels whose centers are within this
 // many voxels of one: the corners of the cell around a surface point are at most sqrt(3) away.
@@ -1287,20 +1344,39 @@ void csBakeSunVisibility(uint3 id : SV_DispatchThreadID) {
     float3 p = g_frame.sunVisibilityOrigin + (float3(voxel) + 0.5) * cell;
     float3 l = g_frame.sunDirection;
     float voxelSize = cell.x;
-    // The distance at the voxel's center: for ambient occlusion, and where moving out starts.
-    float aoDistance = objectsDistance(p, kSourceStatic);
+    // The distance at the voxel's center, for ambient occlusion and where moving out starts; then, while the voxel is in
+    // the band and within a voxel of the static Objects, up to 32 moves out along their tetrahedral gradient. Every
+    // distance through one call, a tap per pass of the loop (tap 0 the distance at origin, 1 to 4 the gradient's
+    // corners around it), as each call compiles the scene's distance code again.
+    float3 origin = p;
+    float aoDistance = 0.0;
+    float d = 0.0;
+    float3 gradient = 0;
+    uint moves = 0;
+    uint tap = 0;
+    [loop]
+    while (true) {
+        float3 k = tap == 0 ? float3(0.0) : tetrahedronCorner(tap - 1);
+        float h = objectsDistance(origin + k * (0.25 * voxelSize), kSourceStatic);
+        if (tap == 0) {
+            d = h;
+            if (moves == 0) aoDistance = h;
+            if ((moves == 0 && abs(h) > kSunBakeBand * voxelSize) || h >= voxelSize || moves == 32) break;
+            gradient = 0;
+        } else {
+            gradient += k * h;
+        }
+        if (tap == 4) {
+            origin += normalize(gradient) * max(voxelSize - d, 0.5 * voxelSize);
+            ++moves;
+        }
+        tap = (tap + 1) % 5;
+    }
     float sun = aoDistance > 0.0 ? 1.0 : 0.0;
     float light = sun;
     float4 tint = 1.0;
     bool bakeLight = g_pass.lightBakeIndex != kInvalidIndex;
     if (abs(aoDistance) <= kSunBakeBand * voxelSize) {
-        float3 origin = p;
-        float d = aoDistance;
-        [loop]
-        for (uint i = 0; i < 32 && d < voxelSize; ++i) {
-            origin += staticNormal(origin, 0.25 * voxelSize) * max(voxelSize - d, 0.5 * voxelSize);
-            d = objectsDistance(origin, kSourceStatic);
-        }
         // The sun's ray, then the light's, in one loop: softShadow is compiled once.
         light = 1.0;
         uint nearest[kShadowedPointLights];

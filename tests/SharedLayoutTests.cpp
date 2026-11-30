@@ -33,16 +33,17 @@ TEST_CASE("MarchConstants members sit at their constant buffer offsets") {
     CHECK(offsetof(MarchConstants, sunBakeFirstSlice) == 52);
 }
 
-TEST_CASE("MarchConstants normalMode sits after aoStrength") {
+TEST_CASE("MarchConstants members after aoStrength sit at their constant buffer offsets") {
     CHECK(offsetof(MarchConstants, aoStrength) == 60);
-    CHECK(offsetof(MarchConstants, normalMode) == 64);
-    CHECK(offsetof(MarchConstants, lightBakeIndex) == 68);
-    CHECK(offsetof(MarchConstants, sunShadowSteps) == 72);
-    CHECK(offsetof(MarchConstants, pointShadowSteps) == 76);
-    CHECK(offsetof(MarchConstants, aoSteps) == 80);
-    CHECK(offsetof(MarchConstants, tintBakeIndex) == 84);
-    CHECK(offsetof(MarchConstants, seeThrough) == 88);
-    CHECK(sizeof(MarchConstants) == 92);
+    CHECK(offsetof(MarchConstants, lightBakeIndex) == 64);
+    CHECK(offsetof(MarchConstants, sunShadowSteps) == 68);
+    CHECK(offsetof(MarchConstants, pointShadowSteps) == 72);
+    CHECK(offsetof(MarchConstants, aoSteps) == 76);
+    CHECK(offsetof(MarchConstants, tintBakeIndex) == 80);
+    CHECK(offsetof(MarchConstants, seeThrough) == 84);
+    CHECK(offsetof(MarchConstants, mirrors) == 88);
+    CHECK(offsetof(MarchConstants, mirrorNormalIndex) == 96);
+    CHECK(sizeof(MarchConstants) == 100);
 }
 
 TEST_CASE("acceleration structs match their shader layout") {

@@ -83,7 +83,7 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     } else {
         distance = mapDist(g_pass.shape, part, p, pose);
     }
-    float3 gradient = mapGradient(g_pass.shape, part, p, pose);
+    float3 gradient = mapGradient(g_pass.shape, part, p, pose).xyz;
     MaterialSet slots;
     SurfaceUv uv;
     float3 motion;

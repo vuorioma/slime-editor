@@ -413,7 +413,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     bool jitter = false;
     std::vector<UpscalerChoice> upscalers = {RenderSettings().upscaler};
     UpscalerQuality quality = RenderSettings().quality;
-    uint32_t normals = RenderSettings().normals;
+    int normals = -1;  // kNormals*, or -1 for the run's default: tetrahedral in a dev run, analytic in a release one
     float turn = 0.0f;  // degrees of yaw per frame, so scripted runs have motion
     float cameraArgs[5] = {};
     bool cameraOverride = false;
@@ -447,7 +447,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         } else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc)
             quality = (UpscalerQuality)std::min(atoi(argv[++i]), (int)UpscalerQuality::Count - 1);
         else if (strcmp(argv[i], "--normals") == 0 && i + 1 < argc)
-            normals = strcmp(argv[++i], "tetrahedral") == 0 ? kNormalsTetrahedral : kNormalsAnalytic;
+            normals = strcmp(argv[++i], "tetrahedral") == 0 ? (int)kNormalsTetrahedral : (int)kNormalsAnalytic;
         else if (strcmp(argv[i], "--turn") == 0 && i + 1 < argc) turn = (float)atof(argv[++i]);
         else if (strcmp(argv[i], "--camera") == 0 && i + 1 < argc)
             cameraOverride = sscanf_s(argv[++i], "%f,%f,%f,%f,%f", &cameraArgs[0], &cameraArgs[1], &cameraArgs[2], &cameraArgs[3], &cameraArgs[4]) == 5;
@@ -458,6 +458,9 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     HWND hwnd = CreateAppWindow(appSettings.title, width, height, &window, !precompile);
 
     Renderer renderer;
+    // A dev run compiles the march shaders in a fraction of the time with tetrahedral normals; a release run has the
+    // analytic gradient's cleaner ones.
+    renderer.settings.normals = normals >= 0 ? (uint32_t)normals : release ? kNormalsAnalytic : kNormalsTetrahedral;
     renderer.Init(hwnd, window.width, window.height, debugLayer);
     renderer.vsync = vsync;
     // A scripted run draws as fast as it can.
@@ -478,7 +481,6 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     renderer.settings.jitter = jitter;
     apply(0);
     renderer.settings.quality = quality;
-    renderer.settings.normals = normals;
 
     // The loading screen, redrawn at each step as the scene loads, with the window kept responsive
     // between steps; closing it quits.

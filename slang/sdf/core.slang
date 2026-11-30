@@ -2,7 +2,8 @@
 //
 // A shape's eval<R> is written once and serves every use:
 //   eval<float>      the distance alone, for marching and shadows (mapDist), and its gradient, for normals: Slang's
-//                    automatic differentiation of eval<float> with respect to the point (mapGradient)
+//                    automatic differentiation of eval<float> with respect to the point (mapGradient; a dev run's
+//                    tetrahedral normals take finite differences of mapDist instead)
 //   eval<SdfSample>  the distance, the MaterialSet, the SurfaceUv and the surface's motion, once per hit (mapMaterial)
 // So eval and every function whose result the distance depends on are [Differentiable]; Slang reports one that is not.
 // The bone parts of a rigged shape (bonePoint in modifiers.slang) and a shape's Params are read from the Pose of the

@@ -274,7 +274,8 @@ static const uint kViewMaterials = 4;  // a color per material ID, blended like 
 static const uint kViewTileObjects = 5;  // Objects in each tile's list, 0 to kMaxTileObjects; magenta where truncated
 
 // How a hit's normal is taken. Analytic: the gradient of the distance, computed with it. Tetrahedral: the gradient
-// by four taps of the distance at the corners of a tetrahedron (a finite difference).
+// by four taps of the distance at the corners of a tetrahedron (a finite difference), which compiles in a fraction of
+// the time. The march shaders are compiled for one: NORMALS_TETRAHEDRAL is 1 for tetrahedral.
 static const uint kNormalsAnalytic = 0;
 static const uint kNormalsTetrahedral = 1;
 static const uint kViewDepth = 6;           // upscaler input: device depth (reversed Z)
@@ -324,7 +325,6 @@ struct MarchConstants {
     uint sunBakeFirstSlice;
     uint reactiveIndex;  // RWTexture2D<float>, reactive mask for upscalers: the emissive share of the color
     float aoStrength;    // scales ambient occlusion: 0 none, 1 the default
-    uint normalMode;     // kNormals*: how a hit's normal is taken
     // csBakeSunVisibility only: the RWTexture3D<float> of the point light channel, kInvalidIndex when not baked.
     uint lightBakeIndex;
     // The steps of the shadow rays traced live while shading: the sun's and the point lights'.
@@ -346,7 +346,7 @@ struct MarchConstants {
     // RWTexture2D<float4>: xyz the mirror's shading normal; w is -1 where the pixel is no mirror.
     uint mirrorNormalIndex;
 };
-SHARED_CHECK_SIZE(MarchConstants, 104);
+SHARED_CHECK_SIZE(MarchConstants, 100);
 
 // --- Present (slang/post/present.slang) -----------------------------------
 

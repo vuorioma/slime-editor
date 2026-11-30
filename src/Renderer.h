@@ -28,7 +28,9 @@ struct RenderSettings {
     int maxSteps = 150;
     float maxDistance = 100.0f;
     float hitEpsilon = 0.001f;  // relative to the distance travelled
-    uint32_t normals = kNormalsAnalytic;  // kNormals*: the analytic gradient, or the tetrahedral finite difference
+    // kNormals*: the analytic gradient, or the tetrahedral finite difference. The shaders are compiled for one, so Init
+    // reads it, and a change takes a restart.
+    uint32_t normals = kNormalsAnalytic;
     float exposure = 0.35f;  // the HDR sky is bright; 0.3 matches the reference look
     float aoStrength = 2.0f;  // 0 turns ambient occlusion off; 2 darkens twice as much as 1
     float shadowStrength = 1.0f;  // 0 to 1: how dark the sun's shadows are
@@ -70,7 +72,7 @@ public:
     static constexpr uint32_t kSrvHeapCapacity = 65536;
     static constexpr uint64_t kUploadBytesPerFrame = 4 << 20;
 
-    // width and height are the display (back buffer) size.
+    // width and height are the display (back buffer) size. The shaders are compiled for settings.normals.
     void Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer);
     // Called as a scene loads, before each step, with what it is, such as "Compiling shaders... (1/2)".
     using LoadProgress = std::function<void(const std::string& step)>;

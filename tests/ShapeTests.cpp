@@ -214,13 +214,13 @@ TEST_CASE("the scene module reads each file's Params and calls its shape") {
     std::string source = GenerateSceneModule(layouts);
     // A shape in parts is called with the part.
     CHECK(source.find("case 3: bindPose(pose); return Pair.evalPart<float>(part, p, loadParams3());") != std::string::npos);
-    CHECK(source.find("case 3: bindPose(pose); d = fwd_diff(Pair.evalPart<float>)(part, dp, loadParams3()).d; break;") != std::string::npos);
+    CHECK(source.find("case 3: bindPose(pose); d = fwd_diff(Pair.evalPart<float>)(part, dp, loadParams3()); break;") != std::string::npos);
     CHECK(source.find("case 3: bindPose(pose); return Pair.partBounds(part, loadParams3());") != std::string::npos);
     CHECK(source.find("import blob;") != std::string::npos);
     CHECK(source.find("    prm.blend = asfloat(values[at + 1]);") != std::string::npos);
     CHECK(source.find("case 0: bindPose(pose); return Blob.eval<float>(p, loadParams0());") != std::string::npos);
     CHECK(source.find("case 1: bindPose(pose); s = Table.eval<SdfSample>(p, loadParams1()); break;") != std::string::npos);
-    CHECK(source.find("case 2: bindPose(pose); d = fwd_diff(Thing.eval<float>)(dp, loadParams2()).d; break;") != std::string::npos);
+    CHECK(source.find("case 2: bindPose(pose); d = fwd_diff(Thing.eval<float>)(dp, loadParams2()); break;") != std::string::npos);
     CHECK(source.find("case 0: bindPose(pose); return Blob.bounds(loadParams0());") != std::string::npos);
     CHECK(source.find("    prm.size = float3(asfloat(values[at + 1]), asfloat(values[at + 2]), asfloat(values[at + 3]));") != std::string::npos);
     CHECK(source.find("    prm.steps = int2(asint(values[at + 5]), asint(values[at + 6]));") != std::string::npos);

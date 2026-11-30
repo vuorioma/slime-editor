@@ -77,6 +77,53 @@ Estimate, assuming the measured ~90 s per million lines holds: 1 + 3 would bring
 remaining ~75 s that this run didn't break down. That part should be measured next, starting with the 1.78 GB bake
 write (see 2).
 
+### After the changes
+
+All three were done the same day:
+
+- The normal mode is picked at compile time (`NORMALS_TETRAHEDRAL`). A dev run (from the build folder, including
+  `lookdev_precompile`) compiles tetrahedral normals; a release run (a package, or `--release`) compiles analytic ones.
+  `--normals` overrides either. The generated `mapGradient` stays in the scene module in both, so Slang still reports a
+  shape that is not `[Differentiable]` when it loads the module, in a dev run too.
+- A hit's normal and its motion estimate take both frames' gradients from one call in a loop (`objectNormal`);
+  `mapGradient` returns the distance as well, so the estimate needs no `mapDist` of its own.
+- The sun's and the point lights' live shadows go through one `softShadow` call, in one loop. In the bake kernel, the
+  distance at the voxel, the normal's taps and the steps out of the surface share one `objectsDistance` call.
+
+That leaves csMain with 4 copies of the scene's distance code in a dev run (march, shadows, AO, normal), and 3 plus
+`mapGradient` in a release run, against 7 plus 2 before. The bake kernel has 2, against 4.
+
+Cold compile of `lookdev`, kernels in parallel as `lookdev_precompile` runs them, with the bake read from the cache
+(so the whole run leaves out the 13.1 s bake and the 1.78 GB write that the 246.6 s above includes):
+
+| Kernel | Before | Dev (tetrahedral) | Release (analytic) |
+|---|---|---|---|
+| csMain | 157.8 s | **30.9 s** | 64.3 s |
+| csTransmit | 144.2 s | 31.2 s | 61.8 s |
+| csReflect | 73.8 s | 30.5 s | 62.3 s |
+| csBakeSunVisibility | 21.1 s | 8.6 s | 10.3 s |
+| csTileDepth | 4.8 s | 4.4 s | 5.5 s |
+| Whole run | 246.6 s | ~40 s | ~73 s |
+
+One kernel after another (`ENGINE_SHADER_TIMING=1`), DXC takes 22.2 s for csMain in a dev run and 43.5 s in a release
+run, against 94.4 s before. The release run's HLSL is still 1.02 MB: Slang emits each function once, so the size
+follows the shapes' code (mostly the differentiated copy), not the call sites, which is what DXC's time follows.
+
+Creating the march kernels' pipeline states took 11–19 s each in these runs, against ≤ 0.1 s before. That is probably
+the driver compiling DXIL it has not seen, which its own cache hid in the first measurement; not looked into.
+
+Frame times in GPU ms, as in section 2 (everything on):
+
+| View | Before | Release (analytic) | Dev (tetrahedral) |
+|---|---|---|---|
+| 1 Overview: frame / reflections | 7.17 / 3.92 | 7.31 / 4.02 | 7.44 / 4.13 |
+| 6 Pool: frame / reflections | 27.28 / 22.90 | **20.49 / 16.65** | 22.91 / 18.89 |
+| `hello`: frame / march | 2.70 / 0.60 | 2.54 / 0.60 | 2.52 / 0.60 |
+
+View 6 got 6.8 ms faster in a release run, most of it in csReflect, likely from the one shadow call (shorter code
+for the reflected hits' shading); not profiled. Tetrahedral normals cost up to 2.4 ms more where the mirrors take
+a normal per reflected hit. The captures look the same in both modes.
+
 ## 2. Scene performance
 
 Seven views, the ones the example's keys 1–7 jump to, each with everything on, mirror reflections off

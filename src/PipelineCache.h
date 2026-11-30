@@ -16,8 +16,8 @@ public:
     static constexpr UINT kRootConstants = 0;  // b0
     static constexpr UINT kFrameConstants = 1;  // b1, root CBV
 
-    // Compiled shaders are cached in cacheDir (see ShaderCompiler).
-    void Init(ID3D12Device* device, const char* shaderDir, const std::string& cacheDir);
+    // Compiled shaders are cached in cacheDir (see ShaderCompiler); defines are the preprocessor macros of every shader.
+    void Init(ID3D12Device* device, const char* shaderDir, const std::string& cacheDir, const ShaderCompiler::Defines& defines = {});
 
     ID3D12RootSignature* RootSignature() const { return m_rootSignature.Get(); }
     ShaderCompiler& Compiler() { return m_compiler; }

@@ -23,11 +23,12 @@ public:
 // ShaderError when the code is wrong.
 //
 // With a cache directory, compiled code is kept there and reused while every input is the same:
-// the shader directory's files, the source modules, the entry point and the Slang version. Any
+// the shader directory's files, the source modules, the defines, the entry point and the Slang version. Any
 // change to them compiles afresh.
 class ShaderCompiler {
 public:
     using Entries = std::vector<std::pair<std::string, std::string>>;  // (module, entry point)
+    using Defines = std::vector<std::pair<std::string, std::string>>;  // (name, value): preprocessor macros of every module
 
     // A module whose source the program gives: generated at run time (the scene module), or a shape file it read.
     struct Module {
@@ -43,7 +44,7 @@ public:
     };
 
     // Without cacheDir, every Compile compiles.
-    void Init(const char* shaderDir, const std::string& cacheDir = {});
+    void Init(const char* shaderDir, const std::string& cacheDir = {}, const Defines& defines = {});
 
     // Adds a source module; other modules can then import it by name, so a module goes in after the ones it imports.
     void AddSourceModule(const std::string& moduleName, const std::string& source, const std::string& path = {});
@@ -106,10 +107,11 @@ private:
     static void WriteCached(const std::string& path, const std::vector<uint8_t>& code);
 
     std::string m_shaderDir;
+    Defines m_defines;
     Session m_main;
     Modules m_sourceModules;
     std::string m_cacheDir;
-    uint64_t m_baseHash = 0;    // the shader directory and the Slang version
+    uint64_t m_baseHash = 0;    // the shader directory, the defines and the Slang version
     uint64_t m_inputsHash = 0;  // and the source modules so far
     bool m_timing = false;
 };

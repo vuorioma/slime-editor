@@ -63,8 +63,9 @@ uint64_t HashDirectory(const std::filesystem::path& dir, uint64_t hash) {
 
 }  // namespace
 
-void ShaderCompiler::Init(const char* shaderDir, const std::string& cacheDir) {
+void ShaderCompiler::Init(const char* shaderDir, const std::string& cacheDir, const Defines& defines) {
     m_shaderDir = shaderDir;
+    m_defines = defines;
     m_timing = getenv("ENGINE_SHADER_TIMING") != nullptr;
     m_main = CreateSession(m_sourceModules);
 
@@ -73,6 +74,7 @@ void ShaderCompiler::Init(const char* shaderDir, const std::string& cacheDir) {
         m_baseHash = Fnv1a(&kShaderCacheVersion, sizeof(kShaderCacheVersion), 0xCBF29CE484222325ull);
         m_baseHash = Fnv1a(m_main.global->getBuildTagString(), m_baseHash);
         m_baseHash = HashDirectory(shaderDir, m_baseHash);
+        for (const auto& [name, value] : m_defines) m_baseHash = Fnv1a(value, Fnv1a(name, m_baseHash));
     }
     m_inputsHash = InputsHash(m_sourceModules);
 }
@@ -95,11 +97,15 @@ ShaderCompiler::Session ShaderCompiler::CreateSession(const Modules& modules) co
     targets[1].profile = targets[0].profile;
 
     const char* searchPaths[] = {m_shaderDir.c_str()};
+    std::vector<slang::PreprocessorMacroDesc> macros;
+    for (const auto& [name, value] : m_defines) macros.push_back({name.c_str(), value.c_str()});
     slang::SessionDesc desc = {};
     desc.targets = targets;
     desc.targetCount = m_timing ? 2 : 1;
     desc.searchPaths = searchPaths;
     desc.searchPathCount = 1;
+    desc.preprocessorMacros = macros.data();
+    desc.preprocessorMacroCount = (SlangInt)macros.size();
     // Matches the row-major storage of float4x4 in core/Math.h.
     desc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
     if (SLANG_FAILED(s.global->createSession(desc, s.session.writeRef()))) Fatal("Failed to create Slang session");

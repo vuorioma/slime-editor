@@ -21,7 +21,8 @@ In VS Code, F5 builds and asks which example to run. In a running example, F1 wa
 third person and F3 flies (WASD, Q and E). Escape releases the mouse and holds the camera still; Escape again takes
 the mouse back. Every example takes the options listed in `src/Engine.h`, such as `--size 1920x1080`, and
 `--frames n --capture dir` for a scripted run: it steps a fixed sixtieth of a second and takes no input, so it
-draws the same frames every time.
+draws the same frames every time. `--capture-frames dir` saves every frame of it instead (`frame_00000.bmp`...), for a
+60 fps video: `ffmpeg -framerate 60 -i dir/frame_%05d.bmp -c:v libx264 -crf 16 -pix_fmt yuv420p shot.mp4`.
 
 To ship one, `scripts\build.cmd release wall_package` makes `build\release\package\wall\`: a folder that runs
 on another Windows machine with a D3D12 GPU, with the program, its DLLs (the MSVC runtime too), the shaders,
@@ -121,7 +122,10 @@ public struct Blob : IShape {
 - `eval<R>` runs as `float` for marching and `SdfSample` for materials, UVs and motion. The distance must be exact
   or an underestimate.
 - **Normals** are the gradient of the distance, which Slang's automatic differentiation works out from `eval<float>`
-  (`fwd_diff`, in the generated `mapGradient`). So `eval` is `[Differentiable]`, and so is every function of the
+  (`fwd_diff`, in the generated `mapGradient`) in a release run. A dev run takes them by finite differences of the
+  distance instead (`--normals tetrahedral`, the default there), which compile in a fraction of the time and are
+  slightly softer at sharp edges; `--normals analytic` gives a dev run the release look. Either way `eval` is
+  `[Differentiable]`, and so is every function of the
   file that it passes the point or a value derived from it to, or whose result it adds to one: Slang reports one
   that is not ("derivative cannot be propagated through non-differentiable call"), with its line, and so does the
   running program. A call whose derivative should be dropped goes in `no_diff(...)`. The library's `length`,
@@ -233,7 +237,10 @@ it lands, found in the run by `Footfalls` (`core/Rig.h`).
   when a static Object's values change; every frame for dynamic ones), a GPU-built BVH over the static Objects'
   boxes (a box per part), per-tile Object lists and start depths, sphere tracing, PBR shading with soft shadows, the mirrors' reflections (csReflect), the transparent Objects over that (csTransmit), baked sun visibility and ambient
   occlusion for the static Objects, then DLSS or FSR 3.1 and a present pass (tone mapping, fog, grading).
-- **Compile cost**: DXC is nearly all of it, and it grows with the scene's code times its call sites. Compiled
+- **Compile cost**: DXC is nearly all of it, and it grows with the scene's code times its call sites: each call of
+  `mapDist` or `mapGradient` in a kernel compiles every shape again, so the march kernels make their calls from loops
+  (the sun and the point lights' shadows through one `softShadow`, a normal and its motion through one gradient), and
+  a dev run leaves the gradient out (tetrahedral normals). Compiled
   shaders are cached in `build/<preset>/cache` by their inputs. The `<example>_precompile` targets (all of them:
   `precompile`) fill it at build time by running the program with `--precompile`, which also bakes the sun and
   point light visibility (`sun_*.vis`) there, so its first start reads both; a shape file changed since compiles,

@@ -90,7 +90,8 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
 
     m_uploadRing.Init(m_device.Get(), kUploadBytesPerFrame, kFramesInFlight);
     m_uploader.Init(m_device.Get(), m_queue.Get());
-    m_pipelines.Init(m_device.Get(), ShaderDir().c_str(), CacheDir());
+    m_pipelines.Init(m_device.Get(), ShaderDir().c_str(), CacheDir(),
+                     {{"NORMALS_TETRAHEDRAL", settings.normals == kNormalsTetrahedral ? "1" : "0"}});
     m_profiler.Init(m_device.Get(), m_queue.Get(), kFramesInFlight);
     m_gui.Init(hwnd, m_device.Get(), m_queue.Get(), &m_srvHeap, kFramesInFlight, kBackBufferFormat);
     m_loadingScreen.Init(m_device.Get(), m_uploader, m_srvHeap, ResourceDir() + "/splash.png", ResourceDir() + "/fonts/ProggyClean.ttf");
@@ -539,7 +540,6 @@ void Renderer::Render(const FrameView& view) {
             pass.view = settings.view;
             pass.skip = settings.skip;
             pass.aoStrength = settings.aoStrength;
-            pass.normalMode = settings.normals;
             pass.sunShadowSteps = (uint32_t)std::max(settings.sunShadowSteps, 1);
             pass.pointShadowSteps = (uint32_t)std::max(settings.pointShadowSteps, 1);
             pass.aoSteps = (uint32_t)std::max(settings.aoSteps, 1);
@@ -734,8 +734,7 @@ void Renderer::DrawStatsWindow() {
                                      "Tile objects", "Depth",  "Motion vectors", "Reactive mask", "Object IDs", "Part IDs"};
     int view = (int)settings.view;
     if (ImGui::Combo("View", &view, views, kViewCount)) settings.view = (uint32_t)view;
-    int normals = (int)settings.normals;
-    if (ImGui::Combo("Normals", &normals, "Analytic gradient\0Tetrahedral (finite difference)\0")) settings.normals = (uint32_t)normals;
+    ImGui::Text("Normals: %s", settings.normals == kNormalsTetrahedral ? "tetrahedral (--normals analytic for the release look)" : "analytic");
     ImGui::SliderInt("Max steps", &settings.maxSteps, 16, 256);
     ImGui::SliderFloat("Max distance", &settings.maxDistance, 10.0f, 1000.0f, "%.0f m", ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Hit epsilon", &settings.hitEpsilon, 0.0001f, 0.01f, "%.4f", ImGuiSliderFlags_Logarithmic);

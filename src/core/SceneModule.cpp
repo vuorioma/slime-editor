@@ -80,21 +80,21 @@ std::string GenerateSceneModule(const std::vector<ShapeLayout>& shapes) {
 
     // The gradient is the derivative of the distance with respect to p, by forward differentiation along one axis per
     // pass of a loop, so the shape code is compiled once. It measured as fast as one backward pass (bwd_diff), which
-    // took twice as long to compile.
+    // took twice as long to compile. The distance comes with it, as the differentiation's primal value.
     source +=
-        "\npublic float3 mapGradient(uint shape, uint part, float3 p, Pose pose) {\n"
-        "    float3 g = 0;\n"
+        "\npublic float4 mapGradient(uint shape, uint part, float3 p, Pose pose) {\n"
+        "    float4 g = float4(0.0, 0.0, 0.0, kSdfFar);\n"
         "    [loop]\n"
         "    for (uint axis = 0; axis < 3; ++axis) {\n"
         "        DifferentialPair<float3> dp = diffPair(p, float3(axis == 0 ? 1.0 : 0.0, axis == 1 ? 1.0 : 0.0, axis == 2 ? 1.0 : 0.0));\n"
-        "        float d = 0;\n"
+        "        DifferentialPair<float> d = diffPair(kSdfFar, 0.0);\n"
         "        switch (shape) {\n";
     for (size_t i = 0; i < shapes.size(); ++i) {
         std::string differentiated = std::format("fwd_diff({}.{})", shapes[i].type, shapes[i].parts == 0 ? "eval<float>" : "evalPart<float>");
-        source += std::format("        case {}: bindPose(pose); d = {}({}dp, loadParams{}()).d; break;\n", i, differentiated,
+        source += std::format("        case {}: bindPose(pose); d = {}({}dp, loadParams{}()); break;\n", i, differentiated,
                               shapes[i].parts == 0 ? "" : "part, ", i);
     }
-    source += "        }\n        g[axis] = d;\n    }\n    return g;\n}\n";
+    source += "        }\n        g[axis] = d.d;\n        g.w = d.p;\n    }\n    return g;\n}\n";
 
     source += "\npublic Aabb mapBounds(uint shape, uint part, Pose pose) {\n    switch (shape) {\n";
     source += cases("return ", "bounds", "partBounds", "", ";", "shadowBounds");

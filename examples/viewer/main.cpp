@@ -2,7 +2,7 @@
 // object is named on the command line (viewer yellow_sports_car), the first of the library if none is, and only its
 // shape is compiled. The dropdown at the top right, or Left and Right, start the viewer again with another object:
 // the mouse starts released for it, and Escape captures it to look around. Tab switches between orbiting and moving
-// freely (F1 to F3 choose how).
+// freely (F1 to F3 choose how). An object whose shape has a time Param is animated by it.
 
 #include "Engine.h"
 
@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     Object floor("Floor", Primitives::Box({30, 1, 30}), {checker});
     floor.colliders = {Collider::Box({30, 1, 30})};
     scene.Add(floor.At({0, -0.5f, 0}));
-    scene.Add(entry.build(scene).At({0, entry.lift, 0}));
+    uint32_t shownObject = scene.Add(entry.build(scene).At({0, entry.lift, 0}));
     scene.AddCamera({0, 1.6f, 4}, {0, 0.5f, 0});
 
     int next = shown;
@@ -78,6 +78,10 @@ int main(int argc, char** argv) {
         if (strcmp(argv[i], "--camera") == 0) orbiting = false;
     float angle = 0;
     auto update = [&](Frame& frame) {
+        // An animated object (the slime) moves with a time Param.
+        ShapeParams& params = frame.scene.objects[shownObject].params;
+        if (auto time = params.find("time"); time != params.end()) time->second = frame.time;
+
         int chosen = shown;
         if (frame.KeyPressed(ScanCode::Right)) chosen = (chosen + 1) % (int)library.size();
         if (frame.KeyPressed(ScanCode::Left)) chosen = (chosen + (int)library.size() - 1) % (int)library.size();

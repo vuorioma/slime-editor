@@ -215,6 +215,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_lightsSrv = CreateStructuredBuffer(lights, m_lights);
     m_posesSrv = CreateStructuredBuffer(poses, m_poses);
     m_paramsSrv = CreateStructuredBuffer(m_paramsCpu, m_params);
+    m_previousParamsSrv = CreateStructuredBuffer(m_paramsCpu, m_previousParams);
     m_staticObjectsSrv = CreateStructuredBuffer(staticObjects, m_staticObjects);
     m_dynamicObjectsSrv = CreateStructuredBuffer(dynamicObjects, m_dynamicObjects);
     m_shadowObjectsSrv = CreateStructuredBuffer(shadowObjects, m_shadowObjects);
@@ -320,13 +321,20 @@ void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
     // A static Object's box, and the BVH with it, follow before the next frame. A dynamic one's is measured every frame.
     uint32_t index = m_gpuIndex[sceneObject];
     if (index != kInvalidIndex && index < m_bvhCount) m_boundsStale = true;
+    if (index != kInvalidIndex)
+        for (uint32_t entry = index; entry < index + m_partCount[sceneObject]; ++entry) m_paramsChangedObjects.push_back(entry);
 }
 
 void SceneGpu::UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts, PipelineCache& pipelines) {
     m_layouts = layouts;
-    // A new layout needs a buffer of its own; the frames before still read the old one.
-    if (LayOutParams(scene)) m_paramsSrv = CreateStructuredBuffer(m_paramsCpu, m_params);
-    else m_paramsChanged = true;
+    // A new layout needs a buffer of its own; the frames before still read the old one. Last frame's values in the
+    // old layout mean nothing in the new one: the shapes start without motion.
+    if (LayOutParams(scene)) {
+        m_paramsSrv = CreateStructuredBuffer(m_paramsCpu, m_params);
+        m_previousParamsSrv = CreateStructuredBuffer(m_paramsCpu, m_previousParams);
+    } else {
+        m_paramsChanged = true;
+    }
     m_shapeCount = (uint32_t)scene.shapes.size();
     ComputeBounds(pipelines);
 }
@@ -442,16 +450,29 @@ Aabb SceneGpu::WorldBounds(uint32_t sceneObject) const {
 }
 
 void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring) {
+    // The entries whose values changed are flagged for this frame only: by the next, last frame's values are theirs.
+    for (uint32_t index : m_paramsChangedBefore) {
+        m_objectsCpu[index].paramsChanged = 0;
+        m_movedObjects.push_back(index);
+    }
+    for (uint32_t index : m_paramsChangedObjects) {
+        m_objectsCpu[index].paramsChanged = 1;
+        m_movedObjects.push_back(index);
+    }
+    m_paramsChangedBefore.swap(m_paramsChangedObjects);
+    m_paramsChangedObjects.clear();
+
     // Buffers are in COMMON between command lists, and the frame's passes read them from there.
     uint32_t dynamic = m_objectCount - m_bvhCount;
-    if (dynamic > 0) {
+    if (dynamic > 0 || !m_movedObjects.empty()) {
         // Last frame's placements are the table before this frame's: the dynamic entries, as static ones never move.
         uint64_t offset = (uint64_t)m_bvhCount * sizeof(GpuObject);
         Barriers()
             .Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE)
             .Transition(m_previousObjects.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST)
             .Flush(cmd);
-        cmd->CopyBufferRegion(m_previousObjects.Get(), offset, m_objects.Get(), offset, (uint64_t)dynamic * sizeof(GpuObject));
+        if (dynamic > 0)
+            cmd->CopyBufferRegion(m_previousObjects.Get(), offset, m_objects.Get(), offset, (uint64_t)dynamic * sizeof(GpuObject));
         Barriers().Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
         for (uint32_t index : m_movedObjects) {
             UploadRing::Allocation upload = ring.Allocate(sizeof(GpuObject));
@@ -473,13 +494,24 @@ void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& rin
     m_movedObjects.clear();
     m_appearedObjects.clear();
 
-    if (m_paramsChanged && !m_paramsCpu.empty()) {
+    if (!m_paramsCpu.empty()) {
+        // Last frame's values, like last frame's placements, are the buffer before this frame's.
         uint64_t size = m_paramsCpu.size() * sizeof(uint32_t);
-        UploadRing::Allocation upload = ring.Allocate(size);
-        memcpy(upload.cpu, m_paramsCpu.data(), size);
-        Barriers().Transition(m_params.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
-        cmd->CopyBufferRegion(m_params.Get(), 0, upload.resource, upload.offset, size);
-        Barriers().Transition(m_params.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON).Flush(cmd);
+        Barriers()
+            .Transition(m_params.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE)
+            .Transition(m_previousParams.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST)
+            .Flush(cmd);
+        cmd->CopyBufferRegion(m_previousParams.Get(), 0, m_params.Get(), 0, size);
+        Barriers().Transition(m_params.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
+        if (m_paramsChanged) {
+            UploadRing::Allocation upload = ring.Allocate(size);
+            memcpy(upload.cpu, m_paramsCpu.data(), size);
+            cmd->CopyBufferRegion(m_params.Get(), 0, upload.resource, upload.offset, size);
+        }
+        Barriers()
+            .Transition(m_params.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON)
+            .Transition(m_previousParams.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON)
+            .Flush(cmd);
     }
     m_paramsChanged = false;
 
@@ -882,6 +914,7 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.shadowBvhNodesIndex = m_shadowBvh.nodesSrv;
     constants.posesIndex = m_posesSrv;
     constants.paramsIndex = m_paramsSrv;
+    constants.previousParamsIndex = m_previousParamsSrv;
     constants.staticObjectsIndex = m_staticObjectsSrv;
     constants.staticObjectCount = m_staticObjectCount;
     constants.dynamicObjectsIndex = m_dynamicObjectsSrv;

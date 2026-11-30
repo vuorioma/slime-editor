@@ -79,6 +79,7 @@ TEST_CASE("FrameConstants scene members sit at their constant buffer offsets") {
     CHECK(offsetof(FrameConstants, shadowObjectsIndex) == 720);
     CHECK(offsetof(FrameConstants, dynamicBvhNodesIndex) == 728);
     CHECK(offsetof(FrameConstants, shadowBvhNodesIndex) == 732);
+    CHECK(offsetof(FrameConstants, previousParamsIndex) == 736);
 }
 
 TEST_CASE("scene buffer elements match their shader layout") {
@@ -90,6 +91,7 @@ TEST_CASE("scene buffer elements match their shader layout") {
     CHECK(offsetof(GpuObject, materialCount) == 76);
     CHECK(offsetof(GpuObject, part) == 80);
     CHECK(offsetof(GpuObject, object) == 84);
+    CHECK(offsetof(GpuObject, paramsChanged) == 88);
     CHECK(offsetof(GpuBoneMatrix, row2) == 32);
     CHECK(offsetof(GpuMaterial, emissive) == 16);
     CHECK(offsetof(GpuMaterial, roughness) == 36);

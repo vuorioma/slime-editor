@@ -138,7 +138,8 @@ that returns a `float3` gives the point to evaluate at. One that takes `R` chang
 | `rounded(r, radius)` | `R` | Inflates a part |
 | `onion(r, thickness)` | `R` | Hollow shell |
 | `displaced(r, p, amplitude, frequency)` | `R` | Sine ripples on the surface (`displaceFactor`) |
-| `withNoise(r, p, amplitude, frequency, octaves, factor)` | `R` | Fractal noise on the surface (`noiseFactor`) |
+| `withNoise(r, p, amplitude, frequency, octaves, factor)` | `R` | Fractal terrain noise of X and Z on the surface (`noiseFactor`) |
+| `withNoise3(r, p, amplitude, frequency, octaves, factor)` | `R` | Fractal solid noise on every side (`noise3Factor`) |
 | `bonePoint(bone, p)` | `BonePoint` | A part that follows a bone of the Object's rig |
 
 # Materials
@@ -153,8 +154,9 @@ that returns a `float3` gives the point to evaluate at. One that takes `R` chang
 - You are welcome to implement new modifiers, primitives or profiles to the API.
 
 # Workflow
-- Ask follow-up questions until you have a clear idea of what to build. This includes layout, shapes, collision
-  shapes, materials, image textures, environment, lighting and animation.
+- Ask follow-up questions until you have a clear idea of what to create. This includes the overall shape, parts, detailing, materials, image textures, and animation.
+- You are allowed to request for reference data: for example images, ortographic top-side-front-back views or 3d models.
+- Use textures for fine detail: this includes color patterns, paintings, text, edge wear.  
 - Work in quick sessions: spend at most a few minutes on each iteration. Do not test the scene yourself unless the
   user asks you to.
 - Ask for feedback after each iteration. Keep going until the user says it is complete.

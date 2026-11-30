@@ -49,8 +49,9 @@ public:
     // The values of an Object's Params changed: they reach the next frame. Throws ShapeError when they do not fit
     // the shape's Params, and leaves the values from before.
     void SetParams(uint32_t sceneObject, const Object& object);
-    // Keeps the object table as it was as last frame's, then copies the placed Objects into the object table and
-    // the posed Objects' bones into the poses buffer, through the upload ring.
+    // Keeps the object table and the Params' values as they were as last frame's, then copies the placed Objects
+    // into the object table, the changed values into the params buffer and the posed Objects' bones into the poses
+    // buffer, through the upload ring.
     void WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& ring);
 
     // The Objects' boxes come from the GPU, which calls each shape's bounds function (slang/accel/bounds.slang).
@@ -179,6 +180,10 @@ private:
     bool m_boundsStale = false;
     std::vector<uint32_t> m_movedObjects;  // entries placed since the last WriteMovedObjects
     std::vector<uint32_t> m_appearedObjects;  // of those, the ones that were not placed: last frame's is this frame's
+    // Entries whose Params' values changed since the last WriteMovedObjects, and the ones flagged in it before: their
+    // paramsChanged is set for one frame.
+    std::vector<uint32_t> m_paramsChangedObjects;
+    std::vector<uint32_t> m_paramsChangedBefore;
     // Per dynamic Object: whether it is placed in the frame, and where. The scene bounds grow to hold them.
     std::vector<bool> m_placed;
     std::vector<Aabb> m_placedBounds;
@@ -191,6 +196,8 @@ private:
     std::vector<ShapeLayout> m_layouts;  // per shape of the Scene
     ComPtr<ID3D12Resource> m_params;
     uint32_t m_paramsSrv = 0;
+    ComPtr<ID3D12Resource> m_previousParams;  // the params buffer as last frame had it, for motion vectors
+    uint32_t m_previousParamsSrv = 0;
     std::vector<uint32_t> m_paramsCpu;
     std::vector<uint32_t> m_paramsOffset;  // per scene Object, its first value (kInvalidIndex: none)
     bool m_paramsChanged = false;          // since the last WriteMovedObjects

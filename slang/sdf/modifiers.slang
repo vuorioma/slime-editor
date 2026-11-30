@@ -221,6 +221,66 @@ public R withNoise<R : ISdfValue>(R r, float3 p, no_diff float amplitude, no_dif
     return r.withDistance((r.distance() + amplitude * noiseFractal(p.x, p.z, frequency, octaves)) * factor);
 }
 
+// Solid noise: value noise of all three coordinates, as the terrain noise above but on a 3D lattice.
+float noiseLatticeValue3(int x, int y, int z) {
+    uint h = uint(x) * 374761393u + uint(y) * 2246822519u + uint(z) * 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    h ^= h >> 16u;
+    return float(h & 16777215u) / 8388607.5 - 1.0;
+}
+
+// The value of value noise at p.
+[Differentiable]
+float noiseValue3(float3 p) {
+    float3 f = floor(p);
+    int ix = int(f.x), iy = int(f.y), iz = int(f.z);
+    float3 u = p - f;
+    float3 s = u * u * (3.0 - 2.0 * u);
+    float c000 = noiseLatticeValue3(ix, iy, iz), c100 = noiseLatticeValue3(ix + 1, iy, iz);
+    float c010 = noiseLatticeValue3(ix, iy + 1, iz), c110 = noiseLatticeValue3(ix + 1, iy + 1, iz);
+    float c001 = noiseLatticeValue3(ix, iy, iz + 1), c101 = noiseLatticeValue3(ix + 1, iy, iz + 1);
+    float c011 = noiseLatticeValue3(ix, iy + 1, iz + 1), c111 = noiseLatticeValue3(ix + 1, iy + 1, iz + 1);
+    float near = lerp(lerp(c000, c100, s.x), lerp(c010, c110, s.x), s.y);
+    float far = lerp(lerp(c001, c101, s.x), lerp(c011, c111, s.x), s.y);
+    return lerp(near, far, s.z);
+}
+
+// Octaves of solid noise, each at double the frequency and half the weight, divided by the total weight: in [-1, 1].
+// Up to kMaxNoiseOctaves.
+[Differentiable]
+float noiseFractal3(float3 p, no_diff float frequency, no_diff uint octaves) {
+    float sum = 0.0;
+    float weight = 0.0, amplitude = 1.0;
+    float3 q = p * frequency;
+    [MaxIters(kMaxNoiseOctaves)]
+    for (uint i = 0; i < min(octaves, kMaxNoiseOctaves); i++) {
+        sum += amplitude * noiseValue3(q);
+        weight += amplitude;
+        amplitude *= 0.5;
+        q *= 2.0;
+    }
+    return weight > 0.0 ? sum / weight : 0.0;
+}
+
+// Fractal solid noise of p, up to amplitude in and out of the surface of r, the value at p: lumps on every side of
+// a part, where withNoise's terrain noise would streak down its sides. Move p over time to make it flow. frequency
+// is the lattice cells per meter of the first octave. factor: noise3Factor.
+[Differentiable]
+public float noise3Factor(float amplitude, float frequency, uint octaves) {
+    float weight = 0.0, a = 1.0;
+    [MaxIters(kMaxNoiseOctaves)]
+    for (uint i = 0; i < min(octaves, kMaxNoiseOctaves); ++i) {
+        weight += a;
+        a *= 0.5;
+    }
+    float slope = weight > 0.0 ? 3.0 * 1.7320508 * abs(amplitude * frequency) * float(octaves) / weight : 0.0;
+    return 1.0 / (1.0 + slope);
+}
+[Differentiable]
+public R withNoise3<R : ISdfValue>(R r, float3 p, no_diff float amplitude, no_diff float frequency, no_diff uint octaves, no_diff float factor) {
+    return r.withDistance((r.distance() + amplitude * noiseFractal3(p, frequency, octaves)) * factor);
+}
+
 // r inflated by radius.
 [Differentiable]
 public R rounded<R : ISdfValue>(R r, float radius) { return r.withDistance(r.distance() - radius); }

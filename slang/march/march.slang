@@ -56,6 +56,14 @@ Pose objectPose(GpuObject o) {
     return pose;
 }
 
+// The Object's pose as it was last frame: last frame's bones and values of its Params.
+Pose previousObjectPose(GpuObject o) {
+    Pose pose = objectPose(o);
+    pose.offset = pose.previousOffset;
+    if (o.paramsOffset != kInvalidIndex) pose.params = g_frame.previousParamsIndex;
+    return pose;
+}
+
 float objectDistance(GpuObject o, float3 p) {
     return mapDist(o.shape, o.part, toLocal(o, p), objectPose(o)) * o.scale;
 }
@@ -778,6 +786,25 @@ float2 motionVector(float4 previousWorld, float4 world) {
     return projectToPixel(g_frame.previousViewProjection, previousWorld) - projectToPixel(g_frame.unjitteredViewProjection, world);
 }
 
+// Where the surface at local, a point of this frame's shape, was last frame, in the Object's space: one Newton step
+// along last frame's gradient by how much the distance changed since. (Not by last frame's distance: the march stops
+// short of the surface, and that would read as motion.) It sees the surface move along its normal, which is how its
+// outline moves, and not slide along itself. A step longer than kMaxShapeMotion (in the shape's meters) is not onto
+// the same surface, and gives no motion. For an Object whose Params changed for this frame; a rigged one's bones
+// give the exact motion of the surface (mapMaterial), which the estimate falls far short of on limbs moving across
+// the view.
+static const float kMaxShapeMotion = 0.5;
+float3 previousShapePoint(GpuObject o, float3 local) {
+    if (o.paramsOffset == kInvalidIndex || o.paramsChanged == 0) return local;
+    Pose pose = previousObjectPose(o);
+    float change = mapDist(o.shape, o.part, local, pose) - mapDist(o.shape, o.part, local, objectPose(o));
+    if (change == 0.0 || abs(change) > kMaxShapeMotion) return local;
+    float3 g = mapGradient(o.shape, o.part, local, pose);
+    float g2 = dot(g, g);
+    if (g2 < 1e-8) return local;
+    return local - g * (change / g2);
+}
+
 // A local point of an Object placed as it was last frame.
 float3 previousWorldPosition(uint object, float3 local) {
     StructuredBuffer<GpuObject> objects = ResourceDescriptorHeap[g_frame.previousObjectsIndex];
@@ -885,7 +912,8 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         uv.wrap *= o.scale;
         float4 clip = mul(g_frame.viewProjection, float4(p, 1.0));
         depth = clip.z / clip.w;
-        motion = motionVector(float4(previousWorldPosition(nearest, local + localMotion), 1.0), float4(p, 1.0));
+        float3 previousLocal = o.poseOffset != kInvalidIndex ? local + localMotion : previousShapePoint(o, local);
+        motion = motionVector(float4(previousWorldPosition(nearest, previousLocal), 1.0), float4(p, 1.0));
 
         float3 v = -direction;
         // The pixel's footprint grows with distance and with how obliquely the ray meets the surface.

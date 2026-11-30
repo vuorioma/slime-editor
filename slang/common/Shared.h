@@ -96,8 +96,12 @@ struct FrameConstants {
     // (the dynamic Objects' entries) and over shadowObjectCount leaves (the shadow list's).
     uint dynamicBvhNodesIndex;
     uint shadowBvhNodesIndex;
+    uint previousParamsIndex;  // StructuredBuffer<uint>, last frame's values of the Params, for motion vectors
+    uint pad0;
+    uint pad1;
+    uint pad2;
 };
-SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 20 * 16);
+SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 21 * 16);
 
 // An Object with a shape. local -> world: position + rotate(rotation, p * scale).
 struct GpuObject {
@@ -122,7 +126,9 @@ struct GpuObject {
     // kShadowPart: its shadow shape, which only shadows and occlusion see.
     uint part;
     uint object;
-    uint pad0;
+    // Nonzero when the values of the Params changed for this frame: only then can the shape have moved since last
+    // frame, which the motion vectors look for.
+    uint paramsChanged;
     uint pad1;
 };
 SHARED_CHECK_SIZE(GpuObject, 96);

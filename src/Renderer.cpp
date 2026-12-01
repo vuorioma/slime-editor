@@ -734,6 +734,7 @@ void Renderer::DrawStatsWindow() {
                                      "Tile objects", "Depth",  "Motion vectors", "Reactive mask", "Object IDs", "Part IDs"};
     int view = (int)settings.view;
     if (ImGui::Combo("View", &view, views, kViewCount)) settings.view = (uint32_t)view;
+    ImGui::Checkbox("Colliders", &showColliders);
     ImGui::Text("Normals: %s", settings.normals == kNormalsTetrahedral ? "tetrahedral (--normals analytic for the release look)" : "analytic");
     ImGui::SliderInt("Max steps", &settings.maxSteps, 16, 256);
     ImGui::SliderFloat("Max distance", &settings.maxDistance, 10.0f, 1000.0f, "%.0f m", ImGuiSliderFlags_Logarithmic);

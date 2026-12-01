@@ -5,8 +5,15 @@ sky and fog (`Environment`).
 
 **Object**: a shape placed in the world: its transform (under an optional parent Object), values for the shape's
 Params, and a material ID per material slot of the shape. Copies made with `At` share the shape. An Object may also
-be dynamic (it will probably move, so it is left out of the bakes), follow a rig, or collide as boxes (`colliders`):
-a static body, or a kinematic one that follows the Object for a kinematic Object. One without a shape only collides.
+be dynamic, follow a rig, or collide as boxes and balls (`colliders`): a static body, one that follows a dynamic
+Object as update moves it, or for a kinematic Object one that Jolt simulates. One without a shape only collides.
+
+**Dynamic**: an Object that may move. It is left out of the bakes (sun and point light visibility), so its shadow is
+traced live. Update moves it, unless it is kinematic; its colliders follow it and push what they meet.
+
+**Kinematic**: a dynamic Object simulated by Jolt. Its colliders are a body that falls, bounces and tumbles, collides
+with the static bodies, the player and the other kinematic Objects, and the engine places the Object where Jolt puts
+the body each frame.
 
 **Shape**: a signed distance function: a built-in primitive (`Primitives::`) or a `.slang` file whose struct
 implements `IShape` (`bounds`, `eval`) or `IShapeParts`. It says what is where and which material slot paints it,

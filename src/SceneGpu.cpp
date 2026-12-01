@@ -45,6 +45,24 @@ constexpr float kLateBoundsMargin = 0.05f;
 
 Aabb Grown(const Aabb& box) { return box.Expand(box.HalfSize() * kLateBoundsGrowth + float3{kLateBoundsMargin, kLateBoundsMargin, kLateBoundsMargin}); }
 
+// The box a spawned Object is drawn within, in its own space, until the GPU has measured its shape: around its
+// colliders, or a meter across.
+Aabb SpawnBounds(const Object& object) {
+    Aabb box = Aabb::FromCenter({}, {0.5f, 0.5f, 0.5f});
+    for (size_t i = 0; i < object.colliders.size(); ++i) {
+        const Collider& collider = object.colliders[i];
+        Aabb around = Aabb::FromCenter({}, collider.size * 0.5f).Rotate(collider.rotation).Translate(collider.center);
+        box = i == 0 ? around : box.Union(around);
+    }
+    return box;
+}
+
+// The light an Object lets through in shadows (Scene::ShadowTint), 8 bits a channel.
+uint32_t PackTint(float3 tint) {
+    auto channel = [](float c) { return (uint32_t)std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f); };
+    return channel(tint.x) | channel(tint.y) << 8 | channel(tint.z) << 16;
+}
+
 }  // namespace
 
 void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& samplerHeap, Uploader& uploader,
@@ -64,6 +82,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
 
     std::vector<std::string> problems = scene.Validate();
     if (!problems.empty()) Fatal("Invalid scene: %s", problems[0].c_str());
+    m_spawnFirst = (uint32_t)scene.objects.size();
 
     // The sky, whose sun a directional light in the scene replaces.
     report("Loading the sky...");
@@ -163,9 +182,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             }
             objectMaterials.insert(objectMaterials.end(), object.materials.begin(), object.materials.end());
             gpu.object = m_gpuIndex[i];
-            float3 tint = scene.ShadowTint(object);
-            auto channel = [](float c) { return (uint32_t)std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f); };
-            gpu.shadowTint = channel(tint.x) | channel(tint.y) << 8 | channel(tint.z) << 16;
+            gpu.shadowTint = PackTint(scene.ShadowTint(object));
             uint32_t parts = m_layouts[object.shapeIndex].PartCount();
             uint32_t tinted = gpu.shadowTint;
             for (uint32_t part = 0; part < m_partCount[i]; ++part) {
@@ -225,6 +242,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_localBoundsUav = CreateUavBuffer(m_objectCount, sizeof(GpuLocalBounds), m_localBoundsBuffer);
     m_localBoundsReadback = CreateBuffer(m_device, (uint64_t)std::max(m_objectCount, 1u) * sizeof(GpuLocalBounds), D3D12_HEAP_TYPE_READBACK);
     m_localBounds.assign(m_objectCount, Aabb{});
+    m_objectMaterialsCpu = objectMaterials;
     m_objectMaterialsSrv = CreateStructuredBuffer(objectMaterials, m_objectMaterials);
     m_materialsSrv = CreateStructuredBuffer(materials, m_materials);
     m_lightsSrv = CreateStructuredBuffer(lights, m_lights);
@@ -234,6 +252,8 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_staticObjectsSrv = CreateStructuredBuffer(staticObjects, m_staticObjects);
     m_dynamicObjectsSrv = CreateStructuredBuffer(dynamicObjects, m_dynamicObjects);
     m_shadowObjectsSrv = CreateStructuredBuffer(shadowObjects, m_shadowObjects);
+    m_dynamicObjectsCpu = dynamicObjects;
+    m_shadowObjectsCpu = shadowObjects;
     m_staticObjectCount = (uint32_t)staticObjects.size();
     m_dynamicObjectCount = (uint32_t)dynamicObjects.size();
     m_shadowObjectCount = (uint32_t)shadowObjects.size();
@@ -274,6 +294,86 @@ void SceneGpu::HideObject(uint32_t sceneObject) {
     for (uint32_t index = first; index < first + m_partCount[sceneObject]; ++index) m_placed[index - m_bvhCount] = false;
 }
 
+void SceneGpu::AddSpawnSlots(uint32_t count) {
+    // Each one entry, hidden far below the scene, with room for kSpawnMaterialSlots materials and the values of any
+    // shape. Until an Object is spawned into it, its shape is the scene's first, with its values all zero.
+    Transform farAway = {{0, -1e5f, 0}, quat{}, 1.0f};
+    uint32_t slotSize = SpawnSlotSize();
+    for (uint32_t i = 0; i < count; ++i) {
+        uint32_t index = m_objectCount++;
+        m_gpuIndex.push_back(index);
+        m_partCount.push_back(1);
+        m_rigIndex.push_back(kInvalidIndex);
+        m_paramsOffset.push_back((uint32_t)m_paramsCpu.size());
+        m_paramsCpu.resize(m_paramsCpu.size() + slotSize, 0);
+        GpuObject gpu = {};
+        gpu.position = farAway.position;
+        gpu.scale = farAway.scale;
+        gpu.rotation = {farAway.rotation.x, farAway.rotation.y, farAway.rotation.z, farAway.rotation.w};
+        gpu.materialsOffset = (uint32_t)m_objectMaterialsCpu.size();
+        m_objectMaterialsCpu.resize(m_objectMaterialsCpu.size() + kSpawnMaterialSlots, 0);
+        gpu.paramsOffset = m_paramsOffset.back();
+        gpu.poseOffset = kInvalidIndex;
+        gpu.object = index;
+        m_objectsCpu.push_back(gpu);
+        m_world.push_back(farAway);
+        m_localBounds.push_back({});
+        m_placed.push_back(false);
+        m_placedBounds.push_back({});
+        m_dynamicObjectsCpu.push_back(index);
+        m_shadowObjectsCpu.push_back(index);
+    }
+
+    // Every buffer the entries size, made again at the new size. Last frame's table and values are this frame's
+    // before it changes them: the CPU's copies, as WriteMovedObjects has not run yet.
+    for (uint32_t descriptor : {m_objectsSrv, m_previousObjectsSrv, m_objectsUav, m_localBoundsUav, m_objectMaterialsSrv, m_paramsSrv,
+                                m_previousParamsSrv, m_dynamicObjectsSrv, m_shadowObjectsSrv})
+        m_heap->Free(descriptor);
+    FreeBvhTree(m_dynamicBvh);
+    FreeBvhTree(m_shadowBvh);
+    m_objectsSrv = CreateStructuredBuffer(m_objectsCpu, m_objects, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+    m_previousObjectsSrv = CreateStructuredBuffer(m_objectsCpu, m_previousObjects);
+    m_objectsUav = m_heap->Allocate();
+    CreateStructuredUav(m_device, m_objects.Get(), m_objectCount, sizeof(GpuObject), m_heap->Cpu(m_objectsUav));
+    m_localBoundsUav = CreateUavBuffer(m_objectCount, sizeof(GpuLocalBounds), m_localBoundsBuffer);
+    m_localBoundsReadback = CreateBuffer(m_device, (uint64_t)m_objectCount * sizeof(GpuLocalBounds), D3D12_HEAP_TYPE_READBACK);
+    m_dynamicReadback.clear();  // made at the new size by the next frames; the boxes read before stay
+    m_objectMaterialsSrv = CreateStructuredBuffer(m_objectMaterialsCpu, m_objectMaterials);
+    m_objectMaterialsChanged = false;
+    m_paramsSrv = CreateStructuredBuffer(m_paramsCpu, m_params);
+    m_previousParamsSrv = CreateStructuredBuffer(m_paramsCpu, m_previousParams);
+    m_dynamicObjectsSrv = CreateStructuredBuffer(m_dynamicObjectsCpu, m_dynamicObjects);
+    m_shadowObjectsSrv = CreateStructuredBuffer(m_shadowObjectsCpu, m_shadowObjects);
+    m_dynamicObjectCount = (uint32_t)m_dynamicObjectsCpu.size();
+    m_shadowObjectCount = (uint32_t)m_shadowObjectsCpu.size();
+    CreateBvhTree(m_dynamicBvh, m_dynamicObjectCount, m_dynamicObjectsSrv);
+    CreateBvhTree(m_shadowBvh, m_shadowObjectCount, m_shadowObjectsSrv);
+}
+
+void SceneGpu::Spawn(const Scene& scene, uint32_t sceneObject) {
+    if (sceneObject < m_spawnFirst || sceneObject >= m_gpuIndex.size()) throw std::invalid_argument("not a spawn slot");
+    const Object& object = scene.objects.at(sceneObject);
+    if (!object.shape) throw std::invalid_argument("a spawned Object needs a shape");
+    const ShapeLayout& layout = m_layouts.at(object.shapeIndex);
+    if (layout.PartCount() != 1 || layout.shadow) throw std::invalid_argument("a spawned Object's shape is one part, without a shadow shape");
+    if (object.rig) throw std::invalid_argument("a spawned Object has no rig");
+    if (object.materials.size() > kSpawnMaterialSlots)
+        throw std::invalid_argument(std::format("a spawned Object has {} materials at most", kSpawnMaterialSlots));
+    std::vector<uint32_t> packed = PackParams(layout, object.params, object.bones, nullptr);
+    uint32_t index = m_gpuIndex[sceneObject];
+    GpuObject& gpu = m_objectsCpu[index];
+    gpu.shape = object.shapeIndex;
+    std::copy(packed.begin(), packed.end(), m_paramsCpu.begin() + m_paramsOffset[sceneObject]);
+    m_paramsChanged = true;
+    m_paramsChangedObjects.push_back(index);
+    gpu.materialCount = (uint32_t)object.materials.size();
+    std::copy(object.materials.begin(), object.materials.end(), m_objectMaterialsCpu.begin() + gpu.materialsOffset);
+    m_objectMaterialsChanged = true;
+    gpu.shadowTint = PackTint(scene.ShadowTint(object));
+    m_localBounds[index] = SpawnBounds(object);
+    m_movedObjects.push_back(index);
+}
+
 void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, Pose pose) {
     uint32_t index = sceneObject < m_rigIndex.size() ? m_rigIndex[sceneObject] : kInvalidIndex;
     if (index == kInvalidIndex) throw std::invalid_argument("only an Object with a rig can be posed");
@@ -298,28 +398,36 @@ void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, Pose pos
 
 bool SceneGpu::LayOutParams(const Scene& scene) {
     std::vector<uint32_t> before = m_paramsOffset;
-    std::vector<uint32_t> values, offsets(scene.objects.size(), kInvalidIndex);
-    for (size_t i = 0; i < scene.objects.size(); ++i) {
-        const Object& object = scene.objects[i];
-        if (!object.shape) continue;
+    // The spawn slots added since scene was copied (a reload's is from when the reload began) are empty in it.
+    Object empty;
+    size_t count = std::max(scene.objects.size(), m_gpuIndex.size());
+    std::vector<uint32_t> values, offsets(count, kInvalidIndex);
+    uint32_t slotSize = SpawnSlotSize();
+    for (size_t i = 0; i < count; ++i) {
+        const Object& object = i < scene.objects.size() ? scene.objects[i] : empty;
+        bool slot = i >= m_spawnFirst;
+        if (!object.shape && !slot) continue;
         std::vector<uint32_t> packed;
         try {
-            packed = PackParams(m_layouts[object.shapeIndex], object.params, object.bones,
-                                object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
+            if (object.shape)
+                packed = PackParams(m_layouts[object.shapeIndex], object.params, object.bones,
+                                    object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
         } catch (const ShapeError& error) {
             throw ShapeError(std::format("{}: object {} ({}): {}", object.shape->Path(), i, object.name, error.what()));
         }
+        if (slot) packed.resize(slotSize, 0);
         if (packed.empty()) continue;
         offsets[i] = (uint32_t)values.size();
         values.insert(values.end(), packed.begin(), packed.end());
     }
     m_paramsCpu = std::move(values);
     m_paramsOffset = std::move(offsets);
-    for (size_t i = 0; i < scene.objects.size(); ++i) {
-        if (!scene.objects[i].shape || m_gpuIndex[i] == kInvalidIndex) continue;
+    for (size_t i = 0; i < count; ++i) {
+        const Object& object = i < scene.objects.size() ? scene.objects[i] : empty;
+        if (m_gpuIndex[i] == kInvalidIndex || (!object.shape && i < m_spawnFirst)) continue;
         for (uint32_t part = 0; part < m_partCount[i]; ++part) {
             GpuObject& gpu = m_objectsCpu[m_gpuIndex[i] + part];
-            gpu.shape = scene.objects[i].shapeIndex;
+            gpu.shape = object.shape ? object.shapeIndex : 0;
             gpu.paramsOffset = m_paramsOffset[i];
         }
     }
@@ -509,6 +617,17 @@ void SceneGpu::WriteMovedObjects(ID3D12GraphicsCommandList* cmd, UploadRing& rin
     m_movedObjects.clear();
     m_appearedObjects.clear();
 
+    // The spawned Objects' materials.
+    if (m_objectMaterialsChanged) {
+        uint64_t size = m_objectMaterialsCpu.size() * sizeof(uint32_t);
+        UploadRing::Allocation upload = ring.Allocate(size);
+        memcpy(upload.cpu, m_objectMaterialsCpu.data(), size);
+        Barriers().Transition(m_objectMaterials.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST).Flush(cmd);
+        cmd->CopyBufferRegion(m_objectMaterials.Get(), 0, upload.resource, upload.offset, size);
+        Barriers().Transition(m_objectMaterials.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON).Flush(cmd);
+        m_objectMaterialsChanged = false;
+    }
+
     if (!m_paramsCpu.empty()) {
         // Last frame's values, like last frame's placements, are the buffer before this frame's.
         uint64_t size = m_paramsCpu.size() * sizeof(uint32_t);
@@ -583,6 +702,19 @@ void SceneGpu::CreateBvhTree(BvhTree& tree, uint32_t count, uint32_t leavesSrv) 
     CreateRawUav(m_device, tree.nodes.Get(), m_heap->Cpu(build.nodesRawIndex));
     tree.nodesSrv = m_heap->Allocate();
     CreateStructuredSrv(m_device, tree.nodes.Get(), nodeCount, sizeof(GpuBvhNode), m_heap->Cpu(tree.nodesSrv));
+}
+
+void SceneGpu::FreeBvhTree(BvhTree& tree) {
+    const BvhBuildConstants& build = tree.build;
+    for (uint32_t descriptor : {build.keysIndex, build.valuesIndex, build.nodesIndex, build.parentsIndex, build.countersIndex,
+                                build.nodesRawIndex, tree.nodesSrv})
+        m_heap->Free(descriptor);
+}
+
+uint32_t SceneGpu::SpawnSlotSize() const {
+    uint32_t size = 1;
+    for (const ShapeLayout& layout : m_layouts) size = std::max(size, layout.Size());
+    return size;
 }
 
 void SceneGpu::CreateBvhBuffers() {

@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <utility>
 
 namespace {
@@ -97,21 +98,31 @@ TEST_CASE("a body follows its Object's colliders when it is built again") {
     CHECK(world.BodyCount() == 0);
 }
 
-TEST_CASE("a dynamic Object with colliders is kinematic, and a kinematic one is dynamic") {
+TEST_CASE("a kinematic Object is dynamic, has colliders and no parent; a dynamic one may have colliders") {
     Object floor = Floor();
     floor.dynamic = true;
-    CHECK(SceneWith(floor).Validate().size() == 1);
+    CHECK(SceneWith(floor).Validate().empty());
     floor.kinematic = true;
     CHECK(SceneWith(floor).Validate().empty());
     floor.dynamic = false;
     CHECK(SceneWith(floor).Validate().size() == 1);
+    floor.dynamic = true;
+    floor.colliders.clear();
+    CHECK(SceneWith(floor).Validate().size() == 1);
+
+    Scene scene = SceneWith(Floor());
+    Object child = Floor();
+    child.dynamic = child.kinematic = true;
+    child.parent = 0;
+    scene.Add(child);
+    CHECK(scene.Validate().size() == 1);
 }
 
-TEST_CASE("a kinematic Object's body follows the Object over a step and pushes a capsule") {
+TEST_CASE("a dynamic Object's body follows the Object over a step and pushes a capsule") {
     Scene scene = SceneWith(Floor({0, -0.5f, 0}));
     Object wall;
     wall.name = "Wall";
-    wall.dynamic = wall.kinematic = true;
+    wall.dynamic = true;
     wall.colliders = {Collider::Box({1, 2, 4}, {0, 1, 0})};
     wall.local.position = {-2, 0, 0};
     scene.Add(wall);
@@ -123,13 +134,67 @@ TEST_CASE("a kinematic Object's body follows the Object over a step and pushes a
     // The wall slides 3 m along +X in a second, through where the capsule stands.
     for (int i = 1; i <= 60; ++i) {
         scene.objects[1].local.position.x = -2 + 3 * (float)i / 60;
-        world.MoveKinematicBodies(scene, 1.0f / 60.0f);
+        world.MoveBodies(scene, 1.0f / 60.0f);
         world.Step(1.0f / 60.0f);
     }
     // The wall's face is at x = 1.5: a ray along -X from x = 4 at knee height reaches it, and the capsule was pushed
     // ahead of it.
     CHECK(world.Raycast({4, 0.5f, 1.5f}, {-1, 0, 0}, 10).value_or(0) == doctest::Approx(2.5f).epsilon(0.01));
     CHECK(world.Position(player).x > 1.5f);
+}
+
+// A kinematic 1 m cube, its center at position.
+Object Crate(float3 position) {
+    Object crate;
+    crate.name = "Crate";
+    crate.dynamic = crate.kinematic = true;
+    crate.colliders = {Collider::Box({1, 1, 1})};
+    crate.local.position = position;
+    return crate;
+}
+
+// Steps the world for seconds, with the kinematic Objects following their bodies.
+void Simulate(PhysicsWorld& world, Scene& scene, float seconds) {
+    for (int i = 0; i < (int)(seconds * 60); ++i) {
+        world.MoveBodies(scene, 1.0f / 60.0f);
+        world.Step(1.0f / 60.0f);
+        world.ReadBodies(scene);
+    }
+}
+
+TEST_CASE("a kinematic Object falls onto the floor, and another lands on it") {
+    Scene scene = SceneWith(Floor({0, -0.5f, 0}));
+    scene.Add(Crate({0, 3, 0}));
+    scene.Add(Crate({0, 6, 0}));
+    PhysicsWorld world(scene);
+    Simulate(world, scene, 4);
+    CHECK(scene.objects[1].local.position.y == doctest::Approx(0.5f).epsilon(0.02));
+    CHECK(scene.objects[2].local.position.y == doctest::Approx(1.5f).epsilon(0.02));
+    CHECK(std::abs(scene.objects[2].local.position.x) < 0.05f);
+}
+
+TEST_CASE("a kinematic Object that update moves has its body put there, at rest") {
+    Scene scene = SceneWith(Floor({0, -0.5f, 0}));
+    scene.Add(Crate({0, 3, 0}));
+    PhysicsWorld world(scene);
+    Simulate(world, scene, 0.5f);
+    CHECK(scene.objects[1].local.position.y < 2.5f);  // falling
+
+    scene.objects[1].local.position = {2, 5, 0};
+    Simulate(world, scene, 1.0f / 60.0f);
+    // From rest, one step of gravity moves it a few millimeters at most.
+    CHECK(scene.objects[1].local.position.x == doctest::Approx(2.0f));
+    CHECK(scene.objects[1].local.position.y == doctest::Approx(5.0f).epsilon(0.002));
+}
+
+TEST_CASE("a ball collider is round") {
+    Object ball;
+    ball.colliders = {Collider::Sphere(1, {0, 1, 0})};
+    Scene scene = SceneWith(ball);
+    PhysicsWorld world(scene);
+    CHECK(world.Raycast({0, 5, 0}, {0, -1, 0}, 10).value_or(0) == doctest::Approx(3.0f));
+    // Past the ball's edge where a box around it would still be hit.
+    CHECK_FALSE(world.Raycast({0.8f, 5, 0.8f}, {0, -1, 0}, 10));
 }
 
 TEST_CASE("the physics world steps without changing static floors") {
@@ -174,3 +239,4 @@ TEST_CASE("a raycast can pass through the capsule it starts from, and teleportin
     CHECK(world.Position(player).x == doctest::Approx(4.0f));
     CHECK(world.Velocity(player).y == doctest::Approx(0.0f).epsilon(0.01));
 }
+

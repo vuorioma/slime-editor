@@ -49,7 +49,7 @@ float Smoothstep(float x) {
     return x * x * (3 - 2 * x);
 }
 
-// An Object that update moves: its transform at a time, and so dynamic; kinematic too when it has colliders.
+// An Object that update moves: its transform at a time, and so dynamic. Its colliders, if any, follow it.
 struct Mover {
     uint32_t object;
     std::function<Transform(float)> at;
@@ -57,7 +57,6 @@ struct Mover {
 
 Object Moving(Object object) {
     object.dynamic = true;
-    object.kinematic = !object.colliders.empty();
     return object;
 }
 

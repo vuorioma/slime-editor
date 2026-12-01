@@ -83,10 +83,10 @@ int main(int argc, char** argv) {
   a shadow shape, which casts a whole shadow. `hello` has a glass ball, and the slime is half see-through jelly.
 - **Dynamic** Objects can be moved every frame, and are left out of the baked sun shadows and ambient occlusion,
   which a static Object is in: their sun shadows and occlusion are traced live.
-- **Collision**: an Object collides as the boxes in `colliders`, which become a static Jolt body. They are
-  declared in C++, not taken from the shape. A **kinematic** Object (`kinematic`, which needs `dynamic`) is a
-  kinematic body instead: it follows the Object wherever update moves it, and pushes the player out of its way. A
-  dynamic Object with colliders must be kinematic.
+- **Collision**: an Object collides as the boxes and balls in `colliders`, which become a static Jolt body. They
+  are declared in C++, not taken from the shape. A dynamic Object's body follows it wherever update moves it, and
+  pushes the player out of its way. A **kinematic** Object (`kinematic`, which needs `dynamic` and colliders) is
+  simulated by Jolt: it falls, bounces and tumbles, and the engine places the Object where its body is each frame.
 
 ## A shape file
 

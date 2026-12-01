@@ -5,17 +5,81 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <format>
+#include <optional>
 
 namespace {
 
 // A run with no one watching (--precompile, run by the build): errors are printed and not shown in a dialog.
 bool g_unattended = false;
+
+// Every Object's colliders as wireframes over the frame, in ImGui's background draw list (the stats window's
+// Colliders): a static Object's green, a dynamic one's blue, a kinematic one's orange. A ball is three circles. They
+// show through everything, as they are not depth tested.
+void DrawColliders(const Scene& scene, const std::vector<Transform>& transforms, const Camera& camera) {
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    if (size.x <= 0 || size.y <= 0) return;
+    float4x4 view = camera.View();
+    float4x4 projection = camera.Projection(size.x / size.y);
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    auto toView = [&](float3 p) {
+        float4 v = view * float4{p.x, p.y, p.z, 1.0f};
+        return float3{v.x, v.y, v.z};
+    };
+    auto toPixel = [&](float3 v) {
+        float4 clip = projection * float4{v.x, v.y, v.z, 1.0f};
+        return ImVec2{(clip.x / clip.w * 0.5f + 0.5f) * size.x, (0.5f - clip.y / clip.w * 0.5f) * size.y};
+    };
+    // An edge in view space, which looks down -Z, cut at the near plane so that no part behind the camera wraps
+    // around the screen.
+    float nearZ = -camera.nearZ;
+    auto edge = [&](float3 a, float3 b, ImU32 color) {
+        if (a.z > nearZ && b.z > nearZ) return;
+        if (a.z > nearZ) a = a + (b - a) * ((nearZ - a.z) / (b.z - a.z));
+        else if (b.z > nearZ) b = b + (a - b) * ((nearZ - b.z) / (a.z - b.z));
+        draw->AddLine(toPixel(a), toPixel(b), color);
+    };
+    for (size_t i = 0; i < scene.objects.size(); ++i) {
+        const Object& object = scene.objects[i];
+        ImU32 color = object.kinematic ? IM_COL32(255, 150, 40, 255)
+                      : object.dynamic ? IM_COL32(70, 160, 255, 255)
+                                       : IM_COL32(80, 230, 90, 255);
+        const Transform& world = transforms[i];
+        auto toWorld = [&](float3 local) { return toView(world.position + Rotate(world.rotation, local * world.scale)); };
+        for (const Collider& collider : object.colliders) {
+            if (collider.sphere) {
+                // Around the three axes of the Object, so a ball shows how it turns.
+                constexpr int kSegments = 24;
+                float radius = collider.size.x * 0.5f;
+                for (int axis = 0; axis < 3; ++axis) {
+                    auto around = [&](int k) {
+                        float angle = 2 * kPi * k / kSegments, c = radius * std::cos(angle), s = radius * std::sin(angle);
+                        float3 offset = axis == 0 ? float3{0, c, s} : axis == 1 ? float3{c, 0, s} : float3{c, s, 0};
+                        return toWorld(collider.center + offset);
+                    };
+                    for (int k = 0; k < kSegments; ++k) edge(around(k), around(k + 1), color);
+                }
+                continue;
+            }
+            // Corner c is on the +X side for bit 1, +Y for bit 2, +Z for bit 4; placed as the physics body is.
+            float3 corners[8];
+            for (int c = 0; c < 8; ++c) {
+                float3 side = {c & 1 ? 0.5f : -0.5f, c & 2 ? 0.5f : -0.5f, c & 4 ? 0.5f : -0.5f};
+                corners[c] = toWorld(collider.center + Rotate(collider.rotation, collider.size * side));
+            }
+            for (int c = 0; c < 8; ++c)
+                for (int bit : {1, 2, 4})
+                    if (!(c & bit)) edge(corners[c], corners[c | bit], color);
+        }
+    }
+}
 
 }  // namespace
 
@@ -28,6 +92,70 @@ void Fatal(const char* fmt, ...) {
     fprintf(stderr, "FATAL: %s\n", message);
     if (!g_unattended) MessageBoxA(nullptr, message, "sdf_engine", MB_ICONERROR);
     exit(1);
+}
+
+// The spawn slots: placeholder Objects without a shape at the end of the running scene, which Frame::Spawn fills and
+// Frame::Despawn empties. When none is free, Spawn adds as many again as there are. After update, RunApp hands the
+// renderer the slots added and what changed in them.
+struct SpawnSlots {
+    struct Change {
+        uint32_t object;
+        bool spawned;  // or despawned
+    };
+    Object placeholder;
+    uint32_t first = 0;           // the first slot among the scene's Objects
+    std::vector<uint32_t> free;   // the lowest last
+    std::vector<bool> live;       // per slot
+    uint32_t added = 0;           // slots this frame, the last ones
+    std::vector<Change> changes;  // this frame's, in order: a slot may be emptied and filled again
+    const std::vector<ShapeLayout>* layouts = nullptr;  // the loaded shapes'
+};
+
+uint32_t Frame::Spawn(Object object) {
+    if (!object.shape) throw std::invalid_argument("a spawned Object needs a shape");
+    auto shape = std::find_if(scene.shapes.begin(), scene.shapes.end(), [&](const Shape& s) { return s.Path() == object.shape->Path(); });
+    if (shape == scene.shapes.end())
+        throw std::invalid_argument(std::format("shape {} is not one of the scene's (Scene::AddShape)", object.shape->Path()));
+    object.shapeIndex = (uint32_t)(shape - scene.shapes.begin());
+    const ShapeLayout& layout = (*spawns->layouts)[object.shapeIndex];
+    if (layout.PartCount() != 1 || layout.shadow)
+        throw std::invalid_argument(std::format("shape {} is in parts or has a shadow shape, so it cannot be spawned", object.shape->Path()));
+    if (object.rig || !object.sounds.empty() || object.parent != -1)
+        throw std::invalid_argument("a spawned Object has no rig, sounds or parent");
+    if (object.materials.empty() || object.materials.size() > SceneGpu::kSpawnMaterialSlots)
+        throw std::invalid_argument(std::format("a spawned Object has 1 to {} materials", SceneGpu::kSpawnMaterialSlots));
+    for (uint32_t material : object.materials)
+        if (material >= scene.materials.size()) throw std::invalid_argument(std::format("a spawned Object uses missing material {}", material));
+    if (object.kinematic && object.colliders.empty()) throw std::invalid_argument("a spawned kinematic Object needs colliders");
+    try {
+        PackParams(layout, object.params, object.bones, nullptr);
+    } catch (const ShapeError& error) {
+        throw std::invalid_argument(std::format("{}: {}", object.shape->Path(), error.what()));
+    }
+    if (spawns->free.empty()) {
+        uint32_t count = std::max<uint32_t>(16, (uint32_t)spawns->live.size());
+        uint32_t end = (uint32_t)scene.objects.size() + count;
+        scene.objects.resize(end, spawns->placeholder);
+        spawns->live.resize(spawns->live.size() + count, false);
+        for (uint32_t i = end; i-- > end - count;) spawns->free.push_back(i);
+        spawns->added += count;
+    }
+    object.dynamic = true;
+    uint32_t index = spawns->free.back();
+    spawns->free.pop_back();
+    spawns->live[index - spawns->first] = true;
+    scene.objects[index] = std::move(object);
+    spawns->changes.push_back({index, true});
+    return index;
+}
+
+void Frame::Despawn(uint32_t object) {
+    if (object < spawns->first || object - spawns->first >= spawns->live.size() || !spawns->live[object - spawns->first])
+        throw std::invalid_argument(std::format("object {} was not spawned", object));
+    spawns->live[object - spawns->first] = false;
+    spawns->free.push_back(object);
+    scene.objects[object] = spawns->placeholder;
+    spawns->changes.push_back({object, false});
 }
 
 namespace {
@@ -519,6 +647,12 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     Object avatar("Avatar", Primitives::Capsule(kCapsuleRadius, 2 * (kCapsuleHalfHeight + kCapsuleRadius)), {avatarMaterial});
     avatar.dynamic = true;
     uint32_t avatarObject = world.Add(avatar);
+    // The Objects that update spawns go after it, far below the scene while their slots are empty.
+    SpawnSlots spawns;
+    spawns.placeholder.name = "Spawn slot";
+    spawns.placeholder.dynamic = true;
+    spawns.placeholder.local.position = {0, -1e5f, 0};
+    spawns.first = (uint32_t)world.objects.size();
 
     // Sound, but not for a precompile. The music starts now, so it plays through the loading screen.
     Audio audio;
@@ -527,6 +661,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
 
     showStep("Loading...");
     renderer.LoadScene(world, showStep, precompile);
+    spawns.layouts = &renderer.ShapeLayouts();
     if (precompile) {
         // The sun and point light visibility, when none is cached, bakes over frames as on a first run, and is
         // cached once the last one is done (by the time the renderer is destroyed).
@@ -658,6 +793,16 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
                 // The values as update has them now, which may have moved on while the shapes compiled.
                 appliedParams[i] = reloaded->objects[i].params;
             }
+            // The spawned Objects as they are now: the reload laid out the slots as they were when it started.
+            for (uint32_t i = spawns.first; i < spawns.first + spawns.live.size(); ++i) {
+                if (!spawns.live[i - spawns.first]) continue;
+                try {
+                    renderer.Spawn(world, i);
+                    appliedParams[i] = world.objects[i].params;
+                } catch (const std::exception& error) {
+                    reloadError = error.what();
+                }
+            }
             printf("Shapes compiled in %.1f s\n", time - reloadStart);
             if (renderer.Reloading()) reloadStart = time;
         } else if (!compileError.empty()) {
@@ -686,15 +831,42 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         // The physics step, with the kinematic Objects' bodies moving to where update left them, and the placement of
         // the camera and avatar, in every example.
         float step = std::min(dt, 1.0f / 20.0f);
-        physics.MoveKinematicBodies(world, step);
+        physics.MoveBodies(world, step);
         physics.Step(step);
+        physics.ReadBodies(world);
         player.Follow(camera, renderer);
         bool closing = false;
         if (update) {
             Frame frame{dt, time, camera, input, previousInput, world, audio};
+            frame.spawns = &spawns;
             update(frame);
             closing = frame.close;
         }
+        // The slots update added, and the Objects it spawned and despawned in them, in order. One spawned and despawned
+        // again is only hidden.
+        if (spawns.added > 0) {
+            renderer.AddSpawnSlots(spawns.added);
+            appliedParams.resize(world.objects.size());
+            appliedColliders.resize(world.objects.size());
+            shapesScene.objects.resize(world.objects.size(), spawns.placeholder);
+            spawns.added = 0;
+        }
+        for (const SpawnSlots::Change& change : spawns.changes) {
+            uint32_t i = change.object;
+            if (change.spawned) {
+                if (!spawns.live[i - spawns.first]) continue;
+                const Object& object = world.objects[i];
+                renderer.Spawn(world, i);
+                appliedParams[i] = object.params;
+                shapesScene.objects[i] = object;
+                shapesScene.objects[i].shape = shapesScene.shapes[object.shapeIndex];
+            } else {
+                renderer.HideObject(i);
+                appliedParams[i] = {};
+                shapesScene.objects[i] = spawns.placeholder;
+            }
+        }
+        spawns.changes.clear();
         // The colliders and the values of Params that update changed reach the next frame.
         for (uint32_t i = 0; i < world.objects.size(); ++i) {
             Object& object = world.objects[i];
@@ -714,9 +886,12 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         // The dynamic Objects, where update left them; the rigged ones with each clip sampled at its time. The sounds
         // follow them.
         std::vector<Transform> transforms;
-        if (!rigged.empty() || !moving.empty() || audio.Enabled()) transforms = world.WorldTransforms();
-        if (!rigged.empty() || !moving.empty()) {
+        bool spawned = std::find(spawns.live.begin(), spawns.live.end(), true) != spawns.live.end();
+        if (!rigged.empty() || !moving.empty() || spawned || audio.Enabled()) transforms = world.WorldTransforms();
+        if (!rigged.empty() || !moving.empty() || spawned) {
             for (uint32_t index : moving) renderer.PlaceObject(index, transforms[index]);
+            for (uint32_t i = 0; i < spawns.live.size(); ++i)
+                if (spawns.live[i]) renderer.PlaceObject(spawns.first + i, transforms[spawns.first + i]);
             for (uint32_t index : rigged) {
                 const Object& object = world.objects[index];
                 const Rig& rig = *object.rig;
@@ -736,6 +911,10 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             camera.pitch = std::asin(forward.y);
         }
         audio.Update(camera, transforms);
+        if (renderer.statsWindow && renderer.showColliders) {
+            if (transforms.empty()) transforms = world.WorldTransforms();
+            DrawColliders(world, transforms, camera);
+        }
         previousInput = input;
         window.input.mouseDelta = {};
         window.input.wheel = 0.0f;

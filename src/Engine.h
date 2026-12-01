@@ -30,6 +30,8 @@ struct AppSettings {
     float musicVolume = 0.5f;
 };
 
+struct SpawnSlots;  // App.cpp
+
 // One turn of the game loop, handed to the update function before the frame renders.
 struct Frame {
     float dt;     // seconds since the last frame
@@ -37,9 +39,10 @@ struct Frame {
     Camera& camera;  // the player sets it before update runs, so a change made here lasts until the next frame
     const InputState& input;
     const InputState& previousInput;
-    // The running scene. After update, the engine reads every dynamic Object again: where it is, and for a rigged
-    // one its rig's clip and time, so update moves the Object by its transform and plays a clip by advancing its
-    // time. It also reads the values of every shape's Params (Object::params), which show the next frame,
+    // The running scene. Before update, every kinematic Object is where Jolt put it. After update, the engine reads
+    // every dynamic Object again: where it is, and for a rigged one its rig's clip and time, so update moves the
+    // Object by its transform and plays a clip by advancing its time; a kinematic Object moved here is put there, at
+    // rest. It also reads the values of every shape's Params (Object::params), which show the next frame,
     // and every Object's colliders. Nothing else changed here reaches the frame: the materials and the static
     // Objects' places are fixed.
     Scene& scene;
@@ -48,6 +51,18 @@ struct Frame {
     Audio& audio;
     // Set to close the window once this frame is drawn: RunApp then returns.
     bool close = false;
+    SpawnSlots* spawns = nullptr;  // the engine's, for Spawn and Despawn
+
+    // Adds object to the running scene, dynamic, from the next frame: returns its index into scene.objects, where
+    // update moves it as any other dynamic Object. Its shape must be one of the scene's (Scene::AddShape) and
+    // one part without a shadow shape, its materials the scene's, at most SceneGpu::kSpawnMaterialSlots; it has no
+    // rig, sounds or parent; kinematic needs colliders. Throws std::invalid_argument for an Object that breaks these.
+    // A despawned Object's place is taken again; when none is free, the scene grows by as many as it has spawned
+    // places, at least 16, so references into scene.objects do not last past a Spawn. The frame that grows it waits
+    // for the GPU to make its buffers again.
+    uint32_t Spawn(Object object);
+    // Takes a spawned Object out of the scene from the next frame; its index may come back from a later Spawn.
+    void Despawn(uint32_t object);
 
     // Keys by scan code (ScanCode::W and so on), so they sit in the same place on every layout.
     bool KeyDown(uint32_t scanCode) const { return input.keyDown[scanCode]; }

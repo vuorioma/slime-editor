@@ -23,16 +23,15 @@ Today a program reads its shape files from the source tree (`ENGINE_ROOT_DIR`), 
 
 ## 2. Things that move and collide
 
-Collision is boxes (`Object::colliders`) plus the player's capsule: a static body, or a kinematic one for a
-kinematic Object (`Object::kinematic`, moved by the game, pushes the player).
+Collision is boxes and balls (`Object::colliders`) plus the player's capsule: a static body, one that follows a
+dynamic Object as the game moves it (pushing the player), or one Jolt simulates for a kinematic Object
+(`Object::kinematic`: it falls, tumbles and is pushed, its transform written back each step).
 
-1. **Simulated bodies.** A dynamic Object may also be simulated by Jolt (it falls, tumbles and is pushed), its
-   transform written back each step.
-2. **Collision shapes beyond boxes**: spheres, capsules, and convex hulls, still declared in C++.
-3. **Queries and events**: raycasts and shape casts against every body, with the Object hit; triggers (overlap
+1. **Collision shapes beyond boxes and balls**: capsules and convex hulls, still declared in C++.
+2. **Queries and events**: raycasts and shape casts against every body, with the Object hit; triggers (overlap
    volumes) and contact callbacks reaching the update function.
-4. **Characters**: a capsule character controller for non-player characters, sharing the player's.
-5. **Colliders that follow bones** for rigged Objects (hit boxes on limbs), from the same Bone fields the shape uses.
+3. **Characters**: a capsule character controller for non-player characters, sharing the player's.
+4. **Colliders that follow bones** for rigged Objects (hit boxes on limbs), from the same Bone fields the shape uses.
 
 *Done when:* a game can throw crates that tumble and stack, the knights block the player, and a sword swing reports
 which knight it hit.

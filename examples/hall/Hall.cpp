@@ -51,8 +51,8 @@ Scene BuildHall() {
     };
     for (const auto& [platform, pos] : platforms) scene.Add(platform.At(pos));
 
-    // The loose things (crates, barrels, the balls on the tables) are kinematic: a game may move them, and their
-    // colliders follow.
+    // The loose things (crates, barrels, the balls on the tables) are kinematic: Jolt simulates them, so the player
+    // can knock them about.
     auto loose = [](Object object, std::vector<Collider> colliders) {
         object.dynamic = true;
         object.kinematic = true;
@@ -80,8 +80,9 @@ Scene BuildHall() {
 
     // West hall: two dining sets, each a table with a chair on every side and a lamp above.
     Object table = Objects::DiningTable(scene);
+    table.colliders = {Collider::Box({1.6f, 0.08f, 1.0f}, {0, 0.74f, 0})};  // its top, which the balls rest on
     Object chair = Objects::Chair(scene);
-    Object ball = loose(Object("Ball", Primitives::Sphere(0.08f), {redPaint}), {Collider::Box({0.16f, 0.16f, 0.16f})});
+    Object ball = loose(Object("Ball", Primitives::Sphere(0.08f), {redPaint}), {Collider::Sphere(0.08f)});
     Object hangingLamp = Objects::HangingLamp(scene, 0.75f);
     for (float z : {-6.0f, 6.0f}) {
         float3 center = {-5, 0, z};

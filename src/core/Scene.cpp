@@ -4,7 +4,7 @@
 #include <format>
 #include <unordered_map>
 
-uint32_t Scene::IndexOf(const Shape& shape) {
+uint32_t Scene::AddShape(const Shape& shape) {
     for (uint32_t i = 0; i < shapes.size(); ++i)
         if (shapes[i].Path() == shape.Path()) return i;
     shapes.push_back(shape);
@@ -45,7 +45,7 @@ float3 Scene::ShadowTint(const Object& object) const {
 uint32_t Scene::Add(Object object) {
     objects.push_back(std::move(object));
     uint32_t index = (uint32_t)objects.size() - 1;
-    if (objects[index].shape) objects[index].shapeIndex = IndexOf(*objects[index].shape);
+    if (objects[index].shape) objects[index].shapeIndex = AddShape(*objects[index].shape);
     return index;
 }
 
@@ -96,8 +96,10 @@ std::vector<std::string> Scene::Validate() const {
         if (object.parent >= (int32_t)i) problems.push_back(std::format("object {} ({}) has parent {} after it", i, object.name, object.parent));
         if (object.kinematic && !object.dynamic)
             problems.push_back(std::format("object {} ({}) is kinematic but not dynamic", i, object.name));
-        if (!object.colliders.empty() && object.dynamic && !object.kinematic)
-            problems.push_back(std::format("object {} ({}) is dynamic and has colliders but is not kinematic", i, object.name));
+        if (object.kinematic && object.colliders.empty())
+            problems.push_back(std::format("object {} ({}) is kinematic but has no colliders", i, object.name));
+        if (object.kinematic && object.parent >= 0)
+            problems.push_back(std::format("object {} ({}) is kinematic but has a parent", i, object.name));
         for (const Sound& sound : object.sounds) {
             if (sound.file.empty()) problems.push_back(std::format("object {} ({}) has a sound without a file", i, object.name));
             if (!(sound.reference > 0 && sound.range > sound.reference))

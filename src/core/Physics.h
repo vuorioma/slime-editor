@@ -1,8 +1,10 @@
 #pragma once
 
 // Collision: each Object with colliders (Object::colliders) becomes a body in a Jolt physics world, made of its
-// boxes: static, or kinematic for a kinematic Object (Object::kinematic), which follows the Object as it moves. The
-// colliders are declared in C++ and have nothing to do with the Object's shape, which only the GPU evaluates.
+// boxes and balls. A static Object's is static. A dynamic Object's follows the Object as update moves it, pushing
+// what it meets (a Jolt kinematic body). A kinematic Object's is simulated (a Jolt dynamic body), and the Object
+// follows it (ReadBodies). The colliders are declared in C++ and have nothing to do with the Object's shape, which
+// only the GPU evaluates.
 
 #include "core/Scene.h"
 
@@ -24,9 +26,12 @@ public:
     // Builds the body of an Object again from its colliders as they are now, after they changed, where the Object is.
     void RebuildBody(const Scene& scene, uint32_t object);
 
-    // Sets every kinematic Object's body moving toward where its Object is now, to arrive there at the end of the
-    // next Step of seconds. Bodies it meets on the way are pushed.
-    void MoveKinematicBodies(const Scene& scene, float seconds);
+    // Sets the body of every dynamic Object that is not kinematic moving toward where its Object is now, to arrive
+    // there at the end of the next Step of seconds; bodies it meets on the way are pushed. A kinematic Object that
+    // update moved since ReadBodies has its body put there, at rest.
+    void MoveBodies(const Scene& scene, float seconds);
+    // Places every kinematic Object where its body is, after a Step.
+    void ReadBodies(Scene& scene);
 
     // Distance along a ray to the first collision surface within maxDistance, or nothing when the ray
     // hits none. direction has unit length. The capsule ignoredBody, if given, is passed through.

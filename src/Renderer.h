@@ -94,6 +94,15 @@ public:
     // Moves a dynamic Object of the loaded scene for the next frame (see SceneGpu::PlaceObject).
     void PlaceObject(uint32_t sceneObject, const Transform& world) { m_scene.PlaceObject(sceneObject, world); }
     void HideObject(uint32_t sceneObject) { m_scene.HideObject(sceneObject); }
+    // Spawn slots after the loaded scene's Objects, once the GPU is done with the frames before (see
+    // SceneGpu::AddSpawnSlots), and an Object put in one (SceneGpu::Spawn).
+    void AddSpawnSlots(uint32_t count) {
+        WaitForGpu();
+        m_scene.AddSpawnSlots(count);
+    }
+    void Spawn(const Scene& scene, uint32_t sceneObject) { m_scene.Spawn(scene, sceneObject); }
+    // The loaded shapes' layouts, one per shape of the scene.
+    const std::vector<ShapeLayout>& ShapeLayouts() const { return m_scene.Layouts(); }
     // The box around an Object of the loaded scene in the world (see SceneGpu::WorldBounds).
     Aabb WorldBounds(uint32_t sceneObject) const { return m_scene.WorldBounds(sceneObject); }
     // Places a rigged Object with its bones in pose, every frame (see SceneGpu::PoseObject).
@@ -128,6 +137,7 @@ public:
     bool capFps = false;
     uint32_t maxFps = 120;
     bool statsWindow = true;  // the ImGui window of GPU times, settings and debug views
+    bool showColliders = false;  // toggled in the stats window; RunApp draws them over the frame
     RenderSettings settings;
 
 private:

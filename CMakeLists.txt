@@ -243,6 +243,9 @@ add_custom_target(runtime_dlls ALL
 # library and uses the dynamic MSVC runtime like the rest of the build; the samples and tests are left out.
 set(JOLT_VERSION 5.6.0)
 set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+# Built with /fp:precise, which this option brings. With Jolt's default /fp:fast, MSVC builds a contact solver whose
+# stacked bodies spin up from nothing until they topple (a box resting on a box, tests/PhysicsTests.cpp).
+set(CROSS_PLATFORM_DETERMINISTIC ON CACHE BOOL "" FORCE)
 set(TARGET_HELLO_WORLD OFF CACHE BOOL "" FORCE)
 set(TARGET_SAMPLES OFF CACHE BOOL "" FORCE)
 set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)

@@ -63,15 +63,20 @@ struct Light {
     bool castsShadows = true;
 };
 
-// A box that an Object collides as, in the Object's space: size is its full size, and it is turned by rotation
-// and then moved to center. The Object's transform places it in the world, scale included.
+// A box or a ball that an Object collides as, in the Object's space: size is its full size (a ball's diameter on
+// each axis), and it is turned by rotation and then moved to center. The Object's transform places it in the world,
+// scale included.
 struct Collider {
     float3 size;
     float3 center;
     quat rotation;
+    bool sphere = false;
 
     static Collider Box(float3 size, float3 center = {}, quat rotation = {}) { return {size, center, rotation}; }
-    bool operator==(const Collider& o) const { return size == o.size && center == o.center && rotation == o.rotation; }
+    static Collider Sphere(float radius, float3 center = {}) { return {{2 * radius, 2 * radius, 2 * radius}, center, {}, true}; }
+    bool operator==(const Collider& o) const {
+        return size == o.size && center == o.center && rotation == o.rotation && sphere == o.sphere;
+    }
 };
 
 // A shape, its materials and its transform. The update function may change the values of the shape's Params, which
@@ -101,14 +106,16 @@ struct Object {
     // The shape's bone parts follow this rig's clip: the Bone fields of its Params are bound to the rig's joints
     // (Bind). Needs dynamic.
     std::optional<Rig> rig;
-    // Will probably move at run time: left out of baked data (sun visibility), so its shadow is traced live.
+    // May move at run time: left out of baked data (sun visibility), so its shadow is traced live. Update moves it,
+    // unless it is kinematic; its colliders follow it and push what they meet.
     bool dynamic = false;
-    // Its colliders are a kinematic body in the physics world, which follows the Object wherever update moves it
-    // and pushes the player out of its way. Needs dynamic.
+    // Simulated by Jolt: its colliders are a body that falls, bounces, tumbles and collides with the static bodies,
+    // the player and the other kinematic Objects, and the Object is placed where Jolt puts the body each frame,
+    // before update. Update may still move it: its body is put there, at rest. Needs dynamic, colliders and no parent.
     bool kinematic = false;
-    // What the Object collides as: a body in the physics world made of these boxes (see core/Physics.h), static
-    // unless the Object is kinematic. They are declared here and not taken from the shape, so they follow the shape
-    // only where the program sets both. The update function may change them.
+    // What the Object collides as: a body in the physics world made of these boxes and balls (see core/Physics.h),
+    // static unless the Object is dynamic. They are declared here and not taken from the shape, so they follow the
+    // shape only where the program sets both. The update function may change them.
     std::vector<Collider> colliders;
     // Drawn, and in the sun visibility bake. Off: left out of both, but it still collides.
     bool visible = true;
@@ -143,6 +150,9 @@ public:
 
     uint32_t AddMaterial(Material material);
     uint32_t Add(Object object);
+    // A shape no Object shows at the start, compiled with the scene so that Objects spawned at run time may show it
+    // (Frame::Spawn). Returns its index into shapes; one already there is not added again.
+    uint32_t AddShape(const Shape& shape);
 
     // Shorthands for the common cases: indices into lights and cameras.
     uint32_t AddPointLight(float3 position, float3 color, float range, float bulbRadius);
@@ -165,7 +175,4 @@ public:
     std::vector<ShapeModule> ShapeModules() const { return CollectShapeModules(shapes, ObjectLibraryFolders()); }
     // Reads every shape file again. Throws ShapeError when one cannot be read.
     void ReloadFiles();
-
-private:
-    uint32_t IndexOf(const Shape& shape);
 };

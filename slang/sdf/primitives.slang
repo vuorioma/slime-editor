@@ -359,6 +359,8 @@ public struct Pyramid : IShape {
         float b = m2 * (q.x + 0.5 * t) * (q.x + 0.5 * t) + (q.y - m2 * t) * (q.y - m2 * t);
         float d2 = min(q.y, -q.x * m2 - q.y * 0.5) > 0.0 ? 0.0 : min(a, b);
         float d = sqrt((d2 + q.z * q.z) / m2) * signOf(max(q.z, -u.y)) * scale;
+        // Below the base its nearest point is on the base, which the side faces above do not measure to.
+        if (u.y < 0.0) d = length(float3(max(abs(u.x) - 0.5, 0.0), u.y, max(abs(u.z) - 0.5, 0.0))) * scale;
 
         float3 halfSize = float3(prm.base * 0.5, prm.height * 0.5, prm.base * 0.5);
         float3 face = abs(p) / max(halfSize, 1e-6);

@@ -30,6 +30,8 @@ public:
               const Scene& scene, const std::vector<ShapeLayout>& layouts, const std::string& textureDir, const std::string& cacheDir,
               bool validateBvh, const std::function<void(const std::string&)>& progress);
 
+    static constexpr uint32_t kSpawnMaterialSlots = 8;
+
     // Fills the environment and scene fields of the frame constants.
     void FillFrameConstants(FrameConstants& constants) const;
 
@@ -39,6 +41,15 @@ public:
     void PlaceObject(uint32_t sceneObject, const Transform& world);
     // Takes a dynamic Object out of the frame: it moves far away and no longer counts toward the scene bounds.
     void HideObject(uint32_t sceneObject);
+    // Spawn slots for Objects added at run time: the next count Objects of the scene, after the ones it had at Init
+    // and the slots before. Each is a dynamic entry, hidden, with room for kSpawnMaterialSlots materials and the
+    // values of any shape. The buffers the entries size are made again, so the GPU must be done with the frames before.
+    void AddSpawnSlots(uint32_t count);
+    // Puts scene's Object in the spawn slot sceneObject on the GPU: its shape, materials, shadow tint and values. It
+    // shows once placed. Until the GPU's box for it comes back, a few frames on, it is drawn within its colliders'.
+    // Throws std::invalid_argument for a shape in parts or with a shadow shape, a rig, or too many materials, and
+    // ShapeError when the values do not fit the shape's Params.
+    void Spawn(const Scene& scene, uint32_t sceneObject);
     // Places a rigged Object as PlaceObject does, with its bones in pose (SamplePose in core/Rig.h). Call it
     // every frame: the pose before becomes last frame's, which the motion vectors are taken from.
     void PoseObject(uint32_t sceneObject, const Transform& world, Pose pose);
@@ -120,6 +131,7 @@ private:
     // kInvalidIndex the first count of the object table.
     void CreateBvhTree(BvhTree& tree, uint32_t count, uint32_t leavesSrv);
     void CreateBvhBuffers();
+    void FreeBvhTree(BvhTree& tree);
     // Records tree's build passes; its nodes are left as unordered access.
     void RecordBvhBuild(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, BvhTree& tree);
 
@@ -140,6 +152,8 @@ private:
     ComPtr<ID3D12Resource> m_objects;
     ComPtr<ID3D12Resource> m_previousObjects;  // the object table as last frame had it, for motion vectors
     ComPtr<ID3D12Resource> m_objectMaterials;
+    std::vector<uint32_t> m_objectMaterialsCpu;
+    bool m_objectMaterialsChanged = false;  // by Spawn, since the last WriteMovedObjects
     ComPtr<ID3D12Resource> m_materials;
     ComPtr<ID3D12Resource> m_lights;
     std::vector<ComPtr<ID3D12Resource>> m_textures;
@@ -200,6 +214,8 @@ private:
     uint32_t m_previousParamsSrv = 0;
     std::vector<uint32_t> m_paramsCpu;
     std::vector<uint32_t> m_paramsOffset;  // per scene Object, its first value (kInvalidIndex: none)
+    uint32_t m_spawnFirst = 0;             // the first spawn slot among the scene's Objects
+    uint32_t SpawnSlotSize() const;        // the values a spawn slot has room for: the most any shape has
     bool m_paramsChanged = false;          // since the last WriteMovedObjects
 
     // The rigged Objects' bones. Each has a span of the poses buffer: its joints' matrices for this frame, then
@@ -235,6 +251,7 @@ private:
     uint32_t m_dynamicObjectsSrv = 0;
     uint32_t m_staticObjectCount = 0;
     uint32_t m_dynamicObjectCount = 0;
+    std::vector<uint32_t> m_dynamicObjectsCpu, m_shadowObjectsCpu;  // as uploaded
     // What the dynamic Objects cast shadows and occlusion with (FrameConstants::shadowObjectsIndex).
     ComPtr<ID3D12Resource> m_shadowObjects;
     uint32_t m_shadowObjectsSrv = 0;

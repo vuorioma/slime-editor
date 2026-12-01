@@ -237,7 +237,7 @@ it lands, found in the run by `Footfalls` (`core/Rig.h`).
 - **Frame** (`src/Renderer.cpp`, `slang/`): a bounds pass calls each shape's `bounds`, or each part's (at load and
   when a static Object's values change; every frame for dynamic ones), a GPU-built BVH over the static Objects'
   boxes (a box per part), per-tile Object lists and start depths, sphere tracing, PBR shading with soft shadows, the mirrors' reflections (csReflect), the transparent Objects over that (csTransmit), baked sun visibility and ambient
-  occlusion for the static Objects, then DLSS or FSR 3.1 and a present pass (tone mapping, haze, grading).
+  occlusion for the static Objects (in bricks: only those near their surfaces keep samples, `src/core/SunVisibility.h`), then DLSS or FSR 3.1 and a present pass (tone mapping, haze, grading).
 - **Compile cost**: DXC is nearly all of it, and it grows with the scene's code times its call sites: each call of
   `mapDist` or `mapGradient` in a kernel compiles every shape again, so the march kernels make their calls from loops
   (the sun and the point lights' shadows through one `softShadow`, a normal and its motion through one gradient), and

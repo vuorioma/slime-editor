@@ -70,11 +70,12 @@ struct FrameConstants {
     uint posesIndex;      // StructuredBuffer<GpuBoneMatrix>, the rigged Objects' bones
     uint paramsIndex;     // StructuredBuffer<uint>, the values of the Objects' shapes' Params
 
-    // Baked sun visibility and ambient occlusion distance of the static Objects (core/SunVisibility.h):
-    // texture coordinates are (p - sunVisibilityOrigin) * sunVisibilityScale.
+    // Baked sun visibility and ambient occlusion distance of the static Objects (core/SunVisibility.h), in bricks:
+    // sample i along an axis is at sunVisibilityOrigin + i / bakeInvVoxelSize, i from 0 to bakeSampleMax, and the
+    // brick map (bakeMapIndex) says which atlas brick holds the samples around a point (bakedAt in march.slang).
     float3 sunVisibilityOrigin;
-    uint sunVisibilityIndex;  // Texture3D<float2>: sun visibility, AO distance; kInvalidIndex when there is none
-    float3 sunVisibilityScale;
+    uint sunVisibilityIndex;  // Texture3D<float2> atlas: sun visibility, AO distance; kInvalidIndex when there is none
+    float3 bakeSampleMax;     // the last sample along each axis
     float sunShadowStrength;  // 0 the sun casts no shadows, 1 full shadows
     // Static Objects (in the bake) and dynamic ones (traced live), as StructuredBuffer<uint> of Object indices.
     uint staticObjectsIndex;
@@ -87,8 +88,8 @@ struct FrameConstants {
     float4x4 previousViewProjection;  // last frame's, unjittered
     float2 jitter;                    // this frame's projection offset in pixels, (0, 0) when off
     uint previousObjectsIndex;        // StructuredBuffer<GpuObject>, last frame's placements
-    // Texture3D<float> on the sun visibility's grid: the nearest shadowing point light's visibility through the static
-    // Objects (core/SunVisibility.h); kInvalidIndex when there is none.
+    // Texture3D<float> atlas beside the sun visibility's: the nearest shadowing point light's visibility through the
+    // static Objects (core/SunVisibility.h); kInvalidIndex when there is none.
     uint lightVisibilityIndex;
 
     // What the dynamic Objects cast shadows and occlusion with, as StructuredBuffer<uint> of Object indices: the
@@ -100,14 +101,18 @@ struct FrameConstants {
     uint dynamicBvhNodesIndex;
     uint shadowBvhNodesIndex;
     uint previousParamsIndex;  // StructuredBuffer<uint>, last frame's values of the Params, for motion vectors
-    // Texture3D<float4> on the sun visibility's grid, baked when static Objects are transparent: the color the sun's
-    // light keeps through them (rgb) and the nearest shadowing point light's (a, one value); kInvalidIndex for none.
-    // The sun and light channels hold the shadow of the opaque Objects only.
+    // Texture3D<float4> atlas beside the sun visibility's, baked when static Objects are transparent: the color the
+    // sun's light keeps through them (rgb) and the nearest shadowing point light's (a, one value); kInvalidIndex for
+    // none. The sun and light channels hold the shadow of the opaque Objects only.
     uint sunTintIndex;
+    // Texture3D<uint>, an entry per brick of kBakeBrickCells cells a side: the atlas slot of its samples, or kBakeOutside
+    // or kBakeInside for a brick whose samples are all alike and kept in no atlas.
+    uint bakeMapIndex;
+    float bakeInvVoxelSize;
+    float3 bakeAtlasScale;  // one over the atlases' size in texels
     uint pad1;
-    uint pad2;
 };
-SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 21 * 16);
+SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 22 * 16);
 
 // An Object with a shape. local -> world: position + rotate(rotation, p * scale).
 struct GpuObject {
@@ -310,6 +315,17 @@ static const float kMirrorRoughness = 0.0f;
 static const float kAoBakeBelow = 0.025f;
 static const float kAoBakeAbove = 0.2f;
 
+// The bake is kept in bricks of kBakeBrickCells cells a side, kBakeBrickSamples samples: neighbors share the samples
+// on their common face, so filtering within a brick is the same as over the whole grid. Only the bricks near the static
+// Objects' surfaces keep their samples, in atlases of kBakeAtlasBricks bricks a row and a slice at most.
+static const uint kBakeBrickCells = 7;
+static const uint kBakeBrickSamples = 8;
+static const uint kBakeAtlasBricks = 256;
+// Brick map entries for bricks kept in no atlas: every sample in the open (sun 1, AO distance beyond kAoBakeAbove) or
+// deep inside the static Objects (sun 0, AO distance below -kAoBakeBelow).
+static const uint kBakeOutside = 0xFFFFFFFF;
+static const uint kBakeInside = 0xFFFFFFFE;
+
 struct MarchConstants {
     uint colorIndex;     // RWTexture2D<float4>, linear HDR
     uint distanceIndex;  // RWTexture2D<float>, hit distance along the ray, +inf on a miss
@@ -323,9 +339,10 @@ struct MarchConstants {
     uint skip;  // kSkip* flags
     uint tileListsIndex;  // StructuredBuffer<uint>, written by the tile pass
     uint tilesPerRow;
-    // csBakeSunVisibility only: the RWTexture3D<float> it writes, and the first slice of this dispatch.
+    // csBakeSunVisibility only: the RWTexture3D<float2> atlas it writes. bakeFirst: the first brick slice of a
+    // csClassifyBakeBricks dispatch, the first atlas slot of a csBakeSunVisibility one.
     uint sunBakeIndex;
-    uint sunBakeFirstSlice;
+    uint bakeFirst;
     uint reactiveIndex;  // RWTexture2D<float>, reactive mask for upscalers: the emissive share of the color
     float aoStrength;    // scales ambient occlusion: 0 none, 1 the default
     // csBakeSunVisibility only: the RWTexture3D<float> of the point light channel, kInvalidIndex when not baked.
@@ -348,8 +365,14 @@ struct MarchConstants {
     uint mirrorWeightIndex;
     // RWTexture2D<float4>: xyz the mirror's shading normal; w is -1 where the pixel is no mirror.
     uint mirrorNormalIndex;
+    // The bake's bricks: csClassifyBakeBricks writes the brick map (RWTexture3D<uint>), counts the bricks that keep
+    // their samples (RWStructuredBuffer<uint>, one) and lists them by atlas slot (RWStructuredBuffer<uint4>, each
+    // brick's coordinates in the map) as far as the list reaches; csBakeSunVisibility bakes the listed ones.
+    uint bakeMapUavIndex;
+    uint bakeCountIndex;
+    uint bakeBricksIndex;
 };
-SHARED_CHECK_SIZE(MarchConstants, 100);
+SHARED_CHECK_SIZE(MarchConstants, 112);
 
 // --- Present (slang/post/present.slang) -----------------------------------
 

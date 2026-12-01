@@ -563,14 +563,48 @@ float4 softShadow(float3 origin, float3 direction, float tEnd, float k, uint max
     return float4(tint, result * result * (3.0 - 2.0 * result));
 }
 
+// Where the bake's samples around a world point are (core/SunVisibility.h): at uvw in the atlases when its brick keeps
+// them (inAtlas), or else all alike, each channel at value (1 in the open, 0 deep inside an Object). Clamped to the
+// grid, as its outermost samples are open air.
+struct BakedAt {
+    bool inAtlas;
+    float3 uvw;
+    float value;
+};
+
+// Atlas slot s's brick, its first texel in the atlases.
+uint3 bakeAtlasTexel(uint slot) {
+    return uint3(slot % kBakeAtlasBricks, slot / kBakeAtlasBricks % kBakeAtlasBricks, slot / (kBakeAtlasBricks * kBakeAtlasBricks)) *
+           kBakeBrickSamples;
+}
+
+BakedAt bakedAt(float3 p) {
+    float3 sample = clamp((p - g_frame.sunVisibilityOrigin) * g_frame.bakeInvVoxelSize, 0.0, g_frame.bakeSampleMax);
+    // The last sample along an axis starts no brick: it ends the one before.
+    uint3 brick = uint3(min(floor(sample / float(kBakeBrickCells)), g_frame.bakeSampleMax / float(kBakeBrickCells) - 1.0));
+    Texture3D<uint> map = ResourceDescriptorHeap[g_frame.bakeMapIndex];
+    uint entry = map.Load(int4(brick, 0));
+    BakedAt at;
+    at.inAtlas = entry < kBakeInside;
+    at.value = entry == kBakeOutside ? 1.0 : 0.0;
+    float3 within = sample - float3(brick * kBakeBrickCells);  // 0 to kBakeBrickCells
+    at.uvw = (float3(bakeAtlasTexel(entry)) + within + 0.5) * g_frame.bakeAtlasScale;
+    return at;
+}
+
 // The static Objects' distance baked at a world point, within the AO channel's range. Outside the
 // grid, the distance to it is a lower bound as well: the static Objects are inside it.
 float bakedAoDistance(float3 p) {
-    Texture3D<float2> baked = ResourceDescriptorHeap[g_frame.sunVisibilityIndex];
-    SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearClamp];
-    float encoded = baked.SampleLevel(samplerState, (p - g_frame.sunVisibilityOrigin) * g_frame.sunVisibilityScale, 0).y;
+    BakedAt at = bakedAt(p);
+    float encoded = at.value;
+    if (at.inAtlas) {
+        Texture3D<float2> baked = ResourceDescriptorHeap[g_frame.sunVisibilityIndex];
+        SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearClamp];
+        encoded = baked.SampleLevel(samplerState, at.uvw, 0).y;
+    }
     float d = encoded * (kAoBakeAbove + kAoBakeBelow) - kAoBakeBelow;
-    return max(d, boxDistance(p, g_frame.sunVisibilityOrigin, g_frame.sunVisibilityOrigin + 1.0 / g_frame.sunVisibilityScale));
+    float3 gridEnd = g_frame.sunVisibilityOrigin + g_frame.bakeSampleMax / g_frame.bakeInvVoxelSize;
+    return max(d, boxDistance(p, g_frame.sunVisibilityOrigin, gridEnd));
 }
 
 // The static Objects from the bake and the dynamic ones live; without a bake, or with kSkipBakedAo,
@@ -664,19 +698,22 @@ void nearestShadowingLights(float3 p, out uint nearest[kShadowedPointLights]) {
 }
 
 // The bake's tint channel at a world point: the color of the sun's light the transparent static Objects let through
-// (rgb), and the share of the nearest shadowing point light's (a). White without one.
-float4 bakedTint(float3 p) {
-    if (g_frame.sunTintIndex == kInvalidIndex) return float4(1.0);
+// (rgb), and the share of the nearest shadowing point light's (a). White without one, and where the samples are all
+// alike: no ray passed a transparent Object there.
+float4 bakedTint(BakedAt at) {
+    if (g_frame.sunTintIndex == kInvalidIndex || !at.inAtlas) return float4(1.0);
     Texture3D<float4> tint = ResourceDescriptorHeap[g_frame.sunTintIndex];
     SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearClamp];
-    return tint.SampleLevel(samplerState, (p - g_frame.sunVisibilityOrigin) * g_frame.sunVisibilityScale, 0);
+    return tint.SampleLevel(samplerState, at.uvw, 0);
 }
 
 // The baked visibility of the nearest shadowing point light at a world point.
 float bakedLightVisibility(float3 p) {
+    BakedAt at = bakedAt(p);
+    if (!at.inAtlas) return at.value;
     Texture3D<float> visibility = ResourceDescriptorHeap[g_frame.lightVisibilityIndex];
     SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearClamp];
-    return visibility.SampleLevel(samplerState, (p - g_frame.sunVisibilityOrigin) * g_frame.sunVisibilityScale, 0) * bakedTint(p).a;
+    return visibility.SampleLevel(samplerState, at.uvw, 0) * bakedTint(at).a;
 }
 
 // A shadow ray that shading traces live (softShadow's arguments), when trace is set.
@@ -739,10 +776,12 @@ LiveShadow pointLight(GpuLight light, bool shadowed, bool baked, float3 p, float
 
 // The static Objects' sun visibility baked at a world point (core/SunVisibility.h), tinted by the transparent ones.
 float3 bakedSunVisibility(float3 p) {
+    BakedAt at = bakedAt(p);
+    if (!at.inAtlas) return at.value;
     Texture3D<float2> visibility = ResourceDescriptorHeap[g_frame.sunVisibilityIndex];
     SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearClamp];
-    float sun = visibility.SampleLevel(samplerState, (p - g_frame.sunVisibilityOrigin) * g_frame.sunVisibilityScale, 0).x;
-    return sun > 0.0 ? sun * bakedTint(p).rgb : float3(0.0);
+    float sun = visibility.SampleLevel(samplerState, at.uvw, 0).x;
+    return sun > 0.0 ? sun * bakedTint(at).rgb : float3(0.0);
 }
 
 // The sun's shadow at a surface point: the baked visibility of the static Objects there, and the dynamic Objects
@@ -1333,8 +1372,55 @@ void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint t
 // many voxels of one: the corners of the cell around a surface point are at most sqrt(3) away.
 static const float kSunBakeBand = 2.0;
 
-// One thread per voxel, from slice sunBakeFirstSlice on: the soft sun shadow through the static
-// Objects from the voxel's center, longer and finer than the live one. A voxel inside or touching an
+// One thread per brick of the map, from slice bakeFirst on: whether any of its samples could hold anything but the
+// open air's values or those deep inside an Object, from the static Objects' distance at the centers of its octants.
+// Such a brick gets the next atlas slot, and is listed by it for csBakeSunVisibility; any other is kBakeOutside or
+// kBakeInside. A sample holds more within kSunBakeBand voxels of a surface (its shadow rays) or within the AO channel's
+// range of one (-kAoBakeBelow to kAoBakeAbove), and is at most half an octant's diagonal from its center; a voxel more,
+// for distances a little off.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void csClassifyBakeBricks(uint3 id : SV_DispatchThreadID) {
+    RWTexture3D<uint> map = ResourceDescriptorHeap[g_pass.bakeMapUavIndex];
+    uint3 size;
+    map.GetDimensions(size.x, size.y, size.z);
+    uint3 brick = uint3(id.xy, id.z + g_pass.bakeFirst);
+    if (any(brick >= size)) return;
+
+    // The distance at the centers of the brick's eight octants, which are half as far from its samples as its center:
+    // fewer bricks with nothing in them are kept. Through one call, as each call compiles the scene's distance code.
+    float voxelSize = 1.0 / g_frame.bakeInvVoxelSize;
+    float octant = 0.5 * float(kBakeBrickCells) * voxelSize;
+    float3 corner = g_frame.sunVisibilityOrigin + float3(brick) * (2.0 * octant);
+    // Outside, as far as the band or the AO channel's range reaches; inside, the band or the range below zero.
+    float spare = 0.5 * sqrt(3.0) * octant + voxelSize;
+    float2 reach = float2(max(kSunBakeBand * voxelSize, kAoBakeAbove), max(kSunBakeBand * voxelSize, kAoBakeBelow)) + spare;
+    bool keep = false;
+    float d = 0.0;
+    [loop]
+    for (uint i = 0; i < 8 && !keep; ++i) {
+        float3 center = corner + (float3(i & 1, (i >> 1) & 1, i >> 2) + 0.5) * octant;
+        uint unused, unusedTint;
+        d = objectsDistance(center, kSourceStatic, emptyRayList(), unused, unusedTint, kSdfFar, kInvalidIndex, true);
+        keep = d >= 0.0 ? d <= reach.x : -d <= reach.y;
+    }
+    // Kept by none: no surface in the brick, so every octant's distance has the same sign.
+    if (!keep) {
+        map[brick] = d > 0.0 ? kBakeOutside : kBakeInside;
+        return;
+    }
+    RWStructuredBuffer<uint> count = ResourceDescriptorHeap[g_pass.bakeCountIndex];
+    RWStructuredBuffer<uint4> bricks = ResourceDescriptorHeap[g_pass.bakeBricksIndex];
+    uint slot;
+    InterlockedAdd(count[0], 1, slot);
+    uint capacity, stride;
+    bricks.GetDimensions(capacity, stride);
+    if (slot < capacity) bricks[slot] = uint4(brick, 0);
+    map[brick] = slot;
+}
+
+// A group per listed brick, from atlas slot bakeFirst on, and a thread per sample of it: the soft sun shadow through the
+// static Objects from the sample, longer and finer than the live one. A sample inside or touching an
 // Object first moves out of it along the surface normal, so it sees what the nearest surface sees:
 // shading reads the voxels at its surfaces. Moving out along the sun instead would carry a voxel
 // at an Object's shaded side through to its sunlit side, lighting the floor next to the Object.
@@ -1346,18 +1432,18 @@ static const float kSunBakeBand = 2.0;
 // With tintBakeIndex, the tint channel: what the transparent static Objects let through of each ray's light (the sun
 // and light channels then hold the opaque Objects' shadows).
 [shader("compute")]
-[numthreads(8, 8, 1)]
-void csBakeSunVisibility(uint3 id : SV_DispatchThreadID) {
+[numthreads(8, 8, 8)]  // kBakeBrickSamples a side
+void csBakeSunVisibility(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
     RWTexture3D<float2> output = ResourceDescriptorHeap[g_pass.sunBakeIndex];
-    uint3 size;
-    output.GetDimensions(size.x, size.y, size.z);
-    uint3 voxel = uint3(id.xy, id.z + g_pass.sunBakeFirstSlice);
-    if (any(voxel >= size)) return;
+    RWStructuredBuffer<uint4> bricks = ResourceDescriptorHeap[g_pass.bakeBricksIndex];
+    uint slot = g_pass.bakeFirst + group.x;
+    uint3 brick = bricks[slot].xyz;
+    // Written where shading reads the sample: at its brick's atlas slot.
+    uint3 voxel = bakeAtlasTexel(slot) + thread;
 
-    float3 cell = 1.0 / (float3(size) * g_frame.sunVisibilityScale);
-    float3 p = g_frame.sunVisibilityOrigin + (float3(voxel) + 0.5) * cell;
+    float voxelSize = 1.0 / g_frame.bakeInvVoxelSize;
+    float3 p = g_frame.sunVisibilityOrigin + float3(brick * kBakeBrickCells + thread) * voxelSize;
     float3 l = g_frame.sunDirection;
-    float voxelSize = cell.x;
     // The distance at the voxel's center, for ambient occlusion and where moving out starts; then, while the voxel is in
     // the band and within a voxel of the static Objects, up to 32 moves out along their tetrahedral gradient. Every
     // distance through one call, a tap per pass of the loop (tap 0 the distance at origin, 1 to 4 the gradient's

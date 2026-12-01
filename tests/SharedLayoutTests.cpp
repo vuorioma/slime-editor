@@ -30,7 +30,7 @@ TEST_CASE("MarchConstants members sit at their constant buffer offsets") {
     CHECK(offsetof(MarchConstants, skip) == 36);
     CHECK(offsetof(MarchConstants, tilesPerRow) == 44);
     CHECK(offsetof(MarchConstants, sunBakeIndex) == 48);
-    CHECK(offsetof(MarchConstants, sunBakeFirstSlice) == 52);
+    CHECK(offsetof(MarchConstants, bakeFirst) == 52);
 }
 
 TEST_CASE("MarchConstants members after aoStrength sit at their constant buffer offsets") {
@@ -43,7 +43,9 @@ TEST_CASE("MarchConstants members after aoStrength sit at their constant buffer 
     CHECK(offsetof(MarchConstants, seeThrough) == 84);
     CHECK(offsetof(MarchConstants, mirrors) == 88);
     CHECK(offsetof(MarchConstants, mirrorNormalIndex) == 96);
-    CHECK(sizeof(MarchConstants) == 100);
+    CHECK(offsetof(MarchConstants, bakeMapUavIndex) == 100);
+    CHECK(offsetof(MarchConstants, bakeBricksIndex) == 108);
+    CHECK(sizeof(MarchConstants) == 112);
 }
 
 TEST_CASE("acceleration structs match their shader layout") {
@@ -83,6 +85,8 @@ TEST_CASE("FrameConstants scene members sit at their constant buffer offsets") {
     CHECK(offsetof(FrameConstants, dynamicBvhNodesIndex) == 728);
     CHECK(offsetof(FrameConstants, shadowBvhNodesIndex) == 732);
     CHECK(offsetof(FrameConstants, previousParamsIndex) == 736);
+    CHECK(offsetof(FrameConstants, bakeMapIndex) == 744);
+    CHECK(offsetof(FrameConstants, bakeAtlasScale) == 752);
 }
 
 TEST_CASE("scene buffer elements match their shader layout") {

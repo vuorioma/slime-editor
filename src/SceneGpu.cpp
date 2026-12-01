@@ -28,9 +28,10 @@ GpuBoneMatrix BoneMatrix(const Transform& transform) {
     return {row(0, transform.position.x), row(1, transform.position.y), row(2, transform.position.z)};
 }
 
-// Slices of the sun visibility grid a frame bakes while it is pending: few enough that the frame
-// stays quick, as most voxels are far from surfaces and skip their shadow ray.
-constexpr uint32_t kSunBakeSlicesPerFrame = 8;
+// Brick slices a frame sorts while a bake is pending (a distance per brick), and bricks it then bakes (shadow rays from
+// most of their samples): few enough that the frame stays quick.
+constexpr uint32_t kBakeClassifySlicesPerFrame = 32;
+constexpr uint32_t kBakeBricksPerFrame = 2048;
 
 // The sun visibility's state when shading reads it.
 constexpr D3D12_RESOURCE_STATES kSunVisibilityReadState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -825,41 +826,7 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
     if (m_staticObjectCount == 0) return;
     bool lights = BakesPointLights(scene);
     bool tint = BakesTint(scene);
-    // Every channel the bake has counts against the budget. The GPU pads each texture beyond its voxels' bytes: aim
-    // the grid lower by as much until the allocations themselves fit.
-    report("Sizing the sun visibility bake...");
-    std::vector<DXGI_FORMAT> formats = {DXGI_FORMAT_R8G8_UNORM};
-    if (lights) formats.push_back(DXGI_FORMAT_R8_UNORM);
-    if (tint) formats.push_back(DXGI_FORMAT_R8G8B8A8_UNORM);
-    SunVisibilityGrid grid;
-    for (uint64_t budget = kSunVisibilityMaxBytes;;) {
-        grid = SunVisibilityGridWithin(FiniteStaticBounds(), kSunVisibilityVoxelSize, budget, SunVisibilityBytesPerVoxel(lights, tint));
-        uint64_t bytes = 0;
-        for (DXGI_FORMAT format : formats) {
-            D3D12_RESOURCE_DESC desc = {};
-            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
-            desc.Width = grid.size.x;
-            desc.Height = grid.size.y;
-            desc.DepthOrArraySize = (UINT16)std::min(grid.size.z, 65535u);
-            desc.MipLevels = 1;
-            desc.Format = format;
-            desc.SampleDesc.Count = 1;
-            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-            uint64_t textureBytes = m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
-            // UINT64_MAX for a texture D3D12 cannot make at all: lowering the budget would not change that.
-            if (textureBytes == UINT64_MAX)
-                Fatal("Sun visibility grid %ux%ux%u cannot be a 3D texture", grid.size.x, grid.size.y, grid.size.z);
-            bytes += textureBytes;
-        }
-        if (bytes <= kSunVisibilityMaxBytes) break;
-        budget = budget * kSunVisibilityMaxBytes / bytes - 1;
-    }
-    if (std::max({grid.size.x, grid.size.y, grid.size.z}) > D3D12_REQ_TEXTURE3D_U_V_OR_W_DIMENSION)
-        Fatal("Sun visibility grid %ux%ux%u is too large for a 3D texture", grid.size.x, grid.size.y, grid.size.z);
-    m_sunVisibilityOrigin = grid.origin;
-    m_sunVisibilityScale = {1.0f / (grid.size.x * grid.voxelSize), 1.0f / (grid.size.y * grid.voxelSize), 1.0f / (grid.size.z * grid.voxelSize)};
-
-    uint64_t key = SunVisibilityKey(scene, m_sunDirection, grid.voxelSize);
+    uint64_t key = SunVisibilityKey(scene, m_sunDirection, kSunVisibilityVoxelSize);
     char name[48];
     snprintf(name, sizeof(name), "/sun_%016llx.vis", (unsigned long long)key);
     std::string path = cacheDir + name;
@@ -869,51 +836,62 @@ void SceneGpu::InitSunVisibility(const Scene& scene, const std::string& cacheDir
     report("Reading baked sun visibility...");
     if (ReadSunVisibility(path, key, visibility, error) && visibility.lightVoxels.empty() != lights &&
         visibility.tintVoxels.empty() != tint) {
-        m_sunVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8_UNORM, D3D12_RESOURCE_STATE_COPY_DEST);
-        m_uploader->UploadTexture(m_sunVisibility.Get(), {{visibility.voxels.data(), grid.size.x * kSunVisibilityChannels, grid.size.y, grid.size.z}},
+        const SunVisibilityGrid& grid = visibility.grid;
+        m_bakeGrid = grid;
+        m_bakeMap = CreateTexture3D(m_device, grid.bricks.x, grid.bricks.y, grid.bricks.z, DXGI_FORMAT_R32_UINT, D3D12_RESOURCE_STATE_COPY_DEST);
+        m_uploader->UploadTexture(m_bakeMap.Get(), {{(const uint8_t*)visibility.map.data(), grid.bricks.x * 4, grid.bricks.y, grid.bricks.z}},
                                   kSunVisibilityReadState);
-        if (lights) {
-            m_lightVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8_UNORM, D3D12_RESOURCE_STATE_COPY_DEST);
-            m_uploader->UploadTexture(m_lightVisibility.Get(), {{visibility.lightVoxels.data(), grid.size.x, grid.size.y, grid.size.z}},
-                                      kSunVisibilityReadState);
-        }
-        if (tint) {
-            m_tintVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8B8A8_UNORM, D3D12_RESOURCE_STATE_COPY_DEST);
-            m_uploader->UploadTexture(m_tintVisibility.Get(), {{visibility.tintVoxels.data(), grid.size.x * kSunTintChannels, grid.size.y, grid.size.z}},
-                                      kSunVisibilityReadState);
-        }
-        printf("Sun visibility: %ux%ux%u%s%s read from the cache\n", grid.size.x, grid.size.y, grid.size.z, lights ? " with point lights" : "",
-               tint ? " with tint" : "");
+        uint3 atlas = grid.AtlasSize();
+        auto upload = [&](ComPtr<ID3D12Resource>& texture, DXGI_FORMAT format, const std::vector<uint8_t>& samples, uint32_t channels) {
+            texture = CreateTexture3D(m_device, atlas.x, atlas.y, atlas.z, format, D3D12_RESOURCE_STATE_COPY_DEST);
+            m_uploader->UploadTexture(texture.Get(), {{samples.data(), atlas.x * channels, atlas.y, atlas.z}}, kSunVisibilityReadState);
+        };
+        upload(m_sunVisibility, DXGI_FORMAT_R8G8_UNORM, visibility.voxels, kSunVisibilityChannels);
+        if (lights) upload(m_lightVisibility, DXGI_FORMAT_R8_UNORM, visibility.lightVoxels, kSunLightChannels);
+        if (tint) upload(m_tintVisibility, DXGI_FORMAT_R8G8B8A8_UNORM, visibility.tintVoxels, kSunTintChannels);
+        printf("Sun visibility: %u of %llu bricks at %.1f cm%s%s read from the cache\n", grid.brickCount,
+               (unsigned long long)grid.MapEntries(), grid.voxelSize * 100.0f, lights ? " with point lights" : "", tint ? " with tint" : "");
         UseSunVisibility();
         return;
     }
 
-    // Not cached: baked over the first frames (ContinueBake), which shade without it meanwhile.
-    m_sunVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8_UNORM,
-                                      D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+    // Not cached: sorted and baked over the first frames (ContinueBake), which shade without it meanwhile.
     m_bake = {};
     m_bake.pending = true;
-    m_bake.uav = m_heap->Allocate();
-    CreateTexture3DUav(m_device, m_sunVisibility.Get(), m_heap->Cpu(m_bake.uav));
-    if (lights) {
-        m_lightVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8_UNORM,
-                                            D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-        m_bake.lightUav = m_heap->Allocate();
-        CreateTexture3DUav(m_device, m_lightVisibility.Get(), m_heap->Cpu(m_bake.lightUav));
-    }
-    if (tint) {
-        m_tintVisibility = CreateTexture3D(m_device, grid.size.x, grid.size.y, grid.size.z, DXGI_FORMAT_R8G8B8A8_UNORM,
-                                           D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-        m_bake.tintUav = m_heap->Allocate();
-        CreateTexture3DUav(m_device, m_tintVisibility.Get(), m_heap->Cpu(m_bake.tintUav));
-    }
-    m_bake.grid = grid;
+    m_bake.lights = lights;
+    m_bake.tint = tint;
+    m_bake.bounds = FiniteStaticBounds();
     m_bake.key = key;
     m_bake.cacheDir = cacheDir;
     m_bake.path = path;
     m_bake.start = std::chrono::steady_clock::now();
-    printf("Sun visibility: baking %ux%ux%u%s%s while rendering\n", grid.size.x, grid.size.y, grid.size.z, lights ? " with point lights" : "",
-           tint ? " with tint" : "");
+    StartBakeClassify(SunVisibilityGridWithin(m_bake.bounds, kSunVisibilityVoxelSize));
+}
+
+void SceneGpu::StartBakeClassify(const SunVisibilityGrid& grid) {
+    FreeBakeDescriptors();
+    m_bake.classified = false;
+    m_bake.next = 0;
+    m_bakeGrid = grid;
+    m_bakeMap = CreateTexture3D(m_device, grid.bricks.x, grid.bricks.y, grid.bricks.z, DXGI_FORMAT_R32_UINT, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+    m_bake.mapUav = m_heap->Allocate();
+    CreateTexture3DUav(m_device, m_bakeMap.Get(), m_heap->Cpu(m_bake.mapUav));
+    // A new buffer starts zeroed, as the count must. The list holds as many bricks as the budget could: past that, they
+    // are only counted, and the grid gets coarser.
+    m_bake.countUav = CreateUavBuffer(1, 4, m_bake.count);
+    uint64_t brickBytes = (uint64_t)kBakeBrickSamples * kBakeBrickSamples * kBakeBrickSamples * SunVisibilityBytesPerVoxel(m_bake.lights, m_bake.tint);
+    uint64_t room = (kSunVisibilityMaxBytes - std::min(grid.MapBytes(), kSunVisibilityMaxBytes)) / brickBytes;
+    m_bake.bricksUav = CreateUavBuffer((uint32_t)std::min(grid.MapEntries(), room + 1), 16, m_bake.bricks);
+    m_bake.countReadback = CreateBuffer(m_device, 4, D3D12_HEAP_TYPE_READBACK);
+    printf("Sun visibility: sorting %ux%ux%u bricks of %.1f cm voxels\n", grid.bricks.x, grid.bricks.y, grid.bricks.z, grid.voxelSize * 100.0f);
+}
+
+void SceneGpu::FreeBakeDescriptors() {
+    for (uint32_t* descriptor : {&m_bake.mapUav, &m_bake.uav, &m_bake.lightUav, &m_bake.tintUav, &m_bake.countUav, &m_bake.bricksUav}) {
+        if (*descriptor != kInvalidIndex) m_heap->Free(*descriptor);
+        *descriptor = kInvalidIndex;
+    }
 }
 
 void SceneGpu::RecordBakeReadback(ID3D12GraphicsCommandList* cmd, ID3D12Resource* texture, BakeReadback& readback) {
@@ -928,38 +906,66 @@ void SceneGpu::RecordBakeReadback(ID3D12GraphicsCommandList* cmd, ID3D12Resource
     Barriers().Transition(texture, D3D12_RESOURCE_STATE_COPY_SOURCE, kSunVisibilityReadState).Flush(cmd);
 }
 
-std::vector<uint8_t> SceneGpu::ReadBakeReadback(const BakeReadback& readback, const SunVisibilityGrid& grid, uint32_t bytesPerVoxel) {
-    std::vector<uint8_t> voxels(grid.VoxelCount() * bytesPerVoxel);
+std::vector<uint8_t> SceneGpu::ReadBakeReadback(const BakeReadback& readback, uint3 size, uint32_t bytesPerTexel) {
+    std::vector<uint8_t> texels((size_t)size.x * size.y * size.z * bytesPerTexel);
     uint8_t* data = nullptr;
     D3D12_RANGE range = {0, (SIZE_T)readback.bytes};
     CHECK_HR(readback.buffer->Map(0, &range, (void**)&data));
-    for (uint32_t z = 0; z < grid.size.z; ++z)
-        for (uint32_t y = 0; y < grid.size.y; ++y)
-            memcpy(&voxels[((size_t)z * grid.size.y + y) * grid.size.x * bytesPerVoxel],
+    for (uint32_t z = 0; z < size.z; ++z)
+        for (uint32_t y = 0; y < size.y; ++y)
+            memcpy(&texels[((size_t)z * size.y + y) * size.x * bytesPerTexel],
                    data + readback.footprint.Offset + ((UINT64)z * readback.rows + y) * readback.footprint.Footprint.RowPitch,
-                   grid.size.x * bytesPerVoxel);
+                   (size_t)size.x * bytesPerTexel);
     D3D12_RANGE noWrite = {};
     readback.buffer->Unmap(0, &noWrite);
-    return voxels;
+    return texels;
 }
 
 bool SceneGpu::ContinueBake(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler) {
-    if (!m_bake.pending || m_bake.readback.buffer) return false;
-    const SunVisibilityGrid& grid = m_bake.grid;
+    if (!m_bake.pending || m_bake.waiting) return false;
+    const SunVisibilityGrid& grid = m_bakeGrid;
+    MarchConstants pass = {};
+    pass.bakeMapUavIndex = m_bake.mapUav;
+    pass.bakeCountIndex = m_bake.countUav;
+    pass.bakeBricksIndex = m_bake.bricksUav;
+    pass.sunBakeIndex = m_bake.uav;
+    pass.lightBakeIndex = m_bake.lightUav;
+    pass.tintBakeIndex = m_bake.tintUav;
+    pass.bakeFirst = m_bake.next;
+    // Buffers decay to COMMON after every command list.
+    Barriers toUav;
+    for (ID3D12Resource* buffer : {m_bake.count.Get(), m_bake.bricks.Get()})
+        toUav.Transition(buffer, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    toUav.Flush(cmd);
+
+    if (!m_bake.classified) {
+        {
+            GpuScope scope(profiler, cmd, "Bake sort");
+            cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
+            cmd->SetPipelineState(pipelines.Compute("march/march", "csClassifyBakeBricks"));
+            uint32_t slices = std::min(kBakeClassifySlicesPerFrame, grid.bricks.z - m_bake.next);
+            cmd->Dispatch((grid.bricks.x + 7) / 8, (grid.bricks.y + 7) / 8, slices);
+            m_bake.next += slices;
+        }
+        if (m_bake.next < grid.bricks.z) return false;
+        // Every brick sorted: the count back, for FinishBake to size the atlases by.
+        Barriers().Transition(m_bake.count.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE).Flush(cmd);
+        cmd->CopyBufferRegion(m_bake.countReadback.Get(), 0, m_bake.count.Get(), 0, 4);
+        m_bake.waiting = true;
+        return true;
+    }
+
     {
         GpuScope scope(profiler, cmd, "Sun bake");
-        MarchConstants pass = {};
-        pass.sunBakeIndex = m_bake.uav;
-        pass.lightBakeIndex = m_bake.lightUav;
-        pass.tintBakeIndex = m_bake.tintUav;
-        pass.sunBakeFirstSlice = m_bake.nextSlice;
-        cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
-        cmd->SetPipelineState(pipelines.Compute("march/march", "csBakeSunVisibility"));
-        uint32_t slices = std::min(kSunBakeSlicesPerFrame, grid.size.z - m_bake.nextSlice);
-        cmd->Dispatch((grid.size.x + 7) / 8, (grid.size.y + 7) / 8, slices);
-        m_bake.nextSlice += slices;
+        uint32_t bricks = std::min(kBakeBricksPerFrame, grid.brickCount - m_bake.next);
+        if (bricks > 0) {
+            cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
+            cmd->SetPipelineState(pipelines.Compute("march/march", "csBakeSunVisibility"));
+            cmd->Dispatch(bricks, 1, 1);
+        }
+        m_bake.next += bricks;
     }
-    if (m_bake.nextSlice < grid.size.z) {
+    if (m_bake.next < grid.brickCount) {
         Barriers barriers;
         barriers.Uav(m_sunVisibility.Get());
         if (m_lightVisibility) barriers.Uav(m_lightVisibility.Get());
@@ -968,27 +974,66 @@ bool SceneGpu::ContinueBake(ID3D12GraphicsCommandList* cmd, PipelineCache& pipel
         return false;
     }
 
-    // The last slices: copy it all back for the cache, and leave it ready to read.
+    // The last bricks: copy it all back for the cache, and leave it ready to read.
+    RecordBakeReadback(cmd, m_bakeMap.Get(), m_bake.mapReadback);
     RecordBakeReadback(cmd, m_sunVisibility.Get(), m_bake.readback);
     if (m_lightVisibility) RecordBakeReadback(cmd, m_lightVisibility.Get(), m_bake.lightReadback);
     if (m_tintVisibility) RecordBakeReadback(cmd, m_tintVisibility.Get(), m_bake.tintReadback);
+    m_bake.waiting = true;
     return true;
 }
 
 void SceneGpu::FinishBake() {
-    const SunVisibilityGrid& grid = m_bake.grid;
+    m_bake.waiting = false;
+    SunVisibilityGrid& grid = m_bakeGrid;
+    uint32_t bytesPerVoxel = SunVisibilityBytesPerVoxel(m_bake.lights, m_bake.tint);
+    if (!m_bake.classified) {
+        uint32_t* count = nullptr;
+        D3D12_RANGE range = {0, 4};
+        CHECK_HR(m_bake.countReadback->Map(0, &range, (void**)&count));
+        grid.brickCount = *count;
+        D3D12_RANGE noWrite = {};
+        m_bake.countReadback->Unmap(0, &noWrite);
+        if (grid.Bytes(bytesPerVoxel) > kSunVisibilityMaxBytes) {
+            float voxelSize = CoarserSunVisibilityVoxelSize(grid, bytesPerVoxel);
+            printf("Sun visibility: %u bricks of %.1f cm voxels would take %.1f MB, sorting again\n", grid.brickCount,
+                   grid.voxelSize * 100.0f, grid.Bytes(bytesPerVoxel) / 1048576.0);
+            StartBakeClassify(SunVisibilityGridWithin(m_bake.bounds, voxelSize));
+            return;
+        }
+        // The atlases, for the bricks counted.
+        m_bake.classified = true;
+        m_bake.next = 0;
+        uint3 atlas = grid.AtlasSize();
+        auto create = [&](ComPtr<ID3D12Resource>& texture, uint32_t& uav, DXGI_FORMAT format) {
+            texture = CreateTexture3D(m_device, atlas.x, atlas.y, atlas.z, format, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                      D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+            uav = m_heap->Allocate();
+            CreateTexture3DUav(m_device, texture.Get(), m_heap->Cpu(uav));
+        };
+        create(m_sunVisibility, m_bake.uav, DXGI_FORMAT_R8G8_UNORM);
+        if (m_bake.lights) create(m_lightVisibility, m_bake.lightUav, DXGI_FORMAT_R8_UNORM);
+        if (m_bake.tint) create(m_tintVisibility, m_bake.tintUav, DXGI_FORMAT_R8G8B8A8_UNORM);
+        printf("Sun visibility: baking %u of %llu bricks at %.1f cm%s%s while rendering\n", grid.brickCount,
+               (unsigned long long)grid.MapEntries(), grid.voxelSize * 100.0f, m_bake.lights ? " with point lights" : "",
+               m_bake.tint ? " with tint" : "");
+        return;
+    }
+
     double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_bake.start).count();
-    printf("Sun visibility: baked %ux%ux%u in %.2f s\n", grid.size.x, grid.size.y, grid.size.z, seconds);
-    m_heap->Free(m_bake.uav);
-    if (m_bake.lightUav != kInvalidIndex) m_heap->Free(m_bake.lightUav);
-    if (m_bake.tintUav != kInvalidIndex) m_heap->Free(m_bake.tintUav);
+    printf("Sun visibility: baked %u bricks in %.2f s\n", grid.brickCount, seconds);
+    FreeBakeDescriptors();
     UseSunVisibility();
 
     SunVisibility visibility;
     visibility.grid = grid;
-    visibility.voxels = ReadBakeReadback(m_bake.readback, grid, kSunVisibilityChannels);
-    if (m_bake.lightReadback.buffer) visibility.lightVoxels = ReadBakeReadback(m_bake.lightReadback, grid, 1);
-    if (m_bake.tintReadback.buffer) visibility.tintVoxels = ReadBakeReadback(m_bake.tintReadback, grid, kSunTintChannels);
+    std::vector<uint8_t> map = ReadBakeReadback(m_bake.mapReadback, grid.bricks, 4);
+    visibility.map.resize(grid.MapEntries());
+    memcpy(visibility.map.data(), map.data(), map.size());
+    uint3 atlas = grid.AtlasSize();
+    visibility.voxels = ReadBakeReadback(m_bake.readback, atlas, kSunVisibilityChannels);
+    if (m_bake.lightReadback.buffer) visibility.lightVoxels = ReadBakeReadback(m_bake.lightReadback, atlas, kSunLightChannels);
+    if (m_bake.tintReadback.buffer) visibility.tintVoxels = ReadBakeReadback(m_bake.tintReadback, atlas, kSunTintChannels);
 
     // Written on a thread of its own: hundreds of megabytes would stall a frame.
     if (m_cacheWriter.joinable()) m_cacheWriter.join();
@@ -1002,22 +1047,18 @@ void SceneGpu::FinishBake() {
 }
 
 void SceneGpu::UseSunVisibility() {
-    m_sunVisibilitySrv = m_heap->Allocate();
-    CreateTextureSrv(m_device, m_sunVisibility.Get(), m_heap->Cpu(m_sunVisibilitySrv));
-    D3D12_RESOURCE_DESC desc = m_sunVisibility->GetDesc();
-    m_sunVisibilityBytes = m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
-    if (m_lightVisibility) {
-        m_lightVisibilitySrv = m_heap->Allocate();
-        CreateTextureSrv(m_device, m_lightVisibility.Get(), m_heap->Cpu(m_lightVisibilitySrv));
-        desc = m_lightVisibility->GetDesc();
+    m_sunVisibilityBytes = 0;
+    auto use = [&](ID3D12Resource* texture, uint32_t& srv) {
+        if (!texture) return;
+        srv = m_heap->Allocate();
+        CreateTextureSrv(m_device, texture, m_heap->Cpu(srv));
+        D3D12_RESOURCE_DESC desc = texture->GetDesc();
         m_sunVisibilityBytes += m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
-    }
-    if (m_tintVisibility) {
-        m_tintVisibilitySrv = m_heap->Allocate();
-        CreateTextureSrv(m_device, m_tintVisibility.Get(), m_heap->Cpu(m_tintVisibilitySrv));
-        desc = m_tintVisibility->GetDesc();
-        m_sunVisibilityBytes += m_device->GetResourceAllocationInfo(0, 1, &desc).SizeInBytes;
-    }
+    };
+    use(m_bakeMap.Get(), m_bakeMapSrv);
+    use(m_sunVisibility.Get(), m_sunVisibilitySrv);
+    use(m_lightVisibility.Get(), m_lightVisibilitySrv);
+    use(m_tintVisibility.Get(), m_tintVisibilitySrv);
     printf("Sun visibility: %.1f MB\n", m_sunVisibilityBytes / 1048576.0);
 }
 
@@ -1033,8 +1074,9 @@ SceneGpu::~SceneGpu() {
     FreeBvhTree(m_dynamicBvh);
     FreeBvhTree(m_shadowBvh);
     // The sun visibility's, once there is one, or a bake's still under way.
-    for (uint32_t descriptor : {m_sunVisibilitySrv, m_lightVisibilitySrv, m_tintVisibilitySrv, m_bake.uav, m_bake.lightUav, m_bake.tintUav})
+    for (uint32_t descriptor : {m_bakeMapSrv, m_sunVisibilitySrv, m_lightVisibilitySrv, m_tintVisibilitySrv})
         if (descriptor != kInvalidIndex) m_heap->Free(descriptor);
+    FreeBakeDescriptors();
 }
 
 uint32_t SceneGpu::LoadTexture(const std::string& path) {
@@ -1131,8 +1173,15 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.sunVisibilityIndex = m_sunVisibilitySrv;
     constants.lightVisibilityIndex = m_lightVisibilitySrv;
     constants.sunTintIndex = m_tintVisibilitySrv;
-    constants.sunVisibilityOrigin = m_sunVisibilityOrigin;
-    constants.sunVisibilityScale = m_sunVisibilityScale;
+    // The grid is there while a bake is under way as well, for the bake's passes.
+    const SunVisibilityGrid& grid = m_bakeGrid;
+    constants.bakeMapIndex = m_bakeMapSrv;
+    constants.sunVisibilityOrigin = grid.origin;
+    constants.bakeInvVoxelSize = grid.voxelSize > 0.0f ? 1.0f / grid.voxelSize : 0.0f;
+    constants.bakeSampleMax = {(float)(grid.bricks.x * kBakeBrickCells), (float)(grid.bricks.y * kBakeBrickCells),
+                               (float)(grid.bricks.z * kBakeBrickCells)};
+    uint3 atlas = grid.AtlasSize();
+    constants.bakeAtlasScale = {1.0f / atlas.x, 1.0f / atlas.y, 1.0f / atlas.z};
     // The static scene plus the dynamic Objects placed this frame: rays are only marched inside these bounds.
     Aabb bounds = m_bounds;
     for (size_t i = 0; i < m_placed.size(); ++i)

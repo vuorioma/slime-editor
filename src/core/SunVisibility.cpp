@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <utility>
 
 namespace {
 
@@ -22,33 +23,55 @@ uint64_t Hash(const T& value, uint64_t hash) {
 
 }  // namespace
 
-SunVisibilityGrid SunVisibilityGridFor(const Aabb& bounds, float voxelSize, uint32_t bytesPerVoxel) {
+uint3 SunVisibilityGrid::AtlasBricks() const {
+    uint32_t count = std::max(brickCount, 1u);
+    uint32_t row = kBakeAtlasBricks, slice = kBakeAtlasBricks * kBakeAtlasBricks;
+    return {std::min(count, row), std::min((count + row - 1) / row, row), (count + slice - 1) / slice};
+}
+
+uint3 SunVisibilityGrid::AtlasSize() const {
+    uint3 atlas = AtlasBricks();
+    return {atlas.x * kBakeBrickSamples, atlas.y * kBakeBrickSamples, atlas.z * kBakeBrickSamples};
+}
+
+uint64_t SunVisibilityGrid::AtlasSamples() const {
+    uint3 size = AtlasSize();
+    return (uint64_t)size.x * size.y * size.z;
+}
+
+SunVisibilityGrid SunVisibilityGridFor(const Aabb& bounds, float voxelSize) {
     SunVisibilityGrid grid;
     grid.voxelSize = voxelSize;
-    grid.bytesPerVoxel = bytesPerVoxel;
     float3 pad = {voxelSize, voxelSize, voxelSize};
     grid.origin = bounds.min - pad;
     float3 extent = bounds.max - bounds.min + pad * 2.0f;
-    auto voxels = [&](float s) { return std::max(1u, (uint32_t)std::ceil(s / voxelSize)); };
-    grid.size = {voxels(extent.x), voxels(extent.y), voxels(extent.z)};
+    auto bricks = [&](float s) { return std::max(1u, (uint32_t)std::ceil(s / (voxelSize * kBakeBrickCells))); };
+    grid.bricks = {bricks(extent.x), bricks(extent.y), bricks(extent.z)};
     return grid;
 }
 
-SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, uint64_t maxBytes, uint32_t bytesPerVoxel) {
-    SunVisibilityGrid grid = SunVisibilityGridFor(bounds, voxelSize, bytesPerVoxel);
-    // The voxel count goes with the inverse cube of their size: grow it by the cube root of the
-    // excess, then by a little more until the padded, rounded-up grid fits.
-    while (grid.Bytes() > maxBytes) {
-        double excess = (double)grid.Bytes() / maxBytes;
+SunVisibilityGrid SunVisibilityGridWithin(const Aabb& bounds, float voxelSize, uint64_t maxMapBytes) {
+    SunVisibilityGrid grid = SunVisibilityGridFor(bounds, voxelSize);
+    // The map's entries go with the inverse cube of the voxel size: grow it by the cube root of the excess, then by a
+    // little more until the padded, rounded-up grid fits.
+    while (grid.MapBytes() > maxMapBytes) {
+        double excess = (double)grid.MapBytes() / maxMapBytes;
         voxelSize *= std::max(1.001f, (float)std::cbrt(excess));
-        grid = SunVisibilityGridFor(bounds, voxelSize, bytesPerVoxel);
+        grid = SunVisibilityGridFor(bounds, voxelSize);
     }
-    // And no axis longer than a 3D texture may be: a long, flat scene reaches that before the budget.
-    while (std::max({grid.size.x, grid.size.y, grid.size.z}) > kSunVisibilityMaxAxis) {
-        voxelSize *= std::max(1.001f, (float)std::max({grid.size.x, grid.size.y, grid.size.z}) / kSunVisibilityMaxAxis);
-        grid = SunVisibilityGridFor(bounds, voxelSize, bytesPerVoxel);
+    // And no axis longer than a 3D texture may be.
+    while (std::max({grid.bricks.x, grid.bricks.y, grid.bricks.z}) > kSunVisibilityMaxAxis) {
+        voxelSize *= std::max(1.001f, (float)std::max({grid.bricks.x, grid.bricks.y, grid.bricks.z}) / kSunVisibilityMaxAxis);
+        grid = SunVisibilityGridFor(bounds, voxelSize);
     }
     return grid;
+}
+
+float CoarserSunVisibilityVoxelSize(const SunVisibilityGrid& grid, uint32_t bytesPerVoxel, uint64_t maxBytes) {
+    // The map grows coarser too, so the atlases get what it leaves of the budget at least.
+    double atlas = (double)grid.AtlasSamples() * bytesPerVoxel;
+    double room = std::max((double)maxBytes - (double)grid.MapBytes(), (double)maxBytes / 2);
+    return grid.voxelSize * std::max(1.05f, (float)std::sqrt(atlas / room) * 1.05f);
 }
 
 uint64_t SunVisibilityKey(const Scene& scene, float3 sunDirection, float voxelSize) {
@@ -99,13 +122,13 @@ bool WriteSunVisibility(const std::string& path, const SunVisibility& visibility
     out.write((const char*)&kSunVisibilityVersion, sizeof(kSunVisibilityVersion));
     out.write((const char*)&key, sizeof(key));
     out.write((const char*)&visibility.grid, sizeof(visibility.grid));
+    out.write((const char*)visibility.map.data(), (std::streamsize)(visibility.map.size() * sizeof(uint32_t)));
     out.write((const char*)visibility.voxels.data(), (std::streamsize)visibility.voxels.size());
-    uint8_t lights = visibility.lightVoxels.empty() ? 0 : 1;
-    out.write((const char*)&lights, 1);
-    out.write((const char*)visibility.lightVoxels.data(), (std::streamsize)visibility.lightVoxels.size());
-    uint8_t tint = visibility.tintVoxels.empty() ? 0 : 1;
-    out.write((const char*)&tint, 1);
-    out.write((const char*)visibility.tintVoxels.data(), (std::streamsize)visibility.tintVoxels.size());
+    for (const std::vector<uint8_t>* channel : {&visibility.lightVoxels, &visibility.tintVoxels}) {
+        uint8_t baked = channel->empty() ? 0 : 1;
+        out.write((const char*)&baked, 1);
+        out.write((const char*)channel->data(), (std::streamsize)channel->size());
+    }
     return (bool)out;
 }
 
@@ -120,7 +143,7 @@ bool ReadSunVisibility(const std::string& path, uint64_t key, SunVisibility& vis
     uint64_t fileKey = 0;
     SunVisibility result;
     if (!in.read(magic, 4) || !in.read((char*)&version, sizeof(version)) || !in.read((char*)&fileKey, sizeof(fileKey)) ||
-        !in.read((char*)&result.grid, sizeof(result.grid)) || memcmp(magic, kSunFileMagic, 4) != 0) {
+        memcmp(magic, kSunFileMagic, 4) != 0) {
         error = "not a sun visibility file";
         return false;
     }
@@ -128,31 +151,26 @@ bool ReadSunVisibility(const std::string& path, uint64_t key, SunVisibility& vis
         error = "baked for another scene, sun or version";
         return false;
     }
-    result.voxels.resize(result.grid.VoxelCount() * kSunVisibilityChannels);
-    uint8_t lights = 0;
-    if (!in.read((char*)result.voxels.data(), (std::streamsize)result.voxels.size()) || !in.read((char*)&lights, 1)) {
-        error = "truncated";
+    error = "truncated";
+    if (!in.read((char*)&result.grid, sizeof(result.grid))) return false;
+    const SunVisibilityGrid& grid = result.grid;
+    if (grid.MapBytes() > kSunVisibilityMaxMapBytes || grid.AtlasSamples() * kSunVisibilityChannels > kSunVisibilityMaxBytes) {
+        error = "not a sun visibility file";
         return false;
     }
-    if (lights) {
-        result.lightVoxels.resize(result.grid.VoxelCount());
-        if (!in.read((char*)result.lightVoxels.data(), (std::streamsize)result.lightVoxels.size())) {
-            error = "truncated";
-            return false;
-        }
-    }
-    uint8_t tint = 0;
-    if (!in.read((char*)&tint, 1)) {
-        error = "truncated";
+    result.map.resize(grid.MapEntries());
+    result.voxels.resize(grid.AtlasSamples() * kSunVisibilityChannels);
+    if (!in.read((char*)result.map.data(), (std::streamsize)grid.MapBytes()) ||
+        !in.read((char*)result.voxels.data(), (std::streamsize)result.voxels.size()))
         return false;
+    for (auto [channel, bytes] : {std::pair{&result.lightVoxels, kSunLightChannels}, std::pair{&result.tintVoxels, kSunTintChannels}}) {
+        uint8_t baked = 0;
+        if (!in.read((char*)&baked, 1)) return false;
+        if (!baked) continue;
+        channel->resize(grid.AtlasSamples() * bytes);
+        if (!in.read((char*)channel->data(), (std::streamsize)channel->size())) return false;
     }
-    if (tint) {
-        result.tintVoxels.resize(result.grid.VoxelCount() * kSunTintChannels);
-        if (!in.read((char*)result.tintVoxels.data(), (std::streamsize)result.tintVoxels.size())) {
-            error = "truncated";
-            return false;
-        }
-    }
+    error.clear();
     visibility = std::move(result);
     return true;
 }

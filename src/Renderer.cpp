@@ -50,6 +50,7 @@ std::vector<ShapeLayout> ReflectLayouts(slang::ISession* session, const Scene& s
 // Every compute pass of the renderer and SceneGpu, for a precompile (LoadScene).
 const ShaderCompiler::Entries kComputePasses = {
     {"march/march", "csTileDepth"}, {"march/march", "csMain"},      {"march/march", "csBakeSunVisibility"},
+    {"march/march", "csClassifyBakeBricks"},
     {"accel/bounds", "csMain"},     {"accel/tiles", "csMain"},      {"accel/bvh", "csMortonCodes"},
     {"accel/bvh", "csSortStep"},    {"accel/bvh", "csHierarchy"},   {"accel/bvh", "csRefit"},
 };
@@ -144,7 +145,10 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool 
                  m_debugLayer, progress);
     // The passes that march the scene, which its shapes are compiled into, all at once.
     ShaderCompiler::Entries marchPasses = {{"march/march", "csTileDepth"}, {"march/march", "csMain"}};
-    if (m_scene->BakePending()) marchPasses.emplace_back("march/march", "csBakeSunVisibility");
+    if (m_scene->BakePending()) {
+        marchPasses.emplace_back("march/march", "csClassifyBakeBricks");
+        marchPasses.emplace_back("march/march", "csBakeSunVisibility");
+    }
     if (m_transparency) marchPasses.emplace_back("march/march", "csTransmit");
     if (m_mirrors) marchPasses.emplace_back("march/march", "csReflect");
     if (progress && !precompile) progress(std::format("Compiling shaders... ({} at once)", marchPasses.size()));

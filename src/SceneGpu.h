@@ -98,11 +98,13 @@ public:
     // Whether the sun visibility is still to be baked: Init found none cached. Frames shade with live
     // shadows and ambient occlusion until it is done.
     bool BakePending() const { return m_bake.pending; }
-    // Records the next slices of a pending bake (csBakeSunVisibility) into the frame; the frame
-    // constants must be bound. True when it recorded the last ones, with the copy back for the cache:
-    // call FinishBake once that frame has finished on the GPU.
+    // Records the next part of a pending bake into the frame: the next brick slices to sort (csClassifyBakeBricks),
+    // then the next bricks to bake (csBakeSunVisibility). The frame constants must be bound. True when it recorded the
+    // last of either, with its copy back: call FinishBake once that frame has finished on the GPU.
     bool ContinueBake(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, GpuProfiler& profiler);
-    // Puts the baked sun visibility to use, and caches it on a thread of its own.
+    // After the sorting: makes the atlases for the bricks counted, or sorts again with coarser voxels when they would
+    // take more than the budget. After the baking: puts the baked sun visibility to use, and caches it on a thread of
+    // its own.
     void FinishBake();
 
     // Joins the cache writer and gives every descriptor back to the heap, for the scene loaded next. The GPU must be
@@ -263,16 +265,17 @@ private:
     uint32_t m_shadowObjectsSrv = 0;
     uint32_t m_shadowObjectCount = 0;
 
+    // The bake (core/SunVisibility.h): its grid, the brick map, and an atlas per channel: the sun's, the point light
+    // channel's for a scene with shadowing point lights, the tint channel's for one with transparent static Objects.
+    SunVisibilityGrid m_bakeGrid;
+    ComPtr<ID3D12Resource> m_bakeMap;
+    uint32_t m_bakeMapSrv = kInvalidIndex;
     ComPtr<ID3D12Resource> m_sunVisibility;
     uint32_t m_sunVisibilitySrv = kInvalidIndex;
-    // The point light channel on the same grid (core/SunVisibility.h), for a scene with shadowing point lights.
     ComPtr<ID3D12Resource> m_lightVisibility;
     uint32_t m_lightVisibilitySrv = kInvalidIndex;
-    // The tint channel on the same grid, for a scene with transparent static Objects.
     ComPtr<ID3D12Resource> m_tintVisibility;
     uint32_t m_tintVisibilitySrv = kInvalidIndex;
-    float3 m_sunVisibilityOrigin;
-    float3 m_sunVisibilityScale;
     uint64_t m_sunVisibilityBytes = 0;
 
     // A texture's copy back from the GPU, for the cache.
@@ -284,25 +287,38 @@ private:
     };
     // Records texture's copy into a new readback, and leaves texture ready to read.
     void RecordBakeReadback(ID3D12GraphicsCommandList* cmd, ID3D12Resource* texture, BakeReadback& readback);
-    // The voxels of a readback, bytesPerVoxel each, rows packed.
-    static std::vector<uint8_t> ReadBakeReadback(const BakeReadback& readback, const SunVisibilityGrid& grid, uint32_t bytesPerVoxel);
+    // The texels of a readback of a size texels texture, bytesPerTexel each, rows packed.
+    static std::vector<uint8_t> ReadBakeReadback(const BakeReadback& readback, uint3 size, uint32_t bytesPerTexel);
 
-    // A bake under way: the grid, how far it has got, and where it is cached once read back.
+    // A bake under way: its grid, how far it has got, and where it is cached once read back. It first sorts the bricks
+    // (classified false), into the map and the bricks list, then bakes the listed ones into the atlases.
     struct Bake {
         bool pending = false;
+        bool classified = false;
+        bool waiting = false;  // ContinueBake recorded a copy back, for FinishBake
+        bool lights = false, tint = false;  // whether it bakes the point light and tint channels
+        Aabb bounds;  // the static Objects', which the grid covers
+        uint32_t next = 0;  // the next brick slice to sort, or the next atlas slot to bake
+        uint32_t mapUav = kInvalidIndex;
         uint32_t uav = kInvalidIndex;
         uint32_t lightUav = kInvalidIndex;  // the point light channel's, when it is baked
         uint32_t tintUav = kInvalidIndex;   // the tint channel's, when it is baked
-        uint32_t nextSlice = 0;
-        SunVisibilityGrid grid;
+        ComPtr<ID3D12Resource> count, bricks;  // MarchConstants::bakeCountIndex and bakeBricksIndex
+        uint32_t countUav = kInvalidIndex, bricksUav = kInvalidIndex;
+        ComPtr<ID3D12Resource> countReadback;
         uint64_t key = 0;
         std::string cacheDir;
         std::string path;
         std::chrono::steady_clock::time_point start;
+        BakeReadback mapReadback;
         BakeReadback readback;
         BakeReadback lightReadback;
         BakeReadback tintReadback;
     };
+    // Starts sorting grid's bricks, in place of any earlier sorting.
+    void StartBakeClassify(const SunVisibilityGrid& grid);
+    // Gives the bake's descriptors back to the heap.
+    void FreeBakeDescriptors();
     Bake m_bake;
     std::thread m_cacheWriter;
 

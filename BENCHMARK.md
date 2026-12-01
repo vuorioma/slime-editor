@@ -242,6 +242,30 @@ with each bake turned off in turn (`--skip 0,32,128,160,512,1024`).
 3. Look into 4 and 5 with the chart and the milky cylinders. Both are visible from view 2 and view 3 without any
    other setup.
 
+### After the changes
+
+- **Bug 1, fixed.** The bake took every static Object's distance, glass included, so a voxel inside the glass case
+  counted as inside a solid: no sun, no point light, full occlusion. Live ambient occlusion did the same. The bake's
+  distances and live AO now leave transparent Objects out, as live shadow rays do (with `--skip 1024` live AO counts
+  them, as the glass is then opaque). Their shadows still come through the tint channel. The knight in the case is lit
+  through the glass, and the dark patches under the clear glass pieces are gone: they had the same cause. The bake
+  version went to 7, so older bakes are made again.
+- **Bug 2, as designed.** Roughness 0 is a true mirror; anything rougher reflects only the sky.
+- **Bug 3, fixed.** A transparent material is uploaded with its base color scaled by (1 − transmission), which is
+  black for clear glass. With `--skip 1024` the shading now adds the transmitted share back to the base color, so
+  glass is drawn as a solid of its base color. It casts no baked shadow then, as the bake does not depend on debug
+  settings.
+- **4, fixed.** The sky reflection picked its mip linearly in roughness, so up to about 0.3 it stayed near the sharpest
+  mip. It now picks the mip whose texels are as wide as the GGX lobe (about 2.6 alpha radians at half height, alpha =
+  roughness squared). On the chart, 0.05 stays sharp and each step after it is blurrier. This changes the look of every
+  rough surface in every scene: from about 0.15 up they reflect a blurrier sky than before.
+- **5, not a rendering bug.** Transmission is light passing straight through: a milky cylinder shows that share of what
+  is behind it, and reflects the rest diffusely from its front. In the gallery the sun is behind the cylinders, so
+  their fronts are in shade and all three read as glass of a little different contrast. Real milky glass looks white
+  because it scatters the light coming through it (glTF's `KHR_materials_diffuse_transmission`), which the engine does
+  not model. Seen from view 3, the two nearer cylinders are also behind a tinted slab, and only one transparent layer
+  is drawn, so they do not show at all from there.
+
 ## Reproducing
 
 ```

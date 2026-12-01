@@ -576,8 +576,10 @@ float bakedAoDistance(float3 p) {
 // The static Objects from the bake and the dynamic ones live; without a bake, or with kSkipBakedAo,
 // every Object live. The live search reaches as far as the bake does (kAoBakeAbove), so Objects farther
 // away are never evaluated: with the bake, they could not change the result. The dynamic Objects occlude as they
-// cast shadows, but for self's shadow entry.
+// cast shadows, but for self's shadow entry. Transparent Objects do not occlude, as they cast no live shadow, unless
+// kSkipTransparency draws them opaque.
 float ambientOcclusion(float3 p, float3 n, uint self) {
+    bool seeThrough = (g_pass.skip & kSkipTransparency) == 0;
     bool baked = g_frame.sunVisibilityIndex != kInvalidIndex && (g_pass.skip & kSkipBakedAo) == 0;
     float occlusion = 0.0;
     // g_pass.aoSteps samples spread over the same 0.18 m, weighted so that any count darkens about as much as 3 do.
@@ -590,7 +592,9 @@ float ambientOcclusion(float3 p, float3 n, uint self) {
     for (uint i = 1; i <= steps; ++i) {
         float h = 0.06 * spacing * float(i);  // four times the reach of the first version: stands in for the rays not traced
         float3 q = p + n * h;
-        float d = objectsDistance(q, baked ? kSourceShadows : kSourceAllShadows, kAoBakeAbove, self);
+        uint unused, unusedTint;
+        float d = objectsDistance(q, baked ? kSourceShadows : kSourceAllShadows, emptyRayList(), unused, unusedTint, kAoBakeAbove, self,
+                                  seeThrough);
         if (baked) d = min(d, bakedAoDistance(q));
         occlusion += (h - d) * w;
         w *= decay;
@@ -608,12 +612,16 @@ float3 sky(float3 direction, float lod = 0.0) {
     return texture.SampleLevel(samplerState, uv, lod).rgb;
 }
 
-// Mirror reflection of the sky for a surface of the given roughness: rougher picks a blurrier mip.
+// Mirror reflection of the sky for a surface of the given roughness: the mip whose texels are as wide as the
+// reflection's GGX lobe. The lobe is about 2.6 alpha radians wide at half its height (alpha = roughness squared), so
+// its width goes with the square of the roughness: up to about 0.05 it is sharper than the sky's texels.
 float3 skyReflection(float3 direction, float roughness) {
     Texture2D<float4> texture = ResourceDescriptorHeap[g_frame.skyIndex];
     uint width, height, levels;
     texture.GetDimensions(0, width, height, levels);
-    return sky(direction, roughness * float(levels - 3));
+    float lobe = 2.6 * roughness * roughness;
+    float texel = 6.2831853 / float(width);  // radians per texel of the top mip, around the horizon
+    return sky(direction, min(log2(max(lobe / texel, 1.0)), float(levels - 3)));
 }
 
 // Diffuse light from the whole sky onto a surface facing n (SkyIrradiance in src/core/SkyMap.h).
@@ -914,6 +922,12 @@ Surface materialSurface(uint id, float3 localMeters, float3 localNormal, float f
     s.emissive = m.emissive;
     s.transmission = m.transmission;
     s.absorption = m.absorption;
+    // Drawn opaque (kSkipTransparency), a transparent material is a surface of its base color: what it lets through is
+    // scattered back instead.
+    if ((g_pass.skip & kSkipTransparency) != 0) {
+        s.baseColor += s.transmission;
+        s.transmission = 0;
+    }
     if (m.baseColorTexture != kInvalidIndex)
         s.baseColor *= sampleTexture(m.baseColorTexture, localMeters, localNormal, m.textureScale, footprint, uv);
     if (m.ormTexture != kInvalidIndex) {
@@ -1347,7 +1361,8 @@ void csBakeSunVisibility(uint3 id : SV_DispatchThreadID) {
     // The distance at the voxel's center, for ambient occlusion and where moving out starts; then, while the voxel is in
     // the band and within a voxel of the static Objects, up to 32 moves out along their tetrahedral gradient. Every
     // distance through one call, a tap per pass of the loop (tap 0 the distance at origin, 1 to 4 the gradient's
-    // corners around it), as each call compiles the scene's distance code again.
+    // corners around it), as each call compiles the scene's distance code again. The transparent Objects are left out:
+    // a voxel inside one is in the open, as live shadow rays see it, and their shadows come through the tint channel.
     float3 origin = p;
     float aoDistance = 0.0;
     float d = 0.0;
@@ -1357,7 +1372,9 @@ void csBakeSunVisibility(uint3 id : SV_DispatchThreadID) {
     [loop]
     while (true) {
         float3 k = tap == 0 ? float3(0.0) : tetrahedronCorner(tap - 1);
-        float h = objectsDistance(origin + k * (0.25 * voxelSize), kSourceStatic);
+        uint unused, unusedTint;
+        float h = objectsDistance(origin + k * (0.25 * voxelSize), kSourceStatic, emptyRayList(), unused, unusedTint, kSdfFar, kInvalidIndex,
+                                  true);
         if (tap == 0) {
             d = h;
             if (moves == 0) aoDistance = h;

@@ -11,7 +11,9 @@
 //
 // A scene with transparent static Objects (Scene::ShadowTint) bakes a tint channel as well, four bytes a voxel: the
 // color of the sun's light that the transparent Objects let through, and in the fourth byte the share of the point
-// light channel's light. The sun and point light channels then hold the opaque Objects' shadows alone.
+// light channel's light. The sun and point light channels then hold the opaque Objects' shadows alone. The AO
+// distance is the opaque Objects' in any case, and a voxel inside a transparent Object is in the open: an Object in a
+// glass case is lit through the glass.
 
 #include "common/Shared.h"
 #include "core/Scene.h"
@@ -20,7 +22,7 @@
 #include <vector>
 
 // Bump when the bake changes: older cache files are then baked again.
-static constexpr uint32_t kSunVisibilityVersion = 6;
+static constexpr uint32_t kSunVisibilityVersion = 7;
 static constexpr float kSunVisibilityVoxelSize = 0.05f;
 // Bytes per voxel: sun visibility, then AO distance (kAoBakeBelow and kAoBakeAbove in Shared.h).
 static constexpr uint32_t kSunVisibilityChannels = 2;

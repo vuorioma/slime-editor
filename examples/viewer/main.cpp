@@ -135,7 +135,9 @@ int main(int argc, char** argv) {
     scene.AddCamera({0, entry.look + entry.distance * std::sin(pitch), entry.distance * std::cos(pitch)}, {0, entry.look, 0});
 
     int next = shown;
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
     auto update = [&](Frame& frame) {
+        player.Update(frame);
         // An animated object (the slime) moves with a time Param.
         ShapeParams& params = frame.scene.objects[shownObject].params;
         if (auto time = params.find("time"); time != params.end()) time->second = frame.time;

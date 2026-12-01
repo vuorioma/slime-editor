@@ -35,6 +35,9 @@ public:
     // Fills the environment and scene fields of the frame constants.
     void FillFrameConstants(FrameConstants& constants) const;
 
+    // The scene's fog (Environment::fogDensity), which the stats window changes while the scene runs.
+    float& FogDensity() { return m_environment.fogDensity; }
+
     // Moves a dynamic Object of the scene to world, for the frame WriteMovedObjects records. Only dynamic Objects
     // move. Its motion vectors come from where it was last frame, unless it was hidden or not yet placed: then it
     // appears where it is, without motion.
@@ -102,6 +105,8 @@ public:
     // Puts the baked sun visibility to use, and caches it on a thread of its own.
     void FinishBake();
 
+    // Joins the cache writer and gives every descriptor back to the heap, for the scene loaded next. The GPU must be
+    // done with the scene.
     ~SceneGpu();
 
     uint32_t ObjectCount() const { return m_drawnObjectCount; }  // the Objects drawn
@@ -157,6 +162,7 @@ private:
     ComPtr<ID3D12Resource> m_materials;
     ComPtr<ID3D12Resource> m_lights;
     std::vector<ComPtr<ID3D12Resource>> m_textures;
+    std::vector<uint32_t> m_textureSrvs;  // per texture, the sky's among them
 
     uint32_t m_objectsSrv = 0;
     uint32_t m_previousObjectsSrv = 0;

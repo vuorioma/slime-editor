@@ -1,7 +1,7 @@
 #pragma once
 
 // The object library: ready-made Objects, each built by a function in content/objects/<name>/<name>.cpp from its
-// shape (<name>.slang beside it) and its materials, which the function adds to the scene. Textures are in the
+// shape (shapes/<name>.slang beside it) and its materials, which the function adds to the scene. Textures are in the
 // object's textures/ folder. Build an Object once and place it many times with At; a builder called again adds its
 // materials again. Each is built around its own origin, as its comment says.
 //
@@ -16,8 +16,8 @@
 
 namespace Objects {
 
-// The shape in content/objects/<name>/<name>.slang, for the builders.
-inline Shape LoadShape(const std::string& name) { return Shape::Load(ContentPath("content/objects/" + name + "/" + name + ".slang")); }
+// The shape in content/objects/<name>/shapes/<name>.slang, for the builders.
+inline Shape LoadShape(const std::string& name) { return Shape::Load(ContentPath("content/objects/" + name + "/shapes/" + name + ".slang")); }
 
 // How bright the bulbs of the lamps glow: warm by default.
 constexpr float3 kWarmBulb = {4.0f, 3.4f, 2.4f};

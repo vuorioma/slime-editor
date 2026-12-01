@@ -130,6 +130,13 @@ void ShaderCompiler::AddSourceModule(const std::string& moduleName, const std::s
     m_inputsHash = InputsHash(m_sourceModules);
 }
 
+void ShaderCompiler::ClearSourceModules() {
+    // A session keeps the modules loaded into it, so a new one starts without them.
+    m_sourceModules.clear();
+    m_main = CreateSession(m_sourceModules);
+    m_inputsHash = InputsHash(m_sourceModules);
+}
+
 ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::string& moduleName, const std::string& type) {
     Slang::ComPtr<slang::IBlob> diagnostics;
     // A module of the shader directory is named as it is imported (sdf.primitives) and found by its path (sdf/primitives).

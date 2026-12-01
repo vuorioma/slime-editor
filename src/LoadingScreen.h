@@ -16,11 +16,9 @@ class LoadingScreen {
 public:
     // Loads the splash image (any format WIC reads) into a texture with an SRV in heap; without it,
     // the screen shows only the step. Adds the step's font (a TTF) to ImGui's atlas; without it, the
-    // step uses ImGui's default font.
+    // step uses ImGui's default font. The splash stays for the whole run, as every scene loaded shows it.
     void Init(ID3D12Device* device, Uploader& uploader, DescriptorHeap& heap, const std::string& splashPath,
               const std::string& stepFontPath);
-    // Frees the splash texture. The GPU must be done with it.
-    void Release();
 
     // step is what loading is doing, such as "Compiling shaders... (1/2)". Call between
     // Gui::NewFrame and Gui::Render.

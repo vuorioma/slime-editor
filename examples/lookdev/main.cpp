@@ -676,7 +676,9 @@ int main(int argc, char** argv) {
 
     bool orbiting = false;
     float orbitAngle = 0;
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
     auto update = [&](Frame& frame) {
+        player.Update(frame);
         for (uint32_t i = 0; i < std::size(views); ++i)
             if (frame.KeyPressed(kDigit1 + i)) {
                 frame.camera = views[i];

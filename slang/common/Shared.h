@@ -40,7 +40,10 @@ struct FrameConstants {
     float4x4 view;
     float4x4 projection;
     float4x4 viewProjection;
-    float4x4 inverseViewProjection;
+    // From a point on the screen (NDC) to where it is relative to the camera: the inverse of the projection, jitter
+    // included, times the view's rotation alone. Rays are made from it without the camera's position, which far from
+    // the origin would cost them their precision, and shake the image as the jitter changes.
+    float4x4 inverseCameraProjection;
     float3 cameraPosition;
     float time;
     float2 renderSize;
@@ -368,8 +371,8 @@ struct PresentConstants {
     // The look. float3s start on 16-byte boundaries, as in the constant buffer's packing, so the padding
     // keeps the C++ and HLSL layouts the same.
     uint tonemap;             // kTonemapAces or kTonemapHable
-    float fogDensity;         // per meter, exponential, on hit pixels only
-    float3 fogColor;          // linear HDR, before exposure
+    float hazeDensity;        // per meter, exponential, on hit pixels only
+    float3 hazeColor;         // linear HDR, before exposure
     float saturation;         // 1 is unchanged
     float contrast;           // 1 is unchanged, around mid grey
     float sharpen;            // 0 is off; unsharp mask on the tonemapped image

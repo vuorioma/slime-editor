@@ -42,9 +42,11 @@ public:
 
     // RunApp calls these: Init opens the default device, Start begins the scene's Objects' own sounds, Update places
     // the listener at the camera and every sound where its Object is now (world: the Objects' world transforms).
+    // StopSounds stops every sound but the music, before another scene starts.
     void Init();
     void Start(const Scene& scene, const Camera& camera);
     void Update(const Camera& camera, const std::vector<Transform>& world);
+    void StopSounds();
     void Shutdown();
 
 private:

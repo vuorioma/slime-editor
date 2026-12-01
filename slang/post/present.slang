@@ -68,11 +68,12 @@ float3 litDisplay(int2 p) {
         hdr = color.Load(int3(clamp(renderPixel, int2(0, 0), int2(width, height) - 1), 0)).rgb;
     }
 
-    // Fog on hit pixels only: the sky has no distance, so it keeps its color.
+    // Haze on hit pixels only: the sky has no distance, so it keeps its color. A look, not the scene's fog
+    // (Environment::fogDensity), which the march shades.
     Texture2D<float> distance = ResourceDescriptorHeap[g_pass.distanceIndex];
     distance.GetDimensions(width, height);
     float t = distance.Load(int3(clamp(renderPixel, int2(0, 0), int2(width, height) - 1), 0));
-    if (g_pass.fogDensity > 0.0 && !isinf(t)) hdr = lerp(hdr, g_pass.fogColor, 1.0 - exp(-g_pass.fogDensity * t));
+    if (g_pass.hazeDensity > 0.0 && !isinf(t)) hdr = lerp(hdr, g_pass.hazeColor, 1.0 - exp(-g_pass.hazeDensity * t));
 
     hdr *= g_pass.exposure;
     float3 display = g_pass.tonemap == kTonemapHable ? tonemapHable(hdr) : tonemapAces(hdr);

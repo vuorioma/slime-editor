@@ -70,7 +70,9 @@ int main(int argc, char** argv) {
 
     // The game loop owns the clock: it advances each rig's time, and the engine samples the clip there.
     float duration = asset.clips[0].duration;
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
     auto update = [&](Frame& frame) {
+        player.Update(frame);
         Rig& a = *frame.scene.objects[first].rig;
         Rig& b = *frame.scene.objects[second].rig;
         a.time = std::fmod(a.time + frame.dt, duration);

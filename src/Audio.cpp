@@ -411,6 +411,15 @@ void Audio::Update(const Camera& camera, const std::vector<Transform>& world) {
     CHECK_HR(impl.xaudio->CommitChanges(kFrameChanges));
 }
 
+void Audio::StopSounds() {
+    if (!m_impl) return;
+    Impl& impl = *m_impl;
+    for (Impl::Voice& voice : impl.playing) voice.voice->DestroyVoice();
+    impl.playing.clear();
+    impl.oneShots = 0;
+    impl.world.clear();
+}
+
 void Audio::Play(const Sound& sound, uint32_t object) {
     if (!m_impl || object >= m_impl->world.size() || m_impl->oneShots >= kMaxOneShots) return;
     float3 position = m_impl->world[object].Apply(sound.offset);

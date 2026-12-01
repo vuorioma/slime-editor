@@ -38,7 +38,8 @@ public:
     std::optional<float> Raycast(float3 origin, float3 direction, float maxDistance, std::optional<uint32_t> ignoredBody = {}) const;
 
     // Adds an upright capsule (along Y) centered at position. It falls under gravity and stops on the collision
-    // floors. It moves only by translation, so it never tips or spins. Returns its handle.
+    // floors. It moves only by translation, so it never tips or spins. It is frictionless and undamped: its controller
+    // brakes it, and it slides along surfaces too steep to stand on without losing speed. Returns its handle.
     uint32_t AddUprightCapsule(float3 position, float radius, float halfHeight);
     float3 Position(uint32_t body) const;  // a capsule's center
     float3 Velocity(uint32_t body) const;

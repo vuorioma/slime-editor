@@ -1,7 +1,7 @@
 # Glossary
 
 **Scene** (`src/core/Scene.h`): the Objects, materials, lights and cameras a program hands to `RunApp`, with its
-sky and fog (`Environment`).
+sky, ambient light and fog (`Environment`).
 
 **Object**: a shape placed in the world: its transform (under an optional parent Object), values for the shape's
 Params, and a material ID per material slot of the shape. Copies made with `At` share the shape. An Object may also

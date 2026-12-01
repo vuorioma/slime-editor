@@ -79,5 +79,6 @@ int main(int argc, char** argv) {
     }
     for (Camera& camera : scene.cameras) camera.position = camera.position * 4.0f;
 
-    return RunApp(argc, argv, scene, {.title = "Gallery"});
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
+    return RunApp(argc, argv, scene, {.title = "Gallery"}, [&](Frame& frame) { player.Update(frame); });
 }

@@ -123,7 +123,9 @@ int main(int argc, char** argv) {
 
     scene.AddCamera({0, 2.5f, 9}, {0, -1.5f, 0});
 
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
     return RunApp(argc, argv, scene, {.title = "Kinematic"}, [&](Frame& frame) {
+        player.Update(frame);
         // Moved by update, a kinematic Object's body is put there, at rest.
         if (frame.KeyPressed(ScanCode::R))
             for (size_t i = 0; i < ballObjects.size(); ++i) frame.scene.objects[ballObjects[i]].local.position = DropPosition(i);

@@ -13,6 +13,7 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <memory>
 #include <optional>
 
 namespace {
@@ -66,6 +67,20 @@ void DrawColliders(const Scene& scene, const std::vector<Transform>& transforms,
                     };
                     for (int k = 0; k < kSegments; ++k) edge(around(k), around(k + 1), color);
                 }
+                continue;
+            }
+            if (collider.capsule) {
+                // The circles where the cylinder meets the two half balls, and four lines between them.
+                constexpr int kSegments = 24;
+                float radius = collider.Radius(), cylinder = collider.size.y * 0.5f - radius;
+                auto point = [&](float3 local) { return toWorld(collider.center + Rotate(collider.rotation, local)); };
+                for (float y : {-cylinder, cylinder})
+                    for (int k = 0; k < kSegments; ++k) {
+                        float a = 2 * kPi * k / kSegments, b = 2 * kPi * (k + 1) / kSegments;
+                        edge(point({radius * std::cos(a), y, radius * std::sin(a)}), point({radius * std::cos(b), y, radius * std::sin(b)}), color);
+                    }
+                for (float3 side : {float3{radius, 0, 0}, float3{-radius, 0, 0}, float3{0, 0, radius}, float3{0, 0, -radius}})
+                    edge(point(side + float3{0, -cylinder, 0}), point(side + float3{0, cylinder, 0}), color);
                 continue;
             }
             // Corner c is on the +X side for bit 1, +Y for bit 2, +Z for bit 4; placed as the physics body is.
@@ -147,6 +162,23 @@ uint32_t Frame::Spawn(Object object) {
     scene.objects[index] = std::move(object);
     spawns->changes.push_back({index, true});
     return index;
+}
+
+void Frame::SwitchScene(uint32_t index) {
+    if (index >= sceneCount) throw std::out_of_range(std::format("scene {} of {}", index, sceneCount));
+    nextScene = (int32_t)index;
+}
+
+uint32_t Frame::AddCharacter(const Collider& capsule, float3 position) {
+    if (!capsule.capsule) throw std::invalid_argument("a character's collider is a capsule");
+    return physics->AddUprightCapsule(position, capsule.Radius(), capsule.size.y * 0.5f - capsule.Radius());
+}
+float3 Frame::BodyPosition(uint32_t body) const { return physics->Position(body); }
+float3 Frame::BodyVelocity(uint32_t body) const { return physics->Velocity(body); }
+void Frame::SetBodyVelocity(uint32_t body, float3 velocity) { physics->SetVelocity(body, velocity); }
+void Frame::TeleportBody(uint32_t body, float3 position) { physics->Teleport(body, position); }
+std::optional<float> Frame::Raycast(float3 origin, float3 direction, float maxDistance, std::optional<uint32_t> ignoredBody) const {
+    return physics->Raycast(origin, direction, maxDistance, ignoredBody);
 }
 
 void Frame::Despawn(uint32_t object) {
@@ -328,204 +360,68 @@ void WaitUntil(HANDLE timer, LONGLONG until, LONGLONG frequency) {
 // Starts at the scene's first camera, if it has one.
 Camera SceneCamera(const Scene& scene) { return scene.cameras.empty() ? Camera{} : scene.cameras[0]; }
 
-// --- The player -----------------------------------------------------------------------------
-
-// The body is an upright capsule 1.8 m tall, and the eyes sit 1.6 m above the floor.
-constexpr float kCapsuleRadius = 0.3f;
-constexpr float kCapsuleHalfHeight = 0.6f;
-constexpr float kEyeOffset = 1.6f - (kCapsuleHalfHeight + kCapsuleRadius);  // above the body's center
-// A floor this far below the center, the capsule's bottom plus a little, is underfoot.
-constexpr float kFloorReach = kCapsuleHalfHeight + kCapsuleRadius + 0.05f;
-constexpr float kRespawnHeight = -20.0f;  // falling below this puts the player back at the start
-constexpr float kMouseSensitivity = 0.002f;  // radians per mouse count
-constexpr float kMaxPitch = 1.5f;
-
-// Source movement, with the values of Player.cs.
-constexpr float kSourceJumpSpeed = 6.0f;
-constexpr float kSourceWalkSpeed = 7.0f;
-constexpr float kSourceSprintSpeed = 8.5f;
-constexpr float kSourceGroundAccel = 14.0f;
-constexpr float kSourceGroundDecel = 10.0f;
-constexpr float kSourceGroundFriction = 6.0f;
-constexpr float kSourceAirCap = 0.85f;
-constexpr float kSourceAirAccel = 800.0f;
-constexpr float kSourceAirMoveSpeed = 2222500.0f;
-
-// Third person walking, with the values of Player.cs.
-constexpr float kWalkSpeed = 5.0f;
-constexpr float kWalkAccel = 50.0f;
-constexpr float kWalkDecel = 60.0f;
-constexpr float kAirControl = 0.3f;
-constexpr float kWalkJumpSpeed = 4.5f;
-constexpr float kThirdPersonDistance = 3.5f;
-constexpr float kAvatarTurnRate = 12.0f;  // the avatar turns toward its walking direction at this rate
-
-enum class PlayerMode { Source, ThirdPerson, FreeFly };
-
-const char* ModeName(PlayerMode mode) {
-    switch (mode) {
-        case PlayerMode::Source: return "Source";
-        case PlayerMode::ThirdPerson: return "Third person";
-        case PlayerMode::FreeFly: return "Free fly";
-    }
-    return "";
+// The shape files of a scene and the files they import.
+std::vector<std::string> WatchedPaths(const Scene& scene) {
+    std::vector<std::string> paths;
+    for (const ShapeModule& module : scene.ShapeModules()) paths.push_back(module.path);
+    return paths;
 }
 
-bool Pressed(const InputState& input, const InputState& previous, uint32_t scanCode) {
-    return input.keyDown[scanCode] && !previous.keyDown[scanCode];
-}
-
-// +1 while the positive key is held, -1 for the negative one, 0 for neither or both.
-float Axis(const InputState& input, uint32_t positive, uint32_t negative) {
-    return (input.keyDown[positive] ? 1.0f : 0.0f) - (input.keyDown[negative] ? 1.0f : 0.0f);
-}
-
-// The ground plane part of a vector: x and z.
-float Dot2(float3 a, float3 b) { return a.x * b.x + a.z * b.z; }
-float Length2(float3 v) { return std::sqrt(Dot2(v, v)); }
-
-// Moves the ground part of from toward to by at most step, without passing it.
-float3 MoveToward(float3 from, float3 to, float step) {
-    float3 delta = {to.x - from.x, 0, to.z - from.z};
-    float distance = Length2(delta);
-    if (distance <= step) return {to.x, 0, to.z};
-    return {from.x + delta.x / distance * step, 0, from.z + delta.z / distance * step};
-}
-
-// Turns from one yaw toward another the short way, by the fraction t.
-float LerpAngle(float from, float to, float t) { return from + std::remainder(to - from, 2 * kPi) * t; }
-
-// The player: a capsule body that the scene's floors hold up. F1 is Source movement, first person and the default;
-// F2 is third person, walking with the capsule drawn as an avatar; F3 is free fly, where the camera flies on its own
-// and the body stays where it was. Source movement and the third person walk are ported from Player.cs.
-class Player {
-public:
-    // avatarObject is the dynamic Object of the scene that draws the body in third person.
-    Player(uint32_t avatarObject, PhysicsWorld& physics, const Camera& camera, PlayerMode mode)
-        : m_avatarObject(avatarObject), m_physics(physics),
-          m_spawn(camera.position - float3{0, kEyeOffset, 0}),
-          m_body(physics.AddUprightCapsule(m_spawn, kCapsuleRadius, kCapsuleHalfHeight)), m_mode(mode), m_bodyYaw(camera.yaw) {}
-
-    PlayerMode Mode() const { return m_mode; }
-
-    // The mode keys, the look and the body's velocity for this frame. The physics step follows in RunApp.
-    void Control(Camera& camera, const InputState& input, const InputState& previous, float dt) {
-        if (Pressed(input, previous, ScanCode::F1)) SetMode(PlayerMode::Source, camera);
-        if (Pressed(input, previous, ScanCode::F2)) SetMode(PlayerMode::ThirdPerson, camera);
-        if (Pressed(input, previous, ScanCode::F3)) SetMode(PlayerMode::FreeFly, camera);
-        if (m_mode == PlayerMode::FreeFly) return;
-
-        // The mouse always looks around here, as the mouse is captured in Player.cs.
-        camera.yaw -= input.mouseDelta.x * kMouseSensitivity;
-        camera.pitch = std::clamp(camera.pitch - input.mouseDelta.y * kMouseSensitivity, -kMaxPitch, kMaxPitch);
-        if (m_physics.Position(m_body).y < kRespawnHeight) m_physics.Teleport(m_body, m_spawn);
-
-        // Walk along the flat directions the camera faces, so looking up does not make the player fly.
-        float3 forward = {-std::sin(camera.yaw), 0, -std::cos(camera.yaw)};
-        float3 right = {std::cos(camera.yaw), 0, -std::sin(camera.yaw)};
-        float3 wish = forward * Axis(input, ScanCode::W, ScanCode::S) + right * Axis(input, ScanCode::D, ScanCode::A);
-        wish.y = 0;
-        if (Length2(wish) > 0) wish = wish * (1.0f / Length2(wish));
-
-        bool onFloor = IsOnFloor();
-        bool jump = input.keyDown[ScanCode::Space];
-        float3 velocity = m_physics.Velocity(m_body);
-        if (m_mode == PlayerMode::Source) {
-            SourceMove(velocity, wish, onFloor, jump, input.keyDown[ScanCode::LeftShift], dt);
-        } else {
-            WalkMove(velocity, wish, onFloor, jump, dt);
-            if (Length2(velocity) > 0.5f) m_bodyYaw = LerpAngle(m_bodyYaw, std::atan2(-velocity.x, -velocity.z), 1 - std::exp(-kAvatarTurnRate * dt));
-        }
-        m_physics.SetVelocity(m_body, velocity);
+// A scene as RunApp runs it: the program's scene with the spawn slots, its bodies, and what the frame loop keeps of it
+// from one frame to the next. Each scene loaded has its own.
+struct RunningScene {
+    // The Objects that update spawns go after the scene's, far below it while their slots are empty.
+    explicit RunningScene(const Scene& scene) : world(scene) {
+        spawns.placeholder.name = "Spawn slot";
+        spawns.placeholder.dynamic = true;
+        spawns.placeholder.local.position = {0, -1e5f, 0};
+        spawns.first = (uint32_t)world.objects.size();
     }
 
-    // Places the camera and the avatar, after the physics step.
-    void Follow(Camera& camera, Renderer& renderer) {
-        float3 body = m_physics.Position(m_body);
-        float3 eyes = body + float3{0, kEyeOffset, 0};
-        Transform avatar;
-        if (m_mode == PlayerMode::ThirdPerson) {
-            // Behind the eyes, pulled in to just short of anything solid in between.
-            float3 back = -camera.Forward();
-            std::optional<float> hit = m_physics.Raycast(eyes, back, kThirdPersonDistance, m_body);
-            camera.position = eyes + back * (hit ? std::max(*hit - 0.2f, 0.0f) : kThirdPersonDistance);
-            avatar = Transform{body, AxisAngle({0, 1, 0}, m_bodyYaw), 1.0f};
-            renderer.PlaceObject(m_avatarObject, avatar);
-        } else {
-            if (m_mode == PlayerMode::Source) camera.position = eyes;
-            renderer.HideObject(m_avatarObject);
+    // Once the renderer has loaded world: the bodies, the Objects placed every frame, and the shape files watched
+    // unless watch is off.
+    void Start(const Renderer& renderer, bool watch) {
+        spawns.layouts = &renderer.ShapeLayouts();
+        physics = std::make_unique<PhysicsWorld>(world);
+        for (uint32_t i = 0; i < world.objects.size(); ++i) {
+            const Object& object = world.objects[i];
+            if (!object.shape || !object.visible || !object.dynamic) continue;
+            (object.rig ? rigged : moving).push_back(i);
+        }
+        if (watch) watcher.Watch(WatchedPaths(world));
+        shapesScene = world;
+        appliedParams.resize(world.objects.size());
+        appliedColliders.resize(world.objects.size());
+        for (uint32_t i = 0; i < world.objects.size(); ++i) {
+            if (world.objects[i].shape) appliedParams[i] = world.objects[i].params;
+            appliedColliders[i] = world.objects[i].colliders;
         }
     }
 
-private:
-    void SetMode(PlayerMode mode, const Camera& camera) {
-        if (mode != PlayerMode::FreeFly && m_mode == PlayerMode::FreeFly) {
-            // Back to the body: it starts where the camera is, and the camera keeps its look.
-            m_physics.Teleport(m_body, camera.position - float3{0, kEyeOffset, 0});
-            m_bodyYaw = camera.yaw;
-        }
-        m_mode = mode;
-    }
+    Scene world;
+    SpawnSlots spawns;
+    std::unique_ptr<PhysicsWorld> physics;
+    bool started = true;  // until the first frame's update has run
+    std::vector<uint32_t> rigged;  // the Objects posed every frame
+    std::vector<uint32_t> moving;  // and the other dynamic ones, placed every frame where update left them
 
-    bool IsOnFloor() const { return m_physics.Raycast(m_physics.Position(m_body), {0, -1, 0}, kFloorReach, m_body).has_value(); }
-
-    // Source movement: friction and acceleration on the floor, strafing in the air. Holding Space hops again on every
-    // landing, and sprinting is faster on the ground.
-    static void SourceMove(float3& velocity, float3 wish, bool onFloor, bool jump, bool sprint, float dt) {
-        if (!onFloor) {
-            SourceAir(velocity, wish, dt);
-            return;
-        }
-        if (jump) velocity.y = kSourceJumpSpeed;
-        SourceGround(velocity, wish, sprint ? kSourceSprintSpeed : kSourceWalkSpeed, dt);
-    }
-
-    static void SourceGround(float3& velocity, float3 wish, float speed, float dt) {
-        float addSpeed = speed - Dot2(velocity, wish);
-        if (addSpeed > 0) {
-            float accel = std::min(kSourceGroundAccel * dt * speed, addSpeed);
-            velocity.x += accel * wish.x;
-            velocity.z += accel * wish.z;
-        }
-        float length = Length2(velocity);
-        float drop = std::max(length, kSourceGroundDecel) * kSourceGroundFriction * dt;
-        float scale = length > 0 ? std::max(length - drop, 0.0f) / length : 0.0f;
-        velocity.x *= scale;
-        velocity.z *= scale;
-    }
-
-    // The speed along the wish direction is capped, not the total, so turning while strafing keeps adding speed.
-    static void SourceAir(float3& velocity, float3 wish, float dt) {
-        float wishSpeed = std::min(kSourceAirMoveSpeed * Length2(wish), kSourceAirCap);
-        float addSpeed = wishSpeed - Dot2(velocity, wish);
-        if (addSpeed > 0) {
-            float accel = std::min(kSourceAirAccel * kSourceAirMoveSpeed * dt, addSpeed);
-            velocity.x += accel * wish.x;
-            velocity.z += accel * wish.z;
-        }
-    }
-
-    static void WalkMove(float3& velocity, float3 wish, bool onFloor, bool jump, float dt) {
-        if (onFloor && jump) velocity.y = kWalkJumpSpeed;
-        float3 target = wish * kWalkSpeed;
-        bool speedingUp = Length2(wish) > 0 && Dot2(velocity, target) >= 0;
-        float rate = (speedingUp ? kWalkAccel : kWalkDecel) * (onFloor ? 1.0f : kAirControl);
-        float3 ground = MoveToward(velocity, target, rate * dt);
-        velocity.x = ground.x;
-        velocity.z = ground.z;
-    }
-
-    uint32_t m_avatarObject;
-    PhysicsWorld& m_physics;
-    float3 m_spawn;
-    uint32_t m_body;
-    PlayerMode m_mode;
-    float m_bodyYaw;
+    // The shape files, and the files they import, are watched while the program runs, unless it is a release run.
+    // When one changes they are read again into shapesScene, the scene with the latest files asked for, and compile
+    // in the background while the frames draw the shapes from before.
+    FileWatcher watcher;
+    Scene shapesScene;
+    float nextFileCheck = 0.0f;
+    float reloadStart = 0.0f;
+    std::string reloadError;
+    // Per Object, the values of its shape's Params that the renderer has, and the colliders its body is made of.
+    std::vector<ShapeParams> appliedParams;
+    std::vector<std::vector<Collider>> appliedColliders;
 };
 
 }  // namespace
 
-int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSettings, const UpdateFunction& update) {
+int RunApp(int argc, char** argv, const std::vector<Scene>& scenes, const AppSettings& appSettings, const UpdateFunction& update) {
+    if (scenes.empty()) Fatal("RunApp was given no scene");
     bool debugLayer = false;
 #ifdef _DEBUG
     debugLayer = true;
@@ -555,6 +451,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     bool cameraOverride = false;
     bool precompile = false;
     bool mute = false;
+    uint32_t reloadEvery = 0;  // --reload-every n: frames between loads of the scene, 0 for none
     // A release run, the default in a package, has no tools: no shape file watching, no stats window and no debug
     // views. --dev turns them on in a package, --release off in the build.
     bool release = Packaged();
@@ -573,6 +470,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         else if (strcmp(argv[i], "--capture") == 0 && i + 1 < argc) captureDir = argv[++i];
         else if (strcmp(argv[i], "--capture-frames") == 0 && i + 1 < argc) framesDir = argv[++i];
         else if (strcmp(argv[i], "--jitter") == 0) jitter = true;
+        else if (strcmp(argv[i], "--reload-every") == 0 && i + 1 < argc) reloadEvery = (uint32_t)atoi(argv[++i]);
         else if (strcmp(argv[i], "--upscaler") == 0 && i + 1 < argc) {
             // A comma-separated list of off, dlss and fsr.
             upscalers.clear();
@@ -601,6 +499,13 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     // A dev run compiles the march shaders in a fraction of the time with tetrahedral normals; a release run has the
     // analytic gradient's cleaner ones.
     renderer.settings.normals = normals >= 0 ? (uint32_t)normals : release ? kNormalsAnalytic : kNormalsTetrahedral;
+    renderer.settings.maxSteps = appSettings.maxSteps;
+    renderer.settings.maxDistance = appSettings.maxDistance;
+    renderer.settings.exposure = appSettings.exposure;
+    renderer.settings.hazeDensity = appSettings.haze;
+    renderer.settings.hazeColor[0] = appSettings.hazeColor.x;
+    renderer.settings.hazeColor[1] = appSettings.hazeColor.y;
+    renderer.settings.hazeColor[2] = appSettings.hazeColor.z;
     renderer.Init(hwnd, window.width, window.height, debugLayer);
     renderer.vsync = vsync;
     // A scripted run draws as fast as it can.
@@ -641,87 +546,49 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         }
         renderer.RenderLoadingScreen(step);
     };
-    // The scene plus the player's avatar: a dynamic capsule, placed every frame.
-    Scene world = scene;
-    uint32_t avatarMaterial = world.AddMaterial({.name = "Avatar", .baseColor = {0.9f, 0.45f, 0.15f}, .roughness = 0.5f});
-    Object avatar("Avatar", Primitives::Capsule(kCapsuleRadius, 2 * (kCapsuleHalfHeight + kCapsuleRadius)), {avatarMaterial});
-    avatar.dynamic = true;
-    uint32_t avatarObject = world.Add(avatar);
-    // The Objects that update spawns go after it, far below the scene while their slots are empty.
-    SpawnSlots spawns;
-    spawns.placeholder.name = "Spawn slot";
-    spawns.placeholder.dynamic = true;
-    spawns.placeholder.local.position = {0, -1e5f, 0};
-    spawns.first = (uint32_t)world.objects.size();
-
     // Sound, but not for a precompile. The music starts now, so it plays through the loading screen.
     Audio audio;
     if (!precompile && !mute) audio.Init();
     if (!appSettings.music.empty()) audio.PlayMusic(appSettings.music, appSettings.musicVolume);
 
+    uint32_t sceneIndex = 0;
+    auto running = std::make_unique<RunningScene>(scenes[0]);
     showStep("Loading...");
-    renderer.LoadScene(world, showStep, precompile);
-    spawns.layouts = &renderer.ShapeLayouts();
+    renderer.LoadScene(running->world, showStep, precompile);
     if (precompile) {
-        // The sun and point light visibility, when none is cached, bakes over frames as on a first run, and is
-        // cached once the last one is done (by the time the renderer is destroyed).
+        // Every scene in turn. Its sun and point light visibility, when none is cached, bakes over frames as on a
+        // first run, and is cached once the last one is done (by the time the next scene, or the renderer, replaces it).
         renderer.vsync = false;
-        Camera camera = SceneCamera(world);
-        while (renderer.BakePending()) {
-            renderer.BeginFrame();
-            renderer.Render({.camera = &camera});
+        for (size_t i = 0; i < scenes.size(); ++i) {
+            if (i > 0) {
+                running = std::make_unique<RunningScene>(scenes[i]);
+                renderer.LoadScene(running->world, showStep, precompile);
+            }
+            Camera camera = SceneCamera(running->world);
+            while (renderer.BakePending()) {
+                renderer.BeginFrame();
+                renderer.Render({.camera = &camera});
+            }
         }
         renderer.Shutdown();
         return 0;
     }
 
     // Start at the scene's camera, or where --camera x,y,z,yaw,pitch (degrees) says.
-    Camera camera = SceneCamera(world);
+    Camera camera = SceneCamera(running->world);
     if (cameraOverride) {
         camera.position = {cameraArgs[0], cameraArgs[1], cameraArgs[2]};
         camera.yaw = Radians(cameraArgs[3]);
         camera.pitch = Radians(cameraArgs[4]);
     }
-    // The player starts where the camera does, standing on the scene's floors.
-    PhysicsWorld physics(world);
-    // A scripted run flies, so its camera stays where it was put.
-    Player player(avatarObject, physics, camera, frameLimit ? PlayerMode::FreeFly : PlayerMode::Source);
-    FreeFlyController controller;
-    audio.Start(world, camera);
+    running->Start(renderer, !release);
+    audio.Start(running->world, camera);
     InputState previousInput;
-    std::vector<uint32_t> rigged;  // the Objects posed every frame
-    std::vector<uint32_t> moving;  // and the other dynamic ones, placed every frame where update left them
-    for (uint32_t i = 0; i < world.objects.size(); ++i) {
-        const Object& object = world.objects[i];
-        if (!object.shape || !object.visible || !object.dynamic || i == avatarObject) continue;
-        (object.rig ? rigged : moving).push_back(i);
-    }
     uint32_t frameCount = 0;
     uint32_t scriptedFrame = 0;  // frames drawn by a scripted run (--frames), across its settings
+    uint32_t framesSinceLoad = 0;  // for --reload-every
     // When a scripted setting's second frame began: its first waits on loading and compiles.
     std::chrono::steady_clock::time_point settingStart;
-
-    // The shape files, and the files they import, are watched while the program runs, unless it is a release run.
-    // When one changes they are read again into shapesScene, the scene with the latest files asked for, and compile
-    // in the background while the frames draw the shapes from before.
-    auto watched = [](const Scene& of) {
-        std::vector<std::string> paths;
-        for (const ShapeModule& module : of.ShapeModules()) paths.push_back(module.path);
-        return paths;
-    };
-    FileWatcher watcher;
-    if (!release) watcher.Watch(watched(world));
-    Scene shapesScene = world;
-    float nextFileCheck = 0.0f;
-    float reloadStart = 0.0f;
-    std::string reloadError;
-    // Per Object, the values of its shape's Params that the renderer has, and the colliders its body is made of.
-    std::vector<ShapeParams> appliedParams(world.objects.size());
-    std::vector<std::vector<Collider>> appliedColliders(world.objects.size());
-    for (uint32_t i = 0; i < world.objects.size(); ++i) {
-        if (world.objects[i].shape) appliedParams[i] = world.objects[i].params;
-        appliedColliders[i] = world.objects[i].colliders;
-    }
 
     // The mouse starts captured, until Escape releases it, unless the settings start it released.
     window.focused = GetForegroundWindow() == hwnd;
@@ -734,6 +601,21 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     previous = start;
     // While the cap is on, frames start at most renderer.maxFps times a second.
     HANDLE frameTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+
+    // Puts next in place of the running scene, behind the loading screen: the old one's sounds stop and its bodies
+    // go, and the camera starts at next's.
+    auto load = [&](const Scene& next) {
+        audio.StopSounds();
+        running = std::make_unique<RunningScene>(next);
+        showStep("Loading...");
+        renderer.LoadScene(running->world, showStep);
+        camera = SceneCamera(running->world);
+        running->Start(renderer, !release);
+        audio.Start(running->world, camera);
+        framesSinceLoad = 0;
+        // The time loading took is not the next frame's.
+        QueryPerformanceCounter(&previous);
+    };
 
     for (;;) {
         MSG msg;
@@ -766,58 +648,60 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             time = (float)scriptedFrame++ * dt;
         }
 
-        if (!release && time >= nextFileCheck) {
-            nextFileCheck = time + 0.25f;
-            if (!watcher.Changed().empty()) {
+        RunningScene& run = *running;
+        Scene& world = run.world;
+        if (!release && time >= run.nextFileCheck) {
+            run.nextFileCheck = time + 0.25f;
+            if (!run.watcher.Changed().empty()) {
                 try {
-                    shapesScene.ReloadFiles();
-                    watcher.Watch(watched(shapesScene));
-                    if (!renderer.Reloading()) reloadStart = time;
-                    renderer.ReloadShapes(shapesScene);
+                    run.shapesScene.ReloadFiles();
+                    run.watcher.Watch(WatchedPaths(run.shapesScene));
+                    if (!renderer.Reloading()) run.reloadStart = time;
+                    renderer.ReloadShapes(run.shapesScene);
                     printf("Compiling the shapes again\n");
                 } catch (const ShapeError& error) {
                     // The shapes from before stay, until the file is fixed.
-                    reloadError = error.what();
-                    fprintf(stderr, "%s\n", reloadError.c_str());
+                    run.reloadError = error.what();
+                    fprintf(stderr, "%s\n", run.reloadError.c_str());
                 }
             }
         }
         std::string compileError;
         if (std::optional<Scene> reloaded = renderer.FinishReload(compileError)) {
-            reloadError.clear();
+            run.reloadError.clear();
             world.shapes = reloaded->shapes;
             for (uint32_t i = 0; i < world.objects.size(); ++i) {
                 Object& object = world.objects[i];
                 if (!object.shape) continue;
                 object.shape = world.shapes[object.shapeIndex];
                 // The values as update has them now, which may have moved on while the shapes compiled.
-                appliedParams[i] = reloaded->objects[i].params;
+                run.appliedParams[i] = reloaded->objects[i].params;
             }
             // The spawned Objects as they are now: the reload laid out the slots as they were when it started.
-            for (uint32_t i = spawns.first; i < spawns.first + spawns.live.size(); ++i) {
-                if (!spawns.live[i - spawns.first]) continue;
+            for (uint32_t i = run.spawns.first; i < run.spawns.first + run.spawns.live.size(); ++i) {
+                if (!run.spawns.live[i - run.spawns.first]) continue;
                 try {
                     renderer.Spawn(world, i);
-                    appliedParams[i] = world.objects[i].params;
+                    run.appliedParams[i] = world.objects[i].params;
                 } catch (const std::exception& error) {
-                    reloadError = error.what();
+                    run.reloadError = error.what();
                 }
             }
-            printf("Shapes compiled in %.1f s\n", time - reloadStart);
-            if (renderer.Reloading()) reloadStart = time;
+            printf("Shapes compiled in %.1f s\n", time - run.reloadStart);
+            if (renderer.Reloading()) run.reloadStart = time;
         } else if (!compileError.empty()) {
             // The shapes from before stay, until the file is fixed.
-            reloadError = compileError;
-            fprintf(stderr, "%s\n", reloadError.c_str());
+            run.reloadError = compileError;
+            fprintf(stderr, "%s\n", run.reloadError.c_str());
         }
 
         renderer.BeginFrame();
 
-        if (renderer.Reloading() || !reloadError.empty()) {
+        if (renderer.Reloading() || !run.reloadError.empty()) {
             ImGui::SetNextWindowPos({10, 10});
             ImGui::Begin("Reload", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
-            if (renderer.Reloading()) ImGui::Text("Compiling shapes... %.0f s", time - reloadStart);
-            if (!reloadError.empty()) ImGui::TextColored({1.0f, 0.4f, 0.3f, 1.0f}, "%s", reloadError.c_str());
+            if (renderer.Reloading()) ImGui::Text("Compiling shapes... %.0f s", time - run.reloadStart);
+            if (!run.reloadError.empty()) ImGui::TextColored({1.0f, 0.4f, 0.3f, 1.0f}, "%s", run.reloadError.c_str());
             ImGui::End();
         }
 
@@ -826,29 +710,35 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         input.looking = window.captured && window.focused;
         if (!input.looking) input.mouseDelta = {};
         if (ImGui::GetIO().WantCaptureKeyboard) memset(input.keyDown, 0, sizeof(input.keyDown));
-        player.Control(camera, input, previousInput, dt);
-        if (player.Mode() == PlayerMode::FreeFly) controller.Update(camera, input, dt);
-        // The physics step, with the kinematic Objects' bodies moving to where update left them, and the placement of
-        // the camera and avatar, in every example.
+        // The physics step, with the bodies of the dynamic Objects moving to where update left them and the program's
+        // own (Frame::AddCharacter) at the velocities it gave them; then update, which sees where they are now.
         float step = std::min(dt, 1.0f / 20.0f);
-        physics.MoveBodies(world, step);
-        physics.Step(step);
-        physics.ReadBodies(world);
-        player.Follow(camera, renderer);
+        run.physics->MoveBodies(world, step);
+        run.physics->Step(step);
+        run.physics->ReadBodies(world);
         bool closing = false;
+        int32_t nextScene = -1;  // loaded once the frame is drawn
         if (update) {
             Frame frame{dt, time, camera, input, previousInput, world, audio};
-            frame.spawns = &spawns;
+            frame.sceneIndex = sceneIndex;
+            frame.sceneCount = (uint32_t)scenes.size();
+            frame.sceneStarted = run.started;
+            frame.scripted = frameLimit != 0;
+            frame.spawns = &run.spawns;
+            frame.physics = run.physics.get();
             update(frame);
             closing = frame.close;
+            nextScene = frame.nextScene;
         }
+        run.started = false;
         // The slots update added, and the Objects it spawned and despawned in them, in order. One spawned and despawned
         // again is only hidden.
+        SpawnSlots& spawns = run.spawns;
         if (spawns.added > 0) {
             renderer.AddSpawnSlots(spawns.added);
-            appliedParams.resize(world.objects.size());
-            appliedColliders.resize(world.objects.size());
-            shapesScene.objects.resize(world.objects.size(), spawns.placeholder);
+            run.appliedParams.resize(world.objects.size());
+            run.appliedColliders.resize(world.objects.size());
+            run.shapesScene.objects.resize(world.objects.size(), spawns.placeholder);
             spawns.added = 0;
         }
         for (const SpawnSlots::Change& change : spawns.changes) {
@@ -857,42 +747,45 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
                 if (!spawns.live[i - spawns.first]) continue;
                 const Object& object = world.objects[i];
                 renderer.Spawn(world, i);
-                appliedParams[i] = object.params;
-                shapesScene.objects[i] = object;
-                shapesScene.objects[i].shape = shapesScene.shapes[object.shapeIndex];
+                run.appliedParams[i] = object.params;
+                run.shapesScene.objects[i] = object;
+                run.shapesScene.objects[i].shape = run.shapesScene.shapes[object.shapeIndex];
             } else {
                 renderer.HideObject(i);
-                appliedParams[i] = {};
-                shapesScene.objects[i] = spawns.placeholder;
+                run.appliedParams[i] = {};
+                run.shapesScene.objects[i] = spawns.placeholder;
             }
         }
         spawns.changes.clear();
         // The colliders and the values of Params that update changed reach the next frame.
         for (uint32_t i = 0; i < world.objects.size(); ++i) {
             Object& object = world.objects[i];
-            if (object.colliders != appliedColliders[i]) {
-                physics.RebuildBody(world, i);
-                appliedColliders[i] = object.colliders;
+            if (object.colliders != run.appliedColliders[i]) {
+                run.physics->RebuildBody(world, i);
+                run.appliedColliders[i] = object.colliders;
             }
-            if (!object.shape || object.params == appliedParams[i]) continue;
+            if (!object.shape || object.params == run.appliedParams[i]) continue;
             try {
                 renderer.SetParams(i, object);
             } catch (const ShapeError& error) {
-                reloadError = error.what();
+                run.reloadError = error.what();
             }
-            appliedParams[i] = object.params;
-            shapesScene.objects[i].params = object.params;
+            run.appliedParams[i] = object.params;
+            run.shapesScene.objects[i].params = object.params;
         }
         // The dynamic Objects, where update left them; the rigged ones with each clip sampled at its time. The sounds
         // follow them.
         std::vector<Transform> transforms;
         bool spawned = std::find(spawns.live.begin(), spawns.live.end(), true) != spawns.live.end();
-        if (!rigged.empty() || !moving.empty() || spawned || audio.Enabled()) transforms = world.WorldTransforms();
-        if (!rigged.empty() || !moving.empty() || spawned) {
-            for (uint32_t index : moving) renderer.PlaceObject(index, transforms[index]);
+        if (!run.rigged.empty() || !run.moving.empty() || spawned || audio.Enabled()) transforms = world.WorldTransforms();
+        if (!run.rigged.empty() || !run.moving.empty() || spawned) {
+            for (uint32_t index : run.moving) {
+                if (world.objects[index].visible) renderer.PlaceObject(index, transforms[index]);
+                else renderer.HideObject(index);
+            }
             for (uint32_t i = 0; i < spawns.live.size(); ++i)
                 if (spawns.live[i]) renderer.PlaceObject(spawns.first + i, transforms[spawns.first + i]);
-            for (uint32_t index : rigged) {
+            for (uint32_t index : run.rigged) {
                 const Object& object = world.objects[index];
                 const Rig& rig = *object.rig;
                 uint32_t clip = std::min(rig.clip, (uint32_t)rig.asset->clips.size() - 1);
@@ -949,6 +842,16 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             frameCount = 0;
         }
         if (closing) break;
+        // With --reload-every n, the scene loads again every n frames, the descriptors in use printed before each load:
+        // a count that grows from one load to the next is a leak.
+        if (nextScene >= 0) {
+            sceneIndex = (uint32_t)nextScene;
+            printf("Switching to scene %u, %u descriptors in use\n", sceneIndex, renderer.DescriptorCount());
+            load(scenes[sceneIndex]);
+        } else if (reloadEvery && ++framesSinceLoad >= reloadEvery) {
+            printf("Reloading the scene, %u descriptors in use\n", renderer.DescriptorCount());
+            load(scenes[sceneIndex]);
+        }
     }
 
     window.captured = false;

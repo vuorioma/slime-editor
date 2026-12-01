@@ -13,7 +13,7 @@ Read these first:
   object's shape by name (`import fluted_column;`).
 
 An object's files:
-- `<name>.slang`: one struct implementing `IShape`, with `Params` (what C++ can vary), `bounds` (a box that holds the
+- `shapes/<name>.slang`: one struct implementing `IShape`, with `Params` (what C++ can vary), `bounds` (a box that holds the
   shape tightly) and a `[Differentiable]` `eval` (or `IShapeParts` for a shape in parts), and optionally
   `IShadowShape` as well (see below). Start the file with a one-line comment: its size, where its origin is, and what
   each material slot is for.
@@ -39,7 +39,7 @@ An object's files:
 ## Parts (optional)
 
 A large shape with several separate pieces can implement `IShapeParts` instead of `IShape`, so the renderer culls each
-part by its own box and a hit evaluates only the part it hit. See `knight/knight.slang`.
+part by its own box and a hit evaluates only the part it hit. See `knight/shapes/knight.slang`.
 - `static const uint kParts`: how many parts.
 - `partBounds(part, prm)`: a tight box around that part's surface.
 - `[Differentiable] evalPart<R>(part, p, prm)`: that part's value, as `eval`'s.
@@ -52,7 +52,7 @@ overlap little.
 
 A shape may also implement `IShadowShape`, so a dynamic Object of it casts its sun and point light shadows and ambient
 occlusion with something cheaper than itself, usually a few capsules or boxes. See
-`walking_knight/walking_knight.slang`.
+`walking_knight/shapes/walking_knight.slang`.
 - `shadowBounds(prm)`: a box around the shadow shape.
 - `shadow(p, prm)`: its distance, a plain `float` (exact or an underestimate).
 

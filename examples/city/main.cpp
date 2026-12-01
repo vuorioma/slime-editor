@@ -87,5 +87,6 @@ int main(int argc, char** argv) {
 
     scene.AddCamera({-60, 30, 60}, {0, 20, 0});
 
-    return RunApp(argc, argv, scene, {.title = "City"});
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
+    return RunApp(argc, argv, scene, {.title = "City"}, [&](Frame& frame) { player.Update(frame); });
 }

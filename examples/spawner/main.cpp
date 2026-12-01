@@ -107,7 +107,9 @@ int main(int argc, char** argv) {
     // The spawned Objects, oldest first, with when each was spawned.
     std::deque<std::pair<uint32_t, float>> spawned;
     float nextSpawn = 0;
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
     auto update = [&](Frame& frame) {
+        player.Update(frame);
         while (!spawned.empty() && frame.time - spawned.front().second >= kLifetime) {
             frame.Despawn(spawned.front().first);
             spawned.pop_front();

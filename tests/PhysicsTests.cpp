@@ -240,3 +240,26 @@ TEST_CASE("a raycast can pass through the capsule it starts from, and teleportin
     CHECK(world.Velocity(player).y == doctest::Approx(0.0f).epsilon(0.01));
 }
 
+
+TEST_CASE("an upright capsule surfs a steep ramp of several boxes without losing speed along it") {
+    // A 55 degree ramp along Z, rising toward -X, as five 4 m boxes end to end (a curved surf ramp's pieces), their
+    // tops on a plane through the origin.
+    const float slope = Radians(55);
+    const float3 normal = {std::sin(slope), std::cos(slope), 0};
+    quat tilt = AxisAngle({0, 0, 1}, -slope);
+    Object ramp;
+    for (int i = 0; i < 5; ++i) ramp.colliders.push_back(Collider::Box({8, 0.6f, 4}, normal * -0.3f + float3{0, 0, 2.0f + 4.0f * i}, tilt));
+    Scene scene = SceneWith(ramp);
+    PhysicsWorld world(scene);
+
+    // Touching the ramp near the start of the second box, sliding along it at 20 m/s; each frame pushed into it, as
+    // strafing into a ramp does. Too steep to stand on, it slides down while it keeps its speed along the ramp.
+    uint32_t player = world.AddUprightCapsule(normal * 0.31f + float3{0, 0.6f, 5}, 0.3f, 0.6f);
+    world.SetVelocity(player, {0, 0, 20});
+    for (int i = 0; i < 36; ++i) {
+        world.SetVelocity(player, world.Velocity(player) - normal * 0.5f);
+        world.Step(1.0f / 60.0f);
+    }
+    CHECK(world.Velocity(player).z > 19.8f);
+    CHECK(world.Position(player).z > 16.5f);
+}

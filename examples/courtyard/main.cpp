@@ -59,7 +59,9 @@ int main(int argc, char** argv) {
         PlaceOnWalk(scene.objects[knights[i]], starts[i]);
     }
 
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
     auto update = [&](Frame& frame) {
+        player.Update(frame);
         for (int i = 0; i < kKnights; ++i) {
             Object& walker = frame.scene.objects[knights[i]];
             walker.rig->time = std::fmod(frame.time + offsets[i], duration);

@@ -9,6 +9,7 @@
 #include "core/Sound.h"
 #include "core/Transform.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -63,19 +64,25 @@ struct Light {
     bool castsShadows = true;
 };
 
-// A box or a ball that an Object collides as, in the Object's space: size is its full size (a ball's diameter on
-// each axis), and it is turned by rotation and then moved to center. The Object's transform places it in the world,
-// scale included.
+// A box, a ball or a capsule that an Object collides as, in the Object's space: size is its full size (a ball's
+// diameter on each axis; a capsule's diameter on X and Z and its height, ends included, on Y), and it is turned by
+// rotation and then moved to center. The Object's transform places it in the world, scale included.
 struct Collider {
     float3 size;
     float3 center;
     quat rotation;
     bool sphere = false;
+    bool capsule = false;
 
     static Collider Box(float3 size, float3 center = {}, quat rotation = {}) { return {size, center, rotation}; }
     static Collider Sphere(float radius, float3 center = {}) { return {{2 * radius, 2 * radius, 2 * radius}, center, {}, true}; }
+    // Upright along Y before rotation; height is at least the diameter.
+    static Collider Capsule(float radius, float height, float3 center = {}, quat rotation = {}) {
+        return {{2 * radius, std::max(height, 2 * radius), 2 * radius}, center, rotation, false, true};
+    }
+    float Radius() const { return size.x * 0.5f; }  // a ball's or a capsule's
     bool operator==(const Collider& o) const {
-        return size == o.size && center == o.center && rotation == o.rotation && sphere == o.sphere;
+        return size == o.size && center == o.center && rotation == o.rotation && sphere == o.sphere && capsule == o.capsule;
     }
 };
 
@@ -127,13 +134,17 @@ struct Object {
     void Bind(std::string field, std::string joint) { bones[std::move(field)] = std::move(joint); }
 };
 
-// Sky and fog.
+// Sky, ambient light and fog.
 struct Environment {
     // Equirectangular Radiance .hdr or OpenEXR .exr file name in the texture directory. Texels
     // brighter than sunThreshold become the sun, unless the scene has its own directional light.
+    // Empty for no sky: black, but for the ambient light.
     std::string sky = "sky.hdr";
     float skyIntensity = 1.0f;
     float sunThreshold = 20.0f;
+    // Light from every direction alike, added to the sky's diffuse light: a white surface open to it all around
+    // reflects ambient. It is not drawn where the sky shows, nor in reflections, which see the sky alone.
+    float3 ambient = {};
     float fogDensity = 0.0002f;
 };
 

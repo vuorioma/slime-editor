@@ -90,12 +90,6 @@ void LoadingScreen::Init(ID3D12Device* device, Uploader& uploader, DescriptorHea
         printf("Loading screen: cannot read %s\n", stepFontPath.c_str());
 }
 
-void LoadingScreen::Release() {
-    if (m_splashSrv != IndexAllocator::kInvalid) m_heap->Free(m_splashSrv);
-    m_splashSrv = IndexAllocator::kInvalid;
-    m_splash.Reset();
-}
-
 void LoadingScreen::Draw(const std::string& step) const {
     ImVec2 display = ImGui::GetIO().DisplaySize;
     ImDrawList* draw = ImGui::GetBackgroundDrawList();

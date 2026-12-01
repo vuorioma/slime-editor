@@ -1010,8 +1010,8 @@ float luminance(float3 c) {
 float3 pixelRay(float2 pixel) {
     float2 uv = pixel * g_frame.invRenderSize;
     float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    float4 nearPoint = mul(g_frame.inverseViewProjection, float4(ndc, 1.0, 1.0));
-    return normalize(nearPoint.xyz / nearPoint.w - g_frame.cameraPosition);
+    float4 nearPoint = mul(g_frame.inverseCameraProjection, float4(ndc, 1.0, 1.0));
+    return normalize(nearPoint.xyz / nearPoint.w);
 }
 
 // Tile depth: one thread per tile sphere traces a cone around the tile's pixel rays until it comes

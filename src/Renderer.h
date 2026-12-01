@@ -49,8 +49,9 @@ struct RenderSettings {
 
     // The look, applied by the present pass to the lit image.
     uint32_t tonemap = kTonemapAces;
-    float fogDensity = 0.001f;  // per meter; 0 turns fog off
-    float fogColor[3] = {1, 1, 1};  // linear HDR
+    // Haze: the image faded toward hazeColor with distance, a look apart from the scene's fog (Environment).
+    float hazeDensity = 0.001f;  // per meter; 0 turns haze off
+    float hazeColor[3] = {1, 1, 1};  // linear HDR
     float saturation = 1.1f;
     float contrast = 1.1f;
     float sharpen = 0.75f;  // 0 turns sharpening off
@@ -77,11 +78,13 @@ public:
     // Called as a scene loads, before each step, with what it is, such as "Compiling shaders... (1/2)".
     using LoadProgress = std::function<void(const std::string& step)>;
 
-    // Once, after Init and before the first frame: the scene's shapes become part of the march shader.
+    // After Init and before the first frame: the scene's shapes become part of the march shader.
     // Also compiles the frame's shaders for them, which the first frame would otherwise wait for. With precompile,
     // every shader the renderer may use is compiled first, all at once, filling the shader cache for later runs.
+    // Called again between frames, it puts the scene in place of the loaded one: the GPU lets go of the old one and its
+    // shapes leave the shaders, after any reload of them compiling now has finished, unused.
     void LoadScene(const Scene& scene, const LoadProgress& progress = {}, bool precompile = false);
-    // Draws and presents the loading screen (LoadingScreen.h), until LoadScene returns.
+    // Draws and presents the loading screen (LoadingScreen.h), while LoadScene runs.
     void RenderLoadingScreen(const std::string& step);
     void Shutdown();
     void Resize(uint32_t width, uint32_t height);
@@ -92,21 +95,21 @@ public:
     void Render(const FrameView& view);
 
     // Moves a dynamic Object of the loaded scene for the next frame (see SceneGpu::PlaceObject).
-    void PlaceObject(uint32_t sceneObject, const Transform& world) { m_scene.PlaceObject(sceneObject, world); }
-    void HideObject(uint32_t sceneObject) { m_scene.HideObject(sceneObject); }
+    void PlaceObject(uint32_t sceneObject, const Transform& world) { m_scene->PlaceObject(sceneObject, world); }
+    void HideObject(uint32_t sceneObject) { m_scene->HideObject(sceneObject); }
     // Spawn slots after the loaded scene's Objects, once the GPU is done with the frames before (see
     // SceneGpu::AddSpawnSlots), and an Object put in one (SceneGpu::Spawn).
     void AddSpawnSlots(uint32_t count) {
         WaitForGpu();
-        m_scene.AddSpawnSlots(count);
+        m_scene->AddSpawnSlots(count);
     }
-    void Spawn(const Scene& scene, uint32_t sceneObject) { m_scene.Spawn(scene, sceneObject); }
+    void Spawn(const Scene& scene, uint32_t sceneObject) { m_scene->Spawn(scene, sceneObject); }
     // The loaded shapes' layouts, one per shape of the scene.
-    const std::vector<ShapeLayout>& ShapeLayouts() const { return m_scene.Layouts(); }
+    const std::vector<ShapeLayout>& ShapeLayouts() const { return m_scene->Layouts(); }
     // The box around an Object of the loaded scene in the world (see SceneGpu::WorldBounds).
-    Aabb WorldBounds(uint32_t sceneObject) const { return m_scene.WorldBounds(sceneObject); }
+    Aabb WorldBounds(uint32_t sceneObject) const { return m_scene->WorldBounds(sceneObject); }
     // Places a rigged Object with its bones in pose, every frame (see SceneGpu::PoseObject).
-    void PoseObject(uint32_t sceneObject, const Transform& world, Pose pose) { m_scene.PoseObject(sceneObject, world, pose); }
+    void PoseObject(uint32_t sceneObject, const Transform& world, Pose pose) { m_scene->PoseObject(sceneObject, world, pose); }
 
     // Compiles the shape files of scene, the loaded one with its files read again (Scene::ReloadFiles), on threads
     // of their own; frames go on drawing the shapes from before until FinishReload. A reload asked for while one
@@ -119,15 +122,17 @@ public:
     // returns nothing and leaves error empty.
     std::optional<Scene> FinishReload(std::string& error);
     // The update function changed the values of an Object's Params: they reach the next frame (SceneGpu::SetParams).
-    void SetParams(uint32_t sceneObject, const Object& object) { m_scene.SetParams(sceneObject, object); }
+    void SetParams(uint32_t sceneObject, const Object& object) { m_scene->SetParams(sceneObject, object); }
     // Whether the sun and point light visibility is still baking over the frames (SceneGpu::BakePending).
-    bool BakePending() const { return m_scene.BakePending(); }
+    bool BakePending() const { return m_scene->BakePending(); }
 
     const std::vector<GpuProfiler::Timing>& GpuTimings() const { return m_profiler.Timings(); }
     // The last rendered frame's inputs for a temporal upscaler.
     const UpscalerInputs& LastUpscalerInputs() const { return m_upscalerInputs; }
 
     void ResetGpuTimings() { m_profiler.ResetAverages(); }
+    // The shader-visible descriptors in use, counting the ones freed by frames still on the GPU: for finding leaks.
+    uint32_t DescriptorCount() const { return m_srvHeap.AllocatedCount(); }
 
     // Saves the next frame, before the UI is drawn, as a 24-bit BMP.
     void CaptureNextFrame(std::string path) { m_capturePath = std::move(path); }
@@ -187,7 +192,7 @@ private:
     GpuProfiler m_profiler;
     Gui m_gui;
     LoadingScreen m_loadingScreen;
-    SceneGpu m_scene;
+    std::unique_ptr<SceneGpu> m_scene;  // the loaded scene; LoadScene makes it again for another
     // The Scene whose shapes compile now, with what reflection finds in its files (filled on the compile's thread),
     // and the Scene asked for since, which compiles next.
     struct Reload {

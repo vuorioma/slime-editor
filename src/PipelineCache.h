@@ -40,6 +40,11 @@ public:
     // rebuild did not compile, returns its error and leaves the old ones.
     std::string FinishRebuild();
 
+    // For another scene: drops the compiler's source modules and the compute pipelines made from modules, which
+    // compile again on next use with the source modules added from then on. A rebuild under way is waited for and
+    // dropped. The GPU must be done with the pipelines.
+    void ClearSourceModules(const std::vector<std::string>& modules);
+
 private:
     ID3D12Device* m_device = nullptr;
     ShaderCompiler m_compiler;

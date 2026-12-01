@@ -100,8 +100,10 @@ constexpr float kRestitution = 0.3f;
 // --- Collision shapes -----------------------------------------------------------
 
 // The Jolt shape of an Object's colliders, in the Object's space but sized by its scale in the world, so the body
-// takes the rest of the Object's transform: its boxes and balls, each placed by its own center and rotation.
-JPH::ShapeRefC BodyShape(const std::vector<Collider>& colliders, float scale) {
+// takes the rest of the Object's transform: its boxes and balls, each placed by its own center and rotation. A
+// simulated body's boxes have Jolt's rounded edges, which its collisions are steadier with; any other's are sharp, so
+// that boxes laid edge to edge make one flat surface that a capsule slides across without catching on the seams.
+JPH::ShapeRefC BodyShape(const std::vector<Collider>& colliders, float scale, bool simulated) {
     JPH::StaticCompoundShapeSettings compound;
     for (const Collider& collider : colliders) {
         float3 half = collider.size * (0.5f * scale);
@@ -109,8 +111,13 @@ JPH::ShapeRefC BodyShape(const std::vector<Collider>& colliders, float scale) {
             compound.AddShape(ToJolt(collider.center * scale), JPH::Quat::sIdentity(), new JPH::SphereShape(half.x));
             continue;
         }
+        if (collider.capsule) {
+            // Jolt's capsule is the half height of its cylinder, between the two half balls.
+            compound.AddShape(ToJolt(collider.center * scale), ToJolt(collider.rotation), new JPH::CapsuleShape(half.y - half.x, half.x));
+            continue;
+        }
         // Jolt rounds a box's edges by its convex radius, which has to fit inside the box.
-        float convexRadius = std::min(JPH::cDefaultConvexRadius, std::min(half.x, std::min(half.y, half.z)));
+        float convexRadius = simulated ? std::min(JPH::cDefaultConvexRadius, std::min(half.x, std::min(half.y, half.z))) : 0.0f;
         compound.AddShape(ToJolt(collider.center * scale), ToJolt(collider.rotation), new JPH::BoxShape(JPH::Vec3(half.x, half.y, half.z), convexRadius));
     }
     JPH::ShapeSettings::ShapeResult result = compound.Create();
@@ -151,7 +158,7 @@ struct PhysicsWorld::Impl : JoltSetup {
             bodyScales.resize(object + 1);
             simulated.resize(object + 1);
         }
-        JPH::ShapeRefC shape = BodyShape(of.colliders, world.scale);
+        JPH::ShapeRefC shape = BodyShape(of.colliders, world.scale, of.kinematic);
         JPH::EMotionType motion = of.kinematic  ? JPH::EMotionType::Dynamic
                                   : of.dynamic ? JPH::EMotionType::Kinematic
                                                : JPH::EMotionType::Static;
@@ -254,6 +261,13 @@ uint32_t PhysicsWorld::AddUprightCapsule(float3 position, float radius, float ha
     JPH::BodyCreationSettings settings(shape.GetPtr(), ToJolt(position), JPH::Quat::sIdentity(), JPH::EMotionType::Dynamic, Layers::MOVING);
     settings.mAllowedDOFs = JPH::EAllowedDOFs::TranslationX | JPH::EAllowedDOFs::TranslationY | JPH::EAllowedDOFs::TranslationZ;
     settings.mAllowSleeping = false;  // it is steered every frame, so it must never fall asleep
+    // Its controller brakes it on the ground itself: frictionless and undamped, it slides along whatever it meets (bodies' friction
+    // combines as their geometric mean), as a surfer does along a ramp too steep to stand on.
+    settings.mFriction = 0.0f;
+    settings.mLinearDamping = 0.0f;  // and keeps its speed in the air: Jolt's default drag loses 5% a second
+    // Not caught on the seams where the boxes of a collider meet in a surface, and not through a thin one at speed.
+    settings.mEnhancedInternalEdgeRemoval = true;
+    settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
     JPH::BodyID body = m_impl->physics.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::Activate);
     if (body.IsInvalid()) throw std::runtime_error("the physics world is full");
     m_impl->capsules.push_back(body);

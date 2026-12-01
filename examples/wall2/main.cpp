@@ -60,7 +60,9 @@ int main(int argc, char** argv) {
         }
     }
 
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
     auto update = [&](Frame& frame) {
+        player.Update(frame);
         for (Performer& performer : column) {
             Rig& rig = *frame.scene.objects[performer.object].rig;
             if (frame.time - performer.start >= asset.clips[rig.clip].duration) {

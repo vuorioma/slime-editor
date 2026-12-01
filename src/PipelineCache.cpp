@@ -2,6 +2,7 @@
 
 #include "common/Shared.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 
@@ -95,6 +96,16 @@ std::string PipelineCache::FinishRebuild() {
         m_pipelines["cs:" + m_rebuildEntries[i].first + ":" + m_rebuildEntries[i].second] = rebuild.pipelines[i];
     m_compiler.Adopt(std::move(rebuild.compiled));
     return {};
+}
+
+void PipelineCache::ClearSourceModules(const std::vector<std::string>& modules) {
+    // A rebuild's compile reads the compiler's settings on its own threads, and was for the modules dropped.
+    if (m_rebuild.valid()) m_rebuild.get();
+    m_rebuildEntries.clear();
+    std::erase_if(m_pipelines, [&](const auto& entry) {
+        return std::any_of(modules.begin(), modules.end(), [&](const std::string& module) { return entry.first.starts_with("cs:" + module + ":"); });
+    });
+    m_compiler.ClearSourceModules();
 }
 
 ID3D12PipelineState* PipelineCache::Graphics(const char* module, const char* vsEntry, const char* psEntry, DXGI_FORMAT rtvFormat) {

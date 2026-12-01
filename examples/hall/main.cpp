@@ -5,5 +5,7 @@
 #include "Hall.h"
 
 int main(int argc, char** argv) {
-    return RunApp(argc, argv, BuildHall(), {.title = "Hall"});
+    Scene scene = BuildHall();
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
+    return RunApp(argc, argv, scene, {.title = "Hall"}, [&](Frame& frame) { player.Update(frame); });
 }

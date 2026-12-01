@@ -86,7 +86,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
 
     // The sky, whose sun a directional light in the scene replaces.
     report("Loading the sky...");
-    LoadSky(textureDir + "/" + m_environment.sky);
+    LoadSky(m_environment.sky.empty() ? std::string() : textureDir + "/" + m_environment.sky);
 
     // Materials, loading each texture once.
     std::unordered_map<std::string, uint32_t> textures;
@@ -453,6 +453,8 @@ void SceneGpu::UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& 
     // A new layout needs a buffer of its own; the frames before still read the old one. Last frame's values in the
     // old layout mean nothing in the new one: the shapes start without motion.
     if (LayOutParams(scene)) {
+        m_heap->Free(m_paramsSrv);
+        m_heap->Free(m_previousParamsSrv);
         m_paramsSrv = CreateStructuredBuffer(m_paramsCpu, m_params);
         m_previousParamsSrv = CreateStructuredBuffer(m_paramsCpu, m_previousParams);
     } else {
@@ -1021,6 +1023,18 @@ void SceneGpu::UseSunVisibility() {
 
 SceneGpu::~SceneGpu() {
     if (m_cacheWriter.joinable()) m_cacheWriter.join();
+    if (!m_heap) return;  // never loaded
+    for (uint32_t srv : m_textureSrvs) m_heap->Free(srv);
+    for (uint32_t descriptor : {m_objectsSrv, m_previousObjectsSrv, m_objectsUav, m_localBoundsUav, m_objectMaterialsSrv, m_materialsSrv,
+                                m_lightsSrv, m_posesSrv, m_paramsSrv, m_previousParamsSrv, m_staticObjectsSrv, m_dynamicObjectsSrv,
+                                m_shadowObjectsSrv})
+        m_heap->Free(descriptor);
+    FreeBvhTree(m_bvh);
+    FreeBvhTree(m_dynamicBvh);
+    FreeBvhTree(m_shadowBvh);
+    // The sun visibility's, once there is one, or a bake's still under way.
+    for (uint32_t descriptor : {m_sunVisibilitySrv, m_lightVisibilitySrv, m_tintVisibilitySrv, m_bake.uav, m_bake.lightUav, m_bake.tintUav})
+        if (descriptor != kInvalidIndex) m_heap->Free(descriptor);
 }
 
 uint32_t SceneGpu::LoadTexture(const std::string& path) {
@@ -1038,19 +1052,30 @@ uint32_t SceneGpu::LoadTexture(const std::string& path) {
     uint32_t srv = m_heap->Allocate();
     CreateTextureSrv(m_device, texture.Get(), m_heap->Cpu(srv));
     m_textures.push_back(texture);
+    m_textureSrvs.push_back(srv);
     return srv;
 }
 
 void SceneGpu::LoadSky(const std::string& path) {
     SkyMap sky;
-    std::string error;
-    if (!LoadSkyMap(path, sky, error)) Fatal("Sky: %s", error.c_str());
-    for (float3& texel : sky.texels) texel = texel * m_environment.skyIntensity;
+    if (path.empty()) {
+        // No sky: a small black one, which the ambient light below fills.
+        sky.width = 64;
+        sky.height = 32;
+        sky.texels.assign((size_t)sky.width * sky.height, float3{});
+    } else {
+        std::string error;
+        if (!LoadSkyMap(path, sky, error)) Fatal("Sky: %s", error.c_str());
+        for (float3& texel : sky.texels) texel = texel * m_environment.skyIntensity;
+    }
 
     SkySun sun = ExtractSun(sky, m_environment.sunThreshold);
     m_sunDirection = sun.direction;
     m_sunColor = sun.color;
+    // The ambient light lights as a uniform sky of its radiance would, which only shifts the constant term
+    // (SkyIrradiance), but it is not drawn: where the sky shows, or is reflected, it stays as it is.
     m_skyIrradiance = SkyIrradiance(sky);
+    m_skyIrradiance[0] += m_environment.ambient;
 
     // Every mip down to 1x1, as half floats.
     std::vector<SkyMap> mips = {std::move(sky)};
@@ -1073,6 +1098,7 @@ void SceneGpu::LoadSky(const std::string& path) {
     m_skySrv = m_heap->Allocate();
     CreateTextureSrv(m_device, texture.Get(), m_heap->Cpu(m_skySrv));
     m_textures.push_back(texture);
+    m_textureSrvs.push_back(m_skySrv);
     printf("Sky: %ux%u, sun (%.2f, %.2f, %.2f) towards (%.2f, %.2f, %.2f)\n", mips[0].width, mips[0].height, m_sunColor.x,
            m_sunColor.y, m_sunColor.z, m_sunDirection.x, m_sunDirection.y, m_sunDirection.z);
 }

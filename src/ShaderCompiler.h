@@ -48,6 +48,8 @@ public:
 
     // Adds a source module; other modules can then import it by name, so a module goes in after the ones it imports.
     void AddSourceModule(const std::string& moduleName, const std::string& source, const std::string& path = {});
+    // Drops every source module, for another scene's: later compiles see only the shader directory until more are added.
+    void ClearSourceModules();
 
     // What a shape's module declares: its struct and the fields of its Params (see IShape in
     // slang/sdf/core.slang). A shape file's module must have been added, and holds one shape; a module of the

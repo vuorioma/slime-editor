@@ -68,6 +68,9 @@ bool HasMirrors(const Scene& scene) {
     return false;
 }
 
+// Every module of passes that the scene module is compiled into.
+const std::vector<std::string> kSceneModules = {"march/march", "accel/bounds"};
+
 // A checkbox that is on while the kSkip* flag is off.
 void FeatureCheckbox(const char* label, uint32_t& skip, uint32_t flag) {
     bool on = (skip & flag) == 0;
@@ -105,6 +108,17 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
 }
 
 void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool precompile) {
+    // The scene loaded before, if any: the frames in flight finish with it, and its shapes leave the compiler.
+    if (m_scene) {
+        WaitForGpu();
+        m_reloading.reset();
+        m_nextReload.reset();
+        m_pipelines.ClearSourceModules(kSceneModules);
+        m_scene.reset();
+        m_resetHistory = true;
+    }
+    m_scene = std::make_unique<SceneGpu>();
+
     // The shape files, what reflection finds in them, and the scene module generated from that.
     std::vector<ShapeLayout> layouts;
     try {
@@ -126,17 +140,16 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool 
         m_pipelines.PrecompileCompute(passes);
         m_pipelines.Graphics("post/present", "vsMain", "psMain", kBackBufferFormat);
     }
-    m_scene.Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, layouts, TextureDir(kTextureDir), CacheDir(),
+    m_scene->Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, layouts, TextureDir(kTextureDir), CacheDir(),
                  m_debugLayer, progress);
     // The passes that march the scene, which its shapes are compiled into, all at once.
     ShaderCompiler::Entries marchPasses = {{"march/march", "csTileDepth"}, {"march/march", "csMain"}};
-    if (m_scene.BakePending()) marchPasses.emplace_back("march/march", "csBakeSunVisibility");
+    if (m_scene->BakePending()) marchPasses.emplace_back("march/march", "csBakeSunVisibility");
     if (m_transparency) marchPasses.emplace_back("march/march", "csTransmit");
     if (m_mirrors) marchPasses.emplace_back("march/march", "csReflect");
     if (progress && !precompile) progress(std::format("Compiling shaders... ({} at once)", marchPasses.size()));
     m_pipelines.PrecompileCompute(marchPasses);
     WaitForGpu();
-    m_loadingScreen.Release();
 }
 
 void Renderer::ReloadShapes(const Scene& scene) {
@@ -147,7 +160,7 @@ void Renderer::ReloadShapes(const Scene& scene) {
     Reload reload = {scene, std::make_shared<std::vector<ShapeLayout>>()};
     // Runs on the compile's thread, with a session that holds the files' modules. An Object's entries are laid out
     // when the scene loads, one per part, so a shape whose number of parts changed waits for the next start.
-    auto generate = [scene, layouts = reload.layouts, loaded = m_scene.Layouts()](slang::ISession* session) {
+    auto generate = [scene, layouts = reload.layouts, loaded = m_scene->Layouts()](slang::ISession* session) {
         *layouts = ReflectLayouts(session, scene);
         for (size_t i = 0; i < layouts->size() && i < loaded.size(); ++i)
         {
@@ -161,8 +174,7 @@ void Renderer::ReloadShapes(const Scene& scene) {
         }
         return ShaderCompiler::Modules{{"scene", GenerateSceneModule(*layouts), {}}};
     };
-    // Every pass that the scene module is compiled into.
-    m_pipelines.StartRebuild(FileModules(scene), generate, {"march/march", "accel/bounds"});
+    m_pipelines.StartRebuild(FileModules(scene), generate, kSceneModules);
     m_reloading = std::move(reload);
 }
 
@@ -174,7 +186,7 @@ std::optional<Scene> Renderer::FinishReload(std::string& error) {
     error = m_pipelines.FinishRebuild();
     std::optional<Scene> done;
     if (error.empty()) {
-        m_scene.UpdateShapes(m_reloading->scene, *m_reloading->layouts, m_pipelines);
+        m_scene->UpdateShapes(m_reloading->scene, *m_reloading->layouts, m_pipelines);
         done = std::move(m_reloading->scene);
     }
     m_reloading.reset();
@@ -434,7 +446,7 @@ void Renderer::BeginFrame() {
 
     // This frame signals m_fenceValue + 1 when it is submitted.
     m_srvHeap.BeginFrame(m_fenceValue + 1, m_fence->GetCompletedValue());
-    m_scene.ReadDynamicBounds(m_frameIndex);
+    m_scene->ReadDynamicBounds(m_frameIndex);
     m_uploadRing.BeginFrame(m_frameIndex);
     m_profiler.BeginFrame(m_frameIndex);
     m_gui.NewFrame();
@@ -445,9 +457,9 @@ void Renderer::Render(const FrameView& view) {
     if (settings.upscaler != m_appliedUpscaler || settings.quality != m_appliedQuality) ConfigureUpscaler();
 
     // The values of a static Object's Params changed: its box and the BVH follow before the frame.
-    if (m_scene.BoundsStale()) {
+    if (m_scene->BoundsStale()) {
         WaitForGpu();
-        m_scene.ComputeBounds(m_pipelines);
+        m_scene->ComputeBounds(m_pipelines);
     }
 
     Frame& frame = m_frames[m_frameIndex];
@@ -467,7 +479,7 @@ void Renderer::Render(const FrameView& view) {
     float4x4 projection = view.camera->Projection(aspect);
     constants.projection = JitterProjection(projection, jitter, size);
     constants.viewProjection = constants.projection * constants.view;
-    constants.inverseViewProjection = Inverse(constants.viewProjection);
+    constants.inverseCameraProjection = Inverse(constants.projection * RotationMatrix(Conjugate(view.camera->Orientation())));
     constants.unjitteredViewProjection = projection * constants.view;
     constants.previousViewProjection = m_resetHistory ? constants.unjitteredViewProjection : m_previousViewProjection;
     constants.jitter = jitter;
@@ -476,7 +488,7 @@ void Renderer::Render(const FrameView& view) {
     constants.renderSize = {(float)m_width, (float)m_height};
     constants.invRenderSize = {1.0f / m_width, 1.0f / m_height};
     constants.pixelSpreadAngle = 2.0f * std::tan(view.camera->fovY * 0.5f) / (float)m_height;
-    m_scene.FillFrameConstants(constants);
+    m_scene->FillFrameConstants(constants);
     constants.sunShadowStrength = settings.shadowStrength;
     D3D12_GPU_VIRTUAL_ADDRESS frameConstants = m_uploadRing.Push(constants);
     m_cmd->SetComputeRootConstantBufferView(PipelineCache::kFrameConstants, frameConstants);
@@ -492,10 +504,10 @@ void Renderer::Render(const FrameView& view) {
     {
         GpuScope frameScope(m_profiler, m_cmd.Get(), "Frame");
 
-        m_scene.WriteMovedObjects(m_cmd.Get(), m_uploadRing);
-        m_scene.RecordDynamicBounds(m_cmd.Get(), m_pipelines, m_profiler, m_frameIndex);
-        m_scene.BuildBvh(m_cmd.Get(), m_pipelines, m_profiler);
-        bakeCopied = m_scene.ContinueBake(m_cmd.Get(), m_pipelines, m_profiler);
+        m_scene->WriteMovedObjects(m_cmd.Get(), m_uploadRing);
+        m_scene->RecordDynamicBounds(m_cmd.Get(), m_pipelines, m_profiler, m_frameIndex);
+        m_scene->BuildBvh(m_cmd.Get(), m_pipelines, m_profiler);
+        bakeCopied = m_scene->ContinueBake(m_cmd.Get(), m_pipelines, m_profiler);
 
         // The tile lists buffer, like every buffer, starts each command list in COMMON.
         Barriers().Transition(m_tileLists.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS).Flush(m_cmd.Get());
@@ -645,8 +657,8 @@ void Renderer::Render(const FrameView& view) {
             pass.upscaledIndex = m_upscaler ? m_upscaled.srv : kInvalidIndex;
             pass.renderScale = {(float)m_width / m_displayWidth, (float)m_height / m_displayHeight};
             pass.tonemap = settings.tonemap;
-            pass.fogDensity = settings.fogDensity;
-            pass.fogColor = {settings.fogColor[0], settings.fogColor[1], settings.fogColor[2]};
+            pass.hazeDensity = settings.hazeDensity;
+            pass.hazeColor = {settings.hazeColor[0], settings.hazeColor[1], settings.hazeColor[2]};
             pass.saturation = settings.saturation;
             pass.contrast = settings.contrast;
             pass.sharpen = settings.sharpen;
@@ -700,11 +712,11 @@ void Renderer::Render(const FrameView& view) {
 
     if (bakeCopied) {
         WaitForGpu();
-        m_scene.FinishBake();
+        m_scene->FinishBake();
     }
-    if (m_scene.BvhCheckPending()) {
+    if (m_scene->BvhCheckPending()) {
         WaitForGpu();
-        m_scene.CheckBvh();
+        m_scene->CheckBvh();
     }
     if (!m_capturePath.empty()) {
         WaitForGpu();
@@ -741,12 +753,17 @@ void Renderer::DrawStatsWindow() {
     ImGui::SliderFloat("Hit epsilon", &settings.hitEpsilon, 0.0001f, 0.01f, "%.4f", ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Exposure", &settings.exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
 
+    // The running scene's own fog, in its air: thick by the square of the distance, toward the sky's light. Loading a
+    // scene sets it again from its Environment.
+    ImGui::SeparatorText("Scene");
+    if (m_scene) ImGui::SliderFloat("Fog density", &m_scene->FogDensity(), 0.0f, 0.01f, "%.5f per m2", ImGuiSliderFlags_Logarithmic);
+
     ImGui::SeparatorText("Look");
     const char* tonemaps[] = {"ACES", "Hable"};
     int tonemap = (int)settings.tonemap;
     if (ImGui::Combo("Tone mapping", &tonemap, tonemaps, 2)) settings.tonemap = (uint32_t)tonemap;
-    ImGui::SliderFloat("Fog density", &settings.fogDensity, 0.0f, 0.05f, "%.4f per m", ImGuiSliderFlags_Logarithmic);
-    ImGui::ColorEdit3("Fog color", settings.fogColor, ImGuiColorEditFlags_Float);
+    ImGui::SliderFloat("Haze density", &settings.hazeDensity, 0.0f, 0.05f, "%.4f per m", ImGuiSliderFlags_Logarithmic);
+    ImGui::ColorEdit3("Haze color", settings.hazeColor, ImGuiColorEditFlags_Float);
     ImGui::SliderFloat("Saturation", &settings.saturation, 0.0f, 2.0f, "%.2f");
     ImGui::SliderFloat("Contrast", &settings.contrast, 0.5f, 1.5f, "%.2f");
     ImGui::SliderFloat("Sharpen", &settings.sharpen, 0.0f, 1.0f, "%.2f");
@@ -755,8 +772,8 @@ void Renderer::DrawStatsWindow() {
     if (ImGui::Button("Reset look")) {
         RenderSettings defaults;
         settings.tonemap = defaults.tonemap;
-        settings.fogDensity = defaults.fogDensity;
-        std::copy_n(defaults.fogColor, 3, settings.fogColor);
+        settings.hazeDensity = defaults.hazeDensity;
+        std::copy_n(defaults.hazeColor, 3, settings.hazeColor);
         settings.saturation = defaults.saturation;
         settings.contrast = defaults.contrast;
         settings.sharpen = defaults.sharpen;
@@ -794,9 +811,9 @@ void Renderer::DrawStatsWindow() {
     ImGui::TextDisabled("Views: Depth, Motion vectors, Reactive mask");
 
     ImGui::SeparatorText("Scene");
-    ImGui::Text("%u objects in %u entries, %u shapes, %u textures", m_scene.ObjectCount(), m_scene.EntryCount(), m_scene.ShapeCount(),
-                m_scene.TextureCount());
-    ImGui::Text("Sun visibility %.1f MB", m_scene.SunVisibilityBytes() / 1048576.0);
+    ImGui::Text("%u objects in %u entries, %u shapes, %u textures", m_scene->ObjectCount(), m_scene->EntryCount(), m_scene->ShapeCount(),
+                m_scene->TextureCount());
+    ImGui::Text("Sun visibility %.1f MB", m_scene->SunVisibilityBytes() / 1048576.0);
 
     ImGui::SeparatorText("Descriptors");
     ImGui::Text("%u / %u", m_srvHeap.AllocatedCount(), m_srvHeap.Capacity());

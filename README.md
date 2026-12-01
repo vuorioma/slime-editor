@@ -18,7 +18,8 @@ build\release\bin\hall.exe
 ```
 
 In VS Code, F5 builds and asks which example to run. In a running example, F1 walks (Source movement), F2 walks in
-third person and F3 flies (WASD, Q and E). Escape releases the mouse and holds the camera still; Escape again takes
+third person and F3 flies (WASD, Q and E): every example runs a `PlayerController` (`src/PlayerController.h`) in its
+update function, with a capsule body of its own and an avatar Object. Escape releases the mouse and holds the camera still; Escape again takes
 the mouse back. Every example takes the options listed in `src/Engine.h`, such as `--size 1920x1080`, and
 `--frames n --capture dir` for a scripted run: it steps a fixed sixtieth of a second and takes no input, so it
 draws the same frames every time. `--capture-frames dir` saves every frame of it instead (`frame_00000.bmp`...), for a
@@ -83,7 +84,7 @@ int main(int argc, char** argv) {
   a shadow shape, which casts a whole shadow. `hello` has a glass ball, and the slime is half see-through jelly.
 - **Dynamic** Objects can be moved every frame, and are left out of the baked sun shadows and ambient occlusion,
   which a static Object is in: their sun shadows and occlusion are traced live.
-- **Collision**: an Object collides as the boxes and balls in `colliders`, which become a static Jolt body. They
+- **Collision**: an Object collides as the boxes, balls and capsules in `colliders`, which become a static Jolt body. They
   are declared in C++, not taken from the shape. A dynamic Object's body follows it wherever update moves it, and
   pushes the player out of its way. A **kinematic** Object (`kinematic`, which needs `dynamic` and colliders) is
   simulated by Jolt: it falls, bounces and tumbles, and the engine places the Object where its body is each frame.
@@ -170,7 +171,7 @@ public struct Knight : IShapeParts {
 - The shape is the union of its parts, a hard one: what blends, carves or paints across two parts goes in one part.
   A limb that blends into a body can take in the body's piece it joins and be cut back to the blend's reach of the
   limb, the cut inside the body's part (`examples/rig/shapes/mannequin.slang`).
-- A rigged shape's part boxes follow their bones (`content/objects/walking_knight/walking_knight.slang`).
+- A rigged shape's part boxes follow their bones (`content/objects/walking_knight/shapes/walking_knight.slang`).
 - Changing `kParts` while the program runs needs a restart; the reload says so.
 - The knight, the sports car, the walking knight, the mannequin and the courtyard's wing are in parts; `ACCEL.md`
   has what it measured.
@@ -236,7 +237,7 @@ it lands, found in the run by `Footfalls` (`core/Rig.h`).
 - **Frame** (`src/Renderer.cpp`, `slang/`): a bounds pass calls each shape's `bounds`, or each part's (at load and
   when a static Object's values change; every frame for dynamic ones), a GPU-built BVH over the static Objects'
   boxes (a box per part), per-tile Object lists and start depths, sphere tracing, PBR shading with soft shadows, the mirrors' reflections (csReflect), the transparent Objects over that (csTransmit), baked sun visibility and ambient
-  occlusion for the static Objects, then DLSS or FSR 3.1 and a present pass (tone mapping, fog, grading).
+  occlusion for the static Objects, then DLSS or FSR 3.1 and a present pass (tone mapping, haze, grading).
 - **Compile cost**: DXC is nearly all of it, and it grows with the scene's code times its call sites: each call of
   `mapDist` or `mapGradient` in a kernel compiles every shape again, so the march kernels make their calls from loops
   (the sun and the point lights' shadows through one `softShadow`, a normal and its motion through one gradient), and
@@ -260,7 +261,7 @@ src/core/         scene, shapes, rigs, collision, math, the scene module's gener
 src/              renderer, GPU resources, upscalers, audio, app (the sdf_engine library)
 slang/            Slang: sdf/ (what shapes are written with, and the built-in primitives), march/, accel/, shade/,
                   post/; common/Shared.h is shared with C++
-content/objects/  the object library: <name>/<name>.cpp, <name>.slang, textures/
+content/objects/  the object library: <name>/<name>.cpp, shapes/<name>.slang, textures/
 examples/         programs built on the engine, each with its own shapes/ and textures/
 tests/            doctest
 ```

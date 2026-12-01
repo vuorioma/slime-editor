@@ -16,8 +16,8 @@ ConstantBuffer<FrameConstants> g_frame : register(b1);
 float3 screenRay(float2 pixel) {
     float2 uv = pixel * g_frame.invRenderSize;
     float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    float4 nearPoint = mul(g_frame.inverseViewProjection, float4(ndc, 1.0, 1.0));
-    return nearPoint.xyz / nearPoint.w - g_frame.cameraPosition;
+    float4 nearPoint = mul(g_frame.inverseCameraProjection, float4(ndc, 1.0, 1.0));
+    return nearPoint.xyz / nearPoint.w;
 }
 
 // Whether a box is at least partly on the inner side of a plane through the camera.

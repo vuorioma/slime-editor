@@ -93,7 +93,7 @@ struct ShapeModule {
 // ShapeError when two files share a module name or a file imports itself through others.
 std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, const std::vector<std::string>& libraryFolders = {});
 
-// The folders of the object library, content/objects/*: the shape files there can be imported from any shape file
+// The shape folders of the object library, content/objects/*/shapes: the shape files there can be imported from any shape file
 // by name (import fluted_column;).
 const std::vector<std::string>& ObjectLibraryFolders();
 

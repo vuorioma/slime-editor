@@ -75,7 +75,9 @@ int main(int argc, char** argv) {
     // The game loop: runs once per frame, before the frame is drawn.
     bool orbiting = false;
     float angle = 0;
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
     auto update = [&](Frame& frame) {
+        player.Update(frame);
         if (frame.KeyPressed(ScanCode::Tab)) orbiting = !orbiting;
         if (orbiting) {
             angle += 0.2f * frame.dt;  // radians per second

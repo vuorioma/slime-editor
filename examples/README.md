@@ -15,6 +15,7 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 - `city`: a downtown of box buildings, all one shape with a side, a height and a kind.
 - `materials`: a grid of cubes, one per texture set and variant.
 - `lookdev`: a look-development scene for judging reflections, transmission and the overall image by eye: a black mirror pool with orbiting balls and turning mirror panels, a material chart (eight materials by seven roughnesses, 0 a mirror), a glass gallery (clear, tinted by thickness, jelly, frosted, milky, stained), a mirror hall with rigged knights and sliding glass doors, every texture on a sphere and a cube, the library's props, the gallery's stations and some 260 random primitives, a few dozen of them moving with colliders that push the player. 1 to 7 jump to each area, Tab orbits.
+- `portal`: scene switching. Two worlds, a sunny plaza and a hall at night, each with a portal; walking through it loads the other world (`Frame::SwitchScene`), as does Tab. `RunApp` takes both scenes, and the program's own state (a trips counter) carries over.
 - `viewer`: one object of the library (`content/objects`), named on the command line (`viewer yellow_sports_car`), on a checkered floor with the camera orbiting it. Only that object's shape is compiled; the dropdown restarts the viewer with another.
 
 ## Adding one
@@ -28,11 +29,15 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
        Scene scene;
        uint32_t grass = scene.AddMaterial({.name = "Grass", .baseColor = {0.2f, 0.5f, 0.1f}});
        Object ground("Ground", Primitives::Box({20, 1, 20}), {grass});
+       ground.colliders = {Collider::Box({20, 1, 20})};
        scene.Add(ground.At({0, -0.5f, 0}));
        scene.AddCamera({0, 1.6f, 5}, {0, 0, 0});
-       return RunApp(argc, argv, scene, {.title = "Garden"}, [](Frame& frame) {
-           // Runs once per frame: hold Space to rise.
-           if (frame.KeyDown(ScanCode::Space)) frame.camera.position.y += 2 * frame.dt;
+       // The player: an avatar to draw, a capsule to collide as, and a controller to move them (src/PlayerController.h).
+       PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
+       return RunApp(argc, argv, scene, {.title = "Garden"}, [&](Frame& frame) {
+           // Runs once per frame: the player first, which places the camera, then the program's own logic.
+           player.Update(frame);
+           if (frame.KeyPressed(ScanCode::R)) frame.camera.yaw += Radians(90);
        });
    }
    ```

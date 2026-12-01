@@ -69,7 +69,9 @@ int main(int argc, char** argv) {
 
     float previousTime = 0;
     uint32_t steps = 0;
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
     auto update = [&](Frame& frame) {
+        player.Update(frame);
         float time = std::fmod(frame.time, duration);
         for (const Marcher& marcher : column) {
             Object& walker = frame.scene.objects[marcher.object];

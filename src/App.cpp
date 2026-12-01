@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 
 namespace {
 
@@ -410,11 +411,18 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     std::vector<uint32_t> views = {kViewLit};
     std::vector<uint32_t> skips = {RenderSettings().skip};
     std::string captureDir;
+    // With --frames and --capture-frames, every frame is saved there, numbered across the run, to be made into a
+    // video (60 fps: a scripted run steps a sixtieth of a second). It takes the place of --capture.
+    std::string framesDir;
     bool jitter = false;
     std::vector<UpscalerChoice> upscalers = {RenderSettings().upscaler};
     UpscalerQuality quality = RenderSettings().quality;
     int normals = -1;  // kNormals*, or -1 for the run's default: tetrahedral in a dev run, analytic in a release one
     float turn = 0.0f;  // degrees of yaw per frame, so scripted runs have motion
+    // --orbit x,y,z,degrees: the camera circles the vertical axis through x,y,z at that many degrees per second,
+    // keeping its distance and height and looking at the point. For video shots.
+    float orbitArgs[4] = {};
+    bool orbit = false;
     float cameraArgs[5] = {};
     bool cameraOverride = false;
     bool precompile = false;
@@ -435,6 +443,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         else if (strcmp(argv[i], "--view") == 0 && i + 1 < argc) views = ParseList(argv[++i]);
         else if (strcmp(argv[i], "--skip") == 0 && i + 1 < argc) skips = ParseList(argv[++i]);
         else if (strcmp(argv[i], "--capture") == 0 && i + 1 < argc) captureDir = argv[++i];
+        else if (strcmp(argv[i], "--capture-frames") == 0 && i + 1 < argc) framesDir = argv[++i];
         else if (strcmp(argv[i], "--jitter") == 0) jitter = true;
         else if (strcmp(argv[i], "--upscaler") == 0 && i + 1 < argc) {
             // A comma-separated list of off, dlss and fsr.
@@ -449,10 +458,13 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         else if (strcmp(argv[i], "--normals") == 0 && i + 1 < argc)
             normals = strcmp(argv[++i], "tetrahedral") == 0 ? (int)kNormalsTetrahedral : (int)kNormalsAnalytic;
         else if (strcmp(argv[i], "--turn") == 0 && i + 1 < argc) turn = (float)atof(argv[++i]);
+        else if (strcmp(argv[i], "--orbit") == 0 && i + 1 < argc)
+            orbit = sscanf_s(argv[++i], "%f,%f,%f,%f", &orbitArgs[0], &orbitArgs[1], &orbitArgs[2], &orbitArgs[3]) == 4;
         else if (strcmp(argv[i], "--camera") == 0 && i + 1 < argc)
             cameraOverride = sscanf_s(argv[++i], "%f,%f,%f,%f,%f", &cameraArgs[0], &cameraArgs[1], &cameraArgs[2], &cameraArgs[3], &cameraArgs[4]) == 5;
     }
 
+    if (!framesDir.empty()) std::filesystem::create_directories(framesDir);
     WindowState window;
     // A precompile needs a swap chain like any run, but its window stays hidden.
     HWND hwnd = CreateAppWindow(appSettings.title, width, height, &window, !precompile);
@@ -714,6 +726,15 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             }
         }
         camera.yaw += Radians(turn);
+        if (orbit) {
+            float3 center = {orbitArgs[0], orbitArgs[1], orbitArgs[2]};
+            float3 offset = camera.position - center;
+            float angle = Radians(orbitArgs[3]) * dt, c = std::cos(angle), s = std::sin(angle);
+            camera.position = center + float3{offset.x * c + offset.z * s, offset.y, -offset.x * s + offset.z * c};
+            float3 forward = Normalize(center - camera.position);
+            camera.yaw = std::atan2(-forward.x, -forward.z);
+            camera.pitch = std::asin(forward.y);
+        }
         audio.Update(camera, transforms);
         previousInput = input;
         window.input.mouseDelta = {};
@@ -722,8 +743,12 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         FrameView view;
         view.camera = &camera;
         view.time = time;
-        // With --frames and --capture, the last frame of each skip setting is saved.
-        if (frameLimit && !captureDir.empty() && frameCount + 1 == frameLimit)
+        // With --frames and --capture, the last frame of each skip setting is saved; with --capture-frames, every frame.
+        if (frameLimit && !framesDir.empty()) {
+            char name[32];
+            snprintf(name, sizeof(name), "/frame_%05u.bmp", scriptedFrame - 1);
+            renderer.CaptureNextFrame(framesDir + name);
+        } else if (frameLimit && !captureDir.empty() && frameCount + 1 == frameLimit)
             renderer.CaptureNextFrame(captureDir + "/upscaler" + std::to_string((int)renderer.settings.upscaler) + "_skip" +
                                       std::to_string(renderer.settings.skip) + "_view" +
                                       std::to_string(renderer.settings.view) + ".bmp");

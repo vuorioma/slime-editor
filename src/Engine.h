@@ -67,7 +67,9 @@ using UpdateFunction = std::function<void(Frame&)>;
 // The command line can override the settings: --size 1920x1080, --vsync, --no-vsync, --max-fps n (0: no cap,
 // as in a scripted run), --debug (D3D12
 // debug layer), --camera x,y,z,yaw,pitch (degrees), --mute (no sound). For scripted measurements: --frames n,
-// --capture dir, --view, --skip, --upscaler off,dlss,fsr, --quality n, --jitter, --turn degrees, --normals
+// --capture dir, --capture-frames dir (every frame, numbered, for a 60 fps video), --view, --skip,
+// --upscaler off,dlss,fsr, --quality n, --jitter, --turn degrees, --orbit x,y,z,degrees (the camera circles that
+// point at that many degrees a second, looking at it), --normals
 // analytic|tetrahedral (how hit normals are taken; the shaders are compiled for one, by default tetrahedral in a dev
 // run, which compiles faster, and analytic in a release run, which looks cleaner). --precompile loads the scene in a
 // hidden window, compiles every shader into the shader cache, bakes the sun and point light visibility into it and

@@ -247,9 +247,10 @@ th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.7rem; border-
 th { color: var(--muted); font-weight: 600; }
 td:first-child { white-space: nowrap; }
 .entry { margin: 2.2rem 0; }
+.entry .head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1rem; margin-bottom: 0.6rem; }
+.entry .form { white-space: nowrap; line-height: 2; }
 .entry .form code { font-weight: 600; font-size: 0.95em; }
-.entry .form { line-height: 2; }
-.entry p { margin: 0.25rem 0 0.6rem; }
+.entry .head p { flex: 1 1 22rem; margin: 0; }
 .args { overflow-x: auto; border-left: 3px solid var(--line); margin-top: 0.4rem; }
 .args table { display: table; table-layout: fixed; width: 100%; min-width: 34rem; margin: 0; font-size: 0.88em; }
 .args th:nth-child(1), .args th:nth-child(2), .args th:nth-child(4) { width: 18%; }
@@ -341,8 +342,8 @@ std::string RenderHtml(const std::vector<DocBlock>& doc) {
                 }
                 // A table of built-ins: each one its form, what it is, and a table of what it takes.
                 for (size_t r = 1; r < b.rows.size(); ++r) {
-                    body += "<section class=\"entry\"><div class=\"form\">" + HtmlCell(b.rows[r][0]) + "</div>";
-                    body += "<p>" + HtmlCell(b.rows[r][1]) + "</p>";
+                    body += "<section class=\"entry\"><div class=\"head\"><div class=\"form\">" + HtmlCell(b.rows[r][0]) + "</div>";
+                    body += "<p>" + HtmlCell(b.rows[r][1]) + "</p></div>";
                     for (const DocArgs& t : b.args[r]) {
                         body += "<div class=\"args\"><table>";
                         if (!t.caption.empty()) body += "<caption>" + HtmlInline(t.caption) + "</caption>";

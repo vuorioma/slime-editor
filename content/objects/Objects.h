@@ -797,6 +797,30 @@ Object Fishbowl(Scene& scene);
 // The contents of a fishbowl: gravel, weed and a goldfish; place it at the fishbowl's origin.
 Object Goldfish(Scene& scene);
 
+// A tablet 25 cm wide propped on a folding stand, its screen toward +Z, on the floor.
+Object Tablet(Scene& scene);
+
+// A dark grey game controller 16 cm wide lying on the floor, buttons up, its triggers toward -Z.
+Object GameController(Scene& scene);
+
+// A flat television with a 1.2 m screen on a low wooden media console, its screen toward +Z, on the floor.
+Object Television(Scene& scene);
+
+// A wooden tabletop valve radio 40 cm wide with an arched top, its front toward +Z, on the floor.
+Object RetroRadio(Scene& scene);
+
+// A black mirrorless camera 13 cm wide with its lens toward +Z, on the floor.
+Object Camera(Scene& scene);
+
+// A black television remote 18 cm long lying on the floor along Z, its buttons up.
+Object RemoteControl(Scene& scene);
+
+// A wooden bookshelf loudspeaker 33 cm tall with its drivers toward +Z, on the floor.
+Object Speaker(Scene& scene);
+
+// A white power strip of four sockets 30 cm long lying on the floor along X, its cord trailing to -X.
+Object PowerStrip(Scene& scene);
+
 // A stylized grey rabbit crouching 30 cm long with its head toward +X, long ears up, on the floor.
 Object Rabbit(Scene& scene);
 

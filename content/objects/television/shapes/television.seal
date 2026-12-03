@@ -1,0 +1,22 @@
+; television.seal
+; A flat television with a 1.2 m wide screen on a low wooden media console, its screen toward +Z, standing on Y = 0.
+
+(defshape television []
+  "A low console with two doors and an open shelf holding a set-top box, and on it a thin black television on a
+   pedestal foot."
+  (materialize "wood"
+    (subtract
+      (translate [0 0.25 0] (box [1.6 0.4 0.45] :round 0.01))
+      (translate [0 0.25 0.05] (box [0.5 0.3 0.4])))
+    (mirror [1 0 0] (translate [0.53 0.025 0.15] (cylinder 0.02 0.05)))
+    (mirror [1 0 0] (translate [0.53 0.025 -0.15] (cylinder 0.02 0.05))))
+  (materialize "trim"
+    (translate [0 0.25 0.226] (mirror [1 0 0] (translate [0.53 0 0] (box-frame [0.52 0.36 0.01] 0.004))))
+    (mirror [1 0 0] (translate [0.3 0.25 0.23] (box [0.008 0.1 0.01] :round 0.003))))
+  (materialize "black"
+    (translate [0 0.16 0.0] (box [0.3 0.05 0.25] :round 0.006))
+    (translate [0 0.46 0] (box [0.3 0.02 0.2] :round 0.005))
+    (translate [0 0.53 -0.02] (box [0.05 0.14 0.03]))
+    (translate [0 0.95 0] (box [1.25 0.72 0.03] :round 0.006)))
+  (materialize "screen" (translate [0 0.955 0.016] (box [1.2 0.67 0.002])))
+  (materialize "led" (translate [0.12 0.16 0.126] (sphere 0.004))))

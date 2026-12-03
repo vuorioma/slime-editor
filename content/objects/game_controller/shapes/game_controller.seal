@@ -1,0 +1,20 @@
+; game_controller.seal
+; A game controller 16 cm wide along X lying on Y = 0, its buttons up, its triggers toward -Z.
+
+(defshape game-controller []
+  "A body blended from a central slab and two grips curving back, a direction pad on the left, four colored face
+   buttons on the right, two thumbsticks between, and shoulder buttons."
+  (materialize "body"
+    (translate [0 0.02 0]
+      (smooth-union 0.015
+        (rotate [1 0 0] 90 (extrude 0.025 (squircle [0.11 0.06] 4)))
+        (mirror [1 0 0] (capsule 0.022 :from [0.04 0 0] :to [0.06 -0.005 0.05])))))
+  (materialize "pad"
+    (translate [-0.045 0.034 -0.005] (rotate [1 0 0] 90 (extrude 0.006 (plus 0.028 0.008))))
+    (mirror [1 0 0] (translate [0.022 0.034 0.022] (cylinder 0.009 0.012)))
+    (mirror [1 0 0] (translate [0.022 0.042 0.022] (cylinder 0.011 0.004 :round 0.0015)))
+    (mirror [1 0 0] (translate [0.045 0.024 -0.032] (box [0.03 0.012 0.012] :round 0.004))))
+  (materialize "green" (translate [0.045 0.034 0.007] (cylinder 0.005 0.006 :round 0.0015)))
+  (materialize "red" (translate [0.057 0.034 -0.005] (cylinder 0.005 0.006 :round 0.0015)))
+  (materialize "blue" (translate [0.033 0.034 -0.005] (cylinder 0.005 0.006 :round 0.0015)))
+  (materialize "yellow" (translate [0.045 0.034 -0.017] (cylinder 0.005 0.006 :round 0.0015))))

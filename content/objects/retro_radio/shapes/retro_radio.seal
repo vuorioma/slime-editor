@@ -1,0 +1,19 @@
+; retro_radio.seal
+; A tabletop valve radio 40 cm wide along X and 28 cm tall with an arched top, its front toward +Z, on Y = 0.
+
+(defshape retro-radio []
+  "A wooden cabinet with a rounded arch top, an oval recess in its face holding woven grille cloth behind brass bars
+   and a brass rim, a glowing tuning dial and two knobs."
+  (materialize "wood"
+    (subtract
+      (translate [0 0.14 0] (extrude 0.18 (union (translate [0 -0.04] (rectangle [0.4 0.2])) (ellipse [0.2 0.14]))))
+      (translate [0 0.17 0.09] (extrude 0.03 (ellipse [0.13 0.075])))))
+  (materialize "cloth" (translate [0 0.17 0.077] (extrude 0.004 (ellipse [0.13 0.075]))))
+  (translate [0 0.17 0.082]
+    (materialize "fret"
+      (extrude 0.006 (onion 0.005 (ellipse [0.128 0.073])))
+      (intersect
+        (extrude 0.004 (ellipse [0.13 0.075]))
+        (repeat [0.026 0 0] [9 1 1] (box [0.006 0.2 0.004])))))
+  (materialize "dial" (translate [0 0.05 0.092] (box [0.18 0.035 0.006] :round 0.003)))
+  (materialize "knob" (mirror [1 0 0] (translate [0.15 0.05 0.095] (rotate [1 0 0] 90 (cylinder 0.02 0.02 :round 0.004))))))

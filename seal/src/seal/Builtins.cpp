@@ -289,6 +289,10 @@ std::vector<NodeSpec> MakeNodes() {
                 "(plus size thickness)", "A plus sign: two bars crossing at the origin, along X and along Y."));
     add(Profile("rhombus", {Arg("size", ArgType::Vec2, Limit::Positive, "its width and height, corner to corner")},
                 "(rhombus size)", "A diamond, its corners on the axes."));
+    add(Profile("squircle",
+                {Arg("size", ArgType::Vec2, Limit::Positive, "its width and height"),
+                 Arg("n", ArgType::Float, Limit::Positive, "how square: 2 is an ellipse, 4 a squircle, higher squarer")},
+                "(squircle size n)", "A rectangle with soft, continuously curving sides: a cushion, a tile, a screen."));
     add(Profile("heart", {Arg("size", ArgType::Float, Limit::Positive, "from the point to the dip between the lobes")},
                 "(heart size)", "A heart, its point at the origin, its lobes above, rising to 1.1 `size`."));
     add(Profile("moon",
@@ -350,6 +354,11 @@ std::vector<NodeSpec> MakeNodes() {
                   "Inside all, the edges cut flat at 45 degrees: a bevelled block."));
     add(Operation("chamfer-subtract", {chamfer}, Children::Geometry, 1, "(chamfer-subtract size a b ...)",
                   "A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole."));
+    add(Operation("stepped-union",
+                  {Arg("size", ArgType::Float, Limit::Positive, "how far the steps reach, in meters"),
+                   Arg("steps", ArgType::Float, Limit::Positive, "how many steps")},
+                  Children::Geometry, 1, "(stepped-union size steps a b ...)",
+                  "A union, its joints filled with a run of small steps: a stepped moulding, a ziggurat's corner."));
     add(Operation("xor", {}, Children::Geometry, 1, "(xor a b ...)", "Inside one but not both: where two overlap is empty."));
     {
         NodeSpec& n = add(Operation("morph", {Arg("t", ArgType::Float, Limit::Any, "how far from `a` to `b`, 0 to 1")},

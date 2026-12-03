@@ -410,6 +410,11 @@ Profiles
     A diamond, its corners on the axes.
     `size` vec2, > 0: its width and height, corner to corner
 
+`(squircle size n)`
+    A rectangle with soft, continuously curving sides: a cushion, a tile, a screen.
+    `size` vec2, > 0: its width and height
+    `n` float, > 0: how square: 2 is an ellipse, 4 a squircle, higher squarer
+
 `(heart size)`
     A heart, its point at the origin, its lobes above, rising to 1.1 `size`.
     `size` float, > 0: from the point to the dip between the lobes
@@ -509,6 +514,12 @@ The smooth ones take `k` first, the size of the blend.
 `(chamfer-subtract size a b ...)`
     A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole.
     `size` float, > 0: how wide the flat is, in meters
+    then shapes or profiles
+
+`(stepped-union size steps a b ...)`
+    A union, its joints filled with a run of small steps: a stepped moulding, a ziggurat's corner.
+    `size` float, > 0: how far the steps reach, in meters
+    `steps` float, > 0: how many steps
     then shapes or profiles
 
 `(xor a b ...)`

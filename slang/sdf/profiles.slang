@@ -257,6 +257,19 @@ float rhombusDistance(float2 p, float2 halfSize) {
     return d * signOf(p.x * halfSize.y + p.y * halfSize.x - halfSize.x * halfSize.y);
 }
 
+// A superellipse halfSize.x * 2 wide and halfSize.y * 2 tall: |x / w|^n + |y / h|^n = 1. n = 2 is the ellipse, 4
+// the squircle of a cushion or a phone, and higher squarer. The implicit value over its gradient: exact for a circle,
+// close near the curve. Scaled by the larger coordinate first, so that a high n does not overflow.
+[Differentiable]
+float squircleDistance(float2 p, float2 halfSize, float n) {
+    float2 q = abs(p) / halfSize + 1e-6;
+    float m = max(q.x, q.y);
+    float2 t = q / m;
+    float s = m * pow(pow(t.x, n) + pow(t.y, n), 1.0 / n);
+    float2 gradient = pow(q / s, n - 1.0) / halfSize;
+    return (s - 1.0) / length(gradient);
+}
+
 // A heart, its point at the origin and its lobes above, size its height to the dip between them; the lobes rise
 // to 1.104 size. Inigo Quilez's heart, for size 1, scaled.
 [Differentiable]
@@ -391,6 +404,11 @@ public R sdfCross<R : ISdfValue>(float3 p, float2 halfSize, uint slot) {
 [Differentiable]
 public R sdfRhombus<R : ISdfValue>(float3 p, float2 halfSize, uint slot) {
     return R.leafUv(rhombusDistance(p.xy, halfSize), slot, SurfaceUv.planar(p.xy));
+}
+
+[Differentiable]
+public R sdfSquircle<R : ISdfValue>(float3 p, float2 halfSize, float n, uint slot) {
+    return R.leafUv(squircleDistance(p.xy, halfSize, n), slot, SurfaceUv.planar(p.xy));
 }
 
 [Differentiable]

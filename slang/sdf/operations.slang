@@ -25,6 +25,18 @@ public R chamferSubtract<R : ISdfValue>(R a, R b, float size) {
     return a.withDistance(d);
 }
 
+// A union whose joint is filled with steps: count of them across size meters where the parts meet, like a stepped
+// moulding. Mercury's hg_sdf fOpUnionStairs. Painted as the nearer.
+[Differentiable]
+public R steppedUnion<R : ISdfValue>(R a, R b, float size, float count) {
+    float step = size / count;
+    float u = b.distance() - size;
+    float x = u - a.distance() + step;
+    float wrapped = x - 2.0 * step * floor(x / (2.0 * step));
+    float d = min(min(a.distance(), b.distance()), 0.5 * (u + a.distance() + abs(wrapped - step)));
+    return (a.distance() <= b.distance() ? a : b).withDistance(d);
+}
+
 // Inside one of the two but not both. Painted as the nearer.
 [Differentiable]
 public R exclusiveUnion<R : ISdfValue>(R a, R b) {

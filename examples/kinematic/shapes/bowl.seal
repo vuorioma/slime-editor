@@ -1,0 +1,9 @@
+; bowl.seal: the kinematic example's bowl.
+
+(defshape bowl [(radius 3.0) (margin 0.5)]
+  "A block with a half sphere of radius hollowed out of its top, margin of the block left around it and under it.
+   Origin at the middle of the top, which is level with the floor."
+  (let [half (+ radius margin)]
+    (subtract
+      (translate (vec3 0 (* -0.5 half) 0) (box (vec3 (* 2 half) half (* 2 half))))
+      (sphere radius))))

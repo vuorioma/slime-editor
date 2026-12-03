@@ -3,6 +3,7 @@
 #include "seal/Docs.h"
 #include "seal/Error.h"
 #include "seal/Evaluator.h"
+#include "seal/Reader.h"
 #include "seal/SlangShape.h"
 
 #include <map>
@@ -72,4 +73,15 @@ TEST_CASE("a split makes parts, and a proxy a shadow shape") {
     SlangShape crate = Generate(examples["crate.seal"], "crate.seal");
     CHECK(Has(crate.source, "public struct SealCrate : IShape, IShadowShape {"));
     CHECK(Has(crate.source, "public static float shadow(float3 p, Params prm) {"));
+}
+
+TEST_CASE("a variant's struct is named by the defconsts set") {
+    FileReader read = [](const std::string&) { return std::string("(defconst kind 0) (defconst big false) (defshape tree [] (sphere 1))"); };
+    SlangShape standard = GenerateSlang(Evaluate("tree.seal", read), "tree.seal");
+    CHECK(standard.variant.empty());
+    CHECK(standard.type == "SealTree");
+    Constants set = {{"kind", Read("1", "test")[0]}, {"big", Read("true", "test")[0]}};
+    SlangShape variant = GenerateSlang(Evaluate("tree.seal", read, set), "tree.seal");
+    CHECK(variant.variant == "big1_kind1");
+    CHECK(variant.type == "SealTree_big1_kind1");
 }

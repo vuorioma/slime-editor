@@ -1,0 +1,61 @@
+; hedge.seal: one piece of the hedge around a lawn, 1.1 m tall and 0.9 m thick: one of its four sides (part 0 to 3),
+; or one half of its curve along the plaza (4 and 5), which overlap so that each half's box stays small. Every piece is
+; its own compact Object: one spanning the garden would be marched across all of it. Modeled in the courtyard's
+; coordinates: its center is the origin, and a lawn is on the side of X that its side (1 or -1) says, in the +Z half.
+
+(def lawn-from 2.0)      ; where a lawn starts from the center: the cross path is twice this wide
+
+(def lawn-to 17.5)       ; and where it ends: the border is the rest
+
+(def plaza-radius 7.0)   ; the round plaza in the middle, cut out of the lawns' inner corners
+
+(defshape stairs-room [side]
+  "The room the gatehouse's stairs take out of a lawn and its hedges: up to 5.6 m off the middle, from 12.4 m out."
+  (translate (vec3 (* side 2.8) 0 16.2) (box [5.6 4 7.6])))
+
+(defshape garden-cuts [side height]
+  "What is cut out of a lawn and its hedges: the plaza, height tall, and the stairs' room."
+  (cylinder plaza-radius height)
+  (stairs-room side))
+
+(defconst part 0)  ; which piece: 0 to 3 the sides, 4 and 5 the curve
+
+(def hedge-height 1.1)
+(def hedge-thickness 0.9)
+(def hedge-near (+ lawn-from hedge-thickness))
+(def hedge-far (- lawn-to hedge-thickness))
+
+(defshape clipped [s]
+  "Bumpy, like clipped leaves."
+  (displace 0.04 11 s))
+
+(defshape hedge-side [side x0 z0 x1 z1]
+  "A side from (x0, z0) to (x1, z1), x on the +X side, on the side of X that side says. The plaza cuts the near sides
+   from about 6.4 m out, the stairs the west and south ones at 12.4 and 5.6 m. The boxes stop a little past the
+   cuts: a cut does not shrink a shape's bounds."
+  (clipped
+    (subtract
+      (translate (vec3 (* side 0.5 (+ x0 x1)) (* 0.5 hedge-height) (* 0.5 (+ z0 z1)))
+        (box (vec3 (- x1 x0) hedge-height (- z1 z0)) :round 0.3))
+      (garden-cuts side 3))))
+
+(defshape hedge-curve [center]
+  "The part of the curve along the plaza in a box 3.6 m wide around center: every point of the curve has x or z
+   under 5.6 m, so two such boxes take it all between them."
+  (clipped
+    (intersect
+      (translate (vec3 0 (* 0.5 hedge-height) 0)
+        (subtract (cylinder (+ plaza-radius hedge-thickness) hedge-height :round 0.3) (cylinder plaza-radius 2)))
+      (translate center (box [3.6 2 3.6])))))
+
+(defshape hedge [(origin [0 0 0]) (side 1.0)]
+  "Piece part of the hedge around the lawn on the side of X that side (1 or -1) says. Modeled in the courtyard's
+   coordinates; origin is where its Object stands there."
+  (materialize "hedge"
+    (translate (- origin)
+      (if (= part 0) (hedge-side side lawn-from 6.0 hedge-near 12.6)        ; along the cross path's north-south arm
+      (if (= part 1) (hedge-side side hedge-far lawn-from lawn-to lawn-to)  ; along the border, by the east or west wing
+      (if (= part 2) (hedge-side side 6.0 lawn-from lawn-to hedge-near)     ; along the cross path's east-west arm
+      (if (= part 3) (hedge-side side 5.4 hedge-far lawn-to lawn-to)        ; along the border, by the gatehouse's wing
+      (if (= part 4) (hedge-curve (vec3 (* side 3.8) 0 6.2))               ; the half of the curve toward +Z
+                     (hedge-curve (vec3 (* side 6.2) 0 3.8))))))))))        ; the half toward +X

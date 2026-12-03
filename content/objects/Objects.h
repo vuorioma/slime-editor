@@ -16,10 +16,11 @@
 
 namespace Objects {
 
-// The shape in content/objects/<name>/shapes/<name>.slang, for the builders.
-inline Shape LoadShape(const std::string& name) { return Shape::Load(ContentPath("content/objects/" + name + "/shapes/" + name + ".slang")); }
-// The object's shape written in SEAL: content/objects/<name>/shapes/<name>.seal.
-inline Shape LoadSealShape(const std::string& name) { return Shape::Load(ContentPath("content/objects/" + name + "/shapes/" + name + ".seal")); }
+// The shape in content/objects/<name>/shapes/<name>.slang, for the builders: the .seal file beside it when there is
+// one (Shape::Load), with values for its defconsts.
+inline Shape LoadShape(const std::string& name, const ShapeConstants& constants = {}) {
+    return Shape::Load(ContentPath("content/objects/" + name + "/shapes/" + name + ".slang"), constants);
+}
 
 // How bright the bulbs of the lamps glow: warm by default.
 constexpr float3 kWarmBulb = {4.0f, 3.4f, 2.4f};
@@ -55,12 +56,13 @@ Object DiningTable(Scene& scene);
 
 // A wooden dining chair, seat at 0.49 m. Origin on the floor under the seat; the backrest is on +Z.
 Object Chair(Scene& scene);
-// The same chair, its shape written in SEAL (chair.seal), for comparing the two.
-Object ChairSeal(Scene& scene);
+
+// The Celestial Sanctuary: a clockwork observatory about 97 m tall and 90 m across, standing on the floor at its center.
+Object CelestialSanctuary(Scene& scene);
 
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
-// sizes, gaps and covers.
+// sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.
 Object Bookshelf(Scene& scene, uint32_t seed);
 
 // A concrete classical column: square base and capital, and a shaft with flutes grooves carved around it. Origin on

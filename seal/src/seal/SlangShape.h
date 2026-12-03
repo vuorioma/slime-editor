@@ -18,10 +18,16 @@
 namespace seal {
 
 struct SlangShape {
-    std::string type;                    // the struct, SealChair for chair
+    std::string type;                    // the struct, SealChair for chair, SealTree_kind1 for tree with kind 1
+    // Of an output whose defconsts were set (Evaluate's constants): the values that differ from their defaults, as a name
+    // part, kind1 or gallery1_size0p5; empty for the defaults. The engine names the module and its file with it.
+    std::string variant;
     std::string source;                  // the module's text
     std::vector<std::string> materials;  // the name of each material slot: "default" first
     bool fallback = false;               // whether anything is painted with slot 0
+    // Each parameter's default, by its field's name, as numbers (a bool as 0 or 1): what an Object that gives the
+    // parameter no value gets. Bones have none.
+    std::vector<std::pair<std::string, std::vector<double>>> defaults;
     uint32_t parts = 0;                  // 0 for a shape that is one, IShape; else IShapeParts with this many
 };
 

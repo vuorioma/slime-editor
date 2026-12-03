@@ -38,6 +38,19 @@ std::string TypeName(const std::string& shape) {
 
 bool IsNode(const Form& f) { return f.IsList() && !FindNodes(f.Head()).empty(); }
 
+// A defconst's value as part of a name: 0.5 is 0p5, -1 is m1, true is 1, [1 2] is 1_2.
+std::string NamePart(const Form& value) {
+    if (value.kind == FormKind::Bool) return value.number != 0.0 ? "1" : "0";
+    if (value.IsVector()) {
+        std::string out;
+        for (size_t i = 0; i < value.items.size(); ++i) out += (i ? "_" : "") + NamePart(value.items[i]);
+        return out;
+    }
+    std::string out;
+    for (char c : PrintNumber(value.number)) out += c == '.' ? 'p' : c == '-' ? 'm' : c == '+' ? 'p' : c;
+    return out;
+}
+
 // A shape or a profile: a built-in node, or an if that picks one.
 bool IsGeometry(const Form& f) { return IsNode(f) || (f.Head() == "if" && f.items.size() == 4 && IsGeometry(f.items[2])); }
 
@@ -135,20 +148,34 @@ public:
                 } else {
                     param.type = "float";
                 }
+                std::vector<double> value;
+                if (d.kind == FormKind::Vector)
+                    for (const Form& c : d.items) value.push_back(c.number);
+                else
+                    value.push_back(d.number);
+                m_defaults.push_back({FieldName(param.name), std::move(value)});
             }
             m_params[param.name] = param;
             m_order.push_back(param.name);
         }
         m_body = output.items[3];
-        if (output.items.size() > 4 && output.items[4].Head() == "proxy") m_proxy = output.items[4].items[1];
+        for (size_t i = 4; i < output.items.size(); ++i) {
+            const Form& item = output.items[i];
+            if (item.Head() == "proxy") m_proxy = item.items[1];
+            if (item.Head() == "constants")
+                for (size_t c = 1; c < item.items.size(); ++c)
+                    m_variant += (m_variant.empty() ? "" : "_") + item.items[c].items[0].text + NamePart(item.items[c].items[1]);
+        }
         CollectMaterials(m_body);
     }
 
     SlangShape Generate() {
         SlangShape shape;
-        shape.type = TypeName(m_name);
+        shape.variant = m_variant;
+        shape.type = TypeName(m_name) + (m_variant.empty() ? "" : "_" + m_variant);
         shape.materials = m_materials;
         shape.fallback = PaintsFallback(m_body, false);
+        shape.defaults = m_defaults;
         std::vector<Form> parts = Parts(m_body);
         shape.parts = parts.size() > 1 ? (uint32_t)parts.size() : 0;
 
@@ -277,8 +304,10 @@ private:
 
     std::string m_source;
     std::string m_name;
+    std::string m_variant;
     std::map<std::string, Param> m_params;
     std::vector<std::string> m_order;
+    std::vector<std::pair<std::string, std::vector<double>>> m_defaults;
     Form m_body;
     std::optional<Form> m_proxy;
     std::vector<std::string> m_materials = {"default"};

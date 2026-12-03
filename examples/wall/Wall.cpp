@@ -119,7 +119,7 @@ Scene BuildWall() {
     scene.Add(ground.At({0, -0.5f, 0}));
 
     // The stretches of wall between the towers, each its own Object.
-    Object stretch("Wall", Part("wall_segment"), {stone, paving});
+    Object stretch("Wall", Part("wall_segment"), MaterialNames{{"stone", stone}, {"paving", paving}});
     stretch.colliders = {
         Collider::Box({28.4f, 15, 8}, {0, 7.5f, 0}),
         Collider::Box({28.4f, 2.7f, 1}, {0, 16.25f, -3.5f}),
@@ -132,7 +132,7 @@ Scene BuildWall() {
         bool west = i == 0, east = i == kTowers - 1;
         float from = west ? -4.0f : -6.5f;
         float to = east ? 4.0f : 6.5f;
-        Object tower("Tower", Part("tower", {{"tunnelFrom", from}, {"tunnelTo", to}}), {stone, paving});
+        Object tower("Tower", Part("tower", {{"tunnel_from", from}, {"tunnel_to", to}}), MaterialNames{{"stone", stone}, {"paving", paving}});
         tower.colliders = TowerColliders(west ? -1 : east ? 1 : 0);
         scene.Add(tower.At({TowerX(i), 0, 0}));
     }

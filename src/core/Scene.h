@@ -115,6 +115,7 @@ struct Object {
     // An Object showing a SEAL shape (a .seal file), with a material for each name its materialize and paint give.
     Object(std::string name, Shape shape, MaterialNames materials);
     Object(std::string name, Shape shape, ShapeParams params, MaterialNames materials);
+    Object(std::string name, ShapeWithParams shape, MaterialNames materials);
 
     // A copy at position, turned yawDegrees about +Y. Copies share the shape, so build an Object
     // once and place it many times.
@@ -130,6 +131,9 @@ struct Object {
     // Of a SEAL shape: the material ID of each slot's name, which Scene::Add (and ReloadFiles, as the names may change)
     // turns into materials.
     MaterialNames materialNames;
+    // Of a SEAL shape: values for the defconsts of its file, {{"kind", 1}}, which Scene::Add turns into the variant of
+    // the shape they make (Shape::Load). Changing them means compiling again.
+    ShapeConstants constants;
     uint32_t shapeIndex = 0;          // index into Scene::shapes, set by Scene::Add
     // The shape's bone parts follow this rig's clip: the Bone fields of its Params are bound to the rig's joints
     // (Bind). Needs dynamic.
@@ -184,7 +188,8 @@ public:
     Environment environment;
 
     uint32_t AddMaterial(Material material);
-    // Throws ShapeError when an Object of a SEAL shape leaves out a material the shape names, or names one it does not.
+    // Throws ShapeError when an Object of a SEAL shape leaves out a material the shape names, or names one it does not,
+    // or sets a defconst its file does not have, or to a value of the wrong kind.
     uint32_t Add(Object object);
     // A shape no Object shows at the start, compiled with the scene so that Objects spawned at run time may show it
     // (Frame::Spawn). Returns its index into shapes; one already there is not added again.

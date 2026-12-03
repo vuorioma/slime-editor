@@ -1,6 +1,6 @@
 // seal.exe: prints a SEAL file's evaluated output, or its error; or writes the docs.
 //
-//     seal crate.seal [--width N]
+//     seal crate.seal [--width N] [--const NAME=VALUE ...]
 //     seal crate.seal --slang          the Slang shape the engine compiles from it
 //     seal --docs DIR [--check]     seal.txt and seal.html in DIR; --check writes nothing and fails if they differ
 
@@ -8,6 +8,7 @@
 #include "seal/Error.h"
 #include "seal/Evaluator.h"
 #include "seal/Printer.h"
+#include "seal/Reader.h"
 #include "seal/SlangShape.h"
 
 #include <cstdio>
@@ -54,12 +55,25 @@ int main(int argc, char** argv) {
     std::string docs;
     bool check = false;
     bool slang = false;
+    seal::Constants constants;
+    std::string badConstant;
     size_t width = 100;
     bool usage = argc < 2;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--docs" && i + 1 < argc) {
             docs = argv[++i];
+        } else if (arg == "--const" && i + 1 < argc) {
+            // NAME=VALUE, the value as SEAL writes it: 1, 0.5, true, [1 2 3].
+            std::string text = argv[++i];
+            size_t equals = text.find('=');
+            std::vector<seal::Form> value;
+            try {
+                if (equals != std::string::npos) value = seal::Read(text.substr(equals + 1), "--const");
+            } catch (const seal::Error&) {
+            }
+            if (value.size() != 1) badConstant = text;
+            else constants[text.substr(0, equals)] = value[0];
         } else if (arg == "--slang") {
             slang = true;
         } else if (arg == "--check") {
@@ -72,13 +86,17 @@ int main(int argc, char** argv) {
             usage = true;
         }
     }
+    if (!badConstant.empty()) {
+        fprintf(stderr, "--const %s: give NAME=VALUE, the value a number, a vector or a bool\n", badConstant.c_str());
+        return 2;
+    }
     if (usage || docs.empty() == path.empty()) {
-        fprintf(stderr, "usage: seal <file.seal> [--width N | --slang]\n       seal --docs DIR [--check]\n");
+        fprintf(stderr, "usage: seal <file.seal> [--width N | --slang] [--const NAME=VALUE ...]\n       seal --docs DIR [--check]\n");
         return 2;
     }
     try {
         if (!docs.empty()) return Docs(docs, check);
-        seal::Form output = seal::Evaluate(path);
+        seal::Form output = seal::Evaluate(path, seal::ReadFile, constants);
         if (slang) printf("%s", seal::GenerateSlang(output, path).source.c_str());
         else printf("%s\n", seal::Print(output, width).c_str());
     } catch (const seal::Error& e) {

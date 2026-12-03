@@ -360,7 +360,7 @@ void WaitUntil(HANDLE timer, LONGLONG until, LONGLONG frequency) {
 // Starts at the scene's first camera, if it has one.
 Camera SceneCamera(const Scene& scene) { return scene.cameras.empty() ? Camera{} : scene.cameras[0]; }
 
-// The shape files of a scene and the files they import.
+// The shape files of a scene and the files they import: a SEAL shape's .seal file.
 std::vector<std::string> WatchedPaths(const Scene& scene) {
     std::vector<std::string> paths;
     for (const ShapeModule& module : scene.ShapeModules()) paths.push_back(module.path);

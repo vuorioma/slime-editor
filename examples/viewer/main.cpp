@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <process.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -163,7 +164,15 @@ int main(int argc, char** argv) {
         }
     };
 
-    int result = RunApp(argc, argv, scene, {.title = std::string("Viewer: ") + entry.name, .captureMouse = false}, update);
+    // Rays reach past the object to its far side, however far away it is framed. An object framed from farther than
+    // that would be lost in fog and haze, so it is shown without them.
+    bool distant = entry.distance > 100.0f;
+    float reach = std::max(100.0f, 2.0f * entry.distance);
+    if (distant) scene.environment.fogDensity = 0.0f;
+    int result = RunApp(argc, argv, scene,
+                        {.title = std::string("Viewer: ") + entry.name, .captureMouse = false, .maxDistance = reach,
+                         .haze = distant ? 0.0f : AppSettings{}.haze},
+                        update);
     if (next != shown) Relaunch(argc, argv, argument, library[next].name);
     return result;
 }

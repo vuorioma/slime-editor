@@ -1,0 +1,30 @@
+; urn.seal: a stone urn with a bush of flowers. The courtyard's gatehouse has a copy of its helper, urn-of, painted
+; with materials of its own.
+
+(defshape urn-of [stone leaves petals]
+  "A stone urn 0.75 m tall with a bush of flowers rising out of it, 1.25 m tall in all. Origin on the floor under its
+   center. Its stone is painted with the material named stone, the bush with leaves, the flowers with petals."
+  (materialize stone
+    (translate [0 0.04 0] (cylinder 0.22 0.08 :round 0.01))
+    (translate [0 0.19 0] (cone 0.12 0.07 0.22))
+    ; The bowl: an ellipsoid with its top cut off, hollowed out, under a rim.
+    (subtract
+      (translate [0 0.55 0] (ellipsoid [0.38 0.34 0.38]))
+      (translate [0 0.95 0] (box [1 0.5 1]))
+      (translate [0 0.8 0] (cylinder 0.27 0.4)))
+    (translate [0 0.7 0] (torus 0.3 0.09)))
+  (materialize leaves
+    (displace 0.025 18
+      (smooth-union 0.15
+        (translate [0 0.85 0] (sphere 0.32))
+        (translate [0.12 1.0 0.08] (sphere 0.22))
+        (translate [-0.1 1.02 -0.1] (sphere 0.2)))))
+  (materialize petals
+    (repeat-polar 9 (translate [0.3 0.9 0] (sphere 0.05)))
+    (repeat-polar 5 (translate [0.16 1.15 0] (sphere 0.05)))
+    (translate [0 1.2 0] (sphere 0.05))))
+
+(defshape urn []
+  "A stone urn 0.75 m tall with a bush of flowers rising out of it, 1.25 m tall in all. Origin on the floor under its
+   center."
+  (urn-of "stone" "bush" "flowers"))

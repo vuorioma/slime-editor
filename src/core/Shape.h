@@ -3,7 +3,7 @@
 // Shapes: what an Object looks like. A shape is written in Slang (see README.md): one .slang file that declares a
 // struct with Params, bounds and eval (IShape in slang/sdf/core.slang). Or it is written in SEAL (seal/docs/seal.txt):
 // a .seal file, which loading evaluates and turns into such a Slang file, with its bounds worked out and its
-// material slots named. C++ names the file, places Objects that show it, gives each slot its material and sets the
+// material slots named, and writes beside it as the .slang of the same name. C++ names the file, places Objects that show it, gives each slot its material and sets the
 // values of Params per Object. Nothing here evaluates a shape: that only happens on the GPU.
 //
 // This is the part that needs no compiler: the file and the files it imports (ShapeModule), the values of an
@@ -49,6 +49,9 @@ struct ParamValue {
 
 // The values of a shape's Params for one Object, by field name.
 using ShapeParams = std::map<std::string, ParamValue, std::less<>>;
+// Values for the defconsts of a .seal file, by name, in place of their defaults: one number (an int defconst takes a
+// whole one, a bool defconst 0 or 1) or a vector. Each set of values makes a shape of its own (Shape::Load).
+using ShapeConstants = std::map<std::string, ParamValue, std::less<>>;
 // The joints an Object's Bone fields follow: field name to joint name in its rig's skeleton.
 using BoneBindings = std::map<std::string, std::string, std::less<>>;
 
@@ -56,8 +59,12 @@ using BoneBindings = std::map<std::string, std::string, std::less<>>;
 // (slang/sdf/primitives.slang). Copies share it.
 class Shape {
 public:
-    // Throws ShapeError when the file cannot be read, or a .seal file has an error.
-    static Shape Load(const std::string& path);
+    // A .slang file with a .seal file beside it is the .seal file's: loading reads that, and writes the .slang again
+    // when it is not what the .seal file makes. The shape's path is the .seal file's, which reloading watches.
+    // constants sets the .seal file's defconsts: values other than their defaults make a variant, whose module and
+    // .slang file are named after them (tree_kind1.slang). Throws ShapeError when the file cannot be read or written,
+    // a .seal file has an error, or constants are given for a Slang shape.
+    static Shape Load(const std::string& path, const ShapeConstants& constants = {});
     // A shape from text; path is what errors call it and where its imports are looked for.
     static Shape FromSource(std::string path, std::string source);
     // The primitive of this struct in slang/sdf/primitives.slang, such as "Box" (see core/Primitives.h).
@@ -67,15 +74,20 @@ public:
     const std::string& Path() const { return m_file->path; }
     const std::string& Source() const { return m_file->source; }  // empty for a built-in one
     bool IsBuiltin() const { return !m_file->type.empty(); }
-    // The Slang module the shape is in: a file's name without the folder and the extension, or sdf.primitives. A
-    // .seal file's module has _seal after the name, so chair.seal and chair.slang can be in one scene.
+    // The Slang module the shape is in: a file's name without the folder and the extension, or sdf.primitives; a
+    // variant's has the defconsts it sets after it, tree_kind1.
     std::string Module() const;
+    // The values its defconsts were loaded with (Load).
+    const ShapeConstants& Constants() const { return m_file->constants; }
     // The name of each material slot of a .seal file's shape, which the scene gives a material by name
     // (Object::materialNames): slot 0 is "default", the fallback that a part inside no materialize is painted with.
     // Empty for a Slang one, whose slots are numbers.
     const std::vector<std::string>& MaterialSlots() const { return m_file->materials; }
     // Whether a .seal file's shape paints anything with the fallback, slot 0.
     bool PaintsFallback() const { return m_file->fallback; }
+    // A .seal file's shape's parameters' defaults, which Scene::Add gives an Object for what it leaves out; empty for
+    // a Slang shape, whose Objects give every value.
+    const ShapeParams& ParamDefaults() const { return m_file->paramDefaults; }
     // The struct that is the shape: empty for a file, which holds one.
     const std::string& Type() const { return m_file->type; }
 
@@ -86,6 +98,9 @@ private:
         std::string type;
         std::vector<std::string> materials;
         bool fallback = false;
+        ShapeConstants constants;
+        std::string module;  // a variant's; empty for the file's own name
+        ShapeParams paramDefaults;
     };
     std::shared_ptr<const File> m_file;
 };

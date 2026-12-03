@@ -14,14 +14,15 @@ constexpr float kWingDepth = 8;
 // Where the wings' and towers' centers are: the middle of the wings' depth.
 constexpr float kRing = kHalf + kWingDepth / 2;
 
-// A shape of the courtyard, from shapes/<name>.slang beside this file, with values for its Params.
+// A shape of the courtyard, from shapes/<name>.slang beside this file (made from shapes/<name>.seal), with values for
+// its Params.
 ShapeWithParams Part(const char* name, ShapeParams params = {}) {
     return {Shape::Load(ContentPath(std::string("examples/courtyard/shapes/") + name + ".slang")), std::move(params)};
 }
 
 // --- The garden: four lawns, each its own Objects ------------------------------------------------
 //
-// Each lawn and its hedges are modeled in place in the +Z half (shapes/garden.slang), on the side of X that side
+// Each lawn and its hedges are modeled in place in the +Z half (the courtyard's coordinates), on the side of X that side
 // says (1 or -1), and turned 180 degrees about the center for the opposite lawn in the -Z half. Every part is its
 // own compact Object: one spanning the garden would be marched across all of it.
 
@@ -32,14 +33,16 @@ constexpr float kLawnCenter = (kLawnFrom + kLawnTo) / 2;
 
 // Adds a part of the garden, modeled in place, as an Object standing at center, the middle of the part, and a copy
 // turned 180 degrees about the courtyard's center.
-void AddWithOpposite(Scene& scene, const char* name, ShapeWithParams shape, float3 center, std::vector<uint32_t> materials) {
+void AddWithOpposite(Scene& scene, const char* name, ShapeWithParams shape, float3 center, MaterialNames materials,
+                     ShapeConstants constants = {}) {
     shape.params["origin"] = center;
     Object object(name, std::move(shape), std::move(materials));
+    object.constants = std::move(constants);
     scene.Add(object.At(center));
     scene.Add(object.At({-center.x, center.y, -center.z}, 180));
 }
 
-// The middles of the parts of the hedge around a lawn, in the order of shapes/hedge.slang: its four sides, then the
+// The middles of the pieces of the hedge around a lawn, part 0 to 5 of shapes/hedge.seal: its four sides, then the
 // two halves of its curve along the plaza.
 std::vector<float3> HedgeCenters(float side) {
     constexpr float height = 1.1f;
@@ -57,10 +60,9 @@ std::vector<float3> HedgeCenters(float side) {
     };
 }
 
-// Two trees per lawn, each its own Object, the east half's four mirrored into the west half. Bark
-// slot 0, leaves slot 1. The two kinds of tree are one shape: where each stands, how it leans and
-// turns and how big it is are the Objects' own.
-void AddTrees(Scene& scene, std::vector<uint32_t> materials) {
+// Two trees per lawn, each its own Object, the east half's four mirrored into the west half, of the two kinds of
+// shapes/tree.seal: where each stands, how it leans and turns and how big it is are the Objects' own.
+void AddTrees(Scene& scene, MaterialNames materials) {
     struct Spot {
         bool big;
         float x, z, size, lean, yaw;  // lean about Z, then turn about Y, degrees
@@ -71,8 +73,9 @@ void AddTrees(Scene& scene, std::vector<uint32_t> materials) {
         {false, 13.5f, -7, 1, 5, 200},
         {true, 7.5f, -13, 1.15f, -4, 290},
     };
-    Object small("Tree", Part("tree", {{"kind", 0}}), materials);
-    Object big("Tree", Part("tree", {{"kind", 1}}), materials);
+    Object small("Tree", Part("tree"), materials);
+    Object big = small;
+    big.constants = {{"kind", 1}};
     for (const Spot& spot : spots) {
         // The west copy leans and turns the other way, like a mirror image (the tree itself is not mirrored).
         for (float sx : {1.0f, -1.0f}) {
@@ -132,36 +135,38 @@ Scene BuildCourtyard() {
     Object cobblestones("Cobblestones", Primitives::Box({2 * kHalf, 1, 2 * kHalf}), {cobblestone});
     scene.Add(cobblestones.At({0, -0.5f, 0}));
     for (float side : {1.0f, -1.0f}) {
-        AddWithOpposite(scene, "Lawn", Part("lawn", {{"side", side}}), {side * kLawnCenter, 0, kLawnCenter}, {grass});
+        AddWithOpposite(scene, "Lawn", Part("lawn", {{"side", side}}), {side * kLawnCenter, 0, kLawnCenter}, {{"grass", grass}});
         std::vector<float3> centers = HedgeCenters(side);
         for (uint32_t part = 0; part < centers.size(); ++part)
-            AddWithOpposite(scene, "Hedge", Part("hedge", {{"side", side}, {"part", part}}), centers[part], {hedge});
+            AddWithOpposite(scene, "Hedge", Part("hedge", {{"side", side}}), centers[part], {{"hedge", hedge}}, {{"part", part}});
     }
-    AddTrees(scene, {bark, foliage});
+    AddTrees(scene, {{"bark", bark}, {"leaves", foliage}});
 
-    scene.Add(Object("Fountain", Part("fountain"), {marble}));
+    scene.Add(Object("Fountain", Part("fountain"), MaterialNames{{"marble", marble}}));
     // Still water in the basin and the bowl, with a few ripples.
     auto still = [](float radius, float thickness, float height, float ripple, float frequency) {
         return Part("water", {{"radius", radius}, {"thickness", thickness}, {"height", height}, {"ripple", ripple}, {"frequency", frequency}});
     };
-    scene.Add(Object("Fountain water", still(2.9f, 0.04f, 0.55f, 0.012f, 9), {water}));
-    scene.Add(Object("Fountain bowl water", still(1.15f, 0.03f, 2.45f, 0.009f, 12), {water}));
+    scene.Add(Object("Fountain water", still(2.9f, 0.04f, 0.55f, 0.012f, 9), MaterialNames{{"water", water}}));
+    scene.Add(Object("Fountain bowl water", still(1.15f, 0.03f, 2.45f, 0.009f, 12), MaterialNames{{"water", water}}));
 
     // The wings, each modeled along X with its courtyard face toward -Z, turned to face the center
     // (yaw is counter-clockwise from above: 180 turns -Z to +Z, 90 turns it to -X). The north wing,
-    // which faces the camera, has the corridor behind open windows.
-    std::vector<uint32_t> wingMaterials = {sandstone, roofTiles, windowGlass};
-    Object wing("Wing", Part("wing", {{"gallery", 0}}), wingMaterials);
-    scene.Add(Object("Wing", Part("wing", {{"gallery", 1}}), wingMaterials).At({0, 0, -kRing}, 180));
+    // which faces the camera, has the corridor behind open windows (gallery).
+    Object wing("Wing", Part("wing"), MaterialNames{{"stone", sandstone}, {"roof", roofTiles}, {"glass", windowGlass}});
+    Object galleryWing = wing;
+    galleryWing.constants = {{"gallery", 1}};
+    scene.Add(galleryWing.At({0, 0, -kRing}, 180));
     scene.Add(wing.At({0, 0, kRing}, 0));
     scene.Add(wing.At({kRing, 0, 0}, 90));
     scene.Add(wing.At({-kRing, 0, 0}, -90));
 
-    Object gatehouse("Gatehouse", Part("gatehouse"), {sandstone, roofTiles, windowGlass, urnStone, foliage, flowers});
+    Object gatehouse("Gatehouse", Part("gatehouse"), MaterialNames{{"stone", sandstone}, {"roof", roofTiles}, {"glass", windowGlass},
+                                                                   {"urn-stone", urnStone}, {"bush", foliage}, {"flowers", flowers}});
     scene.Add(gatehouse.At({0, 0, -kRing}, 180));
     scene.Add(gatehouse.At({0, 0, kRing}, 0));
 
-    Object tower("Tower", Part("tower"), {sandstone, roofTiles});
+    Object tower("Tower", Part("tower"), MaterialNames{{"stone", sandstone}, {"roof", roofTiles}});
     for (float x : {-kRing, kRing}) {
         for (float z : {-kRing, kRing}) scene.Add(tower.At({x, 0, z}));
     }

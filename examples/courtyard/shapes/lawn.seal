@@ -1,0 +1,28 @@
+; lawn.seal: one of the garden's four lawns.
+
+(def lawn-from 2.0)      ; where a lawn starts from the center: the cross path is twice this wide
+
+(def lawn-to 17.5)       ; and where it ends: the border is the rest
+
+(def plaza-radius 7.0)   ; the round plaza in the middle, cut out of the lawns' inner corners
+
+(defshape stairs-room [side]
+  "The room the gatehouse's stairs take out of a lawn and its hedges: up to 5.6 m off the middle, from 12.4 m out."
+  (translate (vec3 (* side 2.8) 0 16.2) (box [5.6 4 7.6])))
+
+(defshape garden-cuts [side height]
+  "What is cut out of a lawn and its hedges: the plaza, height tall, and the stairs' room."
+  (cylinder plaza-radius height)
+  (stairs-room side))
+
+(def lawn-size (- lawn-to lawn-from))
+(def lawn-center (* 0.5 (+ lawn-from lawn-to)))
+
+(defshape lawn [(origin [0 0 0]) (side 1.0)]
+  "A raised square of grass with the plaza and the stairs' room cut out of it, on the side of X that side (1 or -1)
+   says. Modeled in the courtyard's coordinates, its center the origin; origin is where its Object stands there."
+  (materialize "grass"
+    (translate (- origin)
+      (subtract
+        (translate (vec3 (* side lawn-center) 0 lawn-center) (box (vec3 lawn-size 0.1 lawn-size)))
+        (garden-cuts side 1)))))

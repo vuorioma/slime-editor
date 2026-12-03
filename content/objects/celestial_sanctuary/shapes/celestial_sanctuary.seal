@@ -1,0 +1,314 @@
+; celestial_sanctuary.seal
+; The Celestial Sanctuary, after image.png: a clockwork observatory about 97 m tall standing on Y = 0, 90 m across.
+; From the ground up: a stone podium with arched niches and a grand stair on +Z; a drum of glowing arched doors under
+; a band of runes, stairs climbing its sides to a terrace; a marble colonnade around a core of turning gears, under a
+; gold entablature; a deck of ruby pedestals and cogs; the orrery of engraved gold bands, planets and a blazing sun;
+; and the crown, a copper spire in a ring of gold pinnacles under orbiting halos and a beacon.
+; Everything that can turn does: time (seconds, which the viewer advances) times spin drives it all.
+
+; --- Pieces -----------------------------------------------------------------------------------------------------------
+
+(defshape lantern []
+  "A lantern post about 5 m tall: a stone pedestal, a bronze post and a glowing orb in a cage under a pointed cap.
+   Origin at its foot."
+  (materialize "dark-basalt" (translate [0 0.5 0] (box [1.1 1.0 1.1] :round 0.05)))
+  (materialize "burnished-brass"
+    (translate [0 2.2 0] (cylinder 0.2 2.4 :round 0.05))
+    (translate [0 3.4 0] (cylinder 0.62 0.15))
+    (translate [0 4.3 0] (repeat-polar 4 (translate [0.55 0 0] (box [0.08 1.8 0.08]))))
+    (translate [0 5.6 0] (cone 0.75 0 0.9))
+    (translate [0 5.15 0] (cylinder 0.7 0.12)))
+  (materialize "lamp-glow" (translate [0 4.3 0] (sphere 0.45))))
+
+(defshape stair-flight [width rise run steps arches]
+  "A straight flight of steps, width wide, climbing rise over run: its foot at Z = run / 2 on Y = 0, its top at
+   Z = -run / 2 and Y = rise, between two parapets with glowing caps. Solid underneath, or with arches (more than 0)
+   an arcade of that many openings under a slab that follows the slope."
+  (let [h (/ rise steps)
+        d (/ run steps)
+        s (sqrt (+ (* h h) (* d d)))
+        slope (degrees (atan2 h d))
+        length (sqrt (+ (* rise rise) (* run run)))]
+    (materialize "dark-basalt"
+      ; The solid under the step noses: a box cut by the plane through the middle of the slope.
+      (subtract
+        (intersect
+          (translate (vec3 0 (* 0.5 rise) 0) (box (vec3 width rise run)))
+          (half-space (vec3 0 (/ d s) (/ h s)) :offset (* 0.5 rise (/ d s))))
+        (if (> arches 0)
+          (intersect
+            (translate (vec3 0 (* 0.5 rise) 0)
+              (repeat (vec3 0 0 (/ run arches)) (vec3 1 1 arches)
+                (box (vec3 (+ width 2) (* 2 rise) (* 0.62 (/ run arches))))))
+            (half-space (vec3 0 (/ d s) (/ h s)) :offset (- (* 0.5 rise (/ d s)) 1.6)))
+          (translate [0 -10 0] (sphere 0.1))))
+      ; The steps: copies along the slope, each turned back level, filling its cell exactly.
+      (translate (vec3 0 (* 0.5 rise) 0)
+        (rotate [1 0 0] slope
+          (repeat (vec3 0 0 s) (vec3 1 1 steps)
+            (rotate [1 0 0] (- slope) (box (vec3 width h d))))))
+      (mirror [1 0 0]
+        (translate (vec3 (+ (* 0.5 width) 0.45) (+ (* 0.5 rise) 0.5) 0)
+          (rotate [1 0 0] slope (box (vec3 0.9 1.6 length) :round 0.1)))))
+    (materialize "lamp-glow"
+      (mirror [1 0 0]
+        (translate (vec3 (+ (* 0.5 width) 0.45) (+ (* 0.5 rise) 0.5) 0)
+          (rotate [1 0 0] slope (translate [0 0.82 0] (box (vec3 0.3 0.12 length)))))))))
+
+(defshape balustrade [r posts height]
+  "A circular bronze-gold balustrade of radius r: posts under a rolled handrail and over a base rail."
+  (materialize "burnished-brass"
+    (translate (vec3 0 height 0) (torus r 0.3))
+    (translate [0 0.15 0] (torus r 0.3))
+    (repeat-polar posts (translate (vec3 r (* 0.5 height) 0) (cylinder 0.12 height)))))
+
+(defshape cog [r teeth thickness]
+  "A gear lying flat in XZ, radius r to its rim, teeth around it, five lightening holes and a hub."
+  (materialize "burnished-brass"
+    (subtract
+      (cylinder r thickness :round 0.05)
+      (repeat-polar 5 (translate (vec3 (* 0.55 r) 0 0) (cylinder (* 0.2 r) (* 2 thickness)))))
+    (repeat-polar teeth
+      (translate (vec3 (+ r (* 0.12 r)) 0 0) (box (vec3 (* 0.3 r) thickness (* 0.14 r)) :round 0.04)))
+    (cylinder (* 0.24 r) (* 1.8 thickness) :round 0.05)))
+
+(defshape gem [size]
+  "A cut ruby: two pyramids base to base, size across, its middle at the origin."
+  (materialize "solstice-ruby" (mirror [0 1 0] (pyramid size (* 0.9 size)))))
+
+(defshape band [r width ticks]
+  "An engraved gold ribbon ring lying flat in XZ: a wall 0.4 m thick and width tall at radius r between two rolled
+   rims, ticks faintly glowing runes around its outer face."
+  (materialize "starlight-gold"
+    (revolve r (rectangle (vec2 0.4 width)))
+    (translate (vec3 0 (* 0.5 width) 0) (torus r 0.6))
+    (translate (vec3 0 (* -0.5 width) 0) (torus r 0.6)))
+  (materialize "rune-glow"
+    (repeat-polar ticks (translate (vec3 (+ r 0.2) 0 0) (box (vec3 0.24 (* 0.32 width) 0.45))))))
+
+(defshape orbit [r planet-r count tilt angle]
+  "A thin gold track of radius r tilted tilt degrees about Z, count ringed planets circling it angle degrees along."
+  (rotate [0 0 1] tilt
+    (materialize "burnished-brass" (torus r 0.22))
+    (rotate [0 1 0] angle
+      (repeat-polar count
+        (translate (vec3 r 0 0)
+          (materialize "alabaster-stone" (sphere planet-r))
+          (materialize "starlight-gold" (rotate [1 0 0] 70 (torus (* 1.7 planet-r) (* 0.3 planet-r)))))))))
+
+; --- The sanctuary ----------------------------------------------------------------------------------------------------
+
+(defshape celestial-sanctuary [(time 0.0) (spin 1.0) (band-tilt 10.0) (sun-scale 1.0)]
+  "A monumental celestial sanctuary and clockwork observatory standing on Y = 0, after image.png. In parts, each culled
+   by its own box."
+  (let [t (* spin time)
+        podium-r 44.0
+        podium-h 9.0
+        drum-r 36.0
+        drum-top 23.0
+        column-r 31.0
+        deck-y 37.4
+        orrery-y 52.0
+        crown-y 67.0]
+    (split
+      ; The podium: a stone drum on a plinth, arched niches all round, a glowing trim under its rim.
+      ((materialize "dark-basalt"
+         (translate [0 0.6 0] (cylinder 45.2 1.2 :round 0.2))
+         (subtract
+           (translate (vec3 0 (* 0.5 podium-h) 0) (cylinder podium-r podium-h :round 0.2))
+           (repeat-polar 24
+             (translate (vec3 podium-r 0 0)
+               (translate [0 3.2 0] (box [2.4 4.4 3.0]))
+               (translate [0 5.4 0] (rotate [0 0 1] 90 (cylinder 1.5 2.4)))))))
+       (materialize "burnished-brass"
+         (translate [0 8.7 0] (revolve 44.1 (rectangle [0.5 0.6]))))
+       (materialize "lamp-glow"
+         (translate [0 7.9 0] (revolve 44.05 (rectangle [0.3 0.35])))))
+
+      ; The grand stair on +Z, from the ground to the podium's terrace, a lantern either side of its foot.
+      ((translate (vec3 0 0 (+ podium-r 5.5)) (stair-flight 16.0 podium-h 11.0 30 0))
+       (mirror [1 0 0] (translate [9.6 0 55.6] (scale 1.3 (lantern)))))
+
+      ; Two flights climbing around the drum from the podium to the terrace, each up to a landing on four columns.
+      (mirror [1 0 0]
+        (rotate [0 1 0] 45
+          (translate (vec3 0 podium-h 40)
+            (rotate [0 1 0] -90 (stair-flight 6.0 14.0 28.0 40 7))
+            (materialize "dark-basalt"
+              (translate [17.2 13.5 -3.25] (box [6.4 1.0 11.5] :round 0.1)))
+            (materialize "alabaster-stone"
+              (translate [17.2 6.5 -3.25]
+                (mirror [1 0 0] [0 0 1] (translate [2.5 0 4.9] (cylinder 0.55 13.0)))))
+            (materialize "lamp-glow"
+              (translate [17.2 13.0 2.55] (box [6.4 0.25 0.12]))))))
+
+      ; The podium terrace: a balustrade open to the stair, and 16 lanterns, two flanking the stair's top.
+      ((translate (vec3 0 podium-h 0)
+         (materialize "burnished-brass" (subtract
+           (balustrade 43.4 96 1.3)
+           (translate [0 1 44] (box [17 4 4])))))
+       (rotate [0 1 0] 11.25
+         (repeat-polar 16 (translate (vec3 42.4 podium-h 0) (scale 1.2 (lantern))))))
+
+      ; The drum: 16 arched doors glowing within, under a band of glowing runes and a cornice.
+      ((paint "lamp-glow"
+         (repeat-polar 16 (translate [34.6 14 0] (box [0.4 12 4])))
+         (materialize "dark-basalt"
+           (subtract
+             (translate (vec3 0 (* 0.5 (+ podium-h drum-top)) 0) (cylinder drum-r (- drum-top podium-h)))
+             (repeat-polar 16
+               (translate (vec3 drum-r 0 0)
+                 (translate [0 12.4 0] (box [3.0 6.4 3.4]))
+                 (translate [0 15.6 0] (rotate [0 0 1] 90 (cylinder 1.7 3.0))))))))
+       (materialize "burnished-brass"
+         (translate [0 19.6 0] (revolve 36.05 (rectangle [0.4 2.0])))
+         (translate [0 18.5 0] (torus 36.2 0.3))
+         (translate [0 20.7 0] (torus 36.2 0.3))
+         (translate (vec3 0 (- drum-top 0.6) 0) (cylinder 37.4 1.2 :round 0.3)))
+       (materialize "lamp-glow"
+         (repeat-polar 72 (translate [36.3 19.6 0] (box [0.15 1.1 0.5])))
+         (rotate [0 1 0] 2.5 (repeat-polar 72 (translate [36.3 19.6 0] (box [0.15 0.4 1.2]))))))
+
+      ; The portal on +Z: gold pilasters and an arch around the door, a sapphire over it.
+      (translate (vec3 0 0 drum-r)
+        (materialize "burnished-brass"
+          (mirror [1 0 0] (translate [2.6 13.6 0.4] (box [0.9 9.2 1.2] :round 0.1)))
+          (translate [0 17.6 0.4] (rotate [1 0 0] 90 (torus 2.6 0.7)))
+          (translate [0 19.0 0.8] (box [2.2 2.2 0.6] :round 0.1)))
+        (materialize "equinox-sapphire"
+          (translate [0 19.0 1.2] (rotate [0 0 1] 45 (box [1.3 1.3 0.8] :round 0.1)))))
+
+      ; The drum's terrace: a balustrade open to both landings, and 8 lanterns.
+      ((translate (vec3 0 drum-top 0)
+         (materialize "burnished-brass" (subtract
+           (balustrade 36.8 80 1.2)
+           (mirror [1 0 0] (rotate [0 1 0] 64 (translate [0 1 37] (box [8 4 4])))))))
+       (rotate [0 1 0] 22.5
+         (repeat-polar 8 (translate (vec3 35.6 drum-top 0) (lantern)))))
+
+      ; The colonnade: 24 marble columns on gold bases under gold capitals.
+      (repeat-polar 24
+        (translate (vec3 column-r 0 0)
+          (materialize "burnished-brass"
+            (translate (vec3 0 (+ drum-top 0.3) 0) (box [2.0 0.6 2.0] :round 0.08))
+            (translate [0 33.6 0] (cone 0.8 1.25 0.8)))
+          (materialize "alabaster-stone"
+            (translate [0 28.6 0] (cylinder 0.75 9.2 :round 0.1)))))
+
+      ; The core inside the colonnade: a bronze drum, eight great gears turning on its face.
+      ((materialize "aged-bronze"
+         (translate (vec3 0 (* 0.5 (+ drum-top 34)) 0) (cylinder 22 (- 34 drum-top))))
+       (repeat-polar 8
+         (translate [22.6 28.6 0]
+           (rotate [0 0 1] 90 (rotate [0 1 0] (* 24 t) (cog 4.0 20 0.6)))))
+       (rotate [0 1 0] 22.5
+         (repeat-polar 8
+           (translate [22.4 31.4 0]
+             (rotate [0 0 1] 90 (rotate [0 1 0] (* -40 t) (cog 2.2 12 0.5)))))))
+
+      ; The entablature and deck: a gold ring over the columns round a stone floor, a glowing band round its face.
+      ((materialize "burnished-brass"
+         (translate [0 34 0]
+           (revolve 0 (polygon [27 0] [32.6 0] [33.6 0.8] [33.6 2.6] [34.3 3.0] [34.3 3.4] [27 3.4]))))
+       (materialize "dark-basalt" (translate [0 35.7 0] (cylinder 27.05 3.4)))
+       (materialize "lamp-glow"
+         (translate [0 35.6 0] (revolve 33.65 (rectangle [0.3 0.7])))))
+
+      ; On the deck: a balustrade, six pedestals with spinning rubies, and three cogs turning on radial axles.
+      ((translate (vec3 0 deck-y 0) (balustrade 33.4 120 1.4))
+       (rotate [0 1 0] 30
+         (repeat-polar 6
+           (translate (vec3 31.0 deck-y 0)
+             (materialize "alabaster-stone" (translate [0 1.6 0] (box [1.8 3.2 1.8] :round 0.1)))
+             (materialize "burnished-brass"
+               (translate [0 3.4 0] (box [2.3 0.4 2.3] :round 0.1))
+               (translate [0 0.2 0] (box [2.3 0.4 2.3] :round 0.1)))
+             (translate [0 4.9 0] (rotate [0 1 0] (* 30 t) (gem 1.6))))))
+       (repeat-polar 3
+         (translate (vec3 12 (+ deck-y 2.8) 0)
+           (rotate [0 0 1] 90 (rotate [0 1 0] (* 45 t) (cog 2.4 16 0.5))))))
+
+      ; The axis from the deck to the crown, collared every 4 m.
+      (materialize "aged-bronze"
+        (translate (vec3 0 (* 0.5 (+ deck-y crown-y)) 0)
+          (cylinder 1.0 (- crown-y deck-y))
+          (repeat [0 4 0] [1 5 1] (torus 1.0 0.7))))
+
+      ; The great band: tilted band-tilt degrees, precessing about the axis, its glyphs wheeling round.
+      (translate (vec3 0 orrery-y 0)
+        (rotate [0 1 0] (* 2 t)
+          (rotate [1 0 0] band-tilt
+            (rotate [0 1 0] (* 5 t)
+              (band 28.0 2.6 96)
+              (materialize "aged-bronze"
+                (repeat-polar 4 (translate [14.4 0 0] (box [26.8 0.4 0.4]))))))))
+
+      ; The second band, tilted the other way, turning the other way.
+      (translate (vec3 0 orrery-y 0)
+        (rotate [0 1 0] (* -3 t)
+          (rotate [0 0 1] -16
+            (rotate [0 1 0] (* -7 t) (band 24.5 1.8 80)))))
+
+      ; The third band, steeper, precessing.
+      (translate (vec3 0 orrery-y 0)
+        (rotate [0 1 0] (* 4 t)
+          (rotate [1 0 0] 24
+            (rotate [0 1 0] (* -6 t) (band 22.0 1.4 64)))))
+
+      ; The steep band, swooping down to the deck on -X, its runes running round it.
+      (translate (vec3 0 orrery-y 0)
+        (rotate [0 0 1] 55
+          (rotate [0 1 0] (* 9 t) (band 17.0 2.0 56))))
+
+      ; Four planetary orbits, their planets circling at their own rates.
+      (translate (vec3 0 orrery-y 0)
+        (orbit 10.5 0.9 2 8.0 (* 30 t))
+        (orbit 14.0 1.3 3 -12.0 (* -18 t))
+        (orbit 18.0 1.6 2 6.0 (* 11 t))
+        (orbit 26.0 1.4 4 -5.0 (* 6 t)))
+
+      ; The sun: a blazing sphere turning under its relief, two gold coronas precessing round it.
+      (translate (vec3 0 orrery-y 0)
+        (materialize "sun-fire"
+          (rotate [0 1 0] (* 10 t) (displace (* 0.2 sun-scale) 0.8 (sphere (* 5.5 sun-scale)))))
+        (materialize "starlight-gold"
+          (rotate [0 1 0] (* 20 t) (rotate [1 0 0] 60 (torus (* 7.2 sun-scale) (* 0.4 sun-scale))))
+          (rotate [0 1 0] (* -13 t) (rotate [0 0 1] 70 (torus (* 8.4 sun-scale) (* 0.3 sun-scale))))))
+
+      ; The crown: a gold drum with a sapphire, a ring of gold pinnacles round a copper spire banded in gold.
+      (translate (vec3 0 crown-y 0) (scale 1.25
+        (materialize "burnished-brass"
+          (translate [0 1.5 0] (cylinder 6.6 3.0 :round 0.2))
+          (repeat-polar 8 (translate [5.6 7.0 0] (cone 0.75 0 8.0)))
+          (rotate [0 1 0] 22.5 (repeat-polar 8 (translate [4.0 5.5 0] (cone 0.5 0 5.0))))
+          (translate [0 6.0 0] (torus 3.8 0.5))
+          (translate [0 12.0 0] (torus 2.6 0.4)))
+        (materialize "lamp-glow" (translate [0 1.5 0] (revolve 6.62 (rectangle [0.2 0.5]))))
+        (materialize "equinox-sapphire"
+          (translate [0 1.5 6.7] (rotate [0 0 1] 45 (box [1.4 1.4 0.8] :round 0.1))))
+        (materialize "verdigris-copper"
+          (translate [0 3.0 0]
+            (revolve 0 (polygon [0 0] [4.2 0] [3.6 3.0] [2.6 9.0] [1.2 15.0] [0.3 19.0] [0 19.0]))))))
+
+      ; The halos round the spire, orbs riding them, and the beacon at the top.
+      (translate (vec3 0 crown-y 0) (scale 1.25
+        (rotate [0 1 0] (* 12 t)
+          (rotate [1 0 0] 8
+            (translate [0 11.0 0]
+              (materialize "starlight-gold" (torus 10.0 0.35))
+              (repeat-polar 4 (translate [10.0 0 0] (materialize "alabaster-stone" (sphere 0.8)))))))
+        (rotate [0 1 0] (* -18 t)
+          (rotate [0 0 1] -10
+            (translate [0 17.0 0]
+              (materialize "starlight-gold" (torus 6.0 0.3))
+              (repeat-polar 3 (translate [6.0 0 0] (materialize "starlight-gold" (sphere 0.6)))))))
+        (translate [0 23.0 0]
+          (materialize "starlight-gold" (rotate [0 1 0] (* 40 t) (rotate [1 0 0] 20 (torus 2.2 0.25))))
+          (materialize "lamp-glow" (sphere 1.2))))))))
+
+(defproxy celestial-sanctuary [time spin band-tilt sun-scale]
+  (translate [0 4.5 0] (cylinder 45.0 9.0))
+  (translate [0 16.0 0] (cylinder 36.0 14.0))
+  (translate [0 35.5 0] (cylinder 34.0 3.0))
+  (translate [0 52.0 0] (sphere 6.0))
+  (translate [0 83.0 0] (cone 8.3 0.3 30.0)))

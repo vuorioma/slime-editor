@@ -63,21 +63,67 @@ uint32_t Bits(float v) {
 
 namespace {
 
-bool IsSeal(const std::string& path) { return std::filesystem::path(path).extension() == ".seal"; }
+// The .seal file a shape file is: itself, or the one beside a .slang file that it is generated from. Empty for a
+// .slang file without one.
+std::string SealFile(const std::string& path) {
+    std::filesystem::path file(path);
+    if (file.extension() == ".seal") return path;
+    std::error_code error;
+    std::filesystem::path seal = std::filesystem::path(file).replace_extension(".seal");
+    return std::filesystem::is_regular_file(seal, error) ? seal.string() : std::string();
+}
 
 }  // namespace
 
-Shape Shape::Load(const std::string& path) {
-    if (!IsSeal(path)) return FromSource(path, ReadText(path));
+namespace {
+
+// A defconst's value as SEAL writes it: a whole number as an int, so it can set an int defconst.
+seal::Form ConstantForm(const ParamValue& value) {
+    auto number = [](float x) { return x == std::floor(x) ? seal::Form::Int((int64_t)x) : seal::Form::Float(x); };
+    if (value.count == 1) return number(value.v[0]);
+    std::vector<seal::Form> items;
+    for (uint32_t i = 0; i < value.count; ++i) items.push_back(seal::Form::Float(value.v[i]));
+    return seal::Form::Vector(std::move(items));
+}
+
+}  // namespace
+
+Shape Shape::Load(const std::string& path, const ShapeConstants& constants) {
+    std::string sealPath = SealFile(path);
+    if (sealPath.empty()) {
+        if (!constants.empty()) throw ShapeError(std::format("{}: defconsts are set, but it is a Slang shape, which has none", path));
+        return FromSource(path, ReadText(path));
+    }
+    seal::Constants consts;
+    for (const auto& [name, value] : constants) consts[name] = ConstantForm(value);
     seal::SlangShape generated;
     try {
-        generated = seal::GenerateSlang(seal::Evaluate(path), std::filesystem::path(path).filename().string());
+        generated = seal::GenerateSlang(seal::Evaluate(sealPath, seal::ReadFile, consts), std::filesystem::path(sealPath).filename().string());
     } catch (const seal::Error& error) {
         throw ShapeError(error.what());
     }
+    // The Slang file beside it is written again whenever it differs, so that it is always what the .seal file makes:
+    // to read, and for a package, which ships no .seal files. A variant's is named after the defconsts it sets.
+    std::string module = Stem(sealPath) + (generated.variant.empty() ? "" : "_" + generated.variant);
+    std::string slangPath = (std::filesystem::path(sealPath).parent_path() / (module + ".slang")).string();
+    std::error_code error;
+    std::string current = std::filesystem::is_regular_file(slangPath, error) ? ReadText(slangPath) : std::string();
+    if (current != generated.source) {
+        std::ofstream out(slangPath, std::ios::binary);
+        out << generated.source;
+        if (!out) throw ShapeError(std::format("{}: cannot write the Slang made from {}", slangPath, sealPath));
+    }
+    ShapeParams defaults;
+    for (const auto& [field, numbers] : generated.defaults) {
+        ParamValue value;
+        value.count = (uint32_t)numbers.size();
+        for (size_t i = 0; i < numbers.size() && i < 4; ++i) value.v[i] = (float)numbers[i];
+        defaults[field] = value;
+    }
     Shape shape;
-    shape.m_file = std::make_shared<const File>(
-        File{Canonical(path), std::move(generated.source), {}, std::move(generated.materials), generated.fallback});
+    shape.m_file = std::make_shared<const File>(File{Canonical(sealPath), std::move(generated.source), {}, std::move(generated.materials),
+                                                     generated.fallback, constants, generated.variant.empty() ? "" : module,
+                                                     std::move(defaults)});
     return shape;
 }
 
@@ -95,7 +141,7 @@ Shape Shape::Builtin(const std::string& type) {
 
 std::string Shape::Module() const {
     if (IsBuiltin()) return "sdf.primitives";
-    return IsSeal(m_file->path) ? Stem(m_file->path) + "_seal" : Stem(m_file->path);
+    return m_file->module.empty() ? Stem(m_file->path) : m_file->module;
 }
 
 const std::vector<std::string>& ObjectLibraryFolders() {

@@ -1,0 +1,7 @@
+; water.seal: still water with a few ripples.
+
+(defshape water [(radius 2.9) (thickness 0.04) (height 0.55) (ripple 0.012) (frequency 9.0)]
+  "A thin disc of radius and thickness, its middle at height above the origin, its ripples rising and falling
+   ripple meters, frequency radians per meter."
+  (materialize "water"
+    (displace ripple frequency (translate (vec3 0 height 0) (cylinder radius thickness)))))

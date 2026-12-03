@@ -198,12 +198,13 @@ void Language(Builder& d) {
 (defshape name [params] "doc"? body+)   ; a shape; its body is the union of its forms
 (defproxy name [params] body+)          ; a cheap stand-in for shape name, used for its shadows
 (def name value)                        ; a named value or shape for the whole file
+(defconst name default)                 ; a constant each object may set: see Constants
 (let [a 1.0  b (* a 2)] body)           ; named values for body
-(import "file")                         ; the definitions of another file
 )seal");
     d.Paragraph(R"(The file's **main shape** is the `defshape` named like the file: `crate.seal` defines `crate`, and
-        `desk_lamp.seal` defines `desk-lamp`. Every other `defshape` is a helper. SEAL has no side effects: using a
-        `def`, a `let` or a helper call twice is the same as writing its form out twice.)");
+        `desk_lamp.seal` defines `desk-lamp`. Every other `defshape` is a helper. A file is all its shape: it has
+        no imports, so a helper another file needs is copied into it. SEAL has no side effects: using a `def`, a `let`
+        or a helper call twice is the same as writing its form out twice.)");
     d.Paragraph(R"(A parameter is a name, or a name and its default in a list: `[center (radius 0.05)]`. Types are never
         declared: a parameter's type comes from its default, or from how it is used (`s` is a shape if `onion` takes
         it).)");
@@ -223,7 +224,26 @@ void Language(Builder& d) {
         R"(**Run time is contagious.** A value computed from a run-time parameter is run time too: `(* 0.5 size)`
         changes when `size` does. It can go anywhere a number or vector goes.)",
         R"(**What decides how many shapes there are must be constant:** `for` ranges, the corners of `polygon`, the
-        counts of `repeat` and `repeat-polar`, and the `octaves` of `noise`.)",
+        counts of `repeat` and `repeat-polar`, and the `octaves` of `noise`. A defconst can go there.)",
+    });
+
+    d.Heading(2, "Constants");
+    d.CodeBlock(R"seal(
+(defconst kind 0)        ; 0 a small tree, 1 a big one
+(defconst flutes 16)
+
+(defshape tree []
+  (if (= kind 0) (small-tree) (big-tree)))
+)seal");
+    d.Paragraph(R"(A **defconst** is a named value for the whole file, like a `def`, that each object may set in place of its
+        default, which must be a number, a vector or a bool. It is a constant all the same: it can decide how many
+        shapes there are and pick between them, and an `if` on it keeps only the branch it picks. An object that sets
+        it gets a shape of its own, compiled for its value, so setting it means compiling; a run-time parameter does
+        not. Use a defconst for what makes a different shape (a kind, a count, a part of a set), a parameter for what the
+        object changes as it runs.)");
+    d.List({
+        R"(**Of the default's type.** An int defconst takes an int, a bool defconst a bool (or 0 and 1), a vector defconst a
+        vector as long.)",
     });
 
     d.Heading(2, "Repetition and conditions");
@@ -246,9 +266,10 @@ void Language(Builder& d) {
     d.Heading(2, "Output");
     d.Paragraph(R"(Evaluating a file gives its **output**: the main shape as a plain tree of built-in nodes, which is what
         the engine reads. It is S-expressions too, `(shape name (params ...) body (proxy body)?)`, with every `def`,
-        `let`, `for`, helper call and `import` expanded, every optional argument written out and constants folded. Only
+        `let`, `for` and helper call expanded, every optional argument written out and constants folded. Only
         what depends on a run-time parameter stays an expression, naming the parameter: `(* 0.5 (y size))`. `split`
-        stays. Any program can make shapes by writing output directly. The mushroom above is:)");
+        stays. The defconsts an object set to other than their defaults are listed at the end, `(constants (kind 1))`. Any
+        program can make shapes by writing output directly. The mushroom above is:)");
     d.CodeBlock(ExampleOutput("mushroom.seal", Code(kMushroom)));
 }
 

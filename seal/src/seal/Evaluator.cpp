@@ -16,7 +16,6 @@
 #include <map>
 #include <numbers>
 #include <optional>
-#include <set>
 
 namespace seal {
 
@@ -42,12 +41,15 @@ struct ShapeDef {
     Location at;
 };
 
-// A def: evaluated the first time it is used, in no scope but the file's.
+// A def or a defconst: evaluated the first time it is used, in no scope but the file's. A defconst's value is its
+// default, a constant, unless the evaluation sets it.
 struct ValueDef {
     Form form;
     Location at;
     std::optional<Value> value;
     bool evaluating = false;
+    bool isConst = false;
+    std::optional<Form> override;  // a defconst's value from the evaluation
 };
 
 // The names a form sees: let and for bindings and a defshape's parameters, innermost first. A helper's scope does
@@ -67,7 +69,8 @@ struct Scope {
 
 bool IsNodeName(std::string_view name) { return !FindNodes(name).empty(); }
 bool IsSpecialForm(std::string_view name) {
-    return name == "defshape" || name == "defproxy" || name == "def" || name == "import" || name == "let" || name == "for" ||
+    return name == "defshape" || name == "defproxy" || name == "def" || name == "defconst" || name == "let" ||
+           name == "for" ||
            name == "if" || name == "range";
 }
 
@@ -92,20 +95,41 @@ std::string MainName(const std::string& path) {
     return stem;
 }
 
-std::string Key(const std::string& path) { return std::filesystem::path(path).lexically_normal().generic_string(); }
 
 class Evaluator {
 public:
     explicit Evaluator(const FileReader& read) : m_read(read) {}
 
-    Form Run(const std::string& path) {
-        Load(path, nullptr);
+    Form Run(const std::string& path, const Constants& constants) {
+        for (const Form& form : Read(m_read(path), path)) Define(form);
         CheckProxies();
         std::string name = MainName(path);
         auto main = m_shapes.find(name);
         if (main == m_shapes.end())
             throw Error(ErrorKind::Name, {path}, std::format("the file has no main shape: a defshape named {}", name));
-        return EvaluateMain(main->second);
+        // The defconsts set. Each is checked now, used or not; those that differ from their
+        // default are listed in the output.
+        std::vector<Form> changed;
+        for (const auto& [constName, value] : constants) {
+            auto def = m_values.find(constName);
+            if (def == m_values.end() || !def->second.isConst)
+                throw Error(ErrorKind::Name, {path}, std::format("the file has no defconst {}", constName));
+            Form use = Form::Symbol(constName, def->second.at);
+            Value standard = ConstDefault(def->second, use);
+            def->second.override = value;
+            Value set = DefValue(def->second, use);
+            if (Print(set.ToForm(), 1000000) != Print(standard.ToForm(), 1000000))
+                changed.push_back(Form::List({Form::Symbol(constName, def->second.at), set.ToForm()}, def->second.at));
+        }
+        // Every const's default is checked, used or not.
+        for (auto& [constName, def] : m_values)
+            if (def.isConst) DefValue(def, Form::Symbol(constName, def.at));
+        Form output = EvaluateMain(main->second);
+        if (!changed.empty()) {
+            changed.insert(changed.begin(), Form::Symbol("constants", output.at));
+            output.items.push_back(Form::List(std::move(changed), output.at));
+        }
+        return output;
     }
 
 private:
@@ -114,8 +138,6 @@ private:
     std::map<std::string, ShapeDef, std::less<>> m_proxies;
     std::map<std::string, ValueDef, std::less<>> m_values;
     std::map<std::string, Location, std::less<>> m_defined;  // every top-level name, where it is defined
-    std::set<std::string> m_loaded;
-    std::vector<std::string> m_loading;
     std::vector<std::string> m_calls;  // the defshapes being evaluated, outermost first
 
     // --- Errors
@@ -143,18 +165,7 @@ private:
         return best.empty() ? std::string() : std::format(", did you mean `{}`?", best);
     }
 
-    // --- Files and definitions
-
-    void Load(const std::string& path, const Form* importForm) {
-        std::string key = Key(path);
-        if (m_loaded.contains(key)) return;
-        if (std::find(m_loading.begin(), m_loading.end(), key) != m_loading.end())
-            Throw(ErrorKind::Definition, *importForm, std::format("{} imports itself", path));
-        m_loading.push_back(key);
-        for (const Form& form : Read(m_read(path), path)) Define(form, path);
-        m_loading.pop_back();
-        m_loaded.insert(key);
-    }
+    // --- Definitions
 
     void Name(const Form& nameForm, const Form& form) {
         if (!nameForm.IsSymbol()) Throw(ErrorKind::Argument, form, "a definition's name must be a name");
@@ -188,20 +199,15 @@ private:
         return params;
     }
 
-    void Define(const Form& form, const std::string& path) {
+    void Define(const Form& form) {
         const std::string& head = form.Head();
-        if (head == "import") {
-            if (form.items.size() != 2 || form.items[1].kind != FormKind::String)
-                Throw(ErrorKind::Argument, form, "import takes a file name: (import \"file\")");
-            std::filesystem::path target = std::filesystem::path(path).parent_path() / form.items[1].text;
-            if (!target.has_extension()) target += ".seal";
-            Load(target.generic_string(), &form);
-            return;
-        }
-        if (head == "def") {
-            if (form.items.size() != 3) Throw(ErrorKind::Argument, form, "def takes a name and a value: (def name value)");
+        if (head == "def" || head == "defconst") {
+            if (form.items.size() != 3)
+                Throw(ErrorKind::Argument, form, std::format("{} takes a name and a value: ({} name value)", head, head));
             Name(form.items[1], form);
-            m_values[form.items[1].text] = ValueDef{form.items[2], form.at};
+            ValueDef def{form.items[2], form.at};
+            def.isConst = head == "defconst";
+            m_values[form.items[1].text] = std::move(def);
             return;
         }
         if (head == "defshape" || head == "defproxy") {
@@ -226,7 +232,7 @@ private:
             }
             return;
         }
-        Throw(ErrorKind::Argument, form, "only defshape, defproxy, def and import go at the top level of a file");
+        Throw(ErrorKind::Argument, form, "only defshape, defproxy, def and defconst go at the top level of a file");
     }
 
     void CheckProxies() const {
@@ -378,17 +384,63 @@ private:
 
     Value DefValue(ValueDef& def, const Form& use) {
         if (def.value) return *def.value;
+        Value v = def.isConst ? ConstValue(def, use) : Unscoped(def, use);
+        def.value = v;
+        return v;
+    }
+
+    // A def's value: evaluated in no defshape and no scope but the file's.
+    Value Unscoped(ValueDef& def, const Form& use) {
         if (def.evaluating) Throw(ErrorKind::Definition, use, std::format("`{}` refers to itself", use.text));
         def.evaluating = true;
-        // A def belongs to no defshape.
         std::vector<std::string> calls;
         std::swap(calls, m_calls);
         Scope empty;
         Value v = Evaluate(def.form, empty);
         std::swap(calls, m_calls);
         def.evaluating = false;
-        def.value = v;
         return v;
+    }
+
+    // A defconst's default: a constant number, vector or bool.
+    Value ConstDefault(ValueDef& def, const Form& use) {
+        Value v = Unscoped(def, use);
+        if (!v.IsConstant())
+            throw Error(ErrorKind::Type, def.form.at,
+                        std::format("defconst {} takes a number, vector or bool as its default, got {}", use.text,
+                                    v.runtime ? "a run-time value" : TypeName(v.type)));
+        return v;
+    }
+
+    // A defconst's value: its default, or the value set for it, of the default's type.
+    Value ConstValue(ValueDef& def, const Form& use) {
+        Value standard = ConstDefault(def, use);
+        if (!def.override) return standard;
+        const Form& set = *def.override;
+        auto wrong = [&]() -> Value {
+            throw Error(ErrorKind::Type, def.at, std::format("defconst {} is a {}, set to {}", use.text, TypeName(standard.type), PrintShort(set)));
+        };
+        switch (standard.type) {
+            case Type::Bool:
+                if (set.kind == FormKind::Bool) return Value::Scalar(Type::Bool, set.number, def.at);
+                if (set.kind == FormKind::Int && (set.number == 0.0 || set.number == 1.0)) return Value::Scalar(Type::Bool, set.number, def.at);
+                return wrong();
+            case Type::Int:
+                if (set.kind != FormKind::Int) return wrong();
+                return Value::Scalar(Type::Int, set.number, def.at);
+            case Type::Float:
+                if (!set.IsNumber()) return wrong();
+                return Value::Scalar(Type::Float, set.number, def.at);
+            default: {
+                if (!set.IsVector() || set.items.size() != Components(standard.type)) return wrong();
+                double v[4] = {};
+                for (size_t i = 0; i < set.items.size(); ++i) {
+                    if (!set.items[i].IsNumber()) return wrong();
+                    v[i] = set.items[i].number;
+                }
+                return Value::Number(standard.type, v, def.at);
+            }
+        }
     }
 
     Value VectorLiteral(const Form& form, const Scope& scope) {
@@ -417,7 +469,7 @@ private:
         const Form& headForm = form.items[0];
         if (!headForm.IsSymbol()) return BareUnion(form, scope);
         const std::string& head = headForm.text;
-        if (head == "defshape" || head == "defproxy" || head == "def" || head == "import")
+        if (head == "defshape" || head == "defproxy" || head == "def" || head == "defconst")
             Throw(ErrorKind::Argument, form, std::format("{} goes only at the top level of a file", head));
         if (head == "let") return Let(form, scope);
         if (head == "for") return For(form, scope);
@@ -823,6 +875,8 @@ private:
 
 }  // namespace
 
-Form Evaluate(const std::string& path, const FileReader& read) { return Evaluator(read).Run(path); }
+Form Evaluate(const std::string& path, const FileReader& read, const Constants& constants) {
+    return Evaluator(read).Run(path, constants);
+}
 
 }  // namespace seal

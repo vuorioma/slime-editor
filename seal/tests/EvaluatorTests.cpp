@@ -154,13 +154,6 @@ TEST_CASE("bones and proxies") {
           "(shape \"test\" (params (size 1) head) (materialize \"m\" (on-bone head (translate (rest head) (sphere size)))) (proxy (sphere size)))");
 }
 
-TEST_CASE("imports, relative to the file") {
-    Files files;
-    files.texts["lib/parts.seal"] = "(defshape knob [] (sphere 0.1))";
-    files.texts["lib/main.seal"] = "(import \"parts\") (defshape main [] (materialize \"m\" (knob)))";
-    CHECK(Flat(Evaluate("lib/main.seal", files.Reader()).items[3]) == "(materialize \"m\" (sphere 0.1))");
-}
-
 TEST_CASE("the main shape is named like the file, _ read as -") {
     CHECK(Output("(defshape desk-lamp [] (materialize \"m\" (sphere 1)))", "desk_lamp.seal") ==
           "(shape \"desk-lamp\" (params) (materialize \"m\" (sphere 1)))");
@@ -196,9 +189,8 @@ TEST_CASE("errors name their kind, place, shape and form") {
     CHECK(ErrorOf("(defshape test [] (materialize \"m\" (mirror [0 0 0] (sphere 1))))").kind == ErrorKind::Limit);
     CHECK(ErrorOf("(defproxy test [] (sphere 1)) (defshape other [] (sphere 1))", "test.seal").kind == ErrorKind::Definition);
     CHECK(ErrorOf("(defshape test [] (materialize \"m\" (sphere (/ 1 0))))").kind == ErrorKind::Limit);
-    Files files;
-    files.texts["b.seal"] = "(import \"test\")";
-    CHECK(ErrorOf("(import \"b\") (defshape test [] (sphere 1))", "test.seal", files).kind == ErrorKind::Definition);
+    // A file is all its shape: it imports nothing.
+    CHECK(ErrorOf("(import \"b\") (defshape test [] (sphere 1))").kind == ErrorKind::Argument);
 }
 
 TEST_CASE("the examples in the docs evaluate") {
@@ -250,4 +242,51 @@ TEST_CASE("every math function is in one group of the docs") {
         seen.erase(f);
     }
     CHECK(seen.empty());
+}
+
+namespace {
+
+Form Constant(const std::string& text) { return Read(text, "test")[0]; }
+
+std::string OutputWith(const std::string& text, Constants constants, Files files = {}) {
+    files.texts["test.seal"] = text;
+    return Flat(Evaluate("test.seal", files.Reader(), constants));
+}
+
+Caught ConstError(const std::string& text, Constants constants, Files files = {}) {
+    files.texts["test.seal"] = text;
+    try {
+        Evaluate("test.seal", files.Reader(), constants);
+    } catch (const Error& e) {
+        return {e.Kind(), e.what()};
+    }
+    FAIL("no error");
+    return {};
+}
+
+}  // namespace
+
+TEST_CASE("a defconst is its default, or the value an object sets") {
+    const char* text = "(defconst count 2) (defconst size 0.5) (defshape test [] (repeat-polar count (sphere size)))";
+    CHECK(OutputWith(text, {}) == "(shape \"test\" (params) (repeat-polar 2 (sphere 0.5)))");
+    // Only the values that differ from the default are listed.
+    CHECK(OutputWith(text, {{"count", Constant("5")}, {"size", Constant("0.5")}}) ==
+          "(shape \"test\" (params) (repeat-polar 5 (sphere 0.5)) (constants (count 5)))");
+    // A defconst decides structure: a for's range, an if.
+    CHECK(OutputWith("(defconst n 1) (defshape test [] (for [i (range n)] (sphere 1)))", {{"n", Constant("2")}}) ==
+          "(shape \"test\" (params) (union (sphere 1) (sphere 1)) (constants (n 2)))");
+    CHECK(OutputWith("(defconst big false) (defshape test [] (if big (sphere 2) (sphere 1)))", {{"big", Constant("1")}}) ==
+          "(shape \"test\" (params) (sphere 2) (constants (big true)))");
+    CHECK(OutputWith("(defconst at [0 0 0]) (defshape test [] (translate at (sphere 1)))", {{"at", Constant("[1 2 3]")}}) ==
+          "(shape \"test\" (params) (translate [1 2 3] (sphere 1)) (constants (at [1 2 3])))");
+}
+
+TEST_CASE("defconst errors") {
+    const char* text = "(defconst count 2) (defconst size 0.5) (defshape test [] (repeat-polar count (sphere size)))";
+    CHECK(ConstError(text, {{"color", Constant("1")}}).kind == ErrorKind::Name);
+    CHECK(ConstError(text, {{"count", Constant("2.5")}}).kind == ErrorKind::Type);
+    CHECK(ConstError(text, {{"size", Constant("[1 2]")}}).kind == ErrorKind::Type);
+    CHECK(ConstError("(defshape test [(n 2)] (sphere 1)) (defconst bad n)", {}).kind == ErrorKind::Name);
+    CHECK(ConstError("(defconst c (sphere 1)) (defshape test [] (sphere c))", {}).kind == ErrorKind::Type);
+    CHECK(ConstError("(defshape test [] (defconst c 1) (sphere 1))", {}).kind == ErrorKind::Argument);
 }

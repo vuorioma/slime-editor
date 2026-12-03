@@ -1,38 +1,86 @@
-// A classical column: square base and capital, and a shaft with grooves carved around it. Origin on the floor at
-// its center; height includes base and capital. Slot 0. Other files use it as a part: flutedColumn.
+// Generated from fluted_column.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Material slots: 0 "default" 1 "concrete" (0 unused).
 import sdf;
 
-static const float kPlinth = 0.12;
-
-public Aabb flutedColumnBounds(float radius, float height) {
-    return Aabb(float3(-1.3 * radius, 0, -1.3 * radius), float3(1.3 * radius, height, 1.3 * radius));
-}
-
-[Differentiable]
-public R flutedColumn<R : ISdfValue>(float3 p, float radius, float height, float flutes, uint slot) {
-    float shaftHeight = height - 2.0 * kPlinth;
-    float3 q = p - float3(0, kPlinth + shaftHeight * 0.5, 0);
-    Frame flute = repeatedPolar(q, flutes);
-    R groove = flute.apply(sdfCylinder<R>(flute.p - float3(radius * 1.02, 0, 0), radius * 0.12, (shaftHeight - 0.1) * 0.5, 0, slot));
-    R r = R.opSmoothSubtract(sdfCylinder<R>(q, radius, shaftHeight * 0.5, 0, slot), groove, 0.01);
-
-    float3 block = float3(radius * 1.3, kPlinth * 0.5, radius * 1.3);
-    // The base and the capital are the same, one at each end: so are the rings where they meet the shaft.
-    Frame end = mirrored(p - float3(0, height * 0.5, 0), false, true, false);
-    R caps = sdfBox<R>(end.p - float3(0, height * 0.5 - kPlinth * 0.5, 0), block, 0.015, slot);
-    caps = R.opUnion(caps, sdfTorus<R>(end.p - float3(0, height * 0.5 - kPlinth - 0.03, 0), radius * 1.02, 0.035, slot));
-    return R.opUnion(r, end.apply(caps));
-}
-
-public struct FlutedColumn : IShape {
+public struct SealFlutedColumn : IShape {
     public struct Params {
         public float radius;
         public float height;
-        public float flutes;  // how many grooves
     }
 
-    public static Aabb bounds(Params prm) { return flutedColumnBounds(prm.radius, prm.height); }
+    public static Aabb bounds(Params prm) {
+        Aabb b0 = Aabb.centered(float3(0.0), float3(prm.radius, ((prm.height - 0.24)) * 0.5, prm.radius));
+        Aabb b1 = b0.moved(float3(0, (0.12 + (0.5 * (prm.height - 0.24))), 0));
+        Aabb b2 = Aabb.centered(float3(0.0), (float3((2.6 * prm.radius), 0.12, (2.6 * prm.radius))) * 0.5);
+        Aabb b3 = b2.moved(float3(0, ((0.5 * prm.height) - 0.06), 0));
+        Aabb b4 = Aabb.centered(float3(0.0), float3((1.02 * prm.radius) + 0.035, 0.035, (1.02 * prm.radius) + 0.035));
+        Aabb b5 = b4.moved(float3(0, ((0.5 * prm.height) - 0.12 - 0.03), 0));
+        Aabb b6 = b3.join(b5);
+        Aabb b7 = b6.mirrored(false, true, false);
+        Aabb b8 = b7.moved(float3(0, (0.5 * prm.height), 0));
+        Aabb b9 = b1.join(b8);
+        return b9;
+    }
 
     [Differentiable]
-    public static R eval<R : ISdfValue>(float3 p, Params prm) { return flutedColumn<R>(p, prm.radius, prm.height, prm.flutes, 0); }
+    public static R eval<R : ISdfValue>(float3 p, Params prm) {
+        float3 p0 = p - no_diff(float3(0, (0.12 + (0.5 * (prm.height - 0.24))), 0));
+        R v1 = sdfCylinder<R>(p0, prm.radius, ((prm.height - 0.24)) * 0.5, 0.0, 1u);
+        Frame f2 = repeatedPolar(p0, 16);
+        float3 p3 = f2.p - no_diff(float3((1.22 * prm.radius), 0, 0));
+        R v4 = sdfCylinder<R>(p3, (0.12 * prm.radius), (((prm.height - 0.24) - 0.1)) * 0.5, 0.0, 1u);
+        R v5 = f2.apply(v4);
+        R v6 = R.opSmoothSubtract(v1, v5, 0.01);
+        float3 p7 = p - no_diff(float3(0, (0.5 * prm.height), 0));
+        Frame f8 = mirrorAcross(p7, float3(0.0, 1.0, 0.0));
+        float3 p9 = f8.p - no_diff(float3(0, ((0.5 * prm.height) - 0.06), 0));
+        R v10 = sdfBox<R>(p9, (no_diff(float3((2.6 * prm.radius), 0.12, (2.6 * prm.radius)))) * 0.5, 0.015, 1u);
+        float3 p11 = f8.p - no_diff(float3(0, ((0.5 * prm.height) - 0.12 - 0.03), 0));
+        R v12 = sdfTorus<R>(p11, (1.02 * prm.radius), 0.035, 1u);
+        R v13 = R.opUnion(v10, v12);
+        R v14 = f8.apply(v13);
+        R v15 = R.opUnion(v6, v14);
+        return v15;
+    }
+
+    // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
+    // alone.
+    [Differentiable]
+    static float3 repeatCentered(float3 p, no_diff float3 spacing, no_diff float3 counts) {
+        bool3 on = bool3(spacing.x > 0.0 && counts.x > 1.0, spacing.y > 0.0 && counts.y > 1.0, spacing.z > 0.0 && counts.z > 1.0);
+        float3 s = select(on, spacing, float3(1.0));
+        float3 middle = (counts - 1.0) * 0.5;
+        float3 cell = clamp(round(p / s + middle), 0.0, counts - 1.0);
+        return select(on, p - s * (cell - middle), p);
+    }
+
+    // The turn of the motion of a point mirrored across the plane facing n: the reflection, on the far side.
+    static float3x3 mirrorTurn(float d, float3 n) {
+        float3x3 identity = float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1);
+        return d < 0.0 ? identity - 2.0 * float3x3(n.x * n, n.y * n, n.z * n) : identity;
+    }
+
+    // A part and its mirror image across the plane through the origin facing n, modeled on the side n points to.
+    [Differentiable]
+    static Frame mirrorAcross(float3 p, no_diff float3 n) {
+        float d = dot(p, n);
+        return Frame(p - 2.0 * min(d, 0.0) * n, no_diff(mirrorTurn(d, n)), 1.0);
+    }
+
+    // A part scaled by k per axis: the distance by the smallest, so it stays an underestimate.
+    [Differentiable]
+    static Frame scaledUneven(float3 p, no_diff float3 k) {
+        return Frame(p / k, float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1), min(k.x, min(k.y, k.z)));
+    }
+
+    // The box of a part on a bone, where the bone is now; at rest without a pose.
+    static Aabb boneBox(Bone bone, Aabb box) {
+        Pose pose = Pose.bound();
+        if (!pose.posed()) return box;
+        BoneMatrix m = pose.bone(bone.index);
+        return box.turned(m.linear()).moved(m.translation());
+    }
+
+    // The box of a part in the box overlap of two.
+    static Aabb overlap(Aabb a, Aabb b) { return Aabb(max(a.lo, b.lo), min(a.hi, b.hi)); }
 }

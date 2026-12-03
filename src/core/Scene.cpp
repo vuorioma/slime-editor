@@ -6,7 +6,7 @@
 
 uint32_t Scene::AddShape(const Shape& shape) {
     for (uint32_t i = 0; i < shapes.size(); ++i)
-        if (shapes[i].Path() == shape.Path()) return i;
+        if (shapes[i].Path() == shape.Path() && shapes[i].Module() == shape.Module()) return i;
     shapes.push_back(shape);
     return (uint32_t)shapes.size() - 1;
 }
@@ -30,6 +30,9 @@ Object::Object(std::string name, Shape shape, MaterialNames materials)
 
 Object::Object(std::string name, Shape shape, ShapeParams params, MaterialNames materials)
     : name(std::move(name)), shape(std::move(shape)), params(std::move(params)), materialNames(std::move(materials)) {}
+
+Object::Object(std::string name, ShapeWithParams shape, MaterialNames materials)
+    : Object(std::move(name), std::move(shape.shape), std::move(shape.params), std::move(materials)) {}
 
 namespace {
 
@@ -78,6 +81,16 @@ float3 Scene::ShadowTint(const Object& object) const {
 }
 
 uint32_t Scene::Add(Object object) {
+    // The variant its defconsts make: one the scene has already, or loaded.
+    if (object.shape && object.shape->Constants() != object.constants) {
+        auto same = std::find_if(shapes.begin(), shapes.end(), [&](const Shape& s) {
+            return s.Path() == object.shape->Path() && s.Constants() == object.constants;
+        });
+        object.shape = same != shapes.end() ? *same : Shape::Load(object.shape->Path(), object.constants);
+    }
+    // A SEAL shape's defaults, for the parameters the Object gives no value.
+    if (object.shape)
+        for (const auto& [field, value] : object.shape->ParamDefaults()) object.params.try_emplace(field, value);
     NameMaterials(object);
     objects.push_back(std::move(object));
     uint32_t index = (uint32_t)objects.size() - 1;
@@ -175,7 +188,7 @@ std::vector<std::string> Scene::Validate() const {
 
 void Scene::ReloadFiles() {
     for (Shape& shape : shapes)
-        if (!shape.IsBuiltin()) shape = Shape::Load(shape.Path());
+        if (!shape.IsBuiltin()) shape = Shape::Load(shape.Path(), shape.Constants());
     for (Object& object : objects) {
         if (!object.shape) continue;
         object.shape = shapes[object.shapeIndex];

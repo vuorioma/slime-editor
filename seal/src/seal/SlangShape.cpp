@@ -642,6 +642,25 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         return leaf(std::format("{}.apply({})", f, Shape(*a.children[0], f + ".p", value, slot)));
     }
 
+    // Profiles placed along Z, z the fraction of the length from the start: each neighbouring two morphed between
+    // their places, then extruded. The last place's interval is written first, so the first's wins below it.
+    if (h == "loft") {
+        size_t n = a.children.size();
+        std::vector<std::string> at;
+        for (size_t i = 0; i < n; ++i)
+            at.push_back(a.args[1]->items.empty() ? g.Expr(Form::Float((double)i / (double)(n - 1))) : g.Expr(a.args[1]->items[i]));
+        std::string e = Name("e"), z = Name("z"), v = Name("v");
+        Line(std::format("Extrusion {} = extruded({}, {});", e, p, g.Half(*a.args[0])));
+        Line(std::format("float {} = saturate((({}).z + {}) / ({}));", z, p, g.Half(*a.args[0]), arg(0)));
+        std::vector<std::string> profiles;
+        for (const Form* c : a.children) profiles.push_back(Shape(*c, e + ".p", value, slot));
+        Line(std::format("{} {} = {};", R, v, profiles.back()));
+        for (size_t i = n - 1; i >= 1; --i)
+            Line(std::format("if ({0} < {1}) {2} = morph<{3}>({4}, {5}, saturate(({0} - {6}) / max({1} - {6}, 1e-6)));", z, at[i], v, R,
+                             profiles[i - 1], profiles[i], at[i - 1]));
+        return leaf(std::format("{}.apply({})", e, v));
+    }
+
     // Operations
     auto children = [&](uint32_t paint) {
         std::vector<std::string> values;
@@ -1131,6 +1150,13 @@ std::string Code::Box(const Form& node) {
     // Solids from profiles
     if (h == "extrude") {
         std::string b = Box(*a.children[0]);
+        return box(std::format("Aabb(float3({0}.lo.xy, -{1}), float3({0}.hi.xy, {1}))", b, g.Half(*a.args[0])));
+    }
+    if (h == "loft") {
+        std::vector<std::string> boxes;
+        for (const Form* c : a.children) boxes.push_back(Box(*c));
+        std::string b = boxes[0];
+        for (size_t i = 1; i < boxes.size(); ++i) b = box(std::format("{}.join({})", b, boxes[i]));
         return box(std::format("Aabb(float3({0}.lo.xy, -{1}), float3({0}.hi.xy, {1}))", b, g.Half(*a.args[0])));
     }
     if (h == "revolve") {

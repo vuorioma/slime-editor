@@ -427,6 +427,21 @@ std::vector<NodeSpec> MakeNodes() {
         n.children = Children::OneProfile;
         n.minChildren = n.maxChildren = 1;
     }
+    {
+        NodeSpec& n = add(Primitive("loft",
+                                    {Arg("length", ArgType::Float, Limit::Positive, "1", "along Z, centered on Z = 0, like extrude's depth"),
+                                     Arg("at", ArgType::FloatList, Limit::NonNegative, "[]",
+                                         "where each profile sits, as a fraction of the length from its start, 0 to 1 and "
+                                         "rising; left out, evenly spaced from end to end")},
+                                    "(loft length at profiles...)",
+                                    "Profiles placed along Z and blended from one to the next, its ends flat: a bottle's "
+                                    "neck from square to round, a blade from its tang to its point, a column's swelling "
+                                    "shaft. Close while neighbouring profiles differ gently over their distance apart; "
+                                    "every sample evaluates every profile."));
+        n.category = Category::Solid;
+        n.children = Children::Profiles;
+        n.minChildren = 2;
+    }
 
     // --- Operations
     const ArgSpec k = Arg("k", ArgType::Float, Limit::Positive, "0.05", "the size of the blend, in meters");
@@ -617,7 +632,7 @@ std::vector<NodeSpec> MakeNodes() {
     axis({"cylinder", "capsule", "cone", "round-cone", "tube", "helix", "torus", "capped-torus", "bowl", "hex-prism", "pyramid",
           "link", "revolve"},
          ArgType::Direction3, "[0 1 0]", "the direction its axis points, Y unless given: turned by the shortest turn");
-    axis({"extrude"}, ArgType::Direction3, "[0 0 1]", "the direction it is pushed along, Z unless given");
+    axis({"extrude", "loft"}, ArgType::Direction3, "[0 0 1]", "the direction it is pushed along, Z unless given");
     axis({"bend"}, ArgType::Direction3, "[1 0 0]", "the direction it bends along, X unless given");
     axis({"repeat-polar", "twist", "taper"}, ArgType::Direction3, "[0 1 0]",
          "the axis it works about, Y unless given; its shapes are turned onto Y by the shortest turn, and back");

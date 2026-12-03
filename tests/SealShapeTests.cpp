@@ -221,3 +221,17 @@ TEST_CASE("a bend runs along :axis and curls toward :up") {
     CHECK(gpu.Eval(0, {-0.5f, 0.5f, 0}).distance > 0.1f);
     CHECK(gpu.Eval(0, {0, 0.8f, 0}).distance > 0.1f);
 }
+
+TEST_CASE("a loft blends its profiles from one end to the other") {
+    // A metre square at Z = -0.5 becoming a circle a metre across at Z = 0.5.
+    std::filesystem::path folder = Folder("loft");
+    std::ofstream(folder / "neck.seal") << R"((defshape neck [] (loft :length 1 (rectangle :size [1 1]) (circle :r 0.5))))";
+    GpuShapes gpu({Object("Neck", Shape::Load((folder / "neck.seal").string()), std::vector<uint32_t>{0})});
+    CHECK(gpu.Eval(0, {0.5f, 0.5f, -0.49f}).distance == doctest::Approx(0.01f * (0.70710678f - 0.5f)).epsilon(1e-4));  // 1% of the way
+    CHECK(gpu.Eval(0, {0.5f, 0, 0.49f}).distance == doctest::Approx(0).epsilon(1e-3));
+    CHECK(gpu.Eval(0, {0.4f, 0.4f, 0.49f}).distance > 0.05f);
+    // Halfway, halfway between the square's corner and the circle: (0 + (sqrt(0.5) - 0.5)) / 2.
+    CHECK(gpu.Eval(0, {0.5f, 0.5f, 0}).distance == doctest::Approx((0.70710678f - 0.5f) * 0.5f).epsilon(1e-3));
+    // Past the ends, flat.
+    CHECK(gpu.Eval(0, {0, 0, 0.7f}).distance == doctest::Approx(0.2f).epsilon(1e-3));
+}

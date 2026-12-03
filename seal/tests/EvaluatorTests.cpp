@@ -134,6 +134,16 @@ TEST_CASE("a bend's frame is turned onto :axis and :up") {
     CHECK(ErrorOf("(defshape test [] (bend :axis [0 1 0] (sphere)))").kind == ErrorKind::Limit);
 }
 
+TEST_CASE("loft places its profiles along Z, evenly or at the fractions given") {
+    CHECK(Body("(defshape test [] (loft :length 2 (rectangle) (circle)))") == "(loft 2 [] (rectangle [1 1] :round 0 :chamfer 0) (circle 0.5))");
+    CHECK(Body("(defshape test [] (loft :at [0 0.3 1] (circle) (circle :r 0.2) (circle)))") ==
+          "(loft 1 [0 0.3 1] (circle 0.5) (circle 0.2) (circle 0.5))");
+    CHECK(ErrorOf("(defshape test [] (loft :at [0 1] (circle) (circle) (circle)))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defshape test [] (loft :at [0.5 0.2] (circle) (circle)))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defshape test [] (loft :at [0 1.5] (circle) (circle)))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defshape test [] (loft (circle)))").kind == ErrorKind::Argument);
+}
+
 TEST_CASE("counts are whole numbers") {
     CHECK(Body("(defshape test [] (extrude (stairs :count 3)))") == "(extrude 1 :round 0 :chamfer 0 (stairs [0.25 0.2] 3))");
     CHECK(ErrorOf("(defshape test [] (extrude (stairs :count 2.5)))").kind == ErrorKind::Type);

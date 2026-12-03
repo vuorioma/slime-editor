@@ -1051,15 +1051,38 @@ private:
                 items.push_back(list->second);
                 continue;
             }
+            if (arg.type == ArgType::FloatList) {
+                Form f = Read(arg.defaultSource, form.at.file).at(0);
+                f.at = form.at;
+                Scope empty;
+                items.push_back(lists[arg.name] = FloatList(arg, f, empty));
+                continue;
+            }
             auto it = named.find(arg.name);
             if (it == named.end()) it = named.emplace(arg.name, Default(arg, form.at)).first;
             items.push_back(it->second.ToForm());
         }
-        // A list gives one per point.
-        for (const auto& [key, list] : lists)
-            if (list.IsVector() && list.items.size() != points.size())
+        // A list gives one per point, or one per profile, from 0 to 1 and rising; an empty one is spaced evenly.
+        for (const auto& [key, list] : lists) {
+            if (!list.IsVector()) continue;
+            if (spec->variadic) {
+                if (list.items.size() != points.size())
+                    Throw(ErrorKind::Argument, form,
+                          std::format("`{}` gives one per point: {} points, {} given", key, points.size(), list.items.size()));
+                continue;
+            }
+            if (list.items.empty()) continue;
+            if (list.items.size() != children.size())
                 Throw(ErrorKind::Argument, form,
-                      std::format("`{}` gives one per point: {} points, {} given", key, points.size(), list.items.size()));
+                      std::format("`{}` gives one per profile: {} profiles, {} given", key, children.size(), list.items.size()));
+            for (size_t i = 0; i < list.items.size(); ++i) {
+                const Form& f = list.items[i];
+                if (!f.IsNumber()) continue;
+                if (f.number > 1.0) Throw(ErrorKind::Limit, f, std::format("`{}` is a fraction, 0 to 1, got {}", key, PrintNumber(f.number)));
+                if (i > 0 && list.items[i - 1].IsNumber() && f.number <= list.items[i - 1].number)
+                    Throw(ErrorKind::Limit, f, std::format("`{}` rises from one profile to the next", key));
+            }
+        }
         CrossCheck(*spec, named, form);
 
         // Every option written out, with its default where it was left out; then :from and :to.

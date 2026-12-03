@@ -867,6 +867,18 @@ Curves made into profiles, and profiles into shapes.
       given: turned by the shortest turn
     then one profile
 
+`(loft :length :at profiles...)`
+    Profiles placed along Z and blended from one to the next, its ends flat: a bottle's neck from
+      square to round, a blade from its tang to its point, a column's swelling shaft. Close while
+      neighbouring profiles differ gently over their distance apart; every sample evaluates every
+      profile.
+    `:length` float, > 0, default 1: along Z, centered on Z = 0, like extrude's depth
+    `:at` float, or a list of them [...], >= 0, default []: where each profile sits, as a fraction
+      of the length from its start, 0 to 1 and rising; left out, evenly spaced from end to end
+    `:axis` vec3 direction, constant, default [0 0 1]: the direction it is pushed along, Z unless
+      given
+    then profiles
+
 Revolve reads the profile at `(d - offset, y)` for a point `d` from the Y axis at height `y`. A
 solid (a column, a vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0,
 offset the ring's radius.

@@ -124,6 +124,16 @@ TEST_CASE("smooth blends take :paint, the materials' share of the blend") {
     CHECK(ErrorOf("(defshape test [] (smooth-intersect :paint 1.5 (sphere) (box)))").kind == ErrorKind::Limit);
 }
 
+TEST_CASE("a bend's frame is turned onto :axis and :up") {
+    CHECK(Body("(defshape test [] (bend :deg-per-meter 10 (sphere)))") == "(bend 10 (sphere 0.5))");
+    // Along Y, curling toward -X: a quarter turn about Z.
+    CHECK(Body("(defshape test [] (bend :deg-per-meter 10 :axis [0 1 0] :up [-1 0 0] (sphere)))") ==
+          "(rotate [0 0 1] 90 (bend 10 (rotate [0 0 1] -90 (sphere 0.5))))");
+    // :up is made square to :axis.
+    CHECK(Body("(defshape test [] (bend :deg-per-meter 10 :up [0.5 1 0] (sphere)))") == "(bend 10 (sphere 0.5))");
+    CHECK(ErrorOf("(defshape test [] (bend :axis [0 1 0] (sphere)))").kind == ErrorKind::Limit);
+}
+
 TEST_CASE("counts are whole numbers") {
     CHECK(Body("(defshape test [] (extrude (stairs :count 3)))") == "(extrude 1 :round 0 :chamfer 0 (stairs [0.25 0.2] 3))");
     CHECK(ErrorOf("(defshape test [] (extrude (stairs :count 2.5)))").kind == ErrorKind::Type);

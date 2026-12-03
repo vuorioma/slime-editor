@@ -101,6 +101,7 @@ DocArgs ArgTable(const NodeSpec& n, std::string caption = "") {
     for (size_t i = 0; i < n.args.size(); ++i) t.rows.push_back(ArgRow(n.args[i], n.variadic && i + 1 == n.args.size()));
     for (const ArgSpec& o : n.options) t.rows.push_back(ArgRow(o, false));
     if (n.axis) t.rows.push_back(ArgRow(*n.axis, false));
+    if (n.up) t.rows.push_back(ArgRow(*n.up, false));
     if (n.fromTo) t.rows.push_back({"`:from`, `:to`", "vec3", "", "none", "the two ends, in place of the height"});
     if (n.children != Children::None) {
         std::string what = ChildrenName(n.children);

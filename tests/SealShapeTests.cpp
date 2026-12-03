@@ -208,3 +208,16 @@ TEST_CASE("repeat-polar's :mirror makes each copy the mirror image of itself acr
         CHECK(gpu.Eval(0, p + float3{5, 0, 0}).distance == doctest::Approx(-0.1f).epsilon(1e-4));
     }
 }
+
+TEST_CASE("a bend runs along :axis and curls toward :up") {
+    // A bar 2 m long along Y, bent a quarter turn per meter toward +X: each end curls round toward +X.
+    std::filesystem::path folder = Folder("bend");
+    std::ofstream(folder / "bent.seal") << R"((defshape bent []
+        (bend :deg-per-meter 90 :axis [0 1 0] :up [1 0 0] (box :size [0.1 2 0.1]))))";
+    GpuShapes gpu({Object("Bent", Shape::Load((folder / "bent.seal").string()), std::vector<uint32_t>{0})});
+    // Each slice turned by its distance along: the bar's middle runs over x = y tan(y pi / 2), through (0.5, 0.5).
+    CHECK(gpu.Eval(0, {0.5f, 0.5f, 0}).distance < 0.0f);
+    CHECK(gpu.Eval(0, {0.5f, -0.5f, 0}).distance < 0.0f);
+    CHECK(gpu.Eval(0, {-0.5f, 0.5f, 0}).distance > 0.1f);
+    CHECK(gpu.Eval(0, {0, 0.8f, 0}).distance > 0.1f);
+}

@@ -559,8 +559,14 @@ std::vector<NodeSpec> MakeNodes() {
                  "leaning tower, a parallelogram, italic letters."));
     add(SingleOperation("twist", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "0", "the turn per meter along Y")}, Children::Shapes,
                  "(twist deg-per-meter ...)", "Twisted about Y."));
-    add(SingleOperation("bend", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "0", "the turn per meter along X")}, Children::Shapes,
-                 "(bend deg-per-meter ...)", "Bent along X, in the XY plane."));
+    {
+        NodeSpec& n = add(SingleOperation("bend", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "0", "the turn per meter along its axis")},
+                                          Children::Shapes, "(bend deg-per-meter ...)",
+                                          "Bent along its axis, X unless given, curling toward `:up`, Y unless given: an arch, "
+                                          "a horn, a cape. Turn per meter `deg-per-meter`, about the origin."));
+        n.up = Constant("up", ArgType::Direction3, Limit::Any, "[0 1 0]",
+                        "the direction it curls toward, Y unless given: across the axis");
+    }
     add(SingleOperation("inflate", {Arg("d", ArgType::Float, Limit::NonNegative, "0", "how far")}, Children::Geometry, "(inflate d ...)",
                  "Grown by `d` all round, its outside edges and corners rounded with that radius: a box 1 m across becomes "
                  "1 + 2 `d` across, its edges round."));
@@ -612,6 +618,7 @@ std::vector<NodeSpec> MakeNodes() {
           "link", "revolve"},
          ArgType::Direction3, "[0 1 0]", "the direction its axis points, Y unless given: turned by the shortest turn");
     axis({"extrude"}, ArgType::Direction3, "[0 0 1]", "the direction it is pushed along, Z unless given");
+    axis({"bend"}, ArgType::Direction3, "[1 0 0]", "the direction it bends along, X unless given");
     axis({"repeat-polar", "twist", "taper"}, ArgType::Direction3, "[0 1 0]",
          "the axis it works about, Y unless given; its shapes are turned onto Y by the shortest turn, and back");
     axis({"lens", "egg", "pie", "heart", "trapezoid", "star"}, ArgType::Direction2, "[0 1]",

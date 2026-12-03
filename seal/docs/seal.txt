@@ -764,8 +764,12 @@ Shapes
     then shapes
 
 `(bend :deg-per-meter ...)`
-    Moves space. Bent along X, in the XY plane.
-    `:deg-per-meter` float, default 0: the turn per meter along X
+    Moves space. Bent along its axis, X unless given, curling toward `:up`, Y unless given: an arch,
+      a horn, a cape. Turn per meter `deg-per-meter`, about the origin.
+    `:deg-per-meter` float, default 0: the turn per meter along its axis
+    `:axis` vec3 direction, constant, default [1 0 0]: the direction it bends along, X unless given
+    `:up` vec3 direction, constant, default [0 1 0]: the direction it curls toward, Y unless given:
+      across the axis
     then shapes
 
 `(displace :amplitude :frequency ...)`

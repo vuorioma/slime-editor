@@ -76,6 +76,9 @@ struct NodeSpec {
     // :axis, in the source only: the direction to turn the node's own axis, its default, to. A primitive or a solid
     // is turned onto it, an operation that takes one thing works about it, a profile is turned in its plane. The output has a rotate.
     std::optional<ArgSpec> axis;
+    // :up, in the source only, with :axis: the direction a bend curls toward, its default Y. The output turns the
+    // node's own frame, X along and Y up, onto :axis and :up.
+    std::optional<ArgSpec> up;
     Children children = Children::None;
     Kind kind = Kind::None;
     bool single = false;           // an operation that takes one thing: given several, it takes their union

@@ -814,13 +814,49 @@ private:
             length = std::sqrt(about[0] * about[0] + about[1] * about[1] + about[2] * about[2]);
         }
         for (double& a : about) a /= length;
-        double angle = std::acos(std::clamp(c, -1.0, 1.0));
-        Form direction = Value::Number(Type::Vec3, about, form.at).ToForm();
+        return TurnedAbout(spec, about, std::acos(std::clamp(c, -1.0, 1.0)), std::move(node), form);
+    }
+
+    // A node turned by angle radians about the unit direction about: a primitive or a solid turned whole, an operation
+    // working about the turned frame, its child turned into its own frame and the whole turned back.
+    Form TurnedAbout(const NodeSpec& spec, const double* about, double angle, Form node, const Form& form) {
+        auto rotate = [&](double radians, Form child) {
+            return Form::List({Form::Symbol("rotate", form.at), Value::Number(Type::Vec3, about, form.at).ToForm(),
+                               Value::Scalar(Type::Float, radians * 180.0 / std::numbers::pi, form.at).ToForm(), std::move(child)},
+                              form.at);
+        };
         if (spec.category == Category::Operation) {
             Form child = std::move(node.items.back());
-            node.items.back() = rotate({direction, degrees(-angle)}, std::move(child));
+            node.items.back() = rotate(-angle, std::move(child));
         }
-        return rotate({direction, degrees(angle)}, std::move(node));
+        return rotate(angle, std::move(node));
+    }
+
+    // A node whose own frame, X along and Y up, is turned onto axis and up: up made square to axis first.
+    Form Framed(const NodeSpec& spec, const Value& axis, const Value& up, Form node, const Form& form) {
+        const double* x = axis.v;
+        double along = up.v[0] * x[0] + up.v[1] * x[1] + up.v[2] * x[2];
+        double y[3] = {up.v[0] - along * x[0], up.v[1] - along * x[1], up.v[2] - along * x[2]};
+        double length = std::sqrt(y[0] * y[0] + y[1] * y[1] + y[2] * y[2]);
+        if (length < 1e-6) Throw(ErrorKind::Limit, form, "`up` must not be along `axis`");
+        for (double& c : y) c /= length;
+        double z[3] = {x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]};
+        // The rotation's columns are the new X, Y and Z; m[row][column].
+        double m[3][3] = {{x[0], y[0], z[0]}, {x[1], y[1], z[1]}, {x[2], y[2], z[2]}};
+        double angle = std::acos(std::clamp((m[0][0] + m[1][1] + m[2][2] - 1.0) * 0.5, -1.0, 1.0));
+        if (angle < 1e-9) return node;
+        double about[3] = {m[2][1] - m[1][2], m[0][2] - m[2][0], m[1][0] - m[0][1]};
+        double s = std::sqrt(about[0] * about[0] + about[1] * about[1] + about[2] * about[2]);
+        if (s < 1e-6) {
+            // Half a turn: the axis from the diagonal, its largest component first.
+            int i = m[0][0] >= m[1][1] && m[0][0] >= m[2][2] ? 0 : (m[1][1] >= m[2][2] ? 1 : 2);
+            about[i] = std::sqrt(std::max(0.0, (m[i][i] + 1.0) * 0.5));
+            for (int j = 0; j < 3; ++j)
+                if (j != i) about[j] = m[i][j] / (2.0 * about[i]);
+            s = std::sqrt(about[0] * about[0] + about[1] * about[1] + about[2] * about[2]);
+        }
+        for (double& a : about) a /= s;
+        return TurnedAbout(spec, about, angle, std::move(node), form);
     }
 
     // An argument's default, read from its source and checked like a given value.
@@ -954,6 +990,7 @@ private:
             }
             auto match = [&](const ArgSpec& a) { return a.name == key; };
             const ArgSpec* found = spec->axis && key == "axis" ? &*spec->axis : nullptr;
+            if (spec->up && key == "up") found = &*spec->up;
             if (auto a = std::find_if(spec->args.begin(), spec->args.end(), match); a != spec->args.end()) found = &*a;
             if (auto o = std::find_if(spec->options.begin(), spec->options.end(), match); o != spec->options.end()) found = &*o;
             if (!found) {
@@ -961,6 +998,7 @@ private:
                 for (const ArgSpec& a : spec->args) known += (known.empty() ? " :" : ", :") + a.name;
                 for (const ArgSpec& o : spec->options) known += (known.empty() ? " :" : ", :") + o.name;
                 if (spec->axis) known += known.empty() ? " :axis" : ", :axis";
+                if (spec->up) known += ", :up";
                 if (spec->fromTo) known += known.empty() ? " :from, :to" : ", :from, :to";
                 Throw(ErrorKind::Argument, form,
                       std::format("unknown :{}; {} takes{}", key, name, known.empty() ? " no keywords" : known));
@@ -1048,7 +1086,13 @@ private:
         else if (spec->category == Category::Solid) type = spec->makes;
         else if (curves) type = kind;
         Form node = Form::List(std::move(items), form.at);
-        if (auto axis = named.find("axis"); spec->axis && axis != named.end()) node = Turned(*spec, axis->second, std::move(node), form);
+        if (spec->up) {
+            if (named.contains("axis") || named.contains("up"))
+                node = Framed(*spec, named.contains("axis") ? named.at("axis") : Default(*spec->axis, form.at),
+                              named.contains("up") ? named.at("up") : Default(*spec->up, form.at), std::move(node), form);
+        } else if (auto axis = named.find("axis"); spec->axis && axis != named.end()) {
+            node = Turned(*spec, axis->second, std::move(node), form);
+        }
         return Value::Geometry(type, std::move(node));
     }
 };

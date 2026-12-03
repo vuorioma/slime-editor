@@ -196,24 +196,6 @@ Bones
 Every error is found when the file compiles, and names the file, the line, the `defshape` and the
 form.
 
-Output
-------
-
-Evaluating a file gives its output: the main shape as a plain tree of built-in nodes, which is what
-the engine reads. It is S-expressions too, `(shape name (params ...) body (proxy body)?)`, with
-every `def`, `let`, `for` and helper call expanded, every optional argument written out and
-constants folded. Only what depends on a run-time parameter stays an expression, naming the
-parameter: `(* 0.5 (y size))`. `split` stays. The defconsts an object set to other than their
-defaults are listed at the end, `(constants (kind 1))`. Any program can make shapes by writing
-output directly. The mushroom above is:
-
-    (shape "mushroom"
-      (params)
-      (union
-        (materialize "stem" (translate [0 0.1 0] (cylinder 0.03 0.2 :round 0 :chamfer 0)))
-        (materialize "cap"
-          (subtract (translate [0 0.18 0] (sphere 0.12)) (half-space [0 1 0] :offset 0.18)))))
-
 PART 2: SHAPES
 ==============
 

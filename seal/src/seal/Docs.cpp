@@ -1,10 +1,7 @@
 #include "seal/Docs.h"
 
 #include "seal/Builtins.h"
-#include "seal/Error.h"
-#include "seal/Evaluator.h"
 #include "seal/Math.h"
-#include "seal/Printer.h"
 
 #include <algorithm>
 #include <cctype>
@@ -183,15 +180,6 @@ std::vector<std::vector<std::string>> MathTable() {
     return rows;
 }
 
-// The output of an example, evaluated.
-std::string ExampleOutput(const std::string& file, const std::string& source) {
-    FileReader read = [&](const std::string& path) {
-        if (path != file) throw Error(ErrorKind::File, {path}, "not in the docs");
-        return source;
-    };
-    return Print(Evaluate(file, read));
-}
-
 // --- The spec
 
 constexpr std::string_view kMushroom = R"seal(
@@ -317,14 +305,6 @@ void Language(Builder& d) {
     d.Table(MathTable());
     d.Paragraph("Every error is found when the file compiles, and names the file, the line, the `defshape` and the form.");
 
-    d.Heading(2, "Output");
-    d.Paragraph(R"(Evaluating a file gives its **output**: the main shape as a plain tree of built-in nodes, which is what
-        the engine reads. It is S-expressions too, `(shape name (params ...) body (proxy body)?)`, with every `def`,
-        `let`, `for` and helper call expanded, every optional argument written out and constants folded. Only
-        what depends on a run-time parameter stays an expression, naming the parameter: `(* 0.5 (y size))`. `split`
-        stays. The defconsts an object set to other than their defaults are listed at the end, `(constants (kind 1))`. Any
-        program can make shapes by writing output directly. The mushroom above is:)");
-    d.CodeBlock(ExampleOutput("mushroom.seal", Code(kMushroom)));
 }
 
 void Shapes(Builder& d) {

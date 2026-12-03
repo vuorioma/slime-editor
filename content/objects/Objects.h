@@ -124,6 +124,38 @@ Object Apple(Scene& scene);
 // A ripe banana 21 cm long lying on the floor, curving in the floor's plane, its stem toward +X.
 Object Banana(Scene& scene);
 
+// A claw hammer 33 cm long lying on its side on the floor, its handle along Z and its head across X at +Z.
+Object Hammer(Scene& scene);
+
+// A flat screwdriver 23 cm long with a fluted red handle, lying on the floor along X, its tip toward +X.
+Object Screwdriver(Scene& scene);
+
+// A combination wrench 21 cm long lying flat on the floor along X: an open jaw at +X, a ring at -X.
+Object Wrench(Scene& scene);
+
+// A hand saw 52 cm long lying flat on the floor, its blade along X toward +X and its teeth toward -Z.
+Object HandSaw(Scene& scene);
+
+// A felling axe 75 cm long lying on its side on the floor: its handle along X, its head at +X, its blade
+// toward -Z.
+Object Axe(Scene& scene);
+
+// A garden spade 1.1 m long lying on the floor along X, its D-grip at -X and its blade at +X.
+Object Shovel(Scene& scene);
+
+// A galvanized bucket 26 cm across and 25 cm tall, its bail and wooden grip up to 39 cm, standing on the floor.
+Object Bucket(Scene& scene);
+
+// A green watering can 18 cm across and 28 cm tall to its handle, its spout reaching out along +X, standing
+// on the floor.
+Object WateringCan(Scene& scene);
+
+// A red steel toolbox 45 cm long along X, 20 cm deep and 22 cm tall to its handle, standing on the floor.
+Object Toolbox(Scene& scene);
+
+// A flat paintbrush 23 cm long lying on the floor along X, its bristles toward +X, their tips blue with paint.
+Object Paintbrush(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

@@ -1,0 +1,13 @@
+; hammer.seal
+; A claw hammer 33 cm long lying on its side on Y = 0, its handle along Z and its head across X at +Z.
+
+(defshape hammer []
+  "An oval wooden handle through a steel head: a round striking face on -X and a split claw on +X, curving back toward
+   the handle."
+  (materialize "wood" (translate [0 0.014 0.01] (extrude 0.33 (round 0.002 (ellipse [0.014 0.011])))))
+  (materialize "steel"
+    (translate [0 0.015 0.165] (box [0.09 0.03 0.028] :round 0.003))
+    (cylinder 0.016 :from [-0.04 0.015 0.165] :to [-0.07 0.015 0.165] :round 0.003)
+    (subtract
+      (cone 0.014 0.004 :from [0.04 0.015 0.165] :to [0.11 0.015 0.135])
+      (translate [0.09 0.015 0.15] (rotate [0 1 0] -25 (box [0.08 0.005 0.012]))))))

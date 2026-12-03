@@ -1,0 +1,15 @@
+; bucket.seal
+; A galvanized bucket 26 cm across and 25 cm tall, its handle up to 39 cm, standing on Y = 0.
+
+(defshape bucket []
+  "A tapered steel pail with a rolled rim and two ribs, a wire bail and a wooden grip."
+  (materialize "steel"
+    (subtract
+      (translate [0 0.125 0] (revolve 0 (trapezoid 0.2 0.26 0.25)))
+      (translate [0 0.131 0] (revolve 0 (trapezoid 0.19 0.25 0.25))))
+    (translate [0 0.25 0] (torus 0.13 0.008))
+    (translate [0 0.08 0] (torus 0.1165 0.005))
+    (translate [0 0.17 0] (torus 0.1235 0.005))
+    (mirror [1 0 0] (translate [0.13 0.23 0] (box [0.008 0.03 0.03] :round 0.003)))
+    (translate [0 0.23 0] (rotate [1 0 0] -90 (capped-torus 0.135 0.005 180))))
+  (materialize "wood" (cylinder 0.012 :from [-0.04 0.365 0] :to [0.04 0.365 0] :round 0.004)))

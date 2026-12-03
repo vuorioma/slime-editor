@@ -1,0 +1,19 @@
+; axe.seal
+; A felling axe 75 cm long lying on its side on Y = 0: its handle along X, its head at +X, its blade toward -Z.
+
+(defshape axe-head []
+  "The head in its own frame: X along the handle, Y toward the edge, Z its thickness, 3 cm at the eye and thinning to
+   an edge 18 cm out."
+  (intersect
+    (extrude 0.03
+      (polygon [-0.035 -0.035] [0.035 -0.035] [0.04 0.04] [0.1 0.15] [0.085 0.178] [0 0.185] [-0.085 0.172] [-0.095 0.145]
+               [-0.035 0.04]))
+    (half-space [0 0.0896 0.996] :offset 0.01843)
+    (half-space [0 0.0896 -0.996] :offset 0.01843)))
+
+(defshape axe []
+  "A wooden handle 70 cm long through a steel head, its edge polished bright."
+  (materialize "wood" (translate [0 0.018 0] (rotate [0 1 0] 90 (extrude 0.7 (round 0.003 (ellipse [0.012 0.016]))))))
+  (paint "edge"
+    (translate [0.335 0.018 -0.18] (box [0.25 0.06 0.035]))
+    (materialize "steel" (translate [0.335 0.018 0] (rotate [1 0 0] -90 (axe-head))))))

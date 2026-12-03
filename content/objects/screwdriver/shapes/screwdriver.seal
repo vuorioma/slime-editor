@@ -1,0 +1,16 @@
+; screwdriver.seal
+; A flat screwdriver 23 cm long lying on Y = 0 along X, its tip toward +X.
+
+(defshape screwdriver []
+  "A fluted plastic handle, a steel shaft and a flat tip: modeled standing along Y, then laid down."
+  (translate [0 0.016 0]
+    (rotate [0 0 1] -90
+      (materialize "handle"
+        (translate [0 0.05 0]
+          (subtract
+            (cylinder 0.016 0.1 :round 0.006)
+            (repeat-polar 6 (translate [0.018 0 0] (cylinder 0.004 0.08))))))
+      (materialize "steel"
+        (translate [0 0.105 0] (cylinder 0.006 0.012 :round 0.002))
+        (translate [0 0.16 0] (cylinder 0.003 0.12))
+        (translate [0 0.225 0] (box [0.006 0.012 0.0015]))))))

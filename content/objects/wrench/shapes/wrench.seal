@@ -1,0 +1,13 @@
+; wrench.seal
+; A combination wrench 21 cm long lying flat on Y = 0 along X: an open jaw at +X, a ring at -X.
+
+(defshape wrench []
+  "One steel outline 6 mm thick: a handle between an open jaw and a ring with a hexagonal hole."
+  (materialize "steel"
+    (translate [0 0.003 0]
+      (rotate [1 0 0] 90
+        (extrude 0.006
+          (union
+            (rectangle [0.15 0.016] :round 0.004)
+            (translate [0.085 0] (subtract (circle 0.02) (translate [0.014 0] (rectangle [0.032 0.016]))))
+            (translate [-0.085 0] (subtract (circle 0.018) (regular-polygon 0.011 6)))))))))

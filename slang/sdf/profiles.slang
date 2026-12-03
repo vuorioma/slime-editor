@@ -341,6 +341,12 @@ public R sdfRectangle<R : ISdfValue>(float3 p, float2 halfSize, float rounding, 
     return n.eval<R>(p);
 }
 
+// The rectangle, its corners bevelled flat at 45 degrees, cut back chamfer along both sides. Exact.
+[Differentiable]
+public R sdfChamferRectangle<R : ISdfValue>(float3 p, float2 halfSize, float chamfer, uint slot) {
+    return R.leafUv(sdChamferedCorner(abs(p.xy) - halfSize, chamfer), slot, SurfaceUv.planar(p.xy));
+}
+
 [Differentiable]
 public R sdfSegment<R : ISdfValue>(float3 p, float2 a, float2 b, uint slot) {
     Segment n = { a, b, slot };

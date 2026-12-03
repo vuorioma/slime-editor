@@ -61,6 +61,25 @@ TEST_CASE("a part inside no materialize is painted with the fallback, slot 0") {
     CHECK(!region.fallback);
 }
 
+TEST_CASE("a chamfer calls the library's chamfer forms; a rounded or chamfered extrusion passes its edges") {
+    SlangShape shape = Generate(R"((defshape bevels []
+        (box :size [1 1 1] :chamfer 0.1)
+        (cylinder :r 0.5 :height 1 :chamfer 0.05)
+        (cylinder :r 0.5 :chamfer 0.05 :from [0 0 0] :to [1 0 0])
+        (beam :chamfer 0.02)
+        (extrude :depth 0.2 :chamfer 0.01 (rectangle :size [1 1] :chamfer 0.1))
+        (extrude :depth 0.2 :round 0.01 (circle))
+        (extrude :depth 0.2 (circle))))", "bevels.seal");
+    CHECK(Has(shape.source, "sdfChamferBox<R>(p, float3(0.5, 0.5, 0.5), 0.1, 0u)"));
+    CHECK(Has(shape.source, "sdfChamferCylinder<R>(p, 0.5, 0.5, 0.05, 0u)"));
+    CHECK(Has(shape.source, "sdfChamferCylinder<R>(p, float3(0.0, 0.0, 0.0), float3(1.0, 0.0, 0.0), 0.5, 0.05, 0u)"));
+    CHECK(Has(shape.source, "sdfChamferBeam<R>("));
+    CHECK(Has(shape.source, "sdfChamferRectangle<R>("));
+    CHECK(Has(shape.source, "extruded(p, 0.1, 0.0, 0.01)"));
+    CHECK(Has(shape.source, "extruded(p, 0.1, 0.01, 0.0)"));
+    CHECK(Has(shape.source, "extruded(p, 0.1)"));
+}
+
 TEST_CASE("a split makes parts, and a proxy a shadow shape") {
     std::map<std::string, std::string> examples = DocsExamples();
     SlangShape lamp = Generate(examples["desk_lamp.seal"], "desk_lamp.seal");

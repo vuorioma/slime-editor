@@ -731,17 +731,26 @@ private:
             for (uint32_t i = 1; i < Components(v.type); ++i) m = std::min(m, v.v[i]);
             return m;
         };
-        const Value* round = constant("round");
-        if (round && round->v[0] > 0.0) {
+        // An edge is rounded or bevelled, not both: each is given unless it is the constant 0.
+        auto given = [&](const char* name) {
+            auto it = args.find(name);
+            return it != args.end() && !(it->second.IsConstant() && it->second.v[0] == 0.0);
+        };
+        if (given("round") && given("chamfer")) Throw(ErrorKind::Argument, form, "`round` and `chamfer` together: give one");
+        for (const char* edge : {"round", "chamfer"}) {
+            const Value* e = constant(edge);
+            if (!e || e->v[0] <= 0.0) continue;
             double limit = -1.0;
             if (const Value* size = constant("size")) limit = smallest(*size) * 0.5;
+            if (const Value* section = constant("section")) limit = smallest(*section) * 0.5;
+            if (const Value* depth = constant("depth")) limit = depth->v[0] * 0.5;
             if (spec.name == "cylinder") {
                 const Value* r = constant("r");
                 const Value* h = constant("height");
                 if (r && h) limit = std::min(r->v[0], h->v[0] * 0.5);
             }
-            if (limit >= 0.0 && round->v[0] > limit)
-                Throw(ErrorKind::Limit, form, std::format("`round` must be at most half the smallest size, {}", PrintNumber(limit)));
+            if (limit >= 0.0 && e->v[0] > limit)
+                Throw(ErrorKind::Limit, form, std::format("`{}` must be at most half the smallest size, {}", edge, PrintNumber(limit)));
         }
         if (spec.name == "capsule") {
             const Value* r = constant("r");

@@ -473,6 +473,16 @@ public R sdfBox<R : ISdfValue>(float3 p, float3 halfSize, float rounding, uint s
     return Box.eval<R>(p, { halfSize * 2.0, rounding }, slot);
 }
 
+// The box, its edges bevelled flat at 45 degrees, cut back chamfer along each face: the box and the three edges'
+// planes. A bound, exact but near the corners.
+[Differentiable]
+public R sdfChamferBox<R : ISdfValue>(float3 p, float3 halfSize, float chamfer, uint slot) {
+    R r = Box.eval<R>(p, { halfSize * 2.0, 0.0 }, slot);
+    float3 q = abs(p) - halfSize + chamfer;
+    float planes = max(q.x + q.y, max(q.y + q.z, q.z + q.x)) * 0.70710678 - chamfer * 0.70710678;
+    return r.withDistance(max(r.distance(), planes));
+}
+
 // Along Y: the segment from -halfLength to +halfLength, swept by a sphere.
 [Differentiable]
 public R sdfCapsule<R : ISdfValue>(float3 p, float radius, float halfLength, uint slot) {
@@ -491,6 +501,13 @@ public R sdfCapsule<R : ISdfValue>(float3 p, float3 a, float3 b, float radius, u
 [Differentiable]
 public R sdfCylinder<R : ISdfValue>(float3 p, float radius, float halfHeight, float rounding, uint slot) {
     return Cylinder.eval<R>(p, { radius, halfHeight * 2.0, rounding }, slot);
+}
+
+// The cylinder, its rims bevelled flat at 45 degrees, cut back chamfer along the side and the cap. Exact.
+[Differentiable]
+public R sdfChamferCylinder<R : ISdfValue>(float3 p, float radius, float halfHeight, float chamfer, uint slot) {
+    R r = Cylinder.eval<R>(p, { radius, halfHeight * 2.0, 0.0 }, slot);
+    return r.withDistance(sdChamferedCorner(float2(length(p.xz) - radius, abs(p.y) - halfHeight), chamfer));
 }
 
 [Differentiable]
@@ -528,6 +545,12 @@ public R sdfSuperellipsoid<R : ISdfValue>(float3 p, float3 halfSize, float n, ui
 [Differentiable]
 public R sdfCylinder<R : ISdfValue>(float3 p, float3 a, float3 b, float radius, float rounding, uint slot) {
     return Cylinder.eval<R>(alongSegment(p, a, b), { radius, distance(a, b), rounding }, slot);
+}
+
+// The cylinder from a to b, its rims bevelled by chamfer.
+[Differentiable]
+public R sdfChamferCylinder<R : ISdfValue>(float3 p, float3 a, float3 b, float radius, float chamfer, uint slot) {
+    return sdfChamferCylinder<R>(alongSegment(p, a, b), radius, distance(a, b) * 0.5, chamfer, slot);
 }
 
 // The capped cone from a (bottomRadius) to b (topRadius).
@@ -588,6 +611,12 @@ public R sdfLink<R : ISdfValue>(float3 p, float radius, float halfLength, float 
 [Differentiable]
 public R sdfBeam<R : ISdfValue>(float3 p, float3 a, float3 b, float2 halfSection, float rounding, uint slot) {
     return Box.eval<R>(alongSegment(p, a, b), { float3(halfSection.x, distance(a, b) * 0.5, halfSection.y) * 2.0, rounding }, slot);
+}
+
+// The beam, its edges bevelled by chamfer, as sdfChamferBox's.
+[Differentiable]
+public R sdfChamferBeam<R : ISdfValue>(float3 p, float3 a, float3 b, float2 halfSection, float chamfer, uint slot) {
+    return sdfChamferBox<R>(alongSegment(p, a, b), float3(halfSection.x, distance(a, b) * 0.5, halfSection.y), chamfer, slot);
 }
 
 // A pipe along Y, open at both ends: a wall halfThickness * 2 thick round the circle of radius (to the wall's middle),

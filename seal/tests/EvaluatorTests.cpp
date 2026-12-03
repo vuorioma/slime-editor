@@ -81,8 +81,22 @@ TEST_CASE("a shape's output") {
 }
 
 TEST_CASE("defaults are written out, ints where floats go are floats") {
-    CHECK(Body("(defshape test [] (materialize :material \"m\" (box :size [1 2 3])))") == "(materialize \"m\" (box [1 2 3] :round 0))");
-    CHECK(Body("(defshape test [] (materialize :material \"m\" (cylinder :r 1 :height 2 :round 0.1)))") == "(materialize \"m\" (cylinder 1 2 :round 0.1))");
+    CHECK(Body("(defshape test [] (materialize :material \"m\" (box :size [1 2 3])))") == "(materialize \"m\" (box [1 2 3] :round 0 :chamfer 0))");
+    CHECK(Body("(defshape test [] (materialize :material \"m\" (cylinder :r 1 :height 2 :round 0.1)))") == "(materialize \"m\" (cylinder 1 2 :round 0.1 :chamfer 0))");
+}
+
+TEST_CASE("an edge is rounded or chamfered, not both, within half the smallest size") {
+    CHECK(Body("(defshape test [] (box :size [1 2 3] :chamfer 0.1))") == "(box [1 2 3] :round 0 :chamfer 0.1)");
+    CHECK(Body("(defshape test [] (extrude :depth 0.2 :round 0.02 (circle)))") == "(extrude 0.2 :round 0.02 :chamfer 0 (circle 0.5))");
+    CHECK(ErrorOf("(defshape test [] (box :round 0.1 :chamfer 0.1))").what ==
+          "test.seal:1: argument error in test, (box :round 0.1 :chamfer 0.1): `round` and `chamfer` together: give one");
+    // Given as 0, either is not given; at run time, it is.
+    CHECK_NOTHROW(Output("(defshape test [] (box :round 0 :chamfer 0.1))"));
+    CHECK(ErrorOf("(defshape test [(c 0.1)] (cylinder :round 0.1 :chamfer c))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defshape test [] (cylinder :r 0.1 :height 1 :chamfer 0.2))").what ==
+          "test.seal:1: limit error in test, (cylinder :r 0.1 :height 1 :chamfer 0.2): `chamfer` must be at most half the smallest size, 0.1");
+    CHECK(ErrorOf("(defshape test [] (beam :section [0.1 0.2] :chamfer 0.06))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defshape test [] (extrude :depth 0.1 :chamfer 0.06 (circle)))").kind == ErrorKind::Limit);
 }
 
 TEST_CASE("a body and a modifier's shapes are a union") {
@@ -118,7 +132,7 @@ TEST_CASE("defs and helpers inline") {
 
 TEST_CASE("run-time parameters stay as expressions; constants fold") {
     CHECK(Output("(defshape test [(size [1 2 3]) (open 0)] (materialize :material \"m\" (box :size (* 0.5 2 size)) (sphere :r (+ 1 open -1))))") ==
-          "(shape \"test\" (params (size [1 2 3]) (open 0)) (materialize \"m\" (union (box size :round 0) (sphere open))))");
+          "(shape \"test\" (params (size [1 2 3]) (open 0)) (materialize \"m\" (union (box size :round 0 :chamfer 0) (sphere open))))");
     CHECK(Body("(defshape test [(h 1.0)] (materialize :material \"m\" (translate :offset (vec3 0 (* 0.2 -2 h) 0) (sphere :r 0.1))))") ==
           "(materialize \"m\" (translate (vec3 0 (* -0.4 h) 0) (sphere 0.1)))");
     CHECK(Body("(defshape test [(h 1.0)] (materialize :material \"m\" (translate :offset [0 (* 0 h) 0] (sphere :r 0.1))))") ==
@@ -126,21 +140,21 @@ TEST_CASE("run-time parameters stay as expressions; constants fold") {
     CHECK(Body("(defshape test [(open false)] (materialize :material \"m\" (if open (sphere :r 1) (sphere :r 2))))") ==
           "(materialize \"m\" (if open (sphere 1) (sphere 2)))");
     CHECK(Body("(defshape test [(s [1 1 1])] (materialize :material \"m\" (box :size (vec3 (+ (x s) 0.1) 0.5 1))))") ==
-          "(materialize \"m\" (box (vec3 (+ (x s) 0.1) 0.5 1) :round 0))");
+          "(materialize \"m\" (box (vec3 (+ (x s) 0.1) 0.5 1) :round 0 :chamfer 0))");
 }
 
 TEST_CASE("math on constants") {
     CHECK(Body("(defshape test [] (materialize :material \"m\" (sphere :r (/ 7 2))))") == "(materialize \"m\" (sphere 3))");
     CHECK(Body("(defshape test [] (materialize :material \"m\" (sphere :r (/ 7.0 2))))") == "(materialize \"m\" (sphere 3.5))");
-    CHECK(Body("(defshape test [] (materialize :material \"m\" (box :size (* [1 2 3] 0.5))))") == "(materialize \"m\" (box [0.5 1 1.5] :round 0))");
+    CHECK(Body("(defshape test [] (materialize :material \"m\" (box :size (* [1 2 3] 0.5))))") == "(materialize \"m\" (box [0.5 1 1.5] :round 0 :chamfer 0))");
     CHECK(Body("(defshape test [] (materialize :material \"m\" (sphere :r (length [3 4]))))") == "(materialize \"m\" (sphere 5))");
     CHECK(Body("(defshape test [] (materialize :material \"m\" (sphere :r (max 0.1 (- 0.5) (abs -0.3)))))") == "(materialize \"m\" (sphere 0.3))");
-    CHECK(Body("(defshape test [] (materialize :material \"m\" (box :size (vec3 1))))") == "(materialize \"m\" (box [1 1 1] :round 0))");
+    CHECK(Body("(defshape test [] (materialize :material \"m\" (box :size (vec3 1))))") == "(materialize \"m\" (box [1 1 1] :round 0 :chamfer 0))");
 }
 
 TEST_CASE("materialize is optional") {
     CHECK(Output("(defshape test [] (box :size [1 1 1]) (materialize :material \"m\" (sphere :r 1)))") ==
-          "(shape \"test\" (params) (union (box [1 1 1] :round 0) (materialize \"m\" (sphere 1))))");
+          "(shape \"test\" (params) (union (box [1 1 1] :round 0 :chamfer 0) (materialize \"m\" (sphere 1))))");
 }
 
 TEST_CASE("from/to replaces the height") {
@@ -152,7 +166,7 @@ TEST_CASE("directions are normalized; profiles take their own forms") {
     CHECK(Body("(defshape test [] (materialize :material \"m\" (rotate :axis [0 2 0] :deg 90 (sphere :r 1))))") ==
           "(materialize \"m\" (rotate [0 1 0] 90 (sphere 1)))");
     CHECK(Body("(defshape test [] (materialize :material \"m\" (extrude :depth 0.1 (rotate :deg 30 (translate :offset [1 0] (circle :r 0.5))))))") ==
-          "(materialize \"m\" (extrude 0.1 (rotate 30 (translate [1 0] (circle 0.5)))))");
+          "(materialize \"m\" (extrude 0.1 :round 0 :chamfer 0 (rotate 30 (translate [1 0] (circle 0.5)))))");
     CHECK(Body("(defshape test [] (materialize :material \"m\" (scale :factor [1 0.5 1] (sphere :r 1))))") ==
           "(materialize \"m\" (scale [1 0.5 1] (sphere 1)))");
 }
@@ -177,19 +191,19 @@ TEST_CASE("the main shape is named like the file, _ read as -") {
 }
 
 TEST_CASE("every argument is named and has a default") {
-    CHECK(Body("(defshape test [] (box))") == "(box [1 1 1] :round 0)");
-    CHECK(Body("(defshape test [] (cylinder :height 2))") == "(cylinder 0.5 2 :round 0)");
-    CHECK(Body("(defshape test [] (extrude (polygon :corners [[0 0] [1 0] [0 1]])))") == "(extrude 1 (polygon [0 0] [1 0] [0 1]))");
+    CHECK(Body("(defshape test [] (box))") == "(box [1 1 1] :round 0 :chamfer 0)");
+    CHECK(Body("(defshape test [] (cylinder :height 2))") == "(cylinder 0.5 2 :round 0 :chamfer 0)");
+    CHECK(Body("(defshape test [] (extrude (polygon :corners [[0 0] [1 0] [0 1]])))") == "(extrude 1 :round 0 :chamfer 0 (polygon [0 0] [1 0] [0 1]))");
     CHECK(Body("(defshape test [] (mirror :normal [1 0 0] (sphere)))") == "(mirror [1 0 0] (sphere 0.5))");
     CHECK(Body("(defshape test [] (mirror :normal [[1 0 0] [0 0 1]] (sphere)))") == "(mirror [1 0 0] [0 0 1] (sphere 0.5))");
     CHECK(Body("(defshape test [] (materialize (sphere)))") == "(materialize \"default\" (sphere 0.5))");
     CHECK(Body("(defshape part [(r 0.1) (h 2)] (cylinder :r r :height h)) (defshape test [] (part :h 3))") ==
-          "(cylinder 0.1 3 :round 0)");
+          "(cylinder 0.1 3 :round 0 :chamfer 0)");
 }
 
 TEST_CASE("defprofile makes a profile, defshape a shape, and def holds plain values") {
     CHECK(Body("(defprofile outline [(r 0.2)] (circle :r r)) (defshape test [] (extrude :depth 0.1 (outline :r 0.3)))") ==
-          "(extrude 0.1 (circle 0.3))");
+          "(extrude 0.1 :round 0 :chamfer 0 (circle 0.3))");
     CHECK(ErrorOf("(defprofile outline [] (sphere)) (defshape test [] (outline))").what ==
           "test.seal:1: type error in test, (outline): outline is a defprofile but its body is a shape: define it with defshape");
     CHECK(ErrorOf("(defshape outline [] (circle)) (defshape test [] (extrude (outline)))").kind == ErrorKind::Type);
@@ -226,23 +240,23 @@ TEST_CASE("curves are 2D or 3D by their points, and have no inside") {
 
 TEST_CASE("fill and stroke make profiles of 2D curves") {
     CHECK(Body("(defshape test [] (extrude (fill (polyline :closed true :points [[0 0] [1 0] [0 1]]))))") ==
-          "(extrude 1 (fill (polyline true 0 [0 0] [1 0] [0 1])))");
-    CHECK(Body("(defshape test [] (extrude (stroke :taper 0.5 (spline))))") == "(extrude 1 (stroke 0.02 0.5 (spline false [0 0] [0.5 0.5] [1 0])))");
+          "(extrude 1 :round 0 :chamfer 0 (fill (polyline true 0 [0 0] [1 0] [0 1])))");
+    CHECK(Body("(defshape test [] (extrude (stroke :taper 0.5 (spline))))") == "(extrude 1 :round 0 :chamfer 0 (stroke 0.02 0.5 (spline false [0 0] [0.5 0.5] [1 0])))");
     CHECK(Body("(defshape test [] (extrude (fill (translate :offset [1 0] (arc-curve :to-deg 360)))))") ==
-          "(extrude 1 (fill (translate [1 0] (arc-curve 0.5 0 360))))");
+          "(extrude 1 :round 0 :chamfer 0 (fill (translate [1 0] (arc-curve 0.5 0 360))))");
     CHECK(ErrorOf("(defshape test [] (extrude (fill (polyline :points [[0 0 0] [1 0 0]]))))").what ==
           "test.seal:1: type error in test, (fill (polyline :points [[0 0 0] [1 0 0]])): fill takes 2D curves, got a 3D one");
     CHECK(ErrorOf("(defshape test [] (extrude (stroke (polyline) (polyline))))").kind == ErrorKind::Argument);
 }
 
 TEST_CASE(":axis turns a node's own axis, by the shortest turn") {
-    CHECK(Body("(defshape test [] (cylinder :axis [1 0 0]))") == "(rotate [0 0 -1] 90 (cylinder 0.5 1 :round 0))");
-    CHECK(Body("(defshape test [] (cylinder :axis [0 1 0]))") == "(cylinder 0.5 1 :round 0)");
-    CHECK(Body("(defshape test [] (cylinder :axis [0 -1 0]))") == "(rotate [0 0 -1] 180 (cylinder 0.5 1 :round 0))");
-    CHECK(Body("(defshape test [] (extrude :axis [0 1 0] (circle)))") == "(rotate [-1 0 0] 90 (extrude 1 (circle 0.5)))");
+    CHECK(Body("(defshape test [] (cylinder :axis [1 0 0]))") == "(rotate [0 0 -1] 90 (cylinder 0.5 1 :round 0 :chamfer 0))");
+    CHECK(Body("(defshape test [] (cylinder :axis [0 1 0]))") == "(cylinder 0.5 1 :round 0 :chamfer 0)");
+    CHECK(Body("(defshape test [] (cylinder :axis [0 -1 0]))") == "(rotate [0 0 -1] 180 (cylinder 0.5 1 :round 0 :chamfer 0))");
+    CHECK(Body("(defshape test [] (extrude :axis [0 1 0] (circle)))") == "(rotate [-1 0 0] 90 (extrude 1 :round 0 :chamfer 0 (circle 0.5)))");
     CHECK(Body("(defshape test [] (repeat-polar :axis [0 0 1] :count 4 (sphere)))") ==
           "(rotate [1 0 0] 90 (repeat-polar 4 (rotate [1 0 0] -90 (sphere 0.5))))");
-    CHECK(Body("(defshape test [] (extrude (lens :axis [1 0])))") == "(extrude 1 (rotate -90 (lens 0.4 1)))");
+    CHECK(Body("(defshape test [] (extrude (lens :axis [1 0])))") == "(extrude 1 :round 0 :chamfer 0 (rotate -90 (lens 0.4 1)))");
     CHECK(ErrorOf("(defshape test [] (cylinder :axis [1 0 0] :from [0 0 0] :to [1 0 0]))").kind == ErrorKind::Argument);
     CHECK(ErrorOf("(defshape test [(a [1 0 0])] (cylinder :axis a))").kind == ErrorKind::Constant);
     CHECK(ErrorOf("(defshape test [] (box :axis [1 0 0]))").kind == ErrorKind::Argument);
@@ -313,14 +327,14 @@ TEST_CASE("the crate's output") {
               (materialize "wood"
                 (paint "dark-wood"
                   (union
-                    (translate (vec3 0 (* -0.4 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
-                    (translate (vec3 0 (* -0.2 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
-                    (translate [0 0 0] (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
-                    (translate (vec3 0 (* 0.2 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
-                    (translate (vec3 0 (* 0.4 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0)))
-                  (box size :round 0)))
+                    (translate (vec3 0 (* -0.4 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0 :chamfer 0))
+                    (translate (vec3 0 (* -0.2 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0 :chamfer 0))
+                    (translate [0 0 0] (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0 :chamfer 0))
+                    (translate (vec3 0 (* 0.2 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0 :chamfer 0))
+                    (translate (vec3 0 (* 0.4 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0 :chamfer 0)))
+                  (box size :round 0 :chamfer 0)))
               (materialize "iron" (box-frame (+ size 0.01) 0.04))))
-          (proxy (translate (vec3 0 (* 0.5 (y size)) 0) (box size :round 0))))
+          (proxy (translate (vec3 0 (* 0.5 (y size)) 0) (box size :round 0 :chamfer 0))))
     )seal";
     std::vector<Form> forms = Read(expected, "expected");
     REQUIRE(forms.size() == 1);

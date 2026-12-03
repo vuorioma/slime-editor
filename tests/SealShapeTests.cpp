@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include "GpuShapes.h"
 #include "objects/Objects.h"
 
 #include <filesystem>
@@ -97,4 +98,44 @@ TEST_CASE("an Object's defconsts make a variant of its SEAL shape, compiled on i
     Object slang("Box", Shape::FromSource((folder / "box.slang").string(), "// a Slang shape"), std::vector<uint32_t>{stone});
     slang.constants = {{"sides", 6}};
     CHECK_THROWS_AS(scene.Add(slang), ShapeError);
+}
+
+TEST_CASE("chamfered and rounded edges stand where their sizes say") {
+    // Each a meter across, 3 m apart along X, its edges cut back 0.1.
+    std::filesystem::path folder = Folder("edges");
+    std::ofstream(folder / "edges.seal") << R"((defshape edges []
+        (box :size [1 1 1] :chamfer 0.1)
+        (translate :offset [3 0 0] (cylinder :r 0.5 :height 1 :chamfer 0.1))
+        (translate :offset [6 0 0] (beam :from [0 -0.5 0] :to [0 0.5 0] :section [1 1] :chamfer 0.1))
+        (translate :offset [9 0 0] (extrude :depth 1 (rectangle :size [1 1] :chamfer 0.1)))
+        (translate :offset [12 0 0] (extrude :depth 1 :chamfer 0.1 (circle :r 0.5)))
+        (translate :offset [15 0 0] (extrude :depth 1 :round 0.1 (circle :r 0.5)))))";
+    GpuShapes gpu({Object("Edges", Shape::Load((folder / "edges.seal").string()), std::vector<uint32_t>{0})});
+    auto at = [&](float x, float3 p) { return gpu.Eval(0, p + float3{x, 0, 0}).distance; };
+    const float flat = 0.1f * 0.70710678f;  // from an edge's corner to its bevel
+    for (float x : {0.0f, 6.0f}) {
+        CAPTURE(x);
+        CHECK(at(x, {0.45f, 0.45f, 0}) == doctest::Approx(0).epsilon(1e-4));
+        CHECK(at(x, {0.45f, 0, 0.45f}) == doctest::Approx(0).epsilon(1e-4));
+        CHECK(at(x, {0, 0.45f, 0.45f}) == doctest::Approx(0).epsilon(1e-4));
+        CHECK(at(x, {0.5f, 0.5f, 0}) == doctest::Approx(flat).epsilon(1e-4));
+        CHECK(at(x, {0.6f, 0, 0}) == doctest::Approx(0.1f).epsilon(1e-4));
+    }
+    ShapeValue bevel = gpu.Eval(0, {0.5f, 0.5f, 0});
+    CHECK(Length(bevel.gradient - float3{0.70710678f, 0.70710678f, 0}) < 1e-3f);
+    // The cylinder's rims, and past the bevel's lower end the side.
+    CHECK(at(3, {0.45f, 0.45f, 0}) == doctest::Approx(0).epsilon(1e-4));
+    CHECK(at(3, {0, -0.45f, 0.45f}) == doctest::Approx(0).epsilon(1e-4));
+    CHECK(at(3, {0.7f, 0.3f, 0}) == doctest::Approx(0.2f).epsilon(1e-4));
+    CHECK(at(3, {0, 0.6f, 0}) == doctest::Approx(0.1f).epsilon(1e-4));
+    // A chamfered rectangle's corners; the extrusion's own edges stay square.
+    CHECK(at(9, {0.45f, 0.45f, 0}) == doctest::Approx(0).epsilon(1e-4));
+    CHECK(at(9, {0.5f, 0.5f, 0}) == doctest::Approx(flat).epsilon(1e-4));
+    CHECK(at(9, {0.6f, 0, 0.6f}) == doctest::Approx(0.1f * 1.41421356f).epsilon(1e-4));
+    // An extrusion's edges, chamfered and rounded.
+    CHECK(at(12, {0.45f, 0, 0.45f}) == doctest::Approx(0).epsilon(1e-4));
+    CHECK(at(12, {0.5f, 0, 0.5f}) == doctest::Approx(flat).epsilon(1e-4));
+    CHECK(at(12, {0, 0, 0.6f}) == doctest::Approx(0.1f).epsilon(1e-4));
+    CHECK(at(15, {0.5f, 0, 0.5f}) == doctest::Approx(0.1f * 1.41421356f - 0.1f).epsilon(1e-4));
+    CHECK(at(15, {0, 0, 0.6f}) == doctest::Approx(0.1f).epsilon(1e-4));
 }

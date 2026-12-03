@@ -397,6 +397,17 @@ public float sdBox(float3 p, float3 halfSize) {
     return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
 }
 
+// Distance in two dimensions to a rectangle's corner bevelled flat at 45 degrees, cut back chamfer along both sides;
+// q is abs(p) - halfSize. Exact, and with chamfer 0 the plain rectangle's. Inigo Quilez's.
+[Differentiable]
+public float sdChamferedCorner(float2 q, float chamfer) {
+    q = q.y > q.x ? q.yx : q;
+    q.y += chamfer;
+    if (q.y < 0.0 && q.y - 0.41421356 * q.x < 0.0) return q.x;
+    if (q.x < q.y) return (q.x + q.y) * 0.70710678;
+    return length(q);
+}
+
 // Distance in two dimensions to a circle of r1 at the origin, one of r2 at (0, h), and the tangents that join them:
 // the cross section of a round cone, and the uneven capsule. Inigo Quilez's.
 [Differentiable]

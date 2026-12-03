@@ -100,6 +100,8 @@ ArgSpec Option(std::string name, Limit limit, std::string defaultSource, std::st
 }
 
 const ArgSpec kRound = Option("round", Limit::NonNegative, "0", "rounds the edges with this radius, inside the size");
+const ArgSpec kChamfer = Option("chamfer", Limit::NonNegative, "0",
+                                "bevels the edges flat at 45 degrees, cutting this far into each face, inside the size");
 
 NodeSpec Primitive(std::string name, std::vector<ArgSpec> args, std::string usage, std::string doc) {
     NodeSpec n;
@@ -141,7 +143,7 @@ std::vector<NodeSpec> MakeNodes() {
     add(Primitive("sphere", {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius")}, "(sphere r)", "A ball of radius `r`."));
     add(Primitive("box", {Arg("size", ArgType::Vec3, Limit::Positive, "[1 1 1]", "width, height and depth")}, "(box size)",
                   "A box `size` big."))
-        .options = {kRound};
+        .options = {kRound, kChamfer};
     add(Primitive("box-frame",
                   {Arg("size", ArgType::Vec3, Limit::Positive, "[1 1 1]", "the box's width, height and depth"),
                    Arg("thickness", ArgType::Float, Limit::Positive, "0.05",
@@ -168,8 +170,8 @@ std::vector<NodeSpec> MakeNodes() {
         NodeSpec& n = add(Primitive("cylinder",
                                     {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius"),
                                      Arg("height", ArgType::Float, Limit::Positive, "1", "bottom to top")},
-                                    "(cylinder r height)", "Radius `r`, `height` tall; `:round` rounds its rims. *from/to*."));
-        n.options = {kRound};
+                                    "(cylinder r height)", "Radius `r`, `height` tall; `:round` rounds its rims, `:chamfer` bevels them. *from/to*."));
+        n.options = {kRound, kChamfer};
         n.fromTo = true;
     }
     {
@@ -243,8 +245,8 @@ std::vector<NodeSpec> MakeNodes() {
                        "across, level, and the other way, in the plane of the beam and the vertical")},
                   "(beam from to section)",
                   "A box from `from` to `to`, `section` its cross section: a leg, a rafter, a brace, a plank at an angle; "
-                  "`:round` rounds its edges. Upright, `section` is along X and Z."))
-        .options = {kRound};
+                  "`:round` rounds its edges, `:chamfer` bevels them. Upright, `section` is along X and Z."))
+        .options = {kRound, kChamfer};
     add(Primitive("half-space", {Arg("normal", ArgType::Direction3, Limit::Any, "[0 1 0]", "the plane's normal")}, "(half-space normal)",
                   "Everything on the side of a plane through the origin that `normal` points away from; `:offset` moves the "
                   "plane along `normal`. Infinite: use it to cut or paint."))
@@ -253,8 +255,8 @@ std::vector<NodeSpec> MakeNodes() {
     // --- Profiles
     add(Profile("circle", {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius")}, "(circle r)", "A circle."));
     add(Profile("rectangle", {Arg("size", ArgType::Vec2, Limit::Positive, "[1 1]", "width and height")}, "(rectangle size)",
-                "A rectangle; `:round` rounds its corners."))
-        .options = {kRound};
+                "A rectangle; `:round` rounds its corners, `:chamfer` bevels them."))
+        .options = {kRound, kChamfer};
     add(Profile("triangle",
                 {Arg("a", ArgType::Vec2, Limit::Any, "[-0.5 0]",
                      "a corner"), Arg("b", ArgType::Vec2, Limit::Any, "[0.5 0]", "a corner"),
@@ -404,7 +406,10 @@ std::vector<NodeSpec> MakeNodes() {
     }
     {
         NodeSpec& n = add(Primitive("extrude", {Arg("depth", ArgType::Float, Limit::Positive, "1", "the thickness along Z")},
-                                    "(extrude depth profile)", "A profile pushed along Z, `depth` thick, centered on Z = 0."));
+                                    "(extrude depth profile)",
+                                    "A profile pushed along Z, `depth` thick, centered on Z = 0; `:round` rounds the edges where "
+                                    "its sides meet its faces, `:chamfer` bevels them."));
+        n.options = {kRound, kChamfer};
         n.category = Category::Solid;
         n.children = Children::OneProfile;
         n.minChildren = n.maxChildren = 1;

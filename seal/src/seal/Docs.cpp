@@ -358,7 +358,9 @@ void Shapes(Builder& d) {
     d.Paragraph(R"(**Limits.** Sizes are never negative, and greater than 0 unless the table says otherwise. A constant
         outside the limits is an error; a run-time value is clamped.)");
     d.Paragraph(R"(**Rounding** (`:round`, default 0) rounds the edges with that radius, inside the size, at most half the
-        smallest size.)");
+        smallest size. **Chamfering** (`:chamfer`, default 0) bevels them flat at 45 degrees instead, cutting that far
+        into each face, within the same limit: a crate, an armour plate, a pillar's base. An edge takes one or the
+        other.)");
     d.Table(NodeTable([](const NodeSpec& n) { return n.category == Category::Primitive; }));
 
     d.Heading(3, "Profiles");

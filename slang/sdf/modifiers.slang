@@ -361,11 +361,15 @@ public float3 elongated(float3 p, no_diff float3 halfLength) { return p - clamp(
 public struct Extrusion : IDifferentiable {
     public float3 p;
     float w = 0.0;  // how far the point is past the end faces
+    no_diff float rounding = 0.0;  // the edges where the sides meet the end faces: rounded,
+    no_diff float chamfer = 0.0;   // or bevelled flat, cut back this far along both
 
     [Differentiable]
     public R apply<R : ISdfValue>(R r) {
-        float d = r.distance();
-        return r.withDistance(min(max(d, w), 0.0) + length(max(float2(d, w), 0.0)));
+        float2 q = float2(r.distance(), w);
+        if (chamfer > 0.0) return r.withDistance(sdChamferedCorner(q, chamfer));
+        q += rounding;
+        return r.withDistance(min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - rounding);
     }
 }
 [Differentiable]
@@ -373,6 +377,18 @@ public Extrusion extruded(float3 p, float halfHeight) {
     Extrusion e;
     e.p = float3(p.x, p.y, 0.0);
     e.w = abs(p.z) - halfHeight;
+    // Set here, not only by their initializers, which the derivatives do not run.
+    e.rounding = 0.0;
+    e.chamfer = 0.0;
+    return e;
+}
+// With its edges rounded by rounding, or bevelled by chamfer, inside the profile and the depth. Exact while the
+// profile's distance is.
+[Differentiable]
+public Extrusion extruded(float3 p, float halfHeight, float rounding, float chamfer) {
+    Extrusion e = extruded(p, halfHeight);
+    e.rounding = detach(rounding);
+    e.chamfer = detach(chamfer);
     return e;
 }
 

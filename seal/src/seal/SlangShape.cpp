@@ -538,11 +538,18 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         Line(std::format("{} {} = {};", R, v, call));
         return v;
     };
+    // An option given, and not the constant 0: a :chamfer calls the library's chamfer forms in place of :round.
+    auto given = [&](const char* name) {
+        auto it = a.keywords.find(name);
+        return it != a.keywords.end() && !(it->second->IsNumber() && it->second->number == 0.0);
+    };
+    bool chamfered = given("chamfer");
     bool fromTo = a.keywords.contains("from");
     std::string from = fromTo ? option("from") : "", to = fromTo ? option("to") : "";
 
     // Primitives: the library's function forms take half sizes.
     if (h == "sphere") return leaf(std::format("sdfSphere<{}>({}, {}, {})", R, p, arg(0), s));
+    if (h == "box" && chamfered) return leaf(std::format("sdfChamferBox<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), option("chamfer"), s));
     if (h == "box") return leaf(std::format("sdfBox<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), option("round"), s));
     if (h == "box-frame") return leaf(std::format("sdfBoxFrame<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
     if (h == "superellipsoid")
@@ -551,6 +558,10 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "capsule") {
         if (fromTo) return leaf(std::format("sdfCapsule<{}>({}, {}, {}, {}, {})", R, p, from, to, arg(0), s));
         return leaf(std::format("sdfCapsule<{}>({}, {}, max({} - {}, 0.0), {})", R, p, arg(0), g.Half(*a.args[1]), arg(0), s));
+    }
+    if (h == "cylinder" && chamfered) {
+        if (fromTo) return leaf(std::format("sdfChamferCylinder<{}>({}, {}, {}, {}, {}, {})", R, p, from, to, arg(0), option("chamfer"), s));
+        return leaf(std::format("sdfChamferCylinder<{}>({}, {}, {}, {}, {})", R, p, arg(0), g.Half(*a.args[1]), option("chamfer"), s));
     }
     if (h == "cylinder") {
         if (fromTo) return leaf(std::format("sdfCylinder<{}>({}, {}, {}, {}, {}, {})", R, p, from, to, arg(0), option("round"), s));
@@ -581,11 +592,15 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         std::string hit = Hit(Segments(*a.children[0]), q);
         return leaf(std::format("sdfWire<{}>({}, {}, {}, {} * {}, {})", R, q, hit, arg(0), arg(0), arg(1), s));
     }
+    if (h == "beam" && chamfered)
+        return leaf(std::format("sdfChamferBeam<{}>({}, {}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), option("chamfer"), s));
     if (h == "beam") return leaf(std::format("sdfBeam<{}>({}, {}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), option("round"), s));
     if (h == "half-space") return leaf(std::format("sdfPlane<{}>({}, {}, {}, {})", R, p, arg(0), option("offset"), s));
 
     // Profiles
     if (h == "circle") return leaf(std::format("sdfCircle<{}>({}, {}, {})", R, p, arg(0), s));
+    if (h == "rectangle" && chamfered)
+        return leaf(std::format("sdfChamferRectangle<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), option("chamfer"), s));
     if (h == "rectangle") return leaf(std::format("sdfRectangle<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), option("round"), s));
     if (h == "triangle") return leaf(std::format("sdfTriangle<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(1), arg(2), s));
     if (h == "trapezoid")
@@ -621,7 +636,8 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     // Solids from profiles
     if (h == "extrude" || h == "revolve") {
         std::string f = Name(h == "extrude" ? "e" : "f");
-        Line(h == "extrude" ? std::format("Extrusion {} = extruded({}, {});", f, p, g.Half(*a.args[0]))
+        std::string edges = given("round") || chamfered ? std::format(", {}, {}", option("round"), option("chamfer")) : "";
+        Line(h == "extrude" ? std::format("Extrusion {} = extruded({}, {}{});", f, p, g.Half(*a.args[0]), edges)
                             : std::format("Frame {} = revolved({}, {});", f, p, arg(0)));
         return leaf(std::format("{}.apply({})", f, Shape(*a.children[0], f + ".p", value, slot)));
     }

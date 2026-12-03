@@ -210,7 +210,7 @@ output directly. The mushroom above is:
     (shape "mushroom"
       (params)
       (union
-        (materialize "stem" (translate [0 0.1 0] (cylinder 0.03 0.2 :round 0)))
+        (materialize "stem" (translate [0 0.1 0] (cylinder 0.03 0.2 :round 0 :chamfer 0)))
         (materialize "cap"
           (subtract (translate [0 0.18 0] (sphere 0.12)) (half-space [0 1 0] :offset 0.18)))))
 
@@ -253,7 +253,9 @@ Limits. Sizes are never negative, and greater than 0 unless the table says other
 outside the limits is an error; a run-time value is clamped.
 
 Rounding (`:round`, default 0) rounds the edges with that radius, inside the size, at most half the
-smallest size.
+smallest size. Chamfering (`:chamfer`, default 0) bevels them flat at 45 degrees instead, cutting
+that far into each face, within the same limit: a crate, an armour plate, a pillar's base. An edge
+takes one or the other.
 
 `(sphere :r)`
     A ball of radius `r`.
@@ -263,6 +265,8 @@ smallest size.
     A box `size` big.
     `:size` vec3, > 0, default [1 1 1]: width, height and depth
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
+    `:chamfer` float, >= 0, default 0: bevels the edges flat at 45 degrees, cutting this far into
+      each face, inside the size
 
 `(box-frame :size :thickness)`
     The twelve edges of a box `size` big, as bars `thickness` thick, inside the box.
@@ -287,10 +291,12 @@ smallest size.
     `:from`, `:to` vec3: the two ends, in place of the height
 
 `(cylinder :r :height)`
-    Radius `r`, `height` tall; `:round` rounds its rims. from/to.
+    Radius `r`, `height` tall; `:round` rounds its rims, `:chamfer` bevels them. from/to.
     `:r` float, > 0, default 0.5: the radius
     `:height` float, > 0, default 1: bottom to top
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
+    `:chamfer` float, >= 0, default 0: bevels the edges flat at 45 degrees, cutting this far into
+      each face, inside the size
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
     `:from`, `:to` vec3: the two ends, in place of the height
@@ -383,12 +389,14 @@ smallest size.
 
 `(beam :from :to :section)`
     A box from `from` to `to`, `section` its cross section: a leg, a rafter, a brace, a plank at an
-      angle; `:round` rounds its edges. Upright, `section` is along X and Z.
+      angle; `:round` rounds its edges, `:chamfer` bevels them. Upright, `section` is along X and Z.
     `:from` vec3, default [0 0 0]: one end's middle
     `:to` vec3, default [0 1 0]: the other end's middle
     `:section` vec2, > 0, default [0.1 0.1]: across, level, and the other way, in the plane of the
       beam and the vertical
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
+    `:chamfer` float, >= 0, default 0: bevels the edges flat at 45 degrees, cutting this far into
+      each face, inside the size
 
 `(half-space :normal)`
     Everything on the side of a plane through the origin that `normal` points away from; `:offset`
@@ -406,9 +414,11 @@ Profiles
     `:r` float, > 0, default 0.5: the radius
 
 `(rectangle :size)`
-    A rectangle; `:round` rounds its corners.
+    A rectangle; `:round` rounds its corners, `:chamfer` bevels them.
     `:size` vec2, > 0, default [1 1]: width and height
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
+    `:chamfer` float, >= 0, default 0: bevels the edges flat at 45 degrees, cutting this far into
+      each face, inside the size
 
 `(triangle :a :b :c)`
     A triangle through three corners.
@@ -811,8 +821,12 @@ Curves made into profiles, and profiles into shapes.
       one lies in the XY plane
 
 `(extrude :depth profile)`
-    A profile pushed along Z, `depth` thick, centered on Z = 0.
+    A profile pushed along Z, `depth` thick, centered on Z = 0; `:round` rounds the edges where its
+      sides meet its faces, `:chamfer` bevels them.
     `:depth` float, > 0, default 1: the thickness along Z
+    `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
+    `:chamfer` float, >= 0, default 0: bevels the edges flat at 45 degrees, cutting this far into
+      each face, inside the size
     `:axis` vec3 direction, constant, default [0 0 1]: the direction it is pushed along, Z unless
       given
     then one profile

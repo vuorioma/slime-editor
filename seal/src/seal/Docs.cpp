@@ -252,6 +252,7 @@ void Language(Builder& d) {
 (for [i (range 1 4)] body)        ; i = 1, 2, 3
 (for [i (range -1 2 2)] body)     ; i = -1, 1: from, to (not included), step
 (for [i [-1 1]] body)             ; each element of a constant vector
+(for [p [[0 1 0] [2 1 0]]] body)  ; or of a list of points: p is a vec3
 (if condition then else)          ; then or else, two values of one type
 (pick i a b c)                    ; the item at a constant index, from 0
 )seal");

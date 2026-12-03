@@ -100,6 +100,8 @@ TEST_CASE("for, let and if expand") {
     // Inside an operation the copies are separate arguments.
     CHECK(Body("(defshape test [] (materialize \"m\" (smooth-union 0.1 (for [x [-1 1]] (translate [x 0 0] (sphere 0.5))))))") ==
           "(materialize \"m\" (smooth-union 0.1 (translate [-1 0 0] (sphere 0.5)) (translate [1 0 0] (sphere 0.5))))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (for [p [[1 2 3] [0 0.5 0]]] (translate p (sphere (y p))))))") ==
+          "(materialize \"m\" (union (translate [1 2 3] (sphere 2)) (translate [0 0.5 0] (sphere 0.5))))");
     CHECK(Body("(defshape test [] (let [r 0.5 d (* r 2)] (materialize \"m\" (sphere d))))") == "(materialize \"m\" (sphere 1))");
     CHECK(Body("(defshape test [] (materialize \"m\" (sphere (if (> 2 1) 0.5 0.25))))") == "(materialize \"m\" (sphere 0.5))");
     CHECK(Body("(defshape test [] (materialize \"m\" (for [i (range 1 7 3)] (sphere i))))") ==

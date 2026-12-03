@@ -525,7 +525,8 @@ private:
         return (int64_t)v.v[0];
     }
 
-    // The values a for runs over: a range of ints, or the elements of a constant vector.
+    // The values a for runs over: a range of ints, or the elements of a constant vector: numbers, or vectors for a list
+    // of points.
     std::vector<Value> Range(const Form& f, const Scope& scope) {
         std::vector<Value> values;
         if (f.Head() == "range") {
@@ -547,7 +548,8 @@ private:
             for (const Form& item : f.items) {
                 Value v = Evaluate(item, scope);
                 if (v.runtime) Throw(ErrorKind::Constant, item, "a for's values must be constant");
-                if (v.type != Type::Int && v.type != Type::Float) Throw(ErrorKind::Type, item, "a for runs over numbers");
+                if (v.type != Type::Int && v.type != Type::Float && !IsVector(v.type))
+                    Throw(ErrorKind::Type, item, std::format("a for runs over numbers or vectors, got {}", TypeName(v.type)));
                 values.push_back(v);
             }
             return values;

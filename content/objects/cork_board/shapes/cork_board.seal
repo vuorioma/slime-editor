@@ -15,8 +15,5 @@
   (materialize "yellow" (translate [0.25 1.18 0.012] (rotate [0 0 1] 8 (box [0.1 0.1 0.001]))))
   (materialize "photo" (translate [-0.22 1.15 0.013] (rotate [0 0 1] -5 (box [0.14 0.1 0.001]))))
   (materialize "pin"
-    (translate [-0.25 1.5 0.02] (sphere 0.008))
-    (translate [0.0 1.26 0.02] (sphere 0.008))
-    (translate [0.28 1.44 0.02] (sphere 0.008))
-    (translate [0.25 1.215 0.02] (sphere 0.008))
-    (translate [-0.22 1.19 0.02] (sphere 0.008))))
+    (for [p [[-0.25 1.5 0.02] [0.0 1.26 0.02] [0.28 1.44 0.02] [0.25 1.215 0.02] [-0.22 1.19 0.02]]]
+      (translate p (sphere 0.008)))))

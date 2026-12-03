@@ -11,7 +11,7 @@
 (defshape bow-quiver []
   "A bow drawn in XY with its string, then laid down; and a quiver lying on its side with five arrows."
   ; The bow: an arc of a circle 1 m in radius, its ends 1.44 m apart, laid flat with its belly toward +Z.
-  (materialize :material "wood" (translate :offset [0 0.015 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.025 (translate :offset [0 -0.9] (arc :r 1.0 :thickness 0.03 :aperture 92))))))
+  (materialize :material "wood" (translate :offset [0 0.015 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.025 (translate :offset [0 -0.9] (stroke :thickness 0.03 (arc-curve :r 1.0 :from-deg 44 :to-deg 136)))))))
   (materialize :material "leather" (translate :offset [0 0.015 0.1] (box :size [0.08 0.035 0.04] :round 0.012)))
   (materialize :material "string" (cylinder :r 0.0015 :from [-0.72 0.015 -0.207] :to [0.72 0.015 -0.207]))
   (translate :offset [0.1 0.06 0.35]

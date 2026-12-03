@@ -3,7 +3,7 @@
 
 (defshape rocker []
   "One rocker along Z: a strip curving up at both ends, its lowest point on Y = 0."
-  (translate :offset [0 1.22 0] (rotate :axis [0 1 0] :deg 90 (extrude :depth 0.03 (rotate :deg 180 (arc :r 1.2 :thickness 0.04 :aperture 42))))))
+  (translate :offset [0 1.22 0] (rotate :axis [0 1 0] :deg 90 (extrude :depth 0.03 (rotate :deg 180 (stroke :thickness 0.04 (arc-curve :r 1.2 :from-deg 69 :to-deg 111)))))))
 
 (defshape rocking-chair []
   "Two rockers, four legs, a seat, arms, and a back of seven spindles under a curved top rail."

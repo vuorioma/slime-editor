@@ -83,7 +83,8 @@ bool IsProfile(const Form& f) {
     if (f.Head() == "if") return IsProfile(f.items[2]);
     const NodeSpec& spec = Spec(f);
     if (spec.category == Category::Profile) return true;
-    if (spec.category == Category::Primitive || spec.category == Category::Solid) return false;
+    if (spec.category == Category::Solid) return spec.makes == Type::Profile;
+    if (spec.category == Category::Primitive || spec.category == Category::Curve) return false;
     NodeArgs a = Split(f);
     return !a.children.empty() && IsProfile(*a.children[0]);
 }
@@ -118,6 +119,23 @@ private:
     const Generator& m_g;
     int m_indent;
     int m_next = 0;
+
+    // A curve's segment, its points as Slang expressions in 3D, a 2D curve's at z = 0.
+    struct Segment {
+        enum class Kind { Line, Quadratic, Arc } kind = Kind::Line;
+        std::string a, control, b;  // a line's ends, a quadratic's ends and control; an arc's center in a
+        std::string r, from, to;    // an arc's radius, and where it starts and ends in degrees from +X
+        std::string Start() const;
+        std::string End() const;
+    };
+    // A curve as its segments, in order: its points written to variables first, then moved as the curve is.
+    std::vector<Segment> Segments(const Form& curve);
+    // The CurveHit of q against the segments, visited in order: its variable.
+    std::string Hit(const std::vector<Segment>& segments, const std::string& q);
+    // The box that holds the segments.
+    std::string SegmentsBox(const std::vector<Segment>& segments);
+    // The segments of a fill or a stroke's curves; a fill's each closed by a straight line back to its start.
+    std::vector<Segment> ConversionSegments(const Form& node);
 
     std::string Fold(const char* op, const std::vector<std::string>& values, const std::string& value, const std::string& k);
 };
@@ -571,17 +589,22 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     // Profiles
     if (h == "circle") return leaf(std::format("sdfCircle<{}>({}, {}, {})", R, p, arg(0), s));
     if (h == "rectangle") return leaf(std::format("sdfRectangle<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), option("round"), s));
-    if (h == "segment") return leaf(std::format("sdfSegment<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
     if (h == "triangle") return leaf(std::format("sdfTriangle<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(1), arg(2), s));
     if (h == "trapezoid")
         return leaf(std::format("sdfIsoscelesTrapezoid<{}>({}, {}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]),
                                 g.Half(*a.args[2]), s));
-    if (h == "arc") return leaf(std::format("sdfArc<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(2), g.Half(*a.args[1]), s));
     if (h == "regular-polygon") return leaf(std::format("sdfRegularPolygon<{}>({}, {}, uint({}), {})", R, p, arg(0), arg(1), s));
     if (h == "ellipse") return leaf(std::format("sdfEllipse<{}>({}, {}, {})", R, p, arg(0), s));
     if (h == "star") return leaf(std::format("sdfStar<{}>({}, {}, {}, uint({}), {})", R, p, arg(0), arg(1), arg(2), s));
     if (h == "stairs") return leaf(std::format("sdfStairs<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
     if (h == "plus") return leaf(std::format("sdfCross<{}>({}, float2({}, {}), {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
+    if (h == "fill" || h == "stroke") {
+        std::string q = Name("q");
+        Line(std::format("float3 {} = float3(({}).xy, 0.0);", q, p));
+        std::string hit = Hit(ConversionSegments(node), q);
+        if (h == "fill") return leaf(std::format("sdfFill<{}>({}, {}, {})", R, q, hit, s));
+        return leaf(std::format("sdfStroke<{}>({}, {}, {}, {} * {}, {})", R, q, hit, g.Half(*a.args[0]), g.Half(*a.args[0]), arg(1), s));
+    }
     if (h == "squircle") return leaf(std::format("sdfSquircle<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), arg(1), s));
     if (h == "rhombus") return leaf(std::format("sdfRhombus<{}>({}, {}, {})", R, p, g.Half(*a.args[0]), s));
     if (h == "heart") return leaf(std::format("sdfHeart<{}>({}, {}, {})", R, p, arg(0), s));
@@ -763,6 +786,242 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
 
 // --- Boxes
 
+// --- Curves
+
+std::string Code::Segment::Start() const {
+    if (kind != Kind::Arc) return a;
+    return std::format("({} + {} * float3(cos(radians({})), sin(radians({})), 0.0))", a, r, from, from);
+}
+
+std::string Code::Segment::End() const {
+    if (kind != Kind::Arc) return b;
+    return std::format("({} + {} * float3(cos(radians({})), sin(radians({})), 0.0))", a, r, to, to);
+}
+
+std::vector<Code::Segment> Code::Segments(const Form& curve) {
+    const Generator& g = m_g;
+    const std::string& h = curve.Head();
+    NodeArgs a = Split(curve);
+    std::vector<Segment> out;
+    auto line = [&](const std::string& x, const std::string& y) {
+        Segment s;
+        s.a = x;
+        s.b = y;
+        out.push_back(s);
+    };
+    auto quadratic = [&](const std::string& x, const std::string& control, const std::string& y) {
+        Segment s;
+        s.kind = Segment::Kind::Quadratic;
+        s.a = x;
+        s.control = control;
+        s.b = y;
+        out.push_back(s);
+    };
+    auto variable = [&](const std::string& expression) {
+        std::string v = Name("c");
+        Line(std::format("float3 {} = {};", v, expression));
+        return v;
+    };
+    // Each segment's points through f: how a curve's segments are moved.
+    auto mapped = [&](std::vector<Segment> segments, const std::function<std::string(const std::string&)>& f) {
+        for (Segment& s : segments) {
+            s.a = f(s.a);
+            if (s.kind == Segment::Kind::Quadratic) s.control = f(s.control);
+            if (s.kind != Segment::Kind::Arc) s.b = f(s.b);
+        }
+        return segments;
+    };
+    auto hasArc = [](const std::vector<Segment>& segments) {
+        return std::any_of(segments.begin(), segments.end(), [](const Segment& s) { return s.kind == Segment::Kind::Arc; });
+    };
+
+    if (h == "polyline" || h == "spline" || h == "bezier") {
+        bool closed = a.args[0]->number != 0.0;
+        size_t first = h == "polyline" ? 2 : 1;
+        std::vector<std::string> points;
+        for (size_t i = first; i < a.args.size(); ++i)
+            points.push_back(variable(g.Dim(*a.args[i]) == 2 ? g.Flat(*a.args[i]) : g.Expr(*a.args[i])));
+        size_t n = points.size();
+        auto at = [&](size_t i) { return points[i % n]; };
+        if (h == "polyline") {
+            bool rounded = !(a.args[1]->IsNumber() && a.args[1]->number == 0.0);
+            if (!rounded) {
+                for (size_t i = 0; i + 1 < n + (closed ? 1 : 0); ++i) line(at(i), at(i + 1));
+                return out;
+            }
+            // Each corner cut back by the rounding along both its segments and bent round by way of the corner.
+            std::string r = g.Expr(*a.args[1]);
+            auto in = [&](size_t k) { return variable(std::format("cornerIn({}, {}, {})", at(k + n - 1), at(k), r)); };
+            auto outOf = [&](size_t k) { return variable(std::format("cornerOut({}, {}, {})", at(k), at(k + 1), r)); };
+            if (!closed) {
+                std::string from = at(0);
+                for (size_t k = 1; k + 1 < n; ++k) {
+                    std::string t1 = in(k), t2 = outOf(k);
+                    line(from, t1);
+                    quadratic(t1, at(k), t2);
+                    from = t2;
+                }
+                line(from, at(n - 1));
+                return out;
+            }
+            std::vector<std::string> ins, outs;
+            for (size_t k = 0; k < n; ++k) {
+                ins.push_back(in(k));
+                outs.push_back(outOf(k));
+            }
+            for (size_t k = 0; k < n; ++k) {
+                quadratic(ins[k], at(k), outs[k]);
+                line(outs[k], ins[(k + 1) % n]);
+            }
+            return out;
+        }
+        if (h == "bezier") {
+            if (closed) {
+                for (size_t i = 0; i + 1 < n; i += 2) quadratic(at(i), at(i + 1), at(i + 2));
+            } else {
+                for (size_t i = 0; i + 2 < n; i += 2) quadratic(at(i), at(i + 1), at(i + 2));
+            }
+            return out;
+        }
+        // A quadratic B-spline: from the midpoint between each two points to the next, by way of the point between;
+        // open, it starts and ends on its first and last points.
+        auto middle = [&](size_t i, size_t j) { return variable(std::format("0.5 * ({} + {})", at(i), at(j))); };
+        if (closed) {
+            std::vector<std::string> mids;
+            for (size_t i = 0; i < n; ++i) mids.push_back(middle(i, i + 1));
+            for (size_t i = 0; i < n; ++i) quadratic(mids[(i + n - 1) % n], at(i), mids[i]);
+            return out;
+        }
+        for (size_t i = 1; i + 1 < n; ++i)
+            quadratic(i == 1 ? at(0) : middle(i - 1, i), at(i), i + 2 == n ? at(n - 1) : middle(i, i + 1));
+        return out;
+    }
+    if (h == "arc-curve") {
+        Segment s;
+        s.kind = Segment::Kind::Arc;
+        s.a = "float3(0.0)";
+        s.r = g.Expr(*a.args[0]);
+        s.from = g.Expr(*a.args[1]);
+        s.to = g.Expr(*a.args[2]);
+        out.push_back(s);
+        return out;
+    }
+    if (h == "join") {
+        for (const Form* c : a.children) {
+            std::vector<Segment> next = Segments(*c);
+            if (next.empty()) continue;
+            // A gap between the end so far and the next start is bridged by a straight segment.
+            if (!out.empty() && out.back().End() != next.front().Start()) line(out.back().End(), next.front().Start());
+            out.insert(out.end(), next.begin(), next.end());
+        }
+        return out;
+    }
+    if (h == "reverse") {
+        out = Segments(*a.children[0]);
+        std::reverse(out.begin(), out.end());
+        for (Segment& s : out) {
+            std::swap(s.a, s.b);
+            if (s.kind == Segment::Kind::Arc) {
+                std::swap(s.a, s.b);  // an arc keeps its center
+                std::swap(s.from, s.to);
+            }
+        }
+        return out;
+    }
+    if (h == "translate") {
+        std::string offset = variable(g.Dim(*a.args[0]) == 2 ? g.Flat(*a.args[0]) : g.Expr(*a.args[0]));
+        return mapped(Segments(*a.children[0]), [&](const std::string& x) { return std::format("({} + {})", x, offset); });
+    }
+    if (h == "rotate") {
+        bool flat = a.args.size() == 1;
+        std::string axis = flat ? "float3(0.0, 0.0, 1.0)" : g.Expr(*a.args[0]);
+        std::string degrees = g.Expr(*a.args[flat ? 0 : 1]);
+        std::vector<Segment> inner = Segments(*a.children[0]);
+        // An arc stays in the XY plane: it turns about Z only, its angles with it.
+        double turnZ = 1.0;
+        if (hasArc(inner) && !flat) {
+            const Form& v = *a.args[0];
+            bool alongZ = v.IsVector() && v.items.size() == 3 && v.items[0].IsNumber() && v.items[1].IsNumber() && v.items[2].IsNumber() &&
+                          v.items[0].number == 0.0 && v.items[1].number == 0.0 && v.items[2].number != 0.0;
+            if (!alongZ) g.Fail(curve, "an arc-curve turns only about Z, in its plane");
+            turnZ = v.items[2].number > 0.0 ? 1.0 : -1.0;
+        }
+        std::string m = Name("m");
+        Line(std::format("float3x3 {} = rotationAbout({}, {});", m, axis, degrees));
+        inner = mapped(inner, [&](const std::string& x) { return std::format("mul({}, {})", m, x); });
+        for (Segment& s : inner)
+            if (s.kind == Segment::Kind::Arc) {
+                s.from = std::format("({} + {} * {})", s.from, turnZ, degrees);
+                s.to = std::format("({} + {} * {})", s.to, turnZ, degrees);
+            }
+        return inner;
+    }
+    if (h == "scale") {
+        std::vector<Segment> inner = Segments(*a.children[0]);
+        int dim = g.Dim(*a.args[0]);
+        std::string k = dim == 1 ? g.Expr(*a.args[0]) : dim == 2 ? std::format("float3({}, 1.0)", g.Expr(*a.args[0])) : g.Expr(*a.args[0]);
+        if (dim != 1 && hasArc(inner)) g.Fail(curve, "an arc-curve scales only evenly");
+        inner = mapped(inner, [&](const std::string& x) { return std::format("({} * {})", x, k); });
+        for (Segment& s : inner)
+            if (s.kind == Segment::Kind::Arc) s.r = std::format("({} * {})", s.r, k);
+        return inner;
+    }
+    if (h == "if") g.Fail(curve, "a curve chosen at run time: pick between profiles or shapes made of them instead");
+    g.Fail(curve, std::format("no curve for `{}`", h));
+    return out;
+}
+
+std::string Code::Hit(const std::vector<Segment>& segments, const std::string& q) {
+    std::string h = Name("h");
+    Line(std::format("CurveHit {} = CurveHit.start();", h));
+    for (const Segment& s : segments) {
+        switch (s.kind) {
+            case Segment::Kind::Line: Line(std::format("{0} = no_diff(curveLine({0}, {1}, {2}, {3}));", h, q, s.a, s.b)); break;
+            case Segment::Kind::Quadratic:
+                Line(std::format("{0} = no_diff(curveQuadratic({0}, {1}, {2}, {3}, {4}));", h, q, s.a, s.control, s.b));
+                break;
+            case Segment::Kind::Arc:
+                Line(std::format("{0} = no_diff(curveArc({0}, {1}, {2}, {3}, {4}, {5}));", h, q, s.a, s.r, s.from, s.to));
+                break;
+        }
+    }
+    return h;
+}
+
+std::string Code::SegmentsBox(const std::vector<Segment>& segments) {
+    std::string expression;
+    for (const Segment& s : segments) {
+        std::string one;
+        switch (s.kind) {
+            case Segment::Kind::Line: one = std::format("Aabb.around({}, {}, 0.0)", s.a, s.b); break;
+            case Segment::Kind::Quadratic:
+                one = std::format("Aabb.around({}, {}, 0.0).join(Aabb.around({}, {}, 0.0))", s.a, s.b, s.control, s.control);
+                break;
+            case Segment::Kind::Arc: one = std::format("Aabb.centered({}, float3({}, {}, 0.0))", s.a, s.r, s.r); break;
+        }
+        expression = expression.empty() ? one : std::format("{}.join({})", expression, one);
+    }
+    std::string b = Name("b");
+    Line(std::format("Aabb {} = {};", b, expression));
+    return b;
+}
+
+std::vector<Code::Segment> Code::ConversionSegments(const Form& node) {
+    NodeArgs a = Split(node);
+    std::vector<Segment> out;
+    for (const Form* c : a.children) {
+        std::vector<Segment> one = Segments(*c);
+        if (node.Head() == "fill" && !one.empty()) {
+            Segment close;
+            close.a = one.back().End();
+            close.b = one.front().Start();
+            one.push_back(close);
+        }
+        out.insert(out.end(), one.begin(), one.end());
+    }
+    return out;
+}
+
 std::string Code::Box(const Form& node) {
     const Generator& g = m_g;
     auto box = [&](const std::string& expression) {
@@ -826,7 +1085,6 @@ std::string Code::Box(const Form& node) {
     if (h == "circle") return flat(std::format("float2({})", arg(0)));
     if (h == "rectangle") return flat(g.Half(*a.args[0]));
     if (h == "trapezoid") return flat(std::format("float2(max({}, {}), {})", g.Half(*a.args[0]), g.Half(*a.args[1]), g.Half(*a.args[2])));
-    if (h == "arc") return flat(std::format("float2({} + {})", arg(0), g.Half(*a.args[1])));
     if (h == "regular-polygon" || h == "star" || h == "pie") return flat(std::format("float2({})", arg(0)));
     if (h == "ellipse") return flat(arg(0));
     if (h == "stairs") return box(std::format("Aabb(float3(0.0), float3({0} * {1}, 0.0))", arg(0), arg(1)));
@@ -837,7 +1095,12 @@ std::string Code::Box(const Form& node) {
     if (h == "lens") return flat(std::format("float2({}, {})", g.Half(*a.args[0]), g.Half(*a.args[1])));
     if (h == "egg")
         return box(std::format("Aabb(float3(-{0}, -{0}, 0.0), float3({0}, 1.7320508 * ({0} - {1}) + {1}, 0.0))", arg(0), arg(1)));
-    if (h == "segment" || h == "triangle" || h == "polygon") {
+    if (h == "fill") return SegmentsBox(ConversionSegments(node));
+    if (h == "stroke") {
+        std::string half = std::format("({} * max(1.0, {}))", g.Half(*a.args[0]), arg(1));
+        return box(std::format("{}.grown(float3({}, {}, 0.0))", SegmentsBox(ConversionSegments(node)), half, half));
+    }
+    if (h == "triangle" || h == "polygon") {
         std::string lo = std::format("float3({}, 0.0)", arg(0)), hi = lo;
         for (size_t i = 1; i < a.args.size(); ++i) {
             lo = std::format("min({}, float3({}, 0.0))", lo, arg(i));

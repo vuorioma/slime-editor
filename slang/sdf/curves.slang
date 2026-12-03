@@ -1,0 +1,178 @@
+// Curves: lines, 2D in the XY plane or 3D, made of three kinds of segment with a cheap nearest point: straight
+// lines, circular arcs and quadratic Bezier curves. A curve has no inside and is never drawn on its own: fill, stroke
+// and wire make profiles and shapes of it. A sample visits every segment in order, with a CurveHit carrying what it
+// has learned so far: the nearest point, how far along the curve it is, the tangent there, the length so far, and
+// for a 2D curve how many segments a ray from the sample toward +X crosses, which tells fill its inside.
+//
+// None of this is differentiated: a sample finds the nearest point first, then measures its distance to it, whose
+// gradient does not depend on how the nearest point moves.
+
+import sdf.core;
+import sdf.primitives;
+
+public struct CurveHit {
+    public float3 nearest;     // the nearest point found so far
+    public float3 tangent;     // the curve's direction there, normalized
+    public float along;        // the length from the curve's start to it
+    public float distanceSq;   // its squared distance from the sample
+    public float length;       // the length of the segments visited, all of the curve once all are
+    public int crossings;      // segments the ray from the sample toward +X crosses, for a 2D curve
+
+    public static CurveHit start() {
+        CurveHit h;
+        h.nearest = float3(0.0);
+        h.tangent = float3(0.0, 1.0, 0.0);
+        h.along = 0.0;
+        h.distanceSq = 1e30;
+        h.length = 0.0;
+        h.crossings = 0;
+        return h;
+    }
+
+    // The fraction of the curve's length its nearest point is at: 0 at the start, 1 at the end.
+    public float fraction() { return along / max(length, 1e-9); }
+
+    // Whether the sample is inside the closed 2D curve: an odd number of crossings.
+    public bool inside() { return (crossings & 1) == 1; }
+
+    [mutating]
+    void consider(float3 q, float3 direction, float alongHere, float3 p) {
+        float3 d = p - q;
+        float dd = dot(d, d);
+        if (dd < distanceSq) {
+            distanceSq = dd;
+            nearest = q;
+            tangent = normalize(direction + float3(1e-12, 0.0, 0.0));
+            along = alongHere;
+        }
+    }
+}
+
+// A straight segment from a to b.
+public CurveHit curveLine(CurveHit hit, float3 p, float3 a, float3 b) {
+    CurveHit h = hit;
+    float3 ab = b - a;
+    float abab = max(dot(ab, ab), 1e-12);
+    float t = clamp(dot(p - a, ab) / abab, 0.0, 1.0);
+    float segment = sqrt(abab);
+    h.consider(a + ab * t, ab, h.length + segment * t, p);
+    // The ray from p toward +X crosses the segment where it passes p's height, to p's right; the end at the lower
+    // height counts and the other not, so a ray through a corner crosses once.
+    if ((a.y > p.y) != (b.y > p.y)) {
+        float x = a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x);
+        if (x > p.x) h.crossings++;
+    }
+    h.length += segment;
+    return h;
+}
+
+// The length of the quadratic Bezier curve from a by way of control to b, from its start to t: the integral of its
+// speed, in closed form (a square root and a log). Straight when the control point is on the chord.
+float quadraticLength(float3 a, float3 control, float3 b, float t) {
+    float3 u = control - a;
+    float3 v = a - 2.0 * control + b;
+    float A = 4.0 * dot(v, v);
+    float B = 8.0 * dot(u, v);
+    float C = 4.0 * dot(u, u);
+    if (A < 1e-12) return t * sqrt(C);
+    float sA = sqrt(A);
+    float F1 = (2.0 * A * t + B) * sqrt(max(A * t * t + B * t + C, 0.0)) / (4.0 * A);
+    float F0 = B * sqrt(C) / (4.0 * A);
+    float k = (4.0 * A * C - B * B) / (8.0 * A * sA);
+    float L1 = log(max(2.0 * sA * sqrt(max(A * t * t + B * t + C, 0.0)) + 2.0 * A * t + B, 1e-12));
+    float L0 = log(max(2.0 * sA * sqrt(C) + B, 1e-12));
+    return F1 - F0 + k * (L1 - L0);
+}
+
+// A quadratic Bezier segment from a by way of control to b.
+public CurveHit curveQuadratic(CurveHit hit, float3 p, float3 a, float3 control, float3 b) {
+    CurveHit h = hit;
+    float t = bezierNearest(p, a, control, b);
+    float3 u = control - a;
+    float3 v = a - 2.0 * control + b;
+    float3 q = a + (2.0 * u + v * t) * t;
+    h.consider(q, u + v * t, h.length + quadraticLength(a, control, b, t), p);
+    // Where the curve passes p's height: y(s) = a.y + 2 u.y s + v.y s^2, for s in [0, 1).
+    float c0 = a.y - p.y, c1 = 2.0 * u.y, c2 = v.y;
+    if (abs(c2) < 1e-9) {
+        if (abs(c1) > 1e-12) {
+            float s = -c0 / c1;
+            if (s >= 0.0 && s < 1.0 && a.x + (2.0 * u.x + v.x * s) * s > p.x) h.crossings++;
+        }
+    } else {
+        float disc = c1 * c1 - 4.0 * c2 * c0;
+        if (disc > 0.0) {
+            float r = sqrt(disc);
+            float s0 = (-c1 - r) / (2.0 * c2), s1 = (-c1 + r) / (2.0 * c2);
+            if (s0 >= 0.0 && s0 < 1.0 && a.x + (2.0 * u.x + v.x * s0) * s0 > p.x) h.crossings++;
+            if (s1 >= 0.0 && s1 < 1.0 && a.x + (2.0 * u.x + v.x * s1) * s1 > p.x) h.crossings++;
+        }
+    }
+    h.length += quadraticLength(a, control, b, 1.0);
+    return h;
+}
+
+// Part of a circle of radius r about center, in the XY plane, counterclockwise from fromDeg to toDeg (measured from
+// +X), or clockwise when toDeg is the smaller.
+public CurveHit curveArc(CurveHit hit, float3 p, float3 center, float r, float fromDeg, float toDeg) {
+    CurveHit h = hit;
+    float from = radians(fromDeg), to = radians(toDeg);
+    float sweep = to - from;
+    float span = abs(sweep);
+    float turn = sweep >= 0.0 ? 1.0 : -1.0;
+    float2 d = p.xy - center.xy;
+    // How far around from the start p is, in the arc's own direction, from 0 to a full turn.
+    float around = atan2(d.y, d.x) - from;
+    around = turn > 0.0 ? around : -around;
+    around = around - 6.28318531 * floor(around / 6.28318531);
+    // Past the end, the nearer end.
+    float s = around <= span ? around : (around - span < 6.28318531 - around ? span : 0.0);
+    float angle = from + turn * s;
+    float3 q = float3(center.xy + r * float2(cos(angle), sin(angle)), center.z);
+    h.consider(q, turn * float3(-sin(angle), cos(angle), 0.0), h.length + r * s, p);
+    // The circle's crossings at p's height, to p's right, where they are on the arc.
+    float dy = p.y - center.y;
+    if (abs(dy) < r) {
+        float w = sqrt(r * r - dy * dy);
+        for (int k = 0; k < 2; k++) {
+            float x = k == 0 ? w : -w;
+            if (center.x + x <= p.x) continue;
+            float a = atan2(dy, x) - from;
+            a = turn > 0.0 ? a : -a;
+            a = a - 6.28318531 * floor(a / 6.28318531);
+            if (a < span) h.crossings++;
+        }
+    }
+    h.length += r * span;
+    return h;
+}
+
+// Where a polyline rounded by r leaves the straight on the way into corner, from previous: r back along the segment,
+// at most half of it. The corner is rounded by a quadratic from there by way of the corner to cornerOut's point.
+public float3 cornerIn(float3 previous, float3 corner, float r) {
+    float3 d = corner - previous;
+    float l = length(d);
+    return corner - d / max(l, 1e-9) * min(r, 0.5 * l);
+}
+
+// Where it rejoins the straight on the way out of corner, toward next.
+public float3 cornerOut(float3 corner, float3 next, float r) {
+    float3 d = next - corner;
+    float l = length(d);
+    return corner + d / max(l, 1e-9) * min(r, 0.5 * l);
+}
+
+// The inside of the closed 2D curves a sample has visited, q its point in the XY plane: exact.
+[Differentiable]
+public R sdfFill<R : ISdfValue>(float3 q, CurveHit h, uint slot) {
+    float d = length(q - h.nearest);
+    return R.leafUv(h.inside() ? -d : d, slot, SurfaceUv.planar(q.xy));
+}
+
+// A band along a 2D curve, halfStart thick each side at its start and halfEnd at its end, evenly between, its ends
+// round. Exact for an even thickness, close while it changes gently. UV: u along the curve, v across.
+[Differentiable]
+public R sdfStroke<R : ISdfValue>(float3 q, CurveHit h, no_diff float halfStart, no_diff float halfEnd, uint slot) {
+    float d = length(q - h.nearest) - lerp(halfStart, halfEnd, h.fraction());
+    return R.leafUv(d, slot, SurfaceUv.planar(float2(h.along, dot(q - h.nearest, float3(-h.tangent.y, h.tangent.x, 0.0)))));
+}

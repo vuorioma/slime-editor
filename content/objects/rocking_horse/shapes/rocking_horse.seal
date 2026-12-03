@@ -5,7 +5,7 @@
   "A rounded body, a neck and head with ears and a mane, four splayed legs down to two curved rockers, a saddle, a
    tail of yarn, and two handle pegs."
   (materialize :material "rocker"
-    (mirror :normal [0 0 1] (translate :offset [0 1.52 0.14] (extrude :depth 0.03 (rotate :deg 180 (arc :r 1.5 :thickness 0.05 :aperture 44))))))
+    (mirror :normal [0 0 1] (translate :offset [0 1.52 0.14] (extrude :depth 0.03 (rotate :deg 180 (stroke :thickness 0.05 (arc-curve :r 1.5 :from-deg 68 :to-deg 112)))))))
   (materialize :material "wood"
     (translate :offset [0 0.48 0] (scale :factor [1 0.65 0.6] (sphere :r 0.3)))
     (curve :from [0.22 0.55 0] :control [0.32 0.68 0] :to [0.36 0.75 0] :r 0.08 :end 0.07)

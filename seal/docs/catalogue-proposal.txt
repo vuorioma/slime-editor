@@ -118,8 +118,8 @@ its first point to its last; `:closed true` joins the last back to the first.
     Straight segments through the points, in order.
     `:points` a list of vec2 or vec3, default [[0 0] [1 0]]
     `:closed` bool, default false
-    `:round` float, >= 0, default 0: rounds every corner with an arc of this radius, found per
-      sample from the two segments that meet there
+    `:round` float, >= 0, default 0: rounds every corner, cutting it back this far along both
+      segments and bending round by way of the corner (a quadratic, tangent to both)
     Cost: per segment, exact.
 
 `(spline :points :closed)`
@@ -182,11 +182,11 @@ New
     Cost: per segment, exact. The inside is counted per sample, from where a ray crosses each
       segment.
 
-`(stroke :thickness :end curve)`
+`(stroke :thickness :taper curve)`
     A band along a 2D curve, its ends round: a line drawn with a pen. Open or closed.
     `:thickness` float, > 0, default 0.02
-    `:end` float, >= 0, default the thickness: the thickness at the curve's end, changing evenly
-      along it
+    `:taper` float, >= 0, default 1: the thickness at the curve's end, as a fraction of the start's,
+      changing evenly along it (a default is a literal, so it cannot be "the thickness")
     Cost: per segment. Exact for an even thickness, approx when it changes quickly.
 
 Changed
@@ -240,12 +240,12 @@ PART 3: SHAPES FROM PROFILES
 PART 4: SHAPES FROM CURVES
 ==========================
 
-`(wire :r :end :curve)`
+`(wire :r :taper :curve)`
     A round tube along a curve, its ends round: a cable, a hose, a bent pipe, a tail. Its section
       is round, so it needs no frame. Replaces today's `wire :points` (a polyline with `:round`)
       and `curve` (one `bezier` segment).
     `:r` float, >= 0, default 0.02: the radius at the start
-    `:end` float, >= 0, default the radius: the radius at the end
+    `:taper` float, >= 0, default 1: the radius at the end, as a fraction of the start's
     `:curve` a curve, default a straight one along Y
     Cost: per segment. Exact for an even radius, approx when it changes quickly.
 
@@ -288,7 +288,7 @@ PART 5: OTHER CHANGES
 - `round` takes a negative radius, which shrinks. Exact only on an exact field.
 - `def` holds numbers, vectors, bools and strings only (see Definitions).
 - Today's `curve` primitive goes: its name is the type's now. Its 47 uses become
-  `(wire :r :end :curve (bezier :points [a control b]))`, by the same kind of migration as the
+  `(wire :r :taper :curve (bezier :points [a control b]))`, by the same kind of migration as the
   keyword arguments.
 
 - Modifiers become operations, grouped by what they take (see How the catalogue is organized). In
@@ -383,7 +383,7 @@ A rail with rivets
 A tail on two bones: a run-time curve
 
     (defshape tail [root tip]
-      (wire :r 0.03 :end 0.005
+      (wire :r 0.03 :taper 0.17
         :curve (spline :points [(rest root) (* 0.5 (+ (rest root) (rest tip))) (rest tip)])))
 
 DECIDED

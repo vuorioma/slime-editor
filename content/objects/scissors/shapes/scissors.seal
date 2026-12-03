@@ -13,4 +13,5 @@
       (materialize :material "grip"
         (extrude :depth 0.006 (translate :offset [-0.05 -0.018] (rotate :deg 10 (onion :thickness 0.005 (ellipse :radii [0.028 0.016])))))
         (extrude :depth 0.006 (translate :offset [-0.045 0.02] (onion :thickness 0.005 (circle :r 0.016))))
-        (extrude :depth 0.006 (round :r 0.005 (union (segment :from [-0.025 -0.012] :to [0 -0.002]) (segment :from [-0.03 0.012] :to [0 0.002]))))))))
+        (extrude :depth 0.006 (union (stroke :thickness 0.01 (polyline :points [[-0.025 -0.012] [0 -0.002]]))
+                                       (stroke :thickness 0.01 (polyline :points [[-0.03 0.012] [0 0.002]]))))))))

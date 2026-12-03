@@ -224,6 +224,17 @@ TEST_CASE("curves are 2D or 3D by their points, and have no inside") {
     CHECK(Body("(defshape test [] (sphere))") == "(sphere 0.5)");
 }
 
+TEST_CASE("fill and stroke make profiles of 2D curves") {
+    CHECK(Body("(defshape test [] (extrude (fill (polyline :closed true :points [[0 0] [1 0] [0 1]]))))") ==
+          "(extrude 1 (fill (polyline true 0 [0 0] [1 0] [0 1])))");
+    CHECK(Body("(defshape test [] (extrude (stroke :taper 0.5 (spline))))") == "(extrude 1 (stroke 0.02 0.5 (spline false [0 0] [0.5 0.5] [1 0])))");
+    CHECK(Body("(defshape test [] (extrude (fill (translate :offset [1 0] (arc-curve :to-deg 360)))))") ==
+          "(extrude 1 (fill (translate [1 0] (arc-curve 0.5 0 360))))");
+    CHECK(ErrorOf("(defshape test [] (extrude (fill (polyline :points [[0 0 0] [1 0 0]]))))").what ==
+          "test.seal:1: type error in test, (fill (polyline :points [[0 0 0] [1 0 0]])): fill takes 2D curves, got a 3D one");
+    CHECK(ErrorOf("(defshape test [] (extrude (stroke (polyline) (polyline))))").kind == ErrorKind::Argument);
+}
+
 TEST_CASE(":axis turns a node's own axis, by the shortest turn") {
     CHECK(Body("(defshape test [] (cylinder :axis [1 0 0]))") == "(rotate [0 0 -1] 90 (cylinder 0.5 1 :round 0))");
     CHECK(Body("(defshape test [] (cylinder :axis [0 1 0]))") == "(cylinder 0.5 1 :round 0)");

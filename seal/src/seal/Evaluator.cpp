@@ -758,10 +758,6 @@ private:
             const Value* t = constant("top");
             if (b && t && b->v[0] == 0.0 && t->v[0] == 0.0) Throw(ErrorKind::Limit, form, "`bottom` and `top` must not both be 0");
         }
-        if (spec.name == "arc") {
-            const Value* a = constant("aperture");
-            if (a && a->v[0] > 360.0) Throw(ErrorKind::Limit, form, "`aperture` must be at most 360");
-        }
         const Value* from = constant("from");
         const Value* to = constant("to");
         if (from && to && spec.name != "capsule" && spec.name != "round-cone" && from->v[0] == to->v[0] && from->v[1] == to->v[1] &&
@@ -874,6 +870,8 @@ private:
                   std::format("{} takes no curves: a curve has no inside, so make a profile or a shape of it first", name));
         if (!curves && !children.empty() && spec->children == Children::Curves)
             Throw(ErrorKind::Type, form, std::format("{} takes curves, got a {}", name, TypeName(kind)));
+        if (curves && spec->curveKind == Type::Curve2 && kind != Type::Curve2)
+            Throw(ErrorKind::Type, form, std::format("{} takes 2D curves, got a 3D one", name));
 
         switch (spec->children) {
             case Children::None:
@@ -998,6 +996,7 @@ private:
         }
         Type type = spec->MakesProfile(profiles) ? Type::Profile : Type::Shape;
         if (spec->category == Category::Curve) type = pointType == Type::Vec3 ? Type::Curve3 : Type::Curve2;
+        else if (spec->category == Category::Solid) type = spec->makes;
         else if (curves) type = kind;
         Form node = Form::List(std::move(items), form.at);
         if (auto axis = named.find("axis"); spec->axis && axis != named.end()) node = Turned(*spec, axis->second, std::move(node), form);

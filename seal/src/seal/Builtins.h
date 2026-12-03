@@ -78,6 +78,8 @@ struct NodeSpec {
     Kind kind = Kind::None;
     bool single = false;           // an operation that takes one thing: given several, it takes their union
     bool curves = false;           // takes curves too, a 2D one by its profile form: translate, rotate, scale
+    Type makes = Type::Shape;      // a conversion's result: a shape, or a profile for fill and stroke
+    Type curveKind = Type::Curve3; // the curves it takes: Curve2 for 2D only, Curve3 for either (a 2D one lifted)
     uint32_t minChildren = 0;
     uint32_t maxChildren = 0;      // 0: no limit
     std::string usage;             // how it is written, for the docs: (cone bottom top height)

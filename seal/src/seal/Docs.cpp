@@ -405,7 +405,7 @@ void Shapes(Builder& d) {
     d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Curves); }));
 
     d.Heading(3, "Conversions");
-    d.Paragraph("Profiles made into shapes.");
+    d.Paragraph("Curves made into profiles, and profiles into shapes.");
     d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Conversions); }));
     d.Paragraph(R"(**Revolve** reads the profile at `(d - offset, y)` for a point `d` from the Y axis at height `y`. A
         solid (a column, a vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0, offset the

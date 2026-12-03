@@ -615,7 +615,7 @@ public R sdfHelix<R : ISdfValue>(float3 p, float radius, float pitch, float half
 // Where along the quadratic Bezier curve from a by way of control to b (0 at a, 1 at b) the point nearest p is:
 // Inigo Quilez's closed form, the cubic for the nearest point solved by Cardano. A curve whose control point is on the
 // line from a to b is a straight segment, measured as one.
-float bezierNearest(float3 p, float3 a, float3 control, float3 b) {
+public float bezierNearest(float3 p, float3 a, float3 control, float3 b) {
     float3 u = control - a;
     float3 v = a - 2.0 * control + b;
     float3 w = a - p;

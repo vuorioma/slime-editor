@@ -66,6 +66,31 @@
             (stepped-union :size 0.15 :steps 4 (box :size [0.5 0.1 0.4]) (translate :offset [0 0.25 0] (box :size [0.12 0.5 0.4]))))))
       (translate :offset [1.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.35 0] (superellipsoid :size [0.45 0.3 0.35] :n 4))))
       (translate :offset [2.5 0 0] (plinth) (materialize :material "copper" (translate :offset [0 0.38 0] (superellipsoid :size [0.36 0.36 0.36] :n 10)))))
+    ; Curves made into profiles, nearest of all: a leaf filled from half a spline and mirrored, a letter O (a rounded
+    ; polyline with a circle cutting its hole), a tapering stroke along a spline, a closed bezier teardrop, and a
+    ; stroke along a polyline joined to an arc.
+    (translate :offset [0 0 6.6]
+      (translate :offset [-2.0 0 0] (plinth)
+        (materialize :material "clay"
+          (translate :offset [0 0.25 0] (extrude :depth 0.04 (mirror :normal [1 0] (fill (spline :points [[0 0] [0.16 0.15] [0.12 0.4] [0 0.5]])))))))
+      (translate :offset [-1.0 0 0] (plinth)
+        (materialize :material "gold"
+          (translate :offset [0 0.5 0]
+            (extrude :depth 0.06
+              (fill (polyline :closed true :round 0.08 :points [[-0.2 -0.25] [0.2 -0.25] [0.2 0.25] [-0.2 0.25]])
+                    (arc-curve :r 0.1 :from-deg 0 :to-deg 360))))))
+      (translate :offset [0 0 0] (plinth)
+        (materialize :material "copper"
+          (translate :offset [0 0.4 0]
+            (extrude :depth 0.03 (stroke :thickness 0.05 :taper 0.3 (spline :points [[-0.3 0] [-0.15 0.3] [0 0] [0.15 0.3] [0.3 0]]))))))
+      (translate :offset [1.0 0 0] (plinth)
+        (materialize :material "steel"
+          (translate :offset [0 0.45 0] (extrude :depth 0.05 (fill (bezier :closed true :points [[0 -0.2] [0.28 -0.2] [0 0.3] [-0.28 -0.2]]))))))
+      (translate :offset [2.0 0 0] (plinth)
+        (materialize :material "stone"
+          (translate :offset [0 0.45 0]
+            (extrude :depth 0.04
+              (stroke :thickness 0.04 (join (polyline :points [[-0.3 -0.2] [-0.15 0]]) (arc-curve :r 0.15 :from-deg 180 :to-deg 0))))))))
     ; :axis, nearest: a cylinder along X, a star pushed up from the floor, spheres copied about Z, a lens pointing
     ; along X, and a torus standing up in XY.
     (translate :offset [0 0 5.4]

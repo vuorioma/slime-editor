@@ -31,17 +31,22 @@ public struct SealScissors : IShape {
         Aabb b21 = b20.grown(float3(0.0025));
         Aabb b22 = b21.moved(float3(float2(-0.045, 0.02), 0.0));
         Aabb b23 = Aabb(float3(b22.lo.xy, -0.003), float3(b22.hi.xy, 0.003));
-        Aabb b24 = Aabb(min(float3(float2(-0.025, -0.012), 0.0), float3(float2(0.0, -0.002), 0.0)), max(float3(float2(-0.025, -0.012), 0.0), float3(float2(0.0, -0.002), 0.0)));
-        Aabb b25 = Aabb(min(float3(float2(-0.03, 0.012), 0.0), float3(float2(0.0, 0.002), 0.0)), max(float3(float2(-0.03, 0.012), 0.0), float3(float2(0.0, 0.002), 0.0)));
-        Aabb b26 = b24.join(b25);
-        Aabb b27 = b26.grown(float3(0.005));
-        Aabb b28 = Aabb(float3(b27.lo.xy, -0.003), float3(b27.hi.xy, 0.003));
-        Aabb b29 = b19.join(b23);
-        Aabb b30 = b29.join(b28);
-        Aabb b31 = b14.join(b30);
-        Aabb b32 = b31.turned(rotationAbout(float3(1.0, 0.0, 0.0), 90.0));
-        Aabb b33 = b32.moved(float3(0.0, 0.004, 0.0));
-        return b33;
+        float3 c24 = float3(float2(-0.025, -0.012), 0.0);
+        float3 c25 = float3(float2(0.0, -0.002), 0.0);
+        Aabb b26 = Aabb.around(c24, c25, 0.0);
+        Aabb b27 = b26.grown(float3((0.005 * max(1.0, 1.0)), (0.005 * max(1.0, 1.0)), 0.0));
+        float3 c28 = float3(float2(-0.03, 0.012), 0.0);
+        float3 c29 = float3(float2(0.0, 0.002), 0.0);
+        Aabb b30 = Aabb.around(c28, c29, 0.0);
+        Aabb b31 = b30.grown(float3((0.005 * max(1.0, 1.0)), (0.005 * max(1.0, 1.0)), 0.0));
+        Aabb b32 = b27.join(b31);
+        Aabb b33 = Aabb(float3(b32.lo.xy, -0.003), float3(b32.hi.xy, 0.003));
+        Aabb b34 = b19.join(b23);
+        Aabb b35 = b34.join(b33);
+        Aabb b36 = b14.join(b35);
+        Aabb b37 = b36.turned(rotationAbout(float3(1.0, 0.0, 0.0), 90.0));
+        Aabb b38 = b37.moved(float3(0.0, 0.004, 0.0));
+        return b38;
     }
 
     [Differentiable]
@@ -82,16 +87,25 @@ public struct SealScissors : IShape {
         R v33 = onion(v32, 0.0025);
         R v34 = e30.apply(v33);
         Extrusion e35 = extruded(f1.p, 0.003);
-        R v36 = sdfSegment<R>(e35.p, float2(-0.025, -0.012), float2(0.0, -0.002), 2u);
-        R v37 = sdfSegment<R>(e35.p, float2(-0.03, 0.012), float2(0.0, 0.002), 2u);
-        R v38 = R.opUnion(v36, v37);
-        R v39 = rounded(v38, 0.005);
-        R v40 = e35.apply(v39);
-        R v41 = R.opUnion(v29, v34);
-        R v42 = R.opUnion(v41, v40);
-        R v43 = R.opUnion(v22, v42);
-        R v44 = f1.apply(v43);
-        return v44;
+        float3 q36 = float3((e35.p).xy, 0.0);
+        float3 c37 = float3(float2(-0.025, -0.012), 0.0);
+        float3 c38 = float3(float2(0.0, -0.002), 0.0);
+        CurveHit h39 = CurveHit.start();
+        h39 = no_diff(curveLine(h39, q36, c37, c38));
+        R v40 = sdfStroke<R>(q36, h39, 0.005, 0.005 * 1.0, 2u);
+        float3 q41 = float3((e35.p).xy, 0.0);
+        float3 c42 = float3(float2(-0.03, 0.012), 0.0);
+        float3 c43 = float3(float2(0.0, 0.002), 0.0);
+        CurveHit h44 = CurveHit.start();
+        h44 = no_diff(curveLine(h44, q41, c42, c43));
+        R v45 = sdfStroke<R>(q41, h44, 0.005, 0.005 * 1.0, 2u);
+        R v46 = R.opUnion(v40, v45);
+        R v47 = e35.apply(v46);
+        R v48 = R.opUnion(v29, v34);
+        R v49 = R.opUnion(v48, v47);
+        R v50 = R.opUnion(v22, v49);
+        R v51 = f1.apply(v50);
+        return v51;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

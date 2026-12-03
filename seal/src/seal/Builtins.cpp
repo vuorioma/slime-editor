@@ -4,8 +4,8 @@ namespace seal {
 
 bool NodeSpec::MakesProfile(bool childrenAreProfiles) const {
     switch (category) {
-        case Category::Primitive:
-        case Category::Solid: return false;
+        case Category::Primitive: return false;
+        case Category::Solid: return makes == Type::Profile;
         case Category::Profile: return true;
         case Category::Curve: return false;
         case Category::Operation: return childrenAreProfiles;
@@ -275,10 +275,6 @@ std::vector<NodeSpec> MakeNodes() {
     add(Profile("rectangle", {Arg("size", ArgType::Vec2, Limit::Positive, "[1 1]", "width and height")}, "(rectangle size)",
                 "A rectangle; `:round` rounds its corners."))
         .options = {kRound};
-    add(Profile("segment",
-                {Arg("from", ArgType::Vec2, Limit::Any, "[0 0]",
-                     "one end"), Arg("to", ArgType::Vec2, Limit::Any, "[1 0]", "the other end")},
-                "(segment from to)", "A line from `from` to `to`: round it for a thickness."));
     add(Profile("triangle",
                 {Arg("a", ArgType::Vec2, Limit::Any, "[-0.5 0]",
                      "a corner"), Arg("b", ArgType::Vec2, Limit::Any, "[0.5 0]", "a corner"),
@@ -344,11 +340,6 @@ std::vector<NodeSpec> MakeNodes() {
                 {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius"),
                  Arg("aperture", ArgType::Float, Limit::Positive, "90", "the slice's angle, in degrees, at most 360")},
                 "(pie r aperture)", "A slice of a circle, centered on +Y, its point at the origin."));
-    add(Profile("arc",
-                {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius, to the middle of the stroke"),
-                 Arg("thickness", ArgType::Float, Limit::Positive, "0.05", "the stroke's thickness"),
-                 Arg("aperture", ArgType::Float, Limit::Positive, "180", "the arc's length in degrees, at most 360")},
-                "(arc r thickness aperture)", "A stroke along part of a circle, centered on +Y."));
 
     // --- Curves
     auto curve = [&](NodeSpec n) -> NodeSpec& {
@@ -391,7 +382,33 @@ std::vector<NodeSpec> MakeNodes() {
                      Arg("to-deg", ArgType::Float, Limit::Any, "180", "where it ends: counterclockwise when greater")},
                     "(arc-curve r from-deg to-deg)", "Part of a circle about the origin, in the XY plane: a 2D curve."));
 
-    // --- Solids from profiles
+    // --- Conversions: curves made into profiles, profiles into shapes
+    {
+        NodeSpec& n = add(Primitive("fill", {}, "(fill curves...)",
+                                    "The inside of one or more 2D curves. An open curve is closed by a straight line from its "
+                                    "end back to its start, so a lathe outline can be drawn from the axis, around, and back to "
+                                    "it. With several, a point is inside when an odd number of them surround it: a curve inside "
+                                    "another cuts a hole, as in the letter O. Exact."));
+        n.category = Category::Solid;
+        n.makes = Type::Profile;
+        n.children = Children::Curves;
+        n.curveKind = Type::Curve2;
+        n.minChildren = 1;
+    }
+    {
+        NodeSpec& n = add(Primitive("stroke",
+                                    {Arg("thickness", ArgType::Float, Limit::Positive, "0.02", "the band's thickness at the curve's start"),
+                                     Arg("taper", ArgType::Float, Limit::NonNegative, "1",
+                                         "its thickness at the end, as a fraction of the start's, changing evenly along it")},
+                                    "(stroke thickness taper curve)",
+                                    "A band along a 2D curve, its ends round: a line drawn with a pen, open or closed. Exact for "
+                                    "an even thickness, close while it tapers gently."));
+        n.category = Category::Solid;
+        n.makes = Type::Profile;
+        n.children = Children::Curves;
+        n.curveKind = Type::Curve2;
+        n.minChildren = n.maxChildren = 1;
+    }
     {
         NodeSpec& n = add(Primitive("extrude", {Arg("depth", ArgType::Float, Limit::Positive, "1", "the thickness along Z")},
                                     "(extrude depth profile)", "A profile pushed along Z, `depth` thick, centered on Z = 0."));
@@ -575,7 +592,7 @@ std::vector<NodeSpec> MakeNodes() {
     axis({"extrude"}, ArgType::Direction3, "[0 0 1]", "the direction it is pushed along, Z unless given");
     axis({"repeat-polar", "twist", "taper"}, ArgType::Direction3, "[0 1 0]",
          "the axis it works about, Y unless given; its shapes are turned onto Y by the shortest turn, and back");
-    axis({"lens", "egg", "pie", "arc", "heart", "trapezoid", "star"}, ArgType::Direction2, "[0 1]",
+    axis({"lens", "egg", "pie", "heart", "trapezoid", "star"}, ArgType::Direction2, "[0 1]",
          "the direction its own axis points, +Y unless given");
     axis({"moon", "stairs"}, ArgType::Direction2, "[1 0]", "the direction its own axis points, +X unless given");
     return nodes;

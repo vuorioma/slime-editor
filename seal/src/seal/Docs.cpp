@@ -65,6 +65,7 @@ public:
         b.text = Code(text);
         blocks.push_back(std::move(b));
     }
+    void Add(DocBlock b) { blocks.push_back(std::move(b)); }
     void Table(std::vector<std::vector<std::string>> rows) {
         DocBlock b;
         b.kind = DocBlock::Kind::Table;
@@ -75,27 +76,38 @@ public:
 
 // --- The tables
 
-std::string DescribeArg(const ArgSpec& a, bool repeats) {
-    std::string facts = ArgTypeName(a.type);
-    if (repeats) facts = std::format("a {0}, or a list of them [[...] [...]]", facts);
-    if (a.limit != Limit::Any) facts += std::format(", {}", LimitName(a.limit));
-    if (a.constant) facts += ", constant";
-    facts += a.defaultSource.empty() ? ", default none" : std::format(", default {}", a.defaultSource);
-    return std::format("`:{}` {}: {}", a.name, facts, a.doc);
+std::string Join(const std::vector<std::string>& lines, const char* separator) {
+    std::string out;
+    for (size_t i = 0; i < lines.size(); ++i) out += (i ? separator : "") + lines[i];
+    return out;
 }
 
-std::vector<std::string> ArgLines(const NodeSpec& n) {
-    std::vector<std::string> lines;
-    for (size_t i = 0; i < n.args.size(); ++i) lines.push_back(DescribeArg(n.args[i], n.variadic && i + 1 == n.args.size()));
-    for (const ArgSpec& o : n.options) lines.push_back(DescribeArg(o, false));
-    if (n.axis) lines.push_back(DescribeArg(*n.axis, false));
-    if (n.fromTo) lines.push_back("`:from`, `:to` vec3: the two ends, in place of the height");
+// An argument's row of its built-in's table: Argument, Type, Limits, Default, Meaning.
+std::vector<std::string> ArgRow(const ArgSpec& a, bool repeats) {
+    std::string type = ArgTypeName(a.type);
+    if (repeats) type = std::format("a {}, or a list of them [[...] [...]]", type);
+    std::vector<std::string> limits;
+    if (a.limit != Limit::Any) limits.push_back(LimitName(a.limit));
+    if (a.constant) limits.push_back("constant");
+    std::string fallback = a.defaultSource.empty() ? "none" : "`" + a.defaultSource + "`";
+    return {"`:" + a.name + "`", type, Join(limits, ", "), fallback, a.doc};
+}
+
+// What a built-in takes: its arguments, in the order the output writes them, then what it works on.
+DocArgs ArgTable(const NodeSpec& n, std::string caption = "") {
+    DocArgs t;
+    t.caption = std::move(caption);
+    t.rows = {{"Argument", "Type", "Limits", "Default", "Meaning"}};
+    for (size_t i = 0; i < n.args.size(); ++i) t.rows.push_back(ArgRow(n.args[i], n.variadic && i + 1 == n.args.size()));
+    for (const ArgSpec& o : n.options) t.rows.push_back(ArgRow(o, false));
+    if (n.axis) t.rows.push_back(ArgRow(*n.axis, false));
+    if (n.fromTo) t.rows.push_back({"`:from`, `:to`", "vec3", "", "none", "the two ends, in place of the height"});
     if (n.children != Children::None) {
         std::string what = ChildrenName(n.children);
         if (n.maxChildren == 2) what = "two shapes";
-        lines.push_back("then " + what);
+        t.rows.push_back({"*then*", what, "", "", "what it works on, after its arguments"});
     }
-    return lines;
+    return t;
 }
 
 // How a built-in is written: its arguments as keywords, then what its usage says it takes after them, as in
@@ -140,34 +152,30 @@ bool InGroup(const NodeSpec& n, Group group) {
     return (n.category == Category::Operation || n.category == Category::Solid) && GroupOf(n) == group;
 }
 
-std::string Join(const std::vector<std::string>& lines, const char* separator) {
-    std::string out;
-    for (size_t i = 0; i < lines.size(); ++i) out += (i ? separator : "") + lines[i];
-    return out;
-}
-
-// The rows of the built-ins that belong, in the registry's order; an operation's form for profiles shares the row
-// of its form for shapes. An operation's description starts with its kind.
-std::vector<std::vector<std::string>> NodeTable(const std::function<bool(const NodeSpec&)>& belongs) {
-    std::vector<std::vector<std::string>> rows = {{"Form", "What it is", "Arguments"}};
+// The table of the built-ins that belong, in the registry's order, each row with its arguments; an operation's form
+// for profiles shares the row of its form for shapes. An operation's description starts with its kind.
+DocBlock NodeTable(const std::function<bool(const NodeSpec&)>& belongs) {
+    DocBlock table;
+    table.kind = DocBlock::Kind::Table;
+    table.rows = {{"Form", "What it is"}};
+    table.args = {{}};
     for (const NodeSpec& n : Nodes()) {
         if (!belongs(n)) continue;
         std::vector<const NodeSpec*> forms = FindNodes(n.name);
         if (forms.size() > 1 && &n == forms[1]) continue;
         std::string usage = "`" + Usage(n) + "`";
         std::string doc = n.kind == Kind::None ? n.doc : std::format("*{}.* {}", Capitalized(KindName(n.kind)), n.doc);
-        std::vector<std::string> args = ArgLines(n);
+        std::vector<DocArgs> args = {ArgTable(n)};
         if (forms.size() > 1) {
             const NodeSpec& profile = *forms[1];
             usage += "\n`" + Usage(profile) + "`";
             doc += " On a profile: " + std::string(1, (char)std::tolower(profile.doc[0])) + profile.doc.substr(1);
-            std::vector<std::string> profileArgs = ArgLines(profile);
-            profileArgs.pop_back();  // "then profiles"
-            args.push_back("on a profile: " + Join(profileArgs, "; "));
+            args.push_back(ArgTable(profile, "On a profile"));
         }
-        rows.push_back({usage, doc, Join(args, "\n")});
+        table.rows.push_back({usage, doc});
+        table.args.push_back(std::move(args));
     }
-    return rows;
+    return table;
 }
 
 std::vector<std::vector<std::string>> MathTable() {
@@ -341,12 +349,12 @@ void Shapes(Builder& d) {
         smallest size. **Chamfering** (`:chamfer`, default 0) bevels them flat at 45 degrees instead, cutting that far
         into each face, within the same limit: a crate, an armour plate, a pillar's base. An edge takes one or the
         other.)");
-    d.Table(NodeTable([](const NodeSpec& n) { return n.category == Category::Primitive; }));
+    d.Add(NodeTable([](const NodeSpec& n) { return n.category == Category::Primitive; }));
 
     d.Heading(3, "Profiles");
     d.Paragraph(R"(2D shapes in the XY plane, centered on the origin. Points and sizes are vec2. `extrude` and `revolve`
         make them 3D.)");
-    d.Table(NodeTable([](const NodeSpec& n) { return n.category == Category::Profile; }));
+    d.Add(NodeTable([](const NodeSpec& n) { return n.category == Category::Profile; }));
 
     d.Heading(3, "Curves");
     d.Paragraph(R"(Lines with no inside, never drawn on their own: operations make profiles and shapes of them. A curve's
@@ -354,7 +362,7 @@ void Shapes(Builder& d) {
         from its first point to its last, and `:closed true` joins the last back to the first. It is made of straight
         lines, circular arcs and quadratic Bezier curves, each with a cheap nearest point, and every sample visits every
         segment: keep a curve to a few dozen.)");
-    d.Table(NodeTable([](const NodeSpec& n) { return n.category == Category::Curve; }));
+    d.Add(NodeTable([](const NodeSpec& n) { return n.category == Category::Curve; }));
 
     d.Heading(2, "Operations");
     d.Paragraph(R"(Operations take shapes or profiles and make one from them. They are grouped by what they take. Each is
@@ -365,18 +373,18 @@ void Shapes(Builder& d) {
 
     d.Heading(3, "General");
     d.Paragraph("Shapes, profiles and curves alike; a profile or a 2D curve moves in its plane.");
-    d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::General); }));
+    d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::General); }));
 
     d.Heading(3, "Profiles and shapes");
     d.Paragraph(R"(Shapes or profiles, but not both at once. The smooth ones take `:k`, the size of the blend.)");
-    d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::ProfilesAndShapes); }));
+    d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::ProfilesAndShapes); }));
     d.Paragraph(R"(`mirror`, `repeat` and `repeat-polar` cost the same as one copy, because they fold space: each point is
         moved into one region of space and the shape is evaluated there. So **each copy must stay inside its own region
         of space**, or it is cut where it crosses into the next. For copies that overlap, differ or blend, use
         `for`.)");
 
     d.Heading(3, "Shapes");
-    d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Shapes); }));
+    d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Shapes); }));
     d.Paragraph(R"(**Split** marks how a shape breaks into parts, which the engine culls one by one: a ray near the shape
         evaluates only the parts it comes near. Nested splits make a hierarchy. Split where pieces meet with a plain
         union, into parts that overlap little; anything that blends, cuts or paints across two pieces goes in one part.
@@ -384,11 +392,11 @@ void Shapes(Builder& d) {
         else it is a plain union.)");
 
     d.Heading(3, "Curves");
-    d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Curves); }));
+    d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Curves); }));
 
     d.Heading(3, "Conversions");
     d.Paragraph("Curves made into profiles, and profiles into shapes.");
-    d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Conversions); }));
+    d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Conversions); }));
     d.Paragraph(R"(**Revolve** reads the profile at `(d - offset, y)` for a point `d` from the Y axis at height `y`. A
         solid (a column, a vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0, offset the
         ring's radius.)");

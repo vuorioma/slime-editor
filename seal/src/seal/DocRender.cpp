@@ -153,6 +153,27 @@ std::string TextTable(const std::vector<std::vector<std::string>>& rows, size_t 
     return out;
 }
 
+// A built-in's arguments as lines of a cell: `:r` float, > 0, default 0.5: the radius; then what it works on. Each
+// form after the first starts with its caption.
+std::string ArgsText(const std::vector<DocArgs>& tables) {
+    std::string out;
+    auto line = [&](const std::string& text) { out += (out.empty() ? "" : "\n") + text; };
+    for (const DocArgs& t : tables) {
+        if (!t.caption.empty()) line(std::string(1, (char)std::tolower((unsigned char)t.caption[0])) + t.caption.substr(1) + ":");
+        for (size_t r = 1; r < t.rows.size(); ++r) {
+            const std::vector<std::string>& row = t.rows[r];
+            if (row[0] == "*then*") {
+                line("then " + row[1]);
+                continue;
+            }
+            std::string fallback = row[3];
+            if (fallback.size() > 1 && fallback.front() == '`' && fallback.back() == '`') fallback = fallback.substr(1, fallback.size() - 2);
+            line(std::format("{} {}{}, default {}: {}", row[0], row[1], row[2].empty() ? "" : ", " + row[2], fallback, row[4]));
+        }
+    }
+    return out;
+}
+
 // --- HTML
 
 std::string Escape(const std::string& text) {
@@ -189,6 +210,13 @@ std::string HtmlCell(const std::string& text) {
     return out;
 }
 
+// A table row of cells, each th or td.
+std::string HtmlRow(const std::vector<std::string>& cells, const char* tag) {
+    std::string out = "<tr>";
+    for (const std::string& cell : cells) out += std::format("<{0}>{1}</{0}>", tag, HtmlCell(cell));
+    return out + "</tr>";
+}
+
 std::string Slug(const std::string& text) {
     std::string out;
     for (char c : PlainInline(text)) {
@@ -218,6 +246,20 @@ table { border-collapse: collapse; width: 100%; margin: 1rem 0; display: block; 
 th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--line); }
 th { color: var(--muted); font-weight: 600; }
 td:first-child { white-space: nowrap; }
+.entry { margin: 2.2rem 0; }
+.entry .form code { font-weight: 600; font-size: 0.95em; }
+.entry .form { line-height: 2; }
+.entry p { margin: 0.25rem 0 0.6rem; }
+.args { overflow-x: auto; border-left: 3px solid var(--line); margin-top: 0.4rem; }
+.args table { display: table; table-layout: fixed; width: 100%; min-width: 34rem; margin: 0; font-size: 0.88em; }
+.args th:nth-child(1), .args th:nth-child(2), .args th:nth-child(4) { width: 18%; }
+.args th:nth-child(3) { width: 10%; }
+.args th, .args td { padding: 0.2rem 0.6rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.args td:first-child { white-space: normal; }
+.args tr:last-child td { border-bottom: none; }
+.args th { font-weight: 600; font-size: 0.92em; }
+.args td:nth-child(2) { color: var(--accent); }
+.args caption { caption-side: top; text-align: left; color: var(--muted); font-weight: 600; padding: 0.3rem 0.6rem 0.1rem; }
 nav { border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem 1rem; margin: 1.5rem 0; }
 nav ul { margin: 0; padding-left: 1.2rem; } nav li { margin: 0.1rem 0; }
 )css";
@@ -249,7 +291,18 @@ std::string RenderText(const std::vector<DocBlock>& doc, size_t width) {
             case DocBlock::Kind::Code:
                 for (const std::string& line : Lines(b.text)) out += (line.empty() ? "" : "    " + line) + "\n";
                 break;
-            case DocBlock::Kind::Table: out += TextTable(b.rows, width); break;
+            case DocBlock::Kind::Table: {
+                if (b.args.empty()) {
+                    out += TextTable(b.rows, width);
+                    break;
+                }
+                // A table of built-ins: each row's arguments a cell of their own, a line apiece.
+                std::vector<std::vector<std::string>> rows = b.rows;
+                rows[0].push_back("Arguments");
+                for (size_t r = 1; r < rows.size(); ++r) rows[r].push_back(ArgsText(b.args[r]));
+                out += TextTable(rows, width);
+                break;
+            }
         }
     }
     return out;
@@ -280,15 +333,25 @@ std::string RenderHtml(const std::vector<DocBlock>& doc) {
                 break;
             case DocBlock::Kind::Code: body += "<pre><code>" + Escape(b.text) + "</code></pre>\n"; break;
             case DocBlock::Kind::Table: {
-                body += "<table><thead><tr>";
-                for (const std::string& cell : b.rows[0]) body += "<th>" + HtmlCell(cell) + "</th>";
-                body += "</tr></thead><tbody>";
-                for (size_t r = 1; r < b.rows.size(); ++r) {
-                    body += "<tr>";
-                    for (const std::string& cell : b.rows[r]) body += "<td>" + HtmlCell(cell) + "</td>";
-                    body += "</tr>";
+                if (b.args.empty()) {
+                    body += "<table><thead>" + HtmlRow(b.rows[0], "th") + "</thead><tbody>";
+                    for (size_t r = 1; r < b.rows.size(); ++r) body += HtmlRow(b.rows[r], "td");
+                    body += "</tbody></table>\n";
+                    break;
                 }
-                body += "</tbody></table>\n";
+                // A table of built-ins: each one its form, what it is, and a table of what it takes.
+                for (size_t r = 1; r < b.rows.size(); ++r) {
+                    body += "<section class=\"entry\"><div class=\"form\">" + HtmlCell(b.rows[r][0]) + "</div>";
+                    body += "<p>" + HtmlCell(b.rows[r][1]) + "</p>";
+                    for (const DocArgs& t : b.args[r]) {
+                        body += "<div class=\"args\"><table>";
+                        if (!t.caption.empty()) body += "<caption>" + HtmlInline(t.caption) + "</caption>";
+                        body += "<thead>" + HtmlRow(t.rows[0], "th") + "</thead><tbody>";
+                        for (size_t k = 1; k < t.rows.size(); ++k) body += HtmlRow(t.rows[k], "td");
+                        body += "</tbody></table></div>";
+                    }
+                    body += "</section>\n";
+                }
                 break;
             }
         }

@@ -11,6 +11,13 @@
 
 namespace seal {
 
+// What a built-in takes, under its row of a table: a row per argument, Argument, Type, Limits, Default and Meaning,
+// the header first, and a last row naming what it works on.
+struct DocArgs {
+    std::string caption;                          // empty, or which form it is for: "On a profile"
+    std::vector<std::vector<std::string>> rows;
+};
+
 struct DocBlock {
     enum class Kind { Heading, Paragraph, List, Code, Table };
     Kind kind = Kind::Paragraph;
@@ -18,6 +25,7 @@ struct DocBlock {
     std::string text;                             // a heading's, paragraph's or code block's
     std::vector<std::string> items;               // a list's
     std::vector<std::vector<std::string>> rows;   // a table's, the header first
+    std::vector<std::vector<DocArgs>> args;       // a table of built-ins': each row's, after the header's (none)
 };
 
 // The spec. Throws Error if an example in it does not evaluate.

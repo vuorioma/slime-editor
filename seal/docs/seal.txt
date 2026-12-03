@@ -270,7 +270,7 @@ takes one or the other.
     `:height` float, > 0, default 1: end to end, caps included: at least 2 * r
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
-    `:from`, `:to` vec3: the two ends, in place of the height
+    `:from`, `:to` vec3, default none: the two ends, in place of the height
 
 `(cylinder :r :height)`
     Radius `r`, `height` tall; `:round` rounds its rims, `:chamfer` bevels them. from/to.
@@ -281,7 +281,7 @@ takes one or the other.
       each face, inside the size
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
-    `:from`, `:to` vec3: the two ends, in place of the height
+    `:from`, `:to` vec3, default none: the two ends, in place of the height
 
 `(cone :bottom :top :height)`
     Radius `bottom` at the bottom and `top` at the top; one radius may be 0. from/to.
@@ -290,7 +290,7 @@ takes one or the other.
     `:height` float, > 0, default 1: bottom to top
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
-    `:from`, `:to` vec3: the two ends, in place of the height
+    `:from`, `:to` vec3, default none: the two ends, in place of the height
 
 `(round-cone :bottom :top :height)`
     A ball of radius `bottom` and one of radius `top`, their centers `height` apart, joined by a
@@ -300,7 +300,7 @@ takes one or the other.
     `:height` float, >= 0, default 0.6: between the balls' centers
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
-    `:from`, `:to` vec3: the two ends, in place of the height
+    `:from`, `:to` vec3, default none: the two ends, in place of the height
 
 `(torus :r :thickness)`
     A ring lying flat in XZ.
@@ -552,7 +552,9 @@ Shapes, profiles and curves alike; a profile or a 2D curve moves in its plane.
     Moves space. Moved by `offset`. On a profile: a profile moved by `offset`.
     `:offset` vec3, default [0 0 0]: the offset
     then shapes
-    on a profile: `:offset` vec2, default [0 0]: the offset
+    on a profile:
+    `:offset` vec2, default [0 0]: the offset
+    then profiles
 
 `(rotate :axis :deg ...)`
 `(rotate :deg profile...)`
@@ -561,7 +563,9 @@ Shapes, profiles and curves alike; a profile or a 2D curve moves in its plane.
     `:axis` vec3 direction, default [0 1 0]: the direction to turn about
     `:deg` float, default 0: the angle, by the right-hand rule
     then shapes
-    on a profile: `:deg` float, default 0: the angle, counterclockwise
+    on a profile:
+    `:deg` float, default 0: the angle, counterclockwise
+    then profiles
 
 `(scale :factor ...)`
 `(scale :factor profile...)`
@@ -570,7 +574,9 @@ Shapes, profiles and curves alike; a profile or a 2D curve moves in its plane.
       scaled.
     `:factor` float or vec3, > 0, default 1: the factor, or one per axis
     then shapes
-    on a profile: `:factor` float or vec2, > 0, default 1: the factor, or one per axis
+    on a profile:
+    `:factor` float or vec2, > 0, default 1: the factor, or one per axis
+    then profiles
 
 Profiles and shapes
 
@@ -642,8 +648,10 @@ Shapes or profiles, but not both at once. The smooth ones take `:k`, the size of
     `:normal` a vec3 direction, or a list of them [[...] [...]], default [1 0 0]: a mirror plane's
       normal
     then shapes
-    on a profile: `:normal` a vec2 direction, or a list of them [[...] [...]], default [1 0]: a
-      mirror line's normal
+    on a profile:
+    `:normal` a vec2 direction, or a list of them [[...] [...]], default [1 0]: a mirror line's
+      normal
+    then profiles
 
 `(inflate :d ...)`
     Changes surface. Grown by `d` all round, its outside edges and corners rounded with that radius:

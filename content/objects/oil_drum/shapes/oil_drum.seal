@@ -1,0 +1,16 @@
+; oil_drum.seal
+; A steel oil drum 58 cm across and 88 cm tall, standing on Y = 0.
+
+(defshape oil-drum []
+  "A painted drum with rolled rims top and bottom, two ribs round its middle, a white band, and two bungs in its lid."
+  (paint "band"
+    (translate [0 0.44 0] (cylinder 0.4 0.12))
+    (materialize "paint" (translate [0 0.44 0] (cylinder 0.29 0.86 :round 0.01))))
+  (materialize "paint"
+    (translate [0 0.012 0] (torus 0.29 0.024))
+    (translate [0 0.868 0] (torus 0.29 0.024))
+    (translate [0 0.3 0] (torus 0.292 0.018))
+    (translate [0 0.58 0] (torus 0.292 0.018)))
+  (materialize "steel"
+    (translate [0.18 0.872 0] (cylinder 0.03 0.012 :round 0.003))
+    (translate [-0.2 0.872 0.05] (cylinder 0.018 0.012 :round 0.003))))

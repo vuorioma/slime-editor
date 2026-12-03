@@ -1,0 +1,9 @@
+; rope_coil.seal
+; A coil of thick rope 50 cm across and 12 cm tall lying on Y = 0, its loose end trailing toward +X.
+
+(defshape rope-coil []
+  "Three layers of rope wound in a flat helix, twisted strands showing on it, and the loose end curving away."
+  (materialize "rope"
+    (translate [0 0.06 0] (helix 0.2 0.04 0.12 0.04))
+    (translate [0 0.06 0] (helix 0.16 0.04 0.12 0.04))
+    (curve [0.2 0.1 0] [0.3 0.02 0.1] [0.45 0.02 -0.05] 0.02 0.02)))

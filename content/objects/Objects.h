@@ -579,6 +579,38 @@ Object Signpost(Scene& scene);
 // A wooden dog kennel 1 m long and 85 cm tall, its arched door toward +Z, a food bowl in front, on the floor.
 Object Kennel(Scene& scene);
 
+// A wooden workbench 1.8 m long along X and 90 cm tall with a shelf and a pegboard of tools, its front
+// toward +Z, standing on the floor.
+Object Workbench(Scene& scene);
+
+// A blue bench vise 30 cm long along X, its jaws toward +X, standing on its swivel base on the floor.
+Object BenchVise(Scene& scene);
+
+// A blacksmith's anvil 60 cm long along X on a wooden stump, 80 cm tall in all, its horn toward +X, on the
+// floor.
+Object Anvil(Scene& scene);
+
+// A red steel oil drum 58 cm across and 88 cm tall with a white band, standing on the floor.
+Object OilDrum(Scene& scene);
+
+// A green gas cylinder 22 cm across and 1.15 m tall with a brass valve, standing on the floor.
+Object GasCylinder(Scene& scene);
+
+// A wooden shipping pallet 1.2 m long along X, 80 cm wide and 14 cm tall, lying on the floor.
+Object Pallet(Scene& scene);
+
+// A red and white road works barrier 1.5 m long and 1 m tall with an amber lamp, facing +Z, on the floor.
+Object RoadBarrier(Scene& scene);
+
+// A wooden ladder 3 m long and 45 cm wide lying on its side on the floor, along Z.
+Object Ladder(Scene& scene);
+
+// A pair of sawhorses 1 m long and 75 cm tall, 80 cm apart along Z, a plank across them, on the floor.
+Object Sawhorse(Scene& scene);
+
+// A coil of thick rope 50 cm across lying on the floor, its loose end trailing toward +X.
+Object RopeCoil(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

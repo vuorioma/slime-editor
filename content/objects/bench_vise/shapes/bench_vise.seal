@@ -1,0 +1,18 @@
+; bench_vise.seal
+; A bench vise 30 cm long along X, its jaws toward +X, 20 cm tall, standing on its swivel base on Y = 0.
+
+(defshape bench-vise []
+  "A swivel base, a fixed body with an anvil face, a sliding jaw on its bar, steel jaw plates, and a screw with a
+   T-handle at the far end."
+  (materialize "paint"
+    (translate [0 0.015 0] (cylinder 0.07 0.03 :round 0.006))
+    (translate [0.02 0.09 0] (box [0.12 0.12 0.11] :round 0.012))
+    (translate [-0.04 0.15 0] (box [0.08 0.02 0.08] :round 0.004))
+    (translate [0.16 0.11 0] (box [0.05 0.1 0.11] :round 0.01))
+    (beam [0.08 0.075 0] [0.16 0.075 0] [0.05 0.04] :round 0.006))
+  (materialize "steel"
+    (translate [0.086 0.14 0] (box [0.008 0.04 0.11]))
+    (translate [0.132 0.14 0] (box [0.008 0.04 0.11]))
+    (cylinder 0.008 :from [0.12 0.09 0] :to [0.24 0.09 0])
+    (cylinder 0.006 :from [0.24 0.09 -0.09] :to [0.24 0.09 0.09] :round 0.003)
+    (mirror [0 0 1] (translate [0.24 0.09 0.09] (sphere 0.01)))))

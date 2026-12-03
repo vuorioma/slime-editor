@@ -1,0 +1,14 @@
+; anvil.seal
+; A blacksmith's anvil 60 cm long along X, its horn toward +X, on a wooden stump, 80 cm tall in all, standing on Y = 0.
+
+(defshape anvil []
+  "A tree stump, and on it the anvil: a waisted foot, a flat face with a hardy hole, a step, and a tapering horn."
+  (materialize "wood" (translate [0 0.25 0] (noise 0.008 10 2 (cylinder 0.22 0.5 :round 0.02))))
+  (materialize "iron"
+    (translate [0 0.52 0] (box [0.3 0.04 0.18] :round 0.01))
+    (translate [0 0.6 0] (taper 1.4 0.75 0.12 (box [0.22 0.12 0.1] :round 0.01)))
+    (subtract
+      (translate [-0.03 0.71 0] (box [0.4 0.1 0.12] :round 0.006))
+      (translate [-0.18 0.76 0] (box [0.025 0.06 0.025])))
+    (translate [0.2 0.71 0] (box [0.06 0.07 0.1] :round 0.006))
+    (cone 0.05 0.008 :from [0.22 0.72 0] :to [0.42 0.75 0])))

@@ -1,0 +1,16 @@
+; road_barrier.seal
+; A road works barrier 1.5 m long along X and 1 m tall, its face toward +Z, standing on its feet on Y = 0, a warning
+; lamp on top.
+
+(defshape road-barrier []
+  "Two A-frame legs on flat feet, a board striped red and white diagonally, and a glowing amber lamp on top."
+  (materialize "steel"
+    (mirror [1 0 0]
+      (translate [0.65 0 0]
+        (mirror [0 0 1] (beam [0 0.85 0.0] [0 0.02 0.25] [0.04 0.025] :round 0.006))
+        (translate [0 0.01 0] (box [0.08 0.02 0.6] :round 0.004)))))
+  (paint "red"
+    (translate [0 0.78 0.0] (repeat [0.3 0 0] [6 1 1] (rotate [0 0 1] 45 (box [0.11 0.4 0.1]))))
+    (materialize "white" (translate [0 0.78 0.03] (box [1.5 0.22 0.025] :round 0.006))))
+  (materialize "black" (translate [0 0.93 0.03] (cylinder 0.02 0.08)))
+  (materialize "lamp" (translate [0 1.0 0.03] (cylinder 0.06 :from [0 0 -0.03] :to [0 0 0.03] :round 0.01))))

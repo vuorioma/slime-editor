@@ -697,6 +697,36 @@ Object Spellbook(Scene& scene);
 // A longbow 1.4 m long lying on the floor along X, and a leather quiver of five arrows beside it toward +Z.
 Object BowQuiver(Scene& scene);
 
+// A red and white striped beach umbrella 1.8 m across and 2.2 m tall in a mound of sand on the floor.
+Object BeachUmbrella(Scene& scene);
+
+// An inflatable beach ball 40 cm across in red, yellow and blue gores, resting on the floor.
+Object BeachBall(Scene& scene);
+
+// A sandcastle 60 cm across and 40 cm tall with four towers, a keep, a flag and a moat, on the floor.
+Object Sandcastle(Scene& scene);
+
+// A red and white ring lifebuoy 75 cm across with a grab rope, lying on the floor.
+Object Lifebuoy(Scene& scene);
+
+// A spiral seashell 12 cm long lying on its side on the floor, its opening toward +X.
+Object Seashell(Scene& scene);
+
+// An orange starfish 20 cm across lying on the floor.
+Object Starfish(Scene& scene);
+
+// A white surfboard 2.1 m long along X with a stripe and three fins, its nose toward +X, on the floor.
+Object Surfboard(Scene& scene);
+
+// A folding wooden deck chair 60 cm wide and 95 cm tall with a striped canvas sling, facing +Z, on the floor.
+Object DeckChair(Scene& scene);
+
+// A child's yellow sand pail 18 cm across with a red spade in it, standing on the floor.
+Object SandPail(Scene& scene);
+
+// A red and white lighthouse 14 m tall on a rocky base, its lamp glowing, standing on the floor.
+Object Lighthouse(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

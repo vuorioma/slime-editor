@@ -1,0 +1,15 @@
+; seashell.seal
+; A spiral seashell 12 cm long lying on its side on Y = 0, its opening toward +X.
+
+(defshape seashell []
+  "A conical spiral of whorls winding down to a point, a wide flared lip round its opening, and pale bands round the
+   whorls; modeled pointing up, then laid on its side."
+  (translate [0 0.035 0]
+    (rotate [0 0 1] -100
+      (paint "band"
+        (repeat [0 0.018 0] [1 5 1] (box [0.2 0.004 0.2]))
+        (materialize "shell"
+          (smooth-union 0.006
+            (taper 1.0 0.1 0.1 (helix 0.025 0.02 0.1 0.028))
+            (translate [0 -0.045 0] (sphere 0.03)))))
+      (materialize "lip" (translate [0.0 -0.05 0.0] (rotate [1 0 0] 90 (scale [1 1 0.5] (torus 0.028 0.008))))))))

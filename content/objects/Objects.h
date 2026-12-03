@@ -866,6 +866,27 @@ Object PruningShears(Scene& scene);
 // A cluster of terracotta flower pots, three stacked, one on its side and one with a seedling, on the floor.
 Object TerracottaPots(Scene& scene);
 
+// A black desk stapler 17 cm long lying closed on the floor along X.
+Object Stapler(Scene& scene);
+
+// A black weighted tape dispenser 15 cm long with a roll of clear tape, on the floor.
+Object TapeDispenser(Scene& scene);
+
+// A pair of office scissors 21 cm long with blue grips, lying open on the floor, blades toward +X.
+Object Scissors(Scene& scene);
+
+// A red spiral-bound notebook 21 by 15 cm lying closed on the floor with a pencil on it.
+Object SpiralNotebook(Scene& scene);
+
+// A grey desk calculator 16 cm long lying on the floor, its display toward -Z.
+Object Calculator(Scene& scene);
+
+// A grey two-hole paper punch 13 cm wide standing on the floor, its paper slot toward +Z.
+Object HolePunch(Scene& scene);
+
+// A framed cork notice board 90 by 60 cm with pinned notes and a photo, on a section of wall on the floor.
+Object CorkBoard(Scene& scene);
+
 // A stylized grey rabbit crouching 30 cm long with its head toward +X, long ears up, on the floor.
 Object Rabbit(Scene& scene);
 

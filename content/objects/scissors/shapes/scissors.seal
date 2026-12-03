@@ -1,0 +1,16 @@
+; scissors.seal
+; A pair of office scissors 21 cm long lying open on Y = 0, their blades toward +X.
+
+(defshape scissors []
+  "Two long pointed steel blades crossing at a pivot screw, slightly open, and two colored finger loops, one round
+   and one oval."
+  (translate [0 0.004 0]
+    (rotate [1 0 0] 90
+      (materialize "steel"
+        (extrude 0.002 (rotate -7 (translate [0.055 0] (rotate 90 (lens 0.02 0.11)))))
+        (translate [0 0 0.002] (extrude 0.002 (rotate 7 (translate [0.055 0] (rotate 90 (lens 0.02 0.11))))))
+        (translate [0 0 0.001] (cylinder 0.004 :from [0 0 -0.003] :to [0 0 0.005])))
+      (materialize "grip"
+        (extrude 0.006 (translate [-0.05 -0.018] (rotate 10 (onion 0.005 (ellipse [0.028 0.016])))))
+        (extrude 0.006 (translate [-0.045 0.02] (onion 0.005 (circle 0.016))))
+        (extrude 0.006 (round 0.005 (union (segment [-0.025 -0.012] [0 -0.002]) (segment [-0.03 0.012] [0 0.002]))))))))

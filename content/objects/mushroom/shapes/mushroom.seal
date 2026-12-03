@@ -1,0 +1,21 @@
+; mushroom.seal
+; A fly agaric 11 cm tall and 10 cm across its cap, standing on Y = 0.
+
+(defshape mushroom []
+  "A white stem with a ring, under a red domed cap dotted with white spots."
+  (materialize "white"
+    (translate [0 0.035 0] (cone 0.017 0.012 0.07))
+    (translate [0 0.06 0] (cone 0.013 0.02 0.008))
+    (translate [0 0.072 0] (cylinder 0.044 0.004 :round 0.002)))
+  (paint "white"
+    ; Spots: two rings of little bumps on the cap.
+    (union
+      (translate [0 0.11 0] (sphere 0.009))
+      (repeat-polar 6 (translate [0.026 0.1 0] (sphere 0.007)))
+      (rotate [0 1 0] 30 (repeat-polar 6 (translate [0.043 0.085 0] (sphere 0.006)))))
+    (materialize "cap"
+      (union
+        (intersect (translate [0 0.074 0] (ellipsoid [0.05 0.036 0.05])) (half-space [0 -1 0] :offset -0.074))
+        (translate [0 0.11 0] (sphere 0.0045))
+        (repeat-polar 6 (translate [0.026 0.1 0] (sphere 0.0035)))
+        (rotate [0 1 0] 30 (repeat-polar 6 (translate [0.043 0.085 0] (sphere 0.003))))))))

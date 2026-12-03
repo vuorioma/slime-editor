@@ -1,0 +1,12 @@
+; onion_bulb.seal
+; A brown onion 10 cm across and 14 cm tall to the tip of its dry neck, standing on Y = 0.
+
+(defshape onion-bulb []
+  "A round bulb narrowing to a pointed neck, a dried tip, and a tuft of roots underneath."
+  (materialize "skin"
+    (translate [0 0.05 0] (revolve 0 (egg 0.05 0.01)))
+    (cone 0.008 0.001 :from [0 0.12 0] :to [0.006 0.142 0]))
+  (materialize "root"
+    (for [i (range 7)]
+      (let [around (radians (* i 51.4))]
+        (capsule 0.0012 :from [0 0.006 0] :to (vec3 (* 0.014 (cos around)) 0.0012 (* 0.014 (sin around))))))))

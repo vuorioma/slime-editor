@@ -94,6 +94,36 @@ Object CuttingBoard(Scene& scene);
 // along X, handles toward -X.
 Object Cutlery(Scene& scene);
 
+// A carrot 20 cm long with its leafy top, lying on the floor along X, its tip toward -X.
+Object Carrot(Scene& scene);
+
+// A ribbed orange pumpkin 30 cm across and 25 cm tall to the top of its twisted stem, standing on the floor.
+Object Pumpkin(Scene& scene);
+
+// A ripe tomato 9 cm across with its green calyx, standing on the floor.
+Object Tomato(Scene& scene);
+
+// A glossy eggplant 19 cm tall and 9 cm across, standing on the floor.
+Object Eggplant(Scene& scene);
+
+// A brown onion 10 cm across and 14 cm tall to its dry neck, standing on the floor on its roots.
+Object OnionBulb(Scene& scene);
+
+// A fly agaric 11 cm tall: a white stem under a red cap with white spots, standing on the floor.
+Object Mushroom(Scene& scene);
+
+// A lumpy potato 10 cm long along X, lying on the floor.
+Object Potato(Scene& scene);
+
+// A pear 8 cm across and 14 cm tall to its stem, with a leaf, standing on the floor.
+Object Pear(Scene& scene);
+
+// A red apple 8.4 cm across and 10 cm tall to its stem, with a leaf, standing on the floor.
+Object Apple(Scene& scene);
+
+// A ripe banana 21 cm long lying on the floor, curving in the floor's plane, its stem toward +X.
+Object Banana(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

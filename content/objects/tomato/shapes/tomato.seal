@@ -1,0 +1,9 @@
+; tomato.seal
+; A ripe tomato 9 cm across and 8 cm tall to its stem, standing on Y = 0.
+
+(defshape tomato []
+  "A round, slightly flattened red fruit, a green five-pointed calyx and a short stem on top."
+  (materialize "tomato" (translate [0 0.037 0] (ellipsoid [0.045 0.037 0.045])))
+  (materialize "leaf"
+    (translate [0 0.0725 0] (rotate [1 0 0] 90 (extrude 0.003 (round 0.002 (star 0.024 0.007 5)))))
+    (translate [0 0.078 0] (cylinder 0.0035 0.012 :round 0.001))))

@@ -1,0 +1,10 @@
+; eggplant.seal
+; An eggplant 19 cm tall to its stem and 9 cm across, standing on Y = 0.
+
+(defshape eggplant []
+  "A glossy purple body, broad at the bottom and narrowing upward, under a green calyx and stem."
+  (materialize "skin"
+    (translate [0 0.065 0] (elongate [0 0.04 0] (revolve 0 (egg 0.045 0.025)))))
+  (materialize "leaf"
+    (translate [0 0.142 0] (rotate [1 0 0] 90 (extrude 0.004 (round 0.002 (star 0.03 0.013 5)))))
+    (translate [0 0.16 0] (cylinder 0.006 0.04 :round 0.002))))

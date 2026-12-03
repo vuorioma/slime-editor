@@ -431,10 +431,17 @@ std::vector<NodeSpec> MakeNodes() {
     // --- Operations
     const ArgSpec k = Arg("k", ArgType::Float, Limit::Positive, "0.05", "the size of the blend, in meters");
     add(Operation("union", {}, Children::Geometry, 1, "(union a b ...)", "Inside any. A plain list of shapes is a union too."));
+    const ArgSpec paint = Arg("paint", ArgType::Float, Limit::NonNegative, "1",
+                              "how much of the blend the materials blend over, 0 to 1: 0 a sharp seam in its middle");
     add(Operation("smooth-union", {k}, Children::Geometry, 1, "(smooth-union k a b ...)",
-                  "A union, the joints blended, and their materials with them."));
+                  "A union, the joints blended, and their materials with them; `:paint` narrows where the materials "
+                  "blend, so a smooth joint can keep a sharp line between two paints."))
+        .options = {paint};
     add(Operation("intersect", {}, Children::Geometry, 1, "(intersect a b ...)", "Inside all."));
-    add(Operation("smooth-intersect", {k}, Children::Geometry, 1, "(smooth-intersect k a b ...)", "Inside all, the edges blended."));
+    add(Operation("smooth-intersect", {k}, Children::Geometry, 1, "(smooth-intersect k a b ...)",
+                  "Inside all, the edges blended, and their materials with them; `:paint` narrows where the materials "
+                  "blend."))
+        .options = {paint};
     add(Operation("subtract", {}, Children::Geometry, 1, "(subtract a b ...)", "`a` without the rest; the cut keeps `a`'s material."));
     add(Operation("smooth-subtract", {k}, Children::Geometry, 1, "(smooth-subtract k a b ...)", "A subtract, the cut's edges blended."));
     const ArgSpec chamfer = Arg("size", ArgType::Float, Limit::Positive, "0.05", "how wide the flat is, in meters");

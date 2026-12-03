@@ -732,6 +732,8 @@ private:
             for (uint32_t i = 1; i < Components(v.type); ++i) m = std::min(m, v.v[i]);
             return m;
         };
+        if (const Value* paint = constant("paint"); paint && paint->v[0] > 1.0)
+            Throw(ErrorKind::Limit, form, std::format("`paint` is at most 1, got {}", PrintNumber(paint->v[0])));
         if (spec.name == "skin") {
             const Value* side = constant("side");
             if (side && side->v[0] != -1.0 && side->v[0] != 0.0 && side->v[0] != 1.0)

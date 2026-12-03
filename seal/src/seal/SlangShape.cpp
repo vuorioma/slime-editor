@@ -649,9 +649,14 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         return values;
     };
     if (h == "union" || h == "split") return Fold("opUnion", children(slot), R, "");
-    if (h == "smooth-union") return Fold("opSmoothUnion", children(slot), R, arg(0));
+    // :paint, unless it is 1, the materials' share of the blend.
+    auto blend = [&] {
+        const Form& paint = *a.keywords.at("paint");
+        return paint.IsNumber() && paint.number == 1.0 ? arg(0) : arg(0) + ", " + g.Expr(paint);
+    };
+    if (h == "smooth-union") return Fold("opSmoothUnion", children(slot), R, blend());
     if (h == "intersect") return Fold("opIntersect", children(slot), R, "");
-    if (h == "smooth-intersect") return Fold("opSmoothIntersect", children(slot), R, arg(0));
+    if (h == "smooth-intersect") return Fold("opSmoothIntersect", children(slot), R, blend());
     if (h == "subtract") return Fold("opSubtract", children(slot), R, "");
     if (h == "smooth-subtract") return Fold("opSmoothSubtract", children(slot), R, arg(0));
     // The library's other operations are functions of the two values.

@@ -214,6 +214,15 @@ public float smoothMin(float a, float b, float k, out float weightOfB) {
     return min(a, b) - h * h * k * 0.25;
 }
 
+// The weight of b in the materials of a smooth minimum whose materials blend over width k: a step where b becomes
+// the nearer, for k 0.
+public float paintWeight(float a, float b, float k) {
+    if (k <= 0.0) return a < b ? 0.0 : 1.0;
+    float t;
+    smoothMin(a, b, k, t);
+    return t;
+}
+
 [Differentiable]
 public float smoothMin(float a, float b, float k) {
     float h = max(k - abs(a - b), 0.0) / k;
@@ -273,8 +282,11 @@ public interface ISdfValue : IDifferentiable {
 
     [Differentiable] static This opUnion(This a, This b);
     [Differentiable] static This opSmoothUnion(This a, This b, float k);
+    // paint: how much of the blend the materials blend over, from 0 (a sharp seam) to 1 (all of it, as without).
+    [Differentiable] static This opSmoothUnion(This a, This b, float k, float paint);
     [Differentiable] static This opIntersect(This a, This b);
     [Differentiable] static This opSmoothIntersect(This a, This b, float k);
+    [Differentiable] static This opSmoothIntersect(This a, This b, float k, float paint);
     [Differentiable] static This opSubtract(This a, This b);  // a minus b
     [Differentiable] static This opSmoothSubtract(This a, This b, float k);
 }
@@ -290,8 +302,10 @@ public extension float : ISdfValue {
 
     [Differentiable] public static float opUnion(float a, float b) { return min(a, b); }
     [Differentiable] public static float opSmoothUnion(float a, float b, float k) { return smoothMin(a, b, k); }
+    [Differentiable] public static float opSmoothUnion(float a, float b, float k, float paint) { return smoothMin(a, b, k); }
     [Differentiable] public static float opIntersect(float a, float b) { return max(a, b); }
     [Differentiable] public static float opSmoothIntersect(float a, float b, float k) { return -smoothMin(-a, -b, k); }
+    [Differentiable] public static float opSmoothIntersect(float a, float b, float k, float paint) { return -smoothMin(-a, -b, k); }
     [Differentiable] public static float opSubtract(float a, float b) { return max(a, -b); }
     [Differentiable] public static float opSmoothSubtract(float a, float b, float k) { return -smoothMin(-a, b, k); }
 }
@@ -344,25 +358,31 @@ public struct SdfSample : ISdfValue {
     [TreatAsDifferentiable]
     public static SdfSample opUnion(SdfSample a, SdfSample b) { return a.d < b.d ? a : b; }
     [TreatAsDifferentiable]
-    public static SdfSample opSmoothUnion(SdfSample a, SdfSample b, float k) {
+    public static SdfSample opSmoothUnion(SdfSample a, SdfSample b, float k) { return opSmoothUnion(a, b, k, 1.0); }
+    [TreatAsDifferentiable]
+    public static SdfSample opSmoothUnion(SdfSample a, SdfSample b, float k, float paint) {
         float t;
         SdfSample s;
         s.d = smoothMin(a.d, b.d, k, t);
-        s.m = MaterialSet.blend(a.m, b.m, t);
-        s.uv = t < 0.5 ? a.uv : b.uv;
-        // Across a joint the two bones' motions blend like their materials.
+        float w = paintWeight(a.d, b.d, k * paint);
+        s.m = MaterialSet.blend(a.m, b.m, w);
+        s.uv = w < 0.5 ? a.uv : b.uv;
+        // Across a joint the two bones' motions blend with the shapes.
         s.motion = lerp(a.motion, b.motion, t);
         return s;
     }
     [TreatAsDifferentiable]
     public static SdfSample opIntersect(SdfSample a, SdfSample b) { return a.d > b.d ? a : b; }
     [TreatAsDifferentiable]
-    public static SdfSample opSmoothIntersect(SdfSample a, SdfSample b, float k) {
+    public static SdfSample opSmoothIntersect(SdfSample a, SdfSample b, float k) { return opSmoothIntersect(a, b, k, 1.0); }
+    [TreatAsDifferentiable]
+    public static SdfSample opSmoothIntersect(SdfSample a, SdfSample b, float k, float paint) {
         float t;
         SdfSample s;
         s.d = -smoothMin(-a.d, -b.d, k, t);
-        s.m = MaterialSet.blend(a.m, b.m, t);
-        s.uv = t < 0.5 ? a.uv : b.uv;
+        float w = paintWeight(-a.d, -b.d, k * paint);
+        s.m = MaterialSet.blend(a.m, b.m, w);
+        s.uv = w < 0.5 ? a.uv : b.uv;
         s.motion = lerp(a.motion, b.motion, t);
         return s;
     }

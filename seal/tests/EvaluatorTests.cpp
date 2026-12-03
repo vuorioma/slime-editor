@@ -118,6 +118,12 @@ TEST_CASE("a polyline's corners are rounded by one radius, or each by its own") 
     CHECK(ErrorOf("(defshape test [] (wire :curve (polyline :round [0 -0.1 0] :points [[0 0] [1 0] [1 1]])))").kind == ErrorKind::Limit);
 }
 
+TEST_CASE("smooth blends take :paint, the materials' share of the blend") {
+    CHECK(Body("(defshape test [] (smooth-union :k 0.1 :paint 0 (sphere) (box)))") ==
+          "(smooth-union 0.1 :paint 0 (sphere 0.5) (box [1 1 1] :round 0 :chamfer 0))");
+    CHECK(ErrorOf("(defshape test [] (smooth-intersect :paint 1.5 (sphere) (box)))").kind == ErrorKind::Limit);
+}
+
 TEST_CASE("counts are whole numbers") {
     CHECK(Body("(defshape test [] (extrude (stairs :count 3)))") == "(extrude 1 :round 0 :chamfer 0 (stairs [0.25 0.2] 3))");
     CHECK(ErrorOf("(defshape test [] (extrude (stairs :count 2.5)))").kind == ErrorKind::Type);
@@ -139,7 +145,7 @@ TEST_CASE("for, let and if expand") {
           "(materialize \"m\" (union (translate [0 0 0] (sphere 0.1)) (translate [1 0 0] (sphere 0.1)) (translate [2 0 0] (sphere 0.1))))");
     // Inside an operation the copies are separate arguments.
     CHECK(Body("(defshape test [] (materialize :material \"m\" (smooth-union :k 0.1 (for [x [-1 1]] (translate :offset [x 0 0] (sphere :r 0.5))))))") ==
-          "(materialize \"m\" (smooth-union 0.1 (translate [-1 0 0] (sphere 0.5)) (translate [1 0 0] (sphere 0.5))))");
+          "(materialize \"m\" (smooth-union 0.1 :paint 1 (translate [-1 0 0] (sphere 0.5)) (translate [1 0 0] (sphere 0.5))))");
     CHECK(Body("(defshape test [] (materialize :material \"m\" (for [p [[1 2 3] [0 0.5 0]]] (translate :offset p (sphere :r (y p))))))") ==
           "(materialize \"m\" (union (translate [1 2 3] (sphere 2)) (translate [0 0.5 0] (sphere 0.5))))");
     CHECK(Body("(defshape test [] (let [r 0.5 d (* r 2)] (materialize :material \"m\" (sphere :r d))))") == "(materialize \"m\" (sphere 1))");

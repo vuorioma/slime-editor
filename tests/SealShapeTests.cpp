@@ -173,3 +173,22 @@ TEST_CASE("a polyline's corners are rounded each by its own, and one rounded by 
     // The rounded corner's curve passes halfway between the corner and the middle of its chord, (0.95, 0.05).
     CHECK(gpu.Eval(0, {1, 0, 0}).distance == doctest::Approx(0.05f * 1.41421356f).epsilon(1e-4));
 }
+
+TEST_CASE("a smooth union's :paint 0 keeps a sharp line between its materials") {
+    // Two balls side by side, red on the left and blue on the right, blended over 0.2 m.
+    std::filesystem::path folder = Folder("seam");
+    std::ofstream(folder / "seam.seal") << R"((defshape seam []
+        (smooth-union :k 0.2 (materialize :material "red" (translate :offset [-0.45 0 0] (sphere :r 0.5)))
+                             (materialize :material "blue" (translate :offset [0.45 0 0] (sphere :r 0.5))))
+        (translate :offset [3 0 0]
+          (smooth-union :k 0.2 :paint 0 (materialize :material "red" (translate :offset [-0.45 0 0] (sphere :r 0.5)))
+                                        (materialize :material "blue" (translate :offset [0.45 0 0] (sphere :r 0.5)))))))";
+    Shape shape = Shape::Load((folder / "seam.seal").string());
+    GpuShapes gpu({Object("Seam", shape, std::vector<uint32_t>{0, 1, 2})});
+    // Just left of the middle of the fillet: blended there, all red with :paint 0. The shapes are the same.
+    ShapeValue blended = gpu.Eval(0, {-0.02f, 0.25f, 0}), sharp = gpu.Eval(0, {2.98f, 0.25f, 0});
+    CHECK(blended.slotWeight < 0.7f);
+    CHECK(sharp.slotWeight == doctest::Approx(1));
+    CHECK(sharp.slot == 1);
+    CHECK(sharp.distance == doctest::Approx(blended.distance).epsilon(1e-5));
+}

@@ -96,6 +96,15 @@ std::string Describe(ErrorKind kind, const Location& at, const std::string& mess
 
 }  // namespace
 
+std::string Warning::Text() const {
+    std::string text = at.file;
+    if (at.line > 0) text += std::format(":{}", at.line);
+    text += ": warning";
+    if (!shape.empty()) text += " in " + shape;
+    if (!form.empty()) text += ", " + form;
+    return text + ": " + message;
+}
+
 Error::Error(ErrorKind kind, Location at, std::string message, std::string shape, std::string form)
     : std::runtime_error(Describe(kind, at, message, shape, form)), m_kind(kind), m_at(std::move(at)), m_message(std::move(message)) {}
 

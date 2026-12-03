@@ -172,6 +172,36 @@ TEST_CASE(":align places a node by its box, after :axis turns it") {
     CHECK(ErrorOf("(defshape test [] (half-space :align [0 1 0]))").kind == ErrorKind::Argument);
 }
 
+TEST_CASE("a vec2 where a position, offset or direction in 3D goes lies in the XY plane") {
+    CHECK(Body("(defshape test [] (translate :offset [1 2] (sphere)))") == "(translate [1 2 0] (sphere 0.5))");
+    CHECK(Body("(defshape test [] (mirror :normal [1 0] (sphere)))") == "(mirror [1 0 0] (sphere 0.5))");
+    CHECK(Body("(defshape test [] (box :align [0 -1]))") == "(align [0 -1 0] (box [1 1 1] :round 0 :chamfer 0))");
+    CHECK(Body("(defshape test [(o [1 2])] (translate :offset o (sphere)))") == "(translate (vec3 o 0) (sphere 0.5))");
+    // Not a size or a scale, which have no plane.
+    CHECK(ErrorOf("(defshape test [] (box :size [1 1]))").kind == ErrorKind::Type);
+}
+
+std::vector<Warning> WarningsOf(const std::string& text) {
+    FileReader read = [&](const std::string&) { return text; };
+    std::vector<Warning> warnings;
+    Evaluate("test.seal", read, {}, &warnings);
+    return warnings;
+}
+
+TEST_CASE("warnings: a split that makes no parts, and folded copies that reach out of their own region") {
+    CHECK(WarningsOf("(defshape test [] (split (sphere) (box)))").empty());
+    CHECK(WarningsOf("(defshape test [] (translate :offset [0 1 0] (split (sphere) (box))))").empty());
+    std::vector<Warning> split = WarningsOf("(defshape test []\n  (smooth-union (split (sphere) (box)) (sphere)))");
+    REQUIRE(split.size() == 1);
+    CHECK(split[0].Text().starts_with("test.seal:2: warning in test, (split (sphere 0.5) (box [1 1 1] :round 0 ...): this split makes no parts here"));
+    CHECK(WarningsOf("(defshape test [] (repeat :spacing [1 0 0] :counts [3 1 1] (sphere :r 0.4)))").empty());
+    std::vector<Warning> cell = WarningsOf("(defshape test [] (repeat :spacing [1 0 0] :counts [3 1 1] (translate :offset [0.2 0 0] (sphere :r 0.4))))");
+    REQUIRE(cell.size() == 1);
+    CHECK(cell[0].message.starts_with("a copy reaches 0.6 along X from its cell's middle, past half the spacing, 0.5"));
+    CHECK(WarningsOf("(defshape test [] (repeat-polar :count 6 (translate :offset [1 0 0] (sphere :r 0.3))))").empty());
+    CHECK(WarningsOf("(defshape test [] (repeat-polar :count 6 (translate :offset [1 0 0] (sphere :r 0.6))))").size() == 1);
+}
+
 TEST_CASE("counts are whole numbers") {
     CHECK(Body("(defshape test [] (extrude (stairs :count 3)))") == "(extrude 1 :round 0 :chamfer 0 (stairs [0.25 0.2] 3))");
     CHECK(ErrorOf("(defshape test [] (extrude (stairs :count 2.5)))").kind == ErrorKind::Type);

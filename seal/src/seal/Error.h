@@ -40,4 +40,16 @@ private:
     std::string m_message;
 };
 
+// A warning: a file that compiles but may not do what it seems to. Named like an error:
+//
+//     crate.seal:12: warning in crate, (split (box ...) ...): this split makes no parts here, ...
+struct Warning {
+    Location at;
+    std::string message;
+    std::string shape;  // the defshape it is in, or empty
+    std::string form;   // the form, as printed (shortened)
+
+    std::string Text() const;
+};
+
 }  // namespace seal

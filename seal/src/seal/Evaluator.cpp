@@ -101,6 +101,8 @@ class Evaluator {
 public:
     explicit Evaluator(const FileReader& read) : m_read(read) {}
 
+    std::vector<Warning>* warnings = nullptr;  // where the warnings go, when anywhere
+
     Form Run(const std::string& path, const Constants& constants) {
         for (const Form& form : Read(m_read(path), path)) Define(form);
         CheckProxies();
@@ -128,6 +130,7 @@ public:
         for (auto& [constName, def] : m_values)
             if (def.isConst) DefValue(def, Form::Symbol(constName, def.at));
         Form output = EvaluateMain(main->second);
+        if (warnings && output.items.size() > 3) CheckSplits(output.items[3], true, name);
         if (!changed.empty()) {
             changed.insert(changed.begin(), Form::Symbol("constants", output.at));
             output.items.push_back(Form::List(std::move(changed), output.at));
@@ -144,6 +147,131 @@ private:
     std::vector<std::string> m_calls;  // the defshapes being evaluated, outermost first
 
     // --- Errors
+
+    void Warn(const Form& form, const std::string& message, const std::string& shape) const {
+        if (warnings) warnings->push_back({form.at, message, shape, PrintShort(form)});
+    }
+
+    // --- Warnings: what compiles but may not do what it seems to.
+
+    // Splits where they make no parts: anywhere but directly under the shape, a union, another split, or an operation
+    // that takes one thing and carries over to each part (all but skin).
+    void CheckSplits(const Form& node, bool parts, const std::string& shape) const {
+        if (!node.IsList()) return;
+        const std::string& h = node.Head();
+        std::vector<const NodeSpec*> specs = h.empty() ? std::vector<const NodeSpec*>{} : FindNodes(h);
+        if (specs.empty()) return;
+        if (h == "split" && !parts)
+            Warn(node,
+                 "this split makes no parts here, only a plain union: a split makes parts directly under the shape, a "
+                 "union, another split, or an operation that takes one thing (but skin)",
+                 shape);
+        size_t geometry = 0;
+        for (size_t i = 1; i < node.items.size(); ++i)
+            if (node.items[i].IsList() && !node.items[i].Head().empty() && !FindNodes(node.items[i].Head()).empty()) ++geometry;
+        bool keep = h == "split" || h == "union" || (specs[0]->single && h != "skin" && geometry == 1);
+        for (size_t i = 1; i < node.items.size(); ++i) CheckSplits(node.items[i], parts && keep, shape);
+    }
+
+    // Where a constant shape is and how far it reaches from there along each axis: a primitive of constant sizes,
+    // perhaps painted and moved by a constant translate. round: whether its cross section across Y is a circle of
+    // radius half[0]. False when it is not known.
+    static bool Reach(const Form& node, double center[3], double half[3], bool* round = nullptr) {
+        const std::string& h = node.Head();
+        auto number = [&](size_t i, double& x) {
+            if (i >= node.items.size() || !node.items[i].IsNumber()) return false;
+            x = node.items[i].number;
+            return true;
+        };
+        auto vector3 = [&](size_t i, double v[3]) {
+            if (i >= node.items.size() || !node.items[i].IsVector() || node.items[i].items.size() != 3) return false;
+            for (int k = 0; k < 3; ++k) {
+                if (!node.items[i].items[k].IsNumber()) return false;
+                v[k] = node.items[i].items[k].number;
+            }
+            return true;
+        };
+        if (h == "materialize" && node.items.size() == 3) return Reach(node.items[2], center, half, round);
+        if (h == "translate" && node.items.size() == 3) {
+            double offset[3];
+            if (!vector3(1, offset) || !Reach(node.items[2], center, half, round)) return false;
+            for (int k = 0; k < 3; ++k) center[k] += offset[k];
+            return true;
+        }
+        center[0] = center[1] = center[2] = 0.0;
+        if (round) *round = h == "sphere" || h == "cylinder" || h == "capsule" || h == "torus" || h == "cone";
+        double a = 0, b = 0, c = 0;
+        if (h == "sphere" && number(1, a)) {
+            half[0] = half[1] = half[2] = a;
+            return true;
+        }
+        if ((h == "box" || h == "ellipsoid") && vector3(1, half)) {
+            if (h == "box")
+                for (int k = 0; k < 3; ++k) half[k] *= 0.5;
+            return true;
+        }
+        if ((h == "cylinder" || h == "capsule") && number(1, a) && number(2, b)) {
+            half[0] = half[2] = a;
+            half[1] = b * 0.5;
+            return true;
+        }
+        if (h == "torus" && number(1, a) && number(2, b)) {
+            half[0] = half[2] = a + b * 0.5;
+            half[1] = b * 0.5;
+            return true;
+        }
+        if (h == "cone" && number(1, a) && number(2, b) && number(3, c)) {
+            half[0] = half[2] = std::max(a, b);
+            half[1] = c * 0.5;
+            return true;
+        }
+        return false;
+    }
+
+    // Copies that fold space and reach out of their own region, which cuts them: a repeat's cell, a repeat-polar's
+    // wedge.
+    void CheckFolds(const Form& node) const {
+        const std::string& h = node.Head();
+        const std::string shape = m_calls.empty() ? std::string() : m_calls.back();
+        double center[3], half[3];
+        if (!Reach(node.items.back(), center, half)) return;
+        const char* axes[3] = {"X", "Y", "Z"};
+        if (h == "repeat" && node.items[1].IsVector() && node.items[2].IsVector()) {
+            for (int k = 0; k < 3; ++k) {
+                double spacing = node.items[1].items[k].number, count = node.items[2].items[k].number;
+                double reach = std::abs(center[k]) + half[k];
+                if (count > 1.0 && spacing > 0.0 && reach > spacing * 0.5 + 1e-9)
+                    Warn(node,
+                         std::format("a copy reaches {} along {} from its cell's middle, past half the spacing, {}: it is "
+                                     "cut where it crosses into the next cell",
+                                     PrintNumber(reach), axes[k], PrintNumber(spacing * 0.5)),
+                         shape);
+            }
+        }
+        if (h == "repeat-polar" && node.items[1].IsNumber()) {
+            bool mirrored = false;
+            for (size_t i = 2; i + 1 < node.items.size(); ++i)
+                if (node.items[i].IsKeyword() && node.items[i].text == "mirror") mirrored = node.items[i + 1].number != 0.0;
+            bool round = false;
+            Reach(node.items.back(), center, half, &round);
+            // Each edge of the wedge, a line through the axis in XZ, by its normal pointing out of the wedge: the copy
+            // crosses it when its box, or its circle, reaches past it. Mirrored, the wedge is half as wide, from +X.
+            double edge = std::numbers::pi / node.items[1].number;
+            std::vector<std::pair<double, double>> normals = {{-std::sin(edge), std::cos(edge)}};
+            normals.push_back(mirrored ? std::pair{0.0, -1.0} : std::pair{-std::sin(edge), -std::cos(edge)});
+            double over = 0.0;
+            for (auto [nx, nz] : normals) {
+                double reach = round ? half[0] : std::abs(nx) * half[0] + std::abs(nz) * half[2];
+                over = std::max(over, center[0] * nx + center[2] * nz + reach);
+            }
+            if (over > 1e-9)
+                Warn(node,
+                     std::format("a copy reaches {} past the edge of its wedge: it is cut where it crosses into the next "
+                                 "copy's",
+                                 PrintNumber(over)),
+                     shape);
+        }
+    }
 
     [[noreturn]] void Throw(ErrorKind kind, const Form& form, const std::string& message) const {
         throw Error(kind, form.at, message, m_calls.empty() ? std::string() : m_calls.back(), PrintShort(form));
@@ -694,6 +822,17 @@ private:
     // An argument checked against its spec: its type, that it is constant if it must be, its limits if it is constant;
     // a direction normalized, an int where a float goes made a float.
     Value Argument(const ArgSpec& spec, Value v, const Form& form) const {
+        // A vec2 where a position, an offset or a direction in 3D goes lies in the XY plane: [x y] is [x y 0]. Not a
+        // size, a scale or a count, which have no plane.
+        bool place = spec.type == ArgType::Direction3 || (spec.type == ArgType::Vec3 && spec.limit == Limit::Any);
+        if (place && v.type == Type::Vec2) {
+            if (v.runtime) {
+                v = Value::Runtime(Type::Vec3, Form::List({Form::Symbol("vec3", form.at), v.node, Form::Float(0.0, form.at)}, form.at));
+            } else {
+                v.type = Type::Vec3;
+                v.v[2] = 0.0;
+            }
+        }
         if (!Accepts(spec.type, v.type))
             Throw(ErrorKind::Type, form, std::format("`{}` expects {}, got {}", spec.name, ArgTypeName(spec.type), TypeName(v.type)));
         if (spec.constant && v.runtime) Throw(ErrorKind::Constant, form, std::format("`{}` must be constant", spec.name));
@@ -1118,6 +1257,7 @@ private:
         } else if (auto axis = named.find("axis"); spec->axis && axis != named.end()) {
             node = Turned(*spec, axis->second, std::move(node), form);
         }
+        if (warnings && (spec->name == "repeat" || spec->name == "repeat-polar")) CheckFolds(node);
         // :align places the node, turned by :axis, by its box; all 0 leaves it in the middle, as it is.
         if (auto align = named.find("align"); align != named.end()) {
             const Value& v = align->second;
@@ -1130,8 +1270,10 @@ private:
 
 }  // namespace
 
-Form Evaluate(const std::string& path, const FileReader& read, const Constants& constants) {
-    return Evaluator(read).Run(path, constants);
+Form Evaluate(const std::string& path, const FileReader& read, const Constants& constants, std::vector<Warning>* warnings) {
+    Evaluator evaluator(read);
+    evaluator.warnings = warnings;
+    return evaluator.Run(path, constants);
 }
 
 }  // namespace seal

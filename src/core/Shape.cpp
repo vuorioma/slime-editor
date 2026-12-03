@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -98,7 +99,11 @@ Shape Shape::Load(const std::string& path, const ShapeConstants& constants) {
     for (const auto& [name, value] : constants) consts[name] = ConstantForm(value);
     seal::SlangShape generated;
     try {
-        generated = seal::GenerateSlang(seal::Evaluate(sealPath, seal::ReadFile, consts), std::filesystem::path(sealPath).filename().string());
+        // What compiles but may not do what it seems to is told, and the shape loads all the same.
+        std::vector<seal::Warning> warnings;
+        seal::Form output = seal::Evaluate(sealPath, seal::ReadFile, consts, &warnings);
+        for (const seal::Warning& w : warnings) std::fprintf(stderr, "%s\n", w.Text().c_str());
+        generated = seal::GenerateSlang(output, std::filesystem::path(sealPath).filename().string());
     } catch (const seal::Error& error) {
         throw ShapeError(error.what());
     }

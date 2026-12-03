@@ -103,7 +103,9 @@ int main(int argc, char** argv) {
     }
     try {
         if (!docs.empty()) return Docs(docs, check);
-        seal::Form output = seal::Evaluate(path, seal::ReadFile, constants);
+        std::vector<seal::Warning> warnings;
+        seal::Form output = seal::Evaluate(path, seal::ReadFile, constants, &warnings);
+        for (const seal::Warning& w : warnings) fprintf(stderr, "%s\n", w.Text().c_str());
         if (slang) printf("%s", seal::GenerateSlang(output, path).source.c_str());
         else printf("%s\n", seal::Print(output, width).c_str());
     } catch (const seal::Error& e) {

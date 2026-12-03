@@ -9,11 +9,13 @@
 // operation that takes one thing has one child, a union of several where the source gave more. Only what depends on a
 // run-time parameter stays an expression. Errors are found here, all of them (Error).
 
+#include "seal/Error.h"
 #include "seal/Form.h"
 
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace seal {
 
@@ -28,7 +30,8 @@ using Constants = std::map<std::string, Form, std::less<>>;
 // The output of the file at path, whose main shape is the defshape named like the file, a '_' in the file's name
 // read as '-' (desk_lamp.seal defines desk-lamp); read reads it. A file is all its shape: it has no imports.
 // constants sets its defconsts; those whose value is not their default's are listed at the end of the output,
-// (constants (name value) ...).
-Form Evaluate(const std::string& path, const FileReader& read = ReadFile, const Constants& constants = {});
+// (constants (name value) ...). warnings, when given, gets what compiles but may not do what it seems to.
+Form Evaluate(const std::string& path, const FileReader& read = ReadFile, const Constants& constants = {},
+              std::vector<Warning>* warnings = nullptr);
 
 }  // namespace seal

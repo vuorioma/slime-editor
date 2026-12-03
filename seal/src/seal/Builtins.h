@@ -58,6 +58,9 @@ struct NodeSpec {
     bool variadic = false;         // the last arg takes a point or a list of points, at least minVariadic
     uint32_t minVariadic = 1;
     bool fromTo = false;           // :from and :to may replace the last positional argument (the height)
+    // :axis, in the source only: the direction to turn the node's own axis, its default, to. A primitive or a solid
+    // is turned onto it, a modifier works about it, a profile is turned in its plane. The output has a rotate.
+    std::optional<ArgSpec> axis;
     Children children = Children::None;
     uint32_t minChildren = 0;
     uint32_t maxChildren = 0;      // 0: no limit

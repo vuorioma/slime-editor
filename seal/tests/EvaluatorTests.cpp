@@ -187,6 +187,19 @@ TEST_CASE("every argument is named and has a default") {
           "(cylinder 0.1 3 :round 0)");
 }
 
+TEST_CASE(":axis turns a node's own axis, by the shortest turn") {
+    CHECK(Body("(defshape test [] (cylinder :axis [1 0 0]))") == "(rotate [0 0 -1] 90 (cylinder 0.5 1 :round 0))");
+    CHECK(Body("(defshape test [] (cylinder :axis [0 1 0]))") == "(cylinder 0.5 1 :round 0)");
+    CHECK(Body("(defshape test [] (cylinder :axis [0 -1 0]))") == "(rotate [0 0 -1] 180 (cylinder 0.5 1 :round 0))");
+    CHECK(Body("(defshape test [] (extrude :axis [0 1 0] (circle)))") == "(rotate [-1 0 0] 90 (extrude 1 (circle 0.5)))");
+    CHECK(Body("(defshape test [] (repeat-polar :axis [0 0 1] :count 4 (sphere)))") ==
+          "(rotate [1 0 0] 90 (repeat-polar 4 (rotate [1 0 0] -90 (sphere 0.5))))");
+    CHECK(Body("(defshape test [] (extrude (lens :axis [1 0])))") == "(extrude 1 (rotate -90 (lens 0.4 1)))");
+    CHECK(ErrorOf("(defshape test [] (cylinder :axis [1 0 0] :from [0 0 0] :to [1 0 0]))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defshape test [(a [1 0 0])] (cylinder :axis a))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defshape test [] (box :axis [1 0 0]))").kind == ErrorKind::Argument);
+}
+
 TEST_CASE("errors name their kind, place, shape and form") {
     CHECK(ErrorOf("(defshape test [] (materialize :material \"m\" (spere 0.1)))").what ==
           "test.seal:1: name error in test, spere: unknown `spere`, did you mean `sphere`?");

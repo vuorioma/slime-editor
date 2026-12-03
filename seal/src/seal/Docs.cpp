@@ -90,6 +90,7 @@ std::vector<std::string> ArgLines(const NodeSpec& n) {
     std::vector<std::string> lines;
     for (size_t i = 0; i < n.args.size(); ++i) lines.push_back(DescribeArg(n.args[i], n.variadic && i + 1 == n.args.size()));
     for (const ArgSpec& o : n.options) lines.push_back(DescribeArg(o, false));
+    if (n.axis) lines.push_back(DescribeArg(*n.axis, false));
     if (n.fromTo) lines.push_back("`:from`, `:to` vec3: the two ends, in place of the height");
     if (n.children != Children::None) {
         std::string what = ChildrenName(n.children);
@@ -316,6 +317,10 @@ void Shapes(Builder& d) {
         R"(**A shape stands on the floor at its origin**, facing +Z.)",
         R"(**Primitives are centered on the origin and stand upright**, along Y: a cylinder is a post, a torus lies flat
         like a ring on a table.)",
+        R"(**`:axis` turns a node's own axis**, where it has one: `(cylinder :axis [1 0 0])` lies along X,
+        `(extrude :axis [0 1 0] profile)` pushes the profile up from the floor, `(repeat-polar :axis [0 0 1] ...)`
+        copies about Z, `(lens :axis [1 0])` points along X. The turn is the shortest one from the node's own axis, its
+        default. A constant, and not with `:from` and `:to`, which place a node themselves.)",
         R"(**Profiles** are 2D, drawn in the XY plane as if on the shape's front.)",
         R"(**Angles are degrees**, and turn by the right-hand rule: `(rotate :axis [0 1 0] :deg 90 ...)` turns +Z to +X. Only the
         math functions take radians.)",

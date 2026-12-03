@@ -481,6 +481,22 @@ std::vector<NodeSpec> MakeNodes() {
     add(Modifier("on-bone", {Arg("b", ArgType::Bone, Limit::Any, "", "a bone parameter")}, Children::Shapes, "(on-bone b ...)",
                  "Follows bone `b`, rigidly. Model at rest, in the main shape's coordinates. Nothing that moves space goes "
                  "around it."));
+
+    // :axis on the nodes built along a direction of their own, which is its default.
+    auto axis = [&](std::initializer_list<const char*> names, ArgType type, const char* native, const char* doc) {
+        for (NodeSpec& n : nodes)
+            for (const char* name : names)
+                if (n.name == name) n.axis = Constant("axis", type, Limit::Any, native, doc);
+    };
+    axis({"cylinder", "capsule", "cone", "round-cone", "tube", "helix", "torus", "capped-torus", "bowl", "hex-prism", "pyramid",
+          "link", "revolve"},
+         ArgType::Direction3, "[0 1 0]", "the direction its axis points, Y unless given: turned by the shortest turn");
+    axis({"extrude"}, ArgType::Direction3, "[0 0 1]", "the direction it is pushed along, Z unless given");
+    axis({"repeat-polar", "twist", "taper"}, ArgType::Direction3, "[0 1 0]",
+         "the axis it works about, Y unless given; its shapes are turned onto Y by the shortest turn, and back");
+    axis({"lens", "egg", "pie", "arc", "heart", "trapezoid", "star"}, ArgType::Direction2, "[0 1]",
+         "the direction its own axis points, +Y unless given");
+    axis({"moon", "stairs"}, ArgType::Direction2, "[1 0]", "the direction its own axis points, +X unless given");
     return nodes;
 }
 

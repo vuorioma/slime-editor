@@ -748,6 +748,46 @@ private:
             Throw(ErrorKind::Limit, form, "`from` and `to` must differ");
     }
 
+    // A node turned so its own axis, its :axis default, points along axis: a rotate around it, by the shortest turn.
+    // A modifier works about the axis instead: its child is turned onto its own axis, and the whole turned back.
+    Form Turned(const NodeSpec& spec, const Value& axis, Form node, const Form& form) {
+        Value native = Default(*spec.axis, form.at);
+        auto rotate = [&](std::vector<Form> args, Form child) {
+            std::vector<Form> items = {Form::Symbol("rotate", form.at)};
+            for (Form& a : args) items.push_back(std::move(a));
+            items.push_back(std::move(child));
+            return Form::List(std::move(items), form.at);
+        };
+        auto degrees = [&](double radians) { return Value::Scalar(Type::Float, radians * 180.0 / std::numbers::pi, form.at).ToForm(); };
+        if (axis.type == Type::Vec2) {
+            double turn = std::atan2(axis.v[1], axis.v[0]) - std::atan2(native.v[1], native.v[0]);
+            if (std::abs(turn) < 1e-9) return node;
+            return rotate({degrees(turn)}, std::move(node));
+        }
+        const double* n = native.v;
+        const double* t = axis.v;
+        double c = n[0] * t[0] + n[1] * t[1] + n[2] * t[2];
+        if (c > 1.0 - 1e-12) return node;
+        double about[3] = {n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]};
+        double length = std::sqrt(about[0] * about[0] + about[1] * about[1] + about[2] * about[2]);
+        if (length < 1e-9) {
+            // Opposite: half a turn about any direction across the own axis.
+            double other[3] = {std::abs(n[0]) < 0.9 ? 1.0 : 0.0, std::abs(n[0]) < 0.9 ? 0.0 : 1.0, 0.0};
+            about[0] = n[1] * other[2] - n[2] * other[1];
+            about[1] = n[2] * other[0] - n[0] * other[2];
+            about[2] = n[0] * other[1] - n[1] * other[0];
+            length = std::sqrt(about[0] * about[0] + about[1] * about[1] + about[2] * about[2]);
+        }
+        for (double& a : about) a /= length;
+        double angle = std::acos(std::clamp(c, -1.0, 1.0));
+        Form direction = Value::Number(Type::Vec3, about, form.at).ToForm();
+        if (spec.category == Category::Modifier) {
+            Form child = std::move(node.items.back());
+            node.items.back() = rotate({direction, degrees(-angle)}, std::move(child));
+        }
+        return rotate({direction, degrees(angle)}, std::move(node));
+    }
+
     // An argument's default, read from its source and checked like a given value.
     Value Default(const ArgSpec& arg, const Location& at) {
         Form f = Read(arg.defaultSource, at.file).at(0);
@@ -848,13 +888,14 @@ private:
                 continue;
             }
             auto match = [&](const ArgSpec& a) { return a.name == key; };
-            const ArgSpec* found = nullptr;
+            const ArgSpec* found = spec->axis && key == "axis" ? &*spec->axis : nullptr;
             if (auto a = std::find_if(spec->args.begin(), spec->args.end(), match); a != spec->args.end()) found = &*a;
             if (auto o = std::find_if(spec->options.begin(), spec->options.end(), match); o != spec->options.end()) found = &*o;
             if (!found) {
                 std::string known;
                 for (const ArgSpec& a : spec->args) known += (known.empty() ? " :" : ", :") + a.name;
                 for (const ArgSpec& o : spec->options) known += (known.empty() ? " :" : ", :") + o.name;
+                if (spec->axis) known += known.empty() ? " :axis" : ", :axis";
                 if (spec->fromTo) known += known.empty() ? " :from, :to" : ", :from, :to";
                 Throw(ErrorKind::Argument, form,
                       std::format("unknown :{}; {} takes{}", key, name, known.empty() ? " no keywords" : known));
@@ -864,6 +905,7 @@ private:
         if (hasFrom != hasTo) Throw(ErrorKind::Argument, form, ":from and :to go together");
         if (hasFrom && named.contains(spec->args.back().name))
             Throw(ErrorKind::Argument, form, std::format(":from and :to replace :{}", spec->args.back().name));
+        if (hasFrom && named.contains("axis")) Throw(ErrorKind::Argument, form, ":from and :to place it: no :axis with them");
 
         // A bone left out: no bone, so the shapes stay put.
         if (spec->name == "on-bone" && !named.contains("b")) return Union(children, form);
@@ -912,7 +954,9 @@ private:
             for (const Value& c : children) items.push_back(c.node);
         }
         Type type = spec->MakesProfile(profiles) ? Type::Profile : Type::Shape;
-        return Value::Geometry(type, Form::List(std::move(items), form.at));
+        Form node = Form::List(std::move(items), form.at);
+        if (auto axis = named.find("axis"); spec->axis && axis != named.end()) node = Turned(*spec, axis->second, std::move(node), form);
+        return Value::Geometry(type, std::move(node));
     }
 };
 

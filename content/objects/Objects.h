@@ -611,6 +611,37 @@ Object Sawhorse(Scene& scene);
 // A coil of thick rope 50 cm across lying on the floor, its loose end trailing toward +X.
 Object RopeCoil(Scene& scene);
 
+// An upholstered wing armchair 85 cm wide and 95 cm tall, facing +Z, standing on the floor.
+Object Armchair(Scene& scene);
+
+// A table lamp 55 cm tall with a ceramic base and a pleated shade over a glowing bulb, on the floor.
+Object TableLamp(Scene& scene);
+
+// A gilt-framed seascape 60 cm wide leaning back on its stand, facing +Z, standing on the floor.
+Object PictureFrame(Scene& scene);
+
+// A brick fireplace 1.6 m wide and 1.25 m tall with a fire burning and two candles on its mantel, its
+// opening toward +Z, standing on the floor.
+Object Fireplace(Scene& scene);
+
+// A red patterned rug 2 m long along X and 1.4 m wide with fringed ends, lying on the floor.
+Object Rug(Scene& scene);
+
+// A square cushion 45 cm across with piping and a button, lying on the floor.
+Object Cushion(Scene& scene);
+
+// A pair of folded curtains 2.2 m tall tied back on a brass pole, in a free-standing frame on the floor.
+Object Curtains(Scene& scene);
+
+// A ceiling fan 1.2 m across its blades on a floor stand, its blades 2 m up, turning with the time Param.
+Object CeilingFan(Scene& scene);
+
+// A monstera plant 1.1 m tall in a white pot, its split leaves spreading 90 cm across, on the floor.
+Object Monstera(Scene& scene);
+
+// A round side table 50 cm across and 55 cm tall with a book and a mug on it, standing on the floor.
+Object SideTable(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

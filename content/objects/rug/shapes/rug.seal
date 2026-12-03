@@ -1,0 +1,15 @@
+; rug.seal
+; A rug 2 m long along X and 1.4 m wide lying on Y = 0, fringed at both ends.
+
+(defshape rug []
+  "A low pile rug: a red field inside a cream border and a dark blue band, a diamond medallion at its center, and
+   tassels along its two short ends."
+  (paint "medallion"
+    (rotate [1 0 0] 90 (extrude 0.1 (rhombus [0.8 0.6])))
+    (paint "blue"
+      (subtract (box [1.8 0.1 1.2]) (box [1.6 0.2 1.0]))
+      (paint "cream"
+        (subtract (box [2.1 0.1 1.5]) (box [1.84 0.2 1.24]))
+        (materialize "red" (translate [0 0.006 0] (box [2.0 0.012 1.4] :round 0.004))))))
+  (materialize "cream"
+    (mirror [1 0 0] (translate [1.04 0.004 0] (repeat [0 0 0.04] [1 1 35] (capsule 0.004 :from [-0.04 0 0] :to [0.04 0 0]))))))

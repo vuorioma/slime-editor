@@ -1,0 +1,16 @@
+; side_table.seal
+; A round side table 50 cm across and 55 cm tall, a book and a mug on it, standing on Y = 0.
+
+(defshape side-table []
+  "A round top on a turned pedestal and three curved feet, a book lying on it and a mug beside the book."
+  (materialize "wood"
+    (translate [0 0.54 0] (cylinder 0.25 0.025 :round 0.008))
+    (translate [0 0.04 0] (revolve 0 (polygon [0 0] [0.05 0] [0.04 0.06] [0.025 0.2] [0.04 0.35] [0.025 0.48] [0.05 0.5] [0 0.5])))
+    (repeat-polar 3 (curve [0.02 0.08 0] [0.15 0.08 0] [0.2 0.01 0] 0.02 0.015)))
+  (materialize "cover" (translate [-0.05 0.567 0.02] (rotate [0 1 0] 20 (box [0.2 0.03 0.14] :round 0.003))))
+  (materialize "pages" (translate [-0.048 0.567 0.02] (rotate [0 1 0] 20 (box [0.192 0.022 0.13]))))
+  (materialize "mug"
+    (subtract
+      (translate [0.13 0.597 -0.03] (cylinder 0.04 0.09 :round 0.005))
+      (translate [0.13 0.61 -0.03] (cylinder 0.034 0.09)))
+    (translate [0.175 0.6 -0.03] (rotate [0 0 1] 90 (rotate [1 0 0] 90 (capped-torus 0.022 0.01 220))))))

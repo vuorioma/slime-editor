@@ -1,0 +1,26 @@
+; fireplace.seal
+; A brick fireplace 1.6 m wide along X, 45 cm deep and 1.25 m tall to its mantel, its opening toward +Z, a fire
+; burning in it, standing on Y = 0.
+
+(defshape fireplace []
+  "A brick surround with an arched opening, a stone hearth, a wooden mantel shelf, a candle at each end, and logs
+   burning in the grate."
+  (materialize "brick"
+    (subtract
+      (translate [0 0.6 0] (box [1.6 1.2 0.45] :round 0.01))
+      (translate [0 0.3 0.12] (box [0.8 0.6 0.4] :round 0.02))
+      (translate [0 0.6 0.12] (cylinder 0.4 :from [0 0 -0.2] :to [0 0 0.2]))
+      (translate [0 0.6 0.225] (repeat [0 0.075 0] [1 16 1] (box [1.7 0.008 0.01])))))
+  (materialize "soot" (translate [0 0.4 -0.05] (box [0.78 0.8 0.02])))
+  (materialize "stone" (translate [0 0.03 0.28] (box [1.8 0.06 0.4] :round 0.01)))
+  (materialize "wood" (translate [0 1.22 0.03] (box [1.8 0.06 0.55] :round 0.012)))
+  (materialize "wax" (mirror [1 0 0] (translate [0.7 1.32 0.05] (cylinder 0.025 0.14 :round 0.004))))
+  (materialize "flame" (mirror [1 0 0] (translate [0.7 1.405 0.05] (revolve 0 (egg 0.008 0.0015)))))
+  (materialize "iron" (translate [0 0.06 0.1] (box [0.6 0.03 0.25] :round 0.005)))
+  (materialize "log"
+    (cylinder 0.05 :from [-0.25 0.1 0.15] :to [0.25 0.12 0.05] :round 0.015)
+    (cylinder 0.045 :from [-0.25 0.12 0.03] :to [0.25 0.1 0.17] :round 0.015))
+  (materialize "fire"
+    (translate [0 0.22 0.1] (scale [1 2.4 1] (revolve 0 (egg 0.1 0.02))))
+    (translate [0.12 0.18 0.12] (scale [1 2.0 1] (revolve 0 (egg 0.06 0.012))))
+    (translate [-0.12 0.18 0.08] (scale [1 2.2 1] (revolve 0 (egg 0.06 0.012))))))

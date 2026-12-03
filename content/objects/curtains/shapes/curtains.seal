@@ -1,0 +1,20 @@
+; curtains.seal
+; A pair of curtains 2.2 m tall on a pole 1.8 m long along X, hanging in front of Z = 0, standing on its feet on Y = 0
+; in a free-standing frame.
+
+(defshape curtains []
+  "A free-standing frame, a brass pole with finials, and two folded curtains, each gathered by a tie-back halfway down."
+  (materialize "wood"
+    (mirror [1 0 0]
+      (beam [0.95 0.0 0] [0.95 2.3 0] [0.05 0.05])
+      (translate [0.95 0.02 0] (box [0.1 0.04 0.5] :round 0.006))))
+  (materialize "brass"
+    (cylinder 0.02 :from [-0.95 2.25 0] :to [0.95 2.25 0])
+    (mirror [1 0 0] (translate [0.97 2.25 0] (sphere 0.04))))
+  (materialize "fabric"
+    (mirror [1 0 0]
+      (translate [0.55 1.15 0.05]
+        (intersect
+          (taper 0.55 1.0 2.2 (displace 0.025 22 (box [0.6 2.2 0.05])))
+          (box [0.7 2.2 0.2])))))
+  (materialize "tie" (mirror [1 0 0] (translate [0.55 1.0 0.06] (scale [1 0.4 1] (torus 0.17 0.03))))))

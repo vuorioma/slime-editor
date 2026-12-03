@@ -1,0 +1,34 @@
+; monstera.seal
+; A monstera plant 1.1 m tall in a white pot, its big split leaves spreading 90 cm across, standing on Y = 0.
+
+(defshape monstera-leaf [around lean height]
+  "One leaf on its stalk: rising from the pot `height` up, `around` degrees about Y, leaning `lean` degrees out, its
+   heart-shaped blade cut with slits from the edge."
+  (rotate [0 1 0] around
+    (curve [0 0.2 0] (vec3 0.08 (* 0.8 height) 0) (vec3 (* 0.004 lean) height 0) 0.008 0.006)
+    (translate (vec3 (* 0.004 lean) height 0)
+      (rotate [0 0 1] (- lean)
+        (rotate [1 0 0] 90
+          (extrude 0.006
+            (subtract
+              (translate [0 -0.2] (heart 0.22))
+              (mirror [1 0]
+                (translate [0.14 -0.09] (rotate 25 (rectangle [0.14 0.014])))
+                (translate [0.16 -0.01] (rotate 10 (rectangle [0.14 0.014])))
+                (translate [0.14 0.06] (rotate -10 (rectangle [0.12 0.014])))))))))))
+
+(defshape monstera []
+  "A tapered pot of soil, and seven leaves at different heights and angles."
+  (materialize "pot"
+    (subtract
+      (translate [0 0.14 0] (taper 0.8 1.0 0.28 (cylinder 0.16 0.28 :round 0.02)))
+      (translate [0 0.3 0] (cylinder 0.14 0.1))))
+  (materialize "soil" (translate [0 0.26 0] (cylinder 0.145 0.01)))
+  (materialize "leaf"
+    (monstera-leaf 0 60 0.85)
+    (monstera-leaf 50 35 1.05)
+    (monstera-leaf 110 55 0.75)
+    (monstera-leaf 170 40 0.95)
+    (monstera-leaf 220 60 0.7)
+    (monstera-leaf 280 30 1.0)
+    (monstera-leaf 330 50 0.8)))

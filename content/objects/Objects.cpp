@@ -306,6 +306,7 @@ const std::vector<LibraryEntry>& Library() {
         {"frog", Frog, 0, 0.4f, 0.04f},
         {"turtle", Turtle, 0, 0.95f, 0.08f},
         {"owl", Owl, 0, 0.95f, 0.17f},
+        {"face", Face, 0, 0.9f, 0.22f},
         {"bookshelf", [](Scene& scene) { return Bookshelf(scene, 1); }, 0, 4, 1},
         {"fluted_column", [](Scene& scene) { return FlutedColumn(scene, 0.3f, 3); }, 0, 5, 1.5f},
         {"wall_with_doorway", [](Scene& scene) { return WallWithDoorway(scene, 6, 3.25f, 0.3f, 1.2f, 2.2f); }, 0, 7, 1.6f},

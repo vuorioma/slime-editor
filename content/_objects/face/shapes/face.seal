@@ -1,0 +1,124 @@
+; face.seal
+; A human head and neck bust about 0.37 m tall, standing on Y = 0 and facing +Z, with or without hair.
+
+(defconst with-hair true)
+
+(defprofile ear-rim-profile []
+  (stroke :thickness 0.009 :taper 0.65
+    (bezier :points [[0.0 0.026] [0.018 0.028] [0.022 0.0] [0.016 -0.028] [0.0 -0.026]])))
+
+(defshape ear []
+  "A sculpted ear in the YZ plane, outer edge facing +X."
+  (union
+    (rotate :axis [0 1 0] :deg -90
+      (extrude :depth 0.012 :round 0.003
+        (ear-rim-profile)))
+    (translate :offset [-0.002 0.0 0.0]
+      (ellipsoid :radii [0.007 0.017 0.011]))))
+
+(defshape eye-assembly [(furrow 0.0)]
+  "Eyeball, iris/pupil, and upper/lower eyelid folds on the +X side."
+  (union
+    ; Eyeball
+    (materialize :material "sclera"
+      (sphere :r 0.0125))
+    ; Iris & pupil set slightly forward along +Z
+    (materialize :material "iris"
+      (translate :offset [0 0 0.0105]
+        (cylinder :axis [0 0 1] :r 0.0052 :height 0.003 :round 0.001)))
+    (materialize :material "pupil"
+      (translate :offset [0 0 0.0118]
+        (cylinder :axis [0 0 1] :r 0.0022 :height 0.002)))
+    ; Upper eyelid fold
+    (materialize :material "skin"
+      (translate :offset [0 0.0055 0.009]
+        (rotate :axis [0 0 1] :deg (* -12 furrow)
+          (ellipsoid :radii [0.0145 0.0042 0.0085]))))
+    ; Lower lid rim
+    (materialize :material "skin"
+      (translate :offset [0 -0.0065 0.0085]
+        (ellipsoid :radii [0.0135 0.0032 0.0075])))))
+
+(defshape nose []
+  "Nose bridge, tip, and alar wings projecting along +Z."
+  (smooth-union :k 0.008
+    ; Nasal bridge sloping down and forward
+    (translate :offset [0 0.242 0.088]
+      (rotate :axis [1 0 0] :deg -24
+        (box :size [0.018 0.044 0.018] :round 0.007)))
+    ; Rounded nose tip
+    (translate :offset [0 0.222 0.103]
+      (sphere :r 0.013))
+    ; Left and right nostrils / alae
+    (mirror :normal [1 0 0]
+      (translate :offset [0.014 0.217 0.092]
+        (ellipsoid :radii [0.009 0.008 0.012])))))
+
+(defshape mouth [(smile 0.12)]
+  "Upper and lower lips with subtle corner lift."
+  (let [lift (* smile 0.006)]
+    (union
+      ; Upper lip
+      (materialize :material "lip"
+        (smooth-union :k 0.004
+          (translate :offset [0 0.186 0.091]
+            (ellipsoid :radii [0.014 0.0055 0.008]))
+          (mirror :normal [1 0 0]
+            (translate :offset [0.015 (+ 0.185 lift) 0.088]
+              (rotate :axis [0 0 1] :deg (* smile 25)
+                (ellipsoid :radii [0.013 0.0048 0.0075]))))))
+      ; Lower lip
+      (materialize :material "lip"
+        (translate :offset [0 0.175 0.090]
+          (ellipsoid :radii [0.022 0.0072 0.009]))))))
+
+(defshape skull-and-neck []
+  "Neck column, jaw/chin contour, cranium, brow ridge, and cheekbones."
+  (materialize :material "skin"
+    (smooth-union :k 0.018
+      ; Neck rising from floor Y = 0 up into the base of the skull
+      (cylinder :r 0.056 :height 0.15 :round 0.012 :align [0 -1 0])
+      ; Main cranium centered around Y = 0.255
+      (translate :offset [0 0.255 0.005]
+        (ellipsoid :radii [0.078 0.096 0.092]))
+      ; Jaw and chin tapering forward and down
+      (translate :offset [0 0.195 0.032]
+        (rotate :axis [1 0 0] :deg 16
+          (ellipsoid :radii [0.062 0.052 0.068])))
+      ; Chin prominence
+      (translate :offset [0 0.162 0.078]
+        (sphere :r 0.022))
+      ; Brow ridge above the eyes
+      (translate :offset [0 0.258 0.082]
+        (ellipsoid :radii [0.056 0.011 0.018]))
+      ; Cheekbones on both sides
+      (mirror :normal [1 0 0]
+        (translate :offset [0.048 0.222 0.066]
+          (ellipsoid :radii [0.022 0.016 0.028]))))))
+
+(defshape hair-cap []
+  "Swept/layered hair volume over the crown and back of the head."
+  (materialize :material "hair"
+    (smooth-union :k 0.015
+      (translate :offset [0 0.265 -0.004]
+        (ellipsoid :radii [0.083 0.101 0.097]))
+      (translate :offset [0 0.235 -0.055]
+        (ellipsoid :radii [0.074 0.086 0.062])))))
+
+(defshape face [(brow-furrow 0.0) (smile 0.12)]
+  "A human face and head bust standing at the origin, facing +Z."
+  (union
+    (skull-and-neck)
+    ; Left and right eyes (mirrored across X = 0)
+    (mirror :normal [1 0 0]
+      (translate :offset [0.033 0.238 0.078]
+        (eye-assembly :furrow brow-furrow)))
+    (nose)
+    (mouth :smile smile)
+    ; Left and right ears
+    (mirror :normal [1 0 0]
+      (translate :offset [0.079 0.234 0.002]
+        (ear)))
+    (if with-hair
+      (hair-cap)
+      (translate :offset [0 0 0] (sphere :r 0.0001)))))

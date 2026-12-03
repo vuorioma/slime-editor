@@ -968,6 +968,10 @@ Object Turtle(Scene& scene);
 // A stylized brown owl 30 cm tall perched on a short branch lying on the floor, facing +Z.
 Object Owl(Scene& scene);
 
+// A human head and neck bust about 37 cm tall, standing on the floor and facing +Z, with hair unless the with-hair
+// defconst is false; its Params brow-furrow and smile shape the brows and the mouth's corners.
+Object Face(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

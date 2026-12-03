@@ -287,7 +287,7 @@ TEST_CASE(":axis turns a node's own axis, by the shortest turn") {
     CHECK(Body("(defshape test [] (cylinder :axis [0 -1 0]))") == "(rotate [0 0 -1] 180 (cylinder 0.5 1 :round 0 :chamfer 0))");
     CHECK(Body("(defshape test [] (extrude :axis [0 1 0] (circle)))") == "(rotate [-1 0 0] 90 (extrude 1 :round 0 :chamfer 0 (circle 0.5)))");
     CHECK(Body("(defshape test [] (repeat-polar :axis [0 0 1] :count 4 (sphere)))") ==
-          "(rotate [1 0 0] 90 (repeat-polar 4 (rotate [1 0 0] -90 (sphere 0.5))))");
+          "(rotate [1 0 0] 90 (repeat-polar 4 :mirror false (rotate [1 0 0] -90 (sphere 0.5))))");
     CHECK(Body("(defshape test [] (extrude (lens :axis [1 0])))") == "(extrude 1 :round 0 :chamfer 0 (rotate -90 (lens 0.4 1)))");
     CHECK(ErrorOf("(defshape test [] (cylinder :axis [1 0 0] :from [0 0 0] :to [1 0 0]))").kind == ErrorKind::Argument);
     CHECK(ErrorOf("(defshape test [(a [1 0 0])] (cylinder :axis a))").kind == ErrorKind::Constant);
@@ -409,10 +409,10 @@ Caught ConstError(const std::string& text, Constants constants, Files files = {}
 
 TEST_CASE("a defconst is its default, or the value an object sets") {
     const char* text = "(defconst count 2) (defconst size 0.5) (defshape test [] (repeat-polar :count count (sphere :r size)))";
-    CHECK(OutputWith(text, {}) == "(shape \"test\" (params) (repeat-polar 2 (sphere 0.5)))");
+    CHECK(OutputWith(text, {}) == "(shape \"test\" (params) (repeat-polar 2 :mirror false (sphere 0.5)))");
     // Only the values that differ from the default are listed.
     CHECK(OutputWith(text, {{"count", Constant("5")}, {"size", Constant("0.5")}}) ==
-          "(shape \"test\" (params) (repeat-polar 5 (sphere 0.5)) (constants (count 5)))");
+          "(shape \"test\" (params) (repeat-polar 5 :mirror false (sphere 0.5)) (constants (count 5)))");
     // A defconst decides structure: a for's range, an if.
     CHECK(OutputWith("(defconst n 1) (defshape test [] (for [i (range n)] (sphere :r 1)))", {{"n", Constant("2")}}) ==
           "(shape \"test\" (params) (union (sphere 1) (sphere 1)) (constants (n 2)))");

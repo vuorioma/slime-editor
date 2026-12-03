@@ -538,7 +538,11 @@ std::vector<NodeSpec> MakeNodes() {
         n.options = {Arg("seed", ArgType::Int, Limit::NonNegative, "0", "another seed, another arrangement")};
     }
     add(SingleOperation("repeat-polar", {Constant("count", ArgType::Int, Limit::Positive, "6", "how many copies")}, Children::Shapes,
-                 "(repeat-polar count ...)", "Copies turned evenly about Y. Model the first copy on +X."));
+                 "(repeat-polar count ...)",
+                 "Copies turned evenly about Y. Model the first copy on +X. With `:mirror true` each copy is the mirror "
+                 "image of itself across its middle: model the half toward +Z, within half a copy's turn of +X: a "
+                 "rosette, a wheel's spokes, a turret's crenellations."))
+        .options = {Constant("mirror", ArgType::Bool, Limit::Any, "false", "whether each copy is mirrored across its middle")};
     add(SingleOperation("elongate", {Arg("length", ArgType::Vec3, Limit::NonNegative, "[0 0 0]", "how far along each axis")}, Children::Shapes,
                  "(elongate length ...)", "Pulled apart along each axis, the cross section at the origin filling the gap."));
     add(SingleOperation("taper",

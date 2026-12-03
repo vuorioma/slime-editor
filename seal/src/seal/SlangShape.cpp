@@ -768,7 +768,10 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
             }
     }
     if (h == "repeat") return moved(std::format("repeatCentered({}, {}, {})", p, arg(0), arg(1)));
-    if (h == "repeat-polar") return framed("Frame", std::format("repeatedPolar({}, {})", p, arg(0)));
+    if (h == "repeat-polar") {
+        bool mirror = a.keywords.at("mirror")->number != 0.0;
+        return framed("Frame", std::format("{}({}, {})", mirror ? "repeatedPolarMirrored" : "repeatedPolar", p, arg(0)));
+    }
     if (h == "scatter")
         return framed("Frame", std::format("scattered({}, {}, {}, {}, {}, float({}))", p, arg(0), arg(1), arg(2), arg(3), option("seed")));
     if (h == "elongate") return moved(std::format("elongated({}, {})", p, g.Half(*a.args[0])));

@@ -725,8 +725,11 @@ Shapes
     then shapes
 
 `(repeat-polar :count ...)`
-    Moves space. Copies turned evenly about Y. Model the first copy on +X.
+    Moves space. Copies turned evenly about Y. Model the first copy on +X. With `:mirror true` each
+      copy is the mirror image of itself across its middle: model the half toward +Z, within half a
+      copy's turn of +X: a rosette, a wheel's spokes, a turret's crenellations.
     `:count` int, > 0, constant, default 6: how many copies
+    `:mirror` bool, constant, default false: whether each copy is mirrored across its middle
     `:axis` vec3 direction, constant, default [0 1 0]: the axis it works about, Y unless given; its
       shapes are turned onto Y by the shortest turn, and back
     then shapes

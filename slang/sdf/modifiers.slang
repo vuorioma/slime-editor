@@ -108,6 +108,19 @@ public Frame repeatedPolar(float3 p, no_diff float count) {
     return Frame(float3(cos(a) * r, p.y, sin(a) * r), no_diff(rotationY(-polarTurn(p, sector))), 1.0);
 }
 
+// repeatedPolar's copies, each the mirror image of itself across its middle: model the half of the part on +X that
+// lies toward +Z, within half a sector of +X.
+[Differentiable]
+public Frame repeatedPolarMirrored(float3 p, no_diff float count) {
+    float sector = 6.28318531 / count;
+    float a = atan2(p.z, p.x) + sector * 0.5;
+    a = a - sector * floor(a / sector) - sector * 0.5;
+    float side = signOf(a);
+    float r = length(p.xz);
+    float b = abs(a);
+    return Frame(float3(cos(b) * r, p.y, sin(b) * r), no_diff(mul(rotationY(-polarTurn(p, sector)), diagonal(float3(1.0, 1.0, side)))), 1.0);
+}
+
 // A part twisted about Y by degreesPerMeter. factor scales the distance down so it stays an underestimate:
 // twistFactor of the part's largest distance from the Y axis.
 [Differentiable]

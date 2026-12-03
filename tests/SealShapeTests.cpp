@@ -192,3 +192,19 @@ TEST_CASE("a smooth union's :paint 0 keeps a sharp line between its materials") 
     CHECK(sharp.slot == 1);
     CHECK(sharp.distance == doctest::Approx(blended.distance).epsilon(1e-5));
 }
+
+TEST_CASE("repeat-polar's :mirror makes each copy the mirror image of itself across its middle") {
+    // A ball off +X toward +Z, four times about Y: mirrored, each copy has a twin across its middle.
+    std::filesystem::path folder = Folder("rosette");
+    std::ofstream(folder / "rosette.seal") << R"((defshape rosette []
+        (repeat-polar :count 4 (translate :offset [1 0 0.2] (sphere :r 0.1)))
+        (translate :offset [5 0 0] (repeat-polar :count 4 :mirror true (translate :offset [1 0 0.2] (sphere :r 0.1))))))";
+    GpuShapes gpu({Object("Rosette", Shape::Load((folder / "rosette.seal").string()), std::vector<uint32_t>{0})});
+    CHECK(gpu.Eval(0, {1, 0, 0.2f}).distance == doctest::Approx(-0.1f).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {1, 0, -0.2f}).distance > 0.2f);
+    for (float3 p : {float3{1, 0, 0.2f}, float3{1, 0, -0.2f}, float3{0.2f, 0, 1}, float3{-0.2f, 0, 1}, float3{-1, 0, 0.2f}}) {
+        CAPTURE(p.x);
+        CAPTURE(p.z);
+        CHECK(gpu.Eval(0, p + float3{5, 0, 0}).distance == doctest::Approx(-0.1f).epsilon(1e-4));
+    }
+}

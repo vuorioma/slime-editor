@@ -12,5 +12,5 @@
   (materialize :material "chrome"
     (translate :offset [0 0.75 0.03] (cylinder :r 0.018 :height 0.006))
     (translate :offset [0 0.88 -0.17] (cylinder :r 0.02 :height 0.04 :round 0.006))
-    (curve :from [0 0.9 -0.17] :control [0 0.98 -0.17] :to [0 0.95 -0.08] :r 0.012 :end 0.01)
+    (wire :r 0.012 :taper 0.8333 :curve (bezier :points [[0 0.9 -0.17] [0 0.98 -0.17] [0 0.95 -0.08]]))
     (beam :from [0 0.91 -0.2] :to [0 0.93 -0.12] :section [0.02 0.01] :round 0.004)))

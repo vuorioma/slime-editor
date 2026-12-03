@@ -17,9 +17,9 @@
       (cylinder :r 0.015 :from [1.12 0 0] :to [1.12 1.24 0])
       (cylinder :r 0.012 :from [-1.12 1.21 0] :to [1.12 1.21 0]))
     (materialize :material "rope"
-      (wire :r 0.004 :points [[1.12 1.22 0] [1.7 0.02 0]])
-      (wire :r 0.004 :points [[-1.12 1.22 0] [-1.7 0.02 0]])
-      (mirror :normal [0 0 1] (repeat :spacing [1.4 0 0] :counts [2 1 1] (wire :r 0.003 :points [[0 0.4 0.55] [0 0.02 1.0]]))))
+      (wire :r 0.004 :curve (polyline :points [[1.12 1.22 0] [1.7 0.02 0]]))
+      (wire :r 0.004 :curve (polyline :points [[-1.12 1.22 0] [-1.7 0.02 0]]))
+      (mirror :normal [0 0 1] (repeat :spacing [1.4 0 0] :counts [2 1 1] (wire :r 0.003 :curve (polyline :points [[0 0.4 0.55] [0 0.02 1.0]])))))
     (materialize :material "pole"
       (translate :offset [1.7 0.05 0] (cone :bottom 0.01 :top 0.02 :height 0.1))
       (translate :offset [-1.7 0.05 0] (cone :bottom 0.01 :top 0.02 :height 0.1))

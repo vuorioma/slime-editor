@@ -7,6 +7,6 @@
   (materialize :material "wood" (cylinder :r 0.014 :from [-0.8 0.016 0] :to [0.74 0.04 0] :round 0.004))
   (materialize :material "steel"
     (translate :offset [0.76 0.05 0] (box :size [0.02 0.02 0.4] :round 0.004))
-    (translate :offset [0.76 0.05 0] (repeat :spacing [0 0 0.034] :counts [1 1 12] (curve :from [0 0 0] :control [0.03 -0.02 0] :to [0.05 -0.045 0] :r 0.003 :end 0.002)))
-    (curve :from [0.68 0.038 0] :control [0.72 0.06 0.15] :to [0.76 0.05 0.18] :r 0.004 :end 0.004)
-    (curve :from [0.68 0.038 0] :control [0.72 0.06 -0.15] :to [0.76 0.05 -0.18] :r 0.004 :end 0.004)))
+    (translate :offset [0.76 0.05 0] (repeat :spacing [0 0 0.034] :counts [1 1 12] (wire :r 0.003 :taper 0.6667 :curve (bezier :points [[0 0 0] [0.03 -0.02 0] [0.05 -0.045 0]]))))
+    (wire :r 0.004 :curve (bezier :points [[0.68 0.038 0] [0.72 0.06 0.15] [0.76 0.05 0.18]]))
+    (wire :r 0.004 :curve (bezier :points [[0.68 0.038 0] [0.72 0.06 -0.15] [0.76 0.05 -0.18]]))))

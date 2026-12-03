@@ -31,9 +31,13 @@ public struct SealHairDryer : IShape {
         Aabb b21 = b20.join(b14);
         Aabb b22 = b21.join(b19);
         Aabb b23 = b22.moved(float3(0.0, 0.045, 0.0));
-        Aabb b24 = Aabb(min(min(float3(-0.02, 0.025, 0.195), float3(-0.05, 0.004, 0.3)), float3(-0.2, 0.004, 0.32)), max(max(float3(-0.02, 0.025, 0.195), float3(-0.05, 0.004, 0.3)), float3(-0.2, 0.004, 0.32))).grown(float3(max(0.003, 0.003)));
-        Aabb b25 = b23.join(b24);
-        return b25;
+        float3 c24 = float3(-0.02, 0.025, 0.195);
+        float3 c25 = float3(-0.05, 0.004, 0.3);
+        float3 c26 = float3(-0.2, 0.004, 0.32);
+        Aabb b27 = Aabb.around(c24, c26, 0.0).join(Aabb.around(c25, c25, 0.0));
+        Aabb b28 = b27.grown(float3((0.003 * max(1.0, 1.0))));
+        Aabb b29 = b23.join(b28);
+        return b29;
     }
 
     [Differentiable]
@@ -65,9 +69,15 @@ public struct SealHairDryer : IShape {
         R v24 = R.opUnion(v8, v12);
         R v25 = R.opUnion(v24, v18);
         R v26 = R.opUnion(v25, v23);
-        R v27 = sdfCurve<R>(p, float3(-0.02, 0.025, 0.195), float3(-0.05, 0.004, 0.3), float3(-0.2, 0.004, 0.32), 0.003, 0.003, 5u);
-        R v28 = R.opUnion(v26, v27);
-        return v28;
+        float3 q27 = p;
+        float3 c28 = float3(-0.02, 0.025, 0.195);
+        float3 c29 = float3(-0.05, 0.004, 0.3);
+        float3 c30 = float3(-0.2, 0.004, 0.32);
+        CurveHit h31 = CurveHit.start();
+        h31 = no_diff(curveQuadratic(h31, q27, c28, c29, c30));
+        R v32 = sdfWire<R>(q27, h31, 0.003, 0.003 * 1.0, 5u);
+        R v33 = R.opUnion(v26, v32);
+        return v33;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

@@ -16,12 +16,16 @@ public struct SealBellPepper : IShape {
         Aabb b6 = b3.join(b5);
         Aabb b7 = b6.grown(float3(0.02 * 0.25));
         Aabb b8 = b7.moved(float3(0.0, 0.045, 0.0));
-        Aabb b9 = Aabb(min(min(float3(0.0, 0.09, 0.0), float3(0.0, 0.11, 0.0)), float3(0.01, 0.115, 0.0)), max(max(float3(0.0, 0.09, 0.0), float3(0.0, 0.11, 0.0)), float3(0.01, 0.115, 0.0))).grown(float3(max(0.006, 0.005)));
-        Aabb b10 = Aabb.centered(float3(0.0), float3(0.012, 0.004, 0.012));
-        Aabb b11 = b10.moved(float3(0.0, 0.09, 0.0));
-        Aabb b12 = b9.join(b11);
-        Aabb b13 = b8.join(b12);
-        return b13;
+        float3 c9 = float3(0.0, 0.09, 0.0);
+        float3 c10 = float3(0.0, 0.11, 0.0);
+        float3 c11 = float3(0.01, 0.115, 0.0);
+        Aabb b12 = Aabb.around(c9, c11, 0.0).join(Aabb.around(c10, c10, 0.0));
+        Aabb b13 = b12.grown(float3((0.006 * max(1.0, 0.8333))));
+        Aabb b14 = Aabb.centered(float3(0.0), float3(0.012, 0.004, 0.012));
+        Aabb b15 = b14.moved(float3(0.0, 0.09, 0.0));
+        Aabb b16 = b13.join(b15);
+        Aabb b17 = b8.join(b16);
+        return b17;
     }
 
     [Differentiable]
@@ -39,12 +43,18 @@ public struct SealBellPepper : IShape {
         float3 p10 = p0 - float3(0.0, 0.06, 0.0);
         R v11 = sdfSphere<R>(p10, 0.012, 1u);
         R v12 = R.opSmoothSubtract(v9, v11, 0.01);
-        R v13 = sdfCurve<R>(p, float3(0.0, 0.09, 0.0), float3(0.0, 0.11, 0.0), float3(0.01, 0.115, 0.0), 0.006, 0.005, 2u);
-        float3 p14 = p - float3(0.0, 0.09, 0.0);
-        R v15 = sdfCylinder<R>(p14, 0.012, 0.004, 0.003, 2u);
-        R v16 = R.opUnion(v13, v15);
-        R v17 = R.opUnion(v12, v16);
-        return v17;
+        float3 q13 = p;
+        float3 c14 = float3(0.0, 0.09, 0.0);
+        float3 c15 = float3(0.0, 0.11, 0.0);
+        float3 c16 = float3(0.01, 0.115, 0.0);
+        CurveHit h17 = CurveHit.start();
+        h17 = no_diff(curveQuadratic(h17, q13, c14, c15, c16));
+        R v18 = sdfWire<R>(q13, h17, 0.006, 0.006 * 0.8333, 2u);
+        float3 p19 = p - float3(0.0, 0.09, 0.0);
+        R v20 = sdfCylinder<R>(p19, 0.012, 0.004, 0.003, 2u);
+        R v21 = R.opUnion(v18, v20);
+        R v22 = R.opUnion(v12, v21);
+        return v22;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

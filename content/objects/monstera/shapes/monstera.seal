@@ -5,7 +5,7 @@
   "One leaf on its stalk: rising from the pot `height` up, `around` degrees about Y, leaning `lean` degrees out, its
    heart-shaped blade cut with slits from the edge."
   (rotate :axis [0 1 0] :deg around
-    (curve :from [0 0.2 0] :control (vec3 0.08 (* 0.8 height) 0) :to (vec3 (* 0.004 lean) height 0) :r 0.008 :end 0.006)
+    (wire :r 0.008 :taper 0.75 :curve (bezier :points [[0 0.2 0] (vec3 0.08 (* 0.8 height) 0) (vec3 (* 0.004 lean) height 0)]))
     (translate :offset (vec3 (* 0.004 lean) height 0)
       (rotate :axis [0 0 1] :deg (- lean)
         (rotate :axis [1 0 0] :deg 90

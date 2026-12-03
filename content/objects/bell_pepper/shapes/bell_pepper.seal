@@ -11,5 +11,5 @@
           (translate :offset [0 0.015 0] (sphere :r 0.035)))
         (translate :offset [0 0.06 0] (sphere :r 0.012)))))
   (materialize :material "stem"
-    (curve :from [0 0.09 0] :control [0 0.11 0] :to [0.01 0.115 0] :r 0.006 :end 0.005)
+    (wire :r 0.006 :taper 0.8333 :curve (bezier :points [[0 0.09 0] [0 0.11 0] [0.01 0.115 0]]))
     (translate :offset [0 0.09 0] (cylinder :r 0.012 :height 0.008 :round 0.003))))

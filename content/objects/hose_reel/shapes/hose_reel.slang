@@ -35,12 +35,16 @@ public struct SealHoseReel : IShape {
         Aabb b25 = Aabb.around(float3(0.19, 0.3, 0.0), float3(0.19, 0.0, 0.18), length(float2(0.015, 0.01)));
         Aabb b26 = b25.mirrored(false, false, true);
         Aabb b27 = b26.mirrored(true, false, false);
-        Aabb b28 = Aabb(min(min(float3(0.02, 0.17, 0.13), float3(0.1, 0.0, 0.4)), float3(0.4, 0.013, 0.5)), max(max(float3(0.02, 0.17, 0.13), float3(0.1, 0.0, 0.4)), float3(0.4, 0.013, 0.5))).grown(float3(max(0.013, 0.013)));
-        Aabb b29 = Aabb.around(float3(0.4, 0.016, 0.5), float3(0.5, 0.016, 0.52), 0.016);
-        Aabb b30 = b24.join(b27);
-        Aabb b31 = b30.join(b28);
-        Aabb b32 = b31.join(b29);
-        return b32;
+        float3 c28 = float3(0.02, 0.17, 0.13);
+        float3 c29 = float3(0.1, 0.0, 0.4);
+        float3 c30 = float3(0.4, 0.013, 0.5);
+        Aabb b31 = Aabb.around(c28, c30, 0.0).join(Aabb.around(c29, c29, 0.0));
+        Aabb b32 = b31.grown(float3((0.013 * max(1.0, 1.0))));
+        Aabb b33 = Aabb.around(float3(0.4, 0.016, 0.5), float3(0.5, 0.016, 0.52), 0.016);
+        Aabb b34 = b24.join(b27);
+        Aabb b35 = b34.join(b32);
+        Aabb b36 = b35.join(b33);
+        return b36;
     }
 
     [Differentiable]
@@ -81,12 +85,18 @@ public struct SealHoseReel : IShape {
         R v33 = sdfBeam<R>(f32.p, float3(0.19, 0.3, 0.0), float3(0.19, 0.0, 0.18), float2(0.015, 0.01), 0.005, 1u);
         R v34 = f32.apply(v33);
         R v35 = f31.apply(v34);
-        R v36 = sdfCurve<R>(p, float3(0.02, 0.17, 0.13), float3(0.1, 0.0, 0.4), float3(0.4, 0.013, 0.5), 0.013, 0.013, 2u);
-        R v37 = sdfCylinder<R>(p, float3(0.4, 0.016, 0.5), float3(0.5, 0.016, 0.52), 0.016, 0.004, 4u);
-        R v38 = R.opUnion(v30, v35);
-        R v39 = R.opUnion(v38, v36);
-        R v40 = R.opUnion(v39, v37);
-        return v40;
+        float3 q36 = p;
+        float3 c37 = float3(0.02, 0.17, 0.13);
+        float3 c38 = float3(0.1, 0.0, 0.4);
+        float3 c39 = float3(0.4, 0.013, 0.5);
+        CurveHit h40 = CurveHit.start();
+        h40 = no_diff(curveQuadratic(h40, q36, c37, c38, c39));
+        R v41 = sdfWire<R>(q36, h40, 0.013, 0.013 * 1.0, 2u);
+        R v42 = sdfCylinder<R>(p, float3(0.4, 0.016, 0.5), float3(0.5, 0.016, 0.52), 0.016, 0.004, 4u);
+        R v43 = R.opUnion(v30, v35);
+        R v44 = R.opUnion(v43, v41);
+        R v45 = R.opUnion(v44, v42);
+        return v45;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

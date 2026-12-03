@@ -6,7 +6,7 @@
   "One long leaf from the middle of the soil, `around` degrees about Y from +X, arching `reach` out and `rise` up
    before drooping, tapering to a point."
   (rotate :axis [0 1 0] :deg around
-    (curve :from [0.01 0.2 0] :control (vec3 (* 0.5 reach) (+ 0.2 (* 1.6 rise)) 0) :to (vec3 reach (+ 0.2 (* 0.4 rise)) 0) :r 0.008 :end 0.001)))
+    (wire :r 0.008 :taper 0.125 :curve (bezier :points [[0.01 0.2 0] (vec3 (* 0.5 reach) (+ 0.2 (* 1.6 rise)) 0) (vec3 reach (+ 0.2 (* 0.4 rise)) 0)]))))
 
 (defshape potted-plant []
   "A pot with a rolled rim, dark soil, and two rings of arching leaves: long ones outside, shorter upright ones within."

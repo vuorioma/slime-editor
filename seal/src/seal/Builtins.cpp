@@ -28,6 +28,7 @@ const char* ArgTypeName(ArgType type) {
         case ArgType::Bone: return "bone";
         case ArgType::Bool: return "bool";
         case ArgType::Point: return "vec2 or vec3";
+        case ArgType::Curve: return "curve";
     }
     return "";
 }
@@ -244,27 +245,6 @@ std::vector<NodeSpec> MakeNodes() {
                   "A box from `from` to `to`, `section` its cross section: a leg, a rafter, a brace, a plank at an angle; "
                   "`:round` rounds its edges. Upright, `section` is along X and Z."))
         .options = {kRound};
-    {
-        NodeSpec& n = add(Primitive("wire",
-                                    {Arg("r", ArgType::Float, Limit::Positive, "0.02", "the wire's radius"),
-                                     Arg("points", ArgType::Vec3, Limit::Any, "[[0 0 0] [0 1 0]]",
-                                         "the points it runs through, in order")},
-                                    "(wire r points...)",
-                                    "A round wire through the points in order, straight between them and rounded at every "
-                                    "bend: a cable, a bent pipe, a coat hanger, a paper clip."));
-        n.variadic = true;
-        n.minVariadic = 2;
-    }
-    add(Primitive("curve",
-                  {Arg("from", ArgType::Vec3, Limit::Any, "[0 0 0]", "where it starts"),
-                   Arg("control", ArgType::Vec3, Limit::Any, "[0.5 0.5 0]", "the point it bends toward"),
-                   Arg("to", ArgType::Vec3, Limit::Any, "[1 0 0]", "where it ends"),
-                   Arg("r", ArgType::Float, Limit::NonNegative, "0.05", "the radius at `from`"),
-                   Arg("end", ArgType::Float, Limit::NonNegative, "0.05", "the radius at `to`")},
-                  "(curve from control to r end)",
-                  "A tube along a smooth curve from `from` to `to`, bending toward `control` (a quadratic Bezier curve), its "
-                  "radius going from `r` to `end`: a handle, a stem, a horn, a cable, a tail. Close to exact while the "
-                  "radius changes gently."));
     add(Primitive("half-space", {Arg("normal", ArgType::Direction3, Limit::Any, "[0 1 0]", "the plane's normal")}, "(half-space normal)",
                   "Everything on the side of a plane through the origin that `normal` points away from; `:offset` moves the "
                   "plane along `normal`. Infinite: use it to cut or paint."))
@@ -408,6 +388,19 @@ std::vector<NodeSpec> MakeNodes() {
         n.children = Children::Curves;
         n.curveKind = Type::Curve2;
         n.minChildren = n.maxChildren = 1;
+    }
+    {
+        NodeSpec& n = add(Primitive("wire",
+                                    {Arg("r", ArgType::Float, Limit::NonNegative, "0.02", "the radius at the curve's start"),
+                                     Arg("taper", ArgType::Float, Limit::NonNegative, "1",
+                                         "the radius at the end, as a fraction of the start's, changing evenly along it"),
+                                     Arg("curve", ArgType::Curve, Limit::Any, "(polyline :points [[0 -0.5 0] [0 0.5 0]])",
+                                         "the curve it runs along; a 2D one lies in the XY plane")},
+                                    "(wire r taper curve)",
+                                    "A round tube along a curve, its ends round: a cable, a hose, a bent pipe, a handle, a "
+                                    "stem, a tail. Its joints are round where a polyline bends. Exact for an even radius, close "
+                                    "while it tapers gently."));
+        n.category = Category::Solid;
     }
     {
         NodeSpec& n = add(Primitive("extrude", {Arg("depth", ArgType::Float, Limit::Positive, "1", "the thickness along Z")},

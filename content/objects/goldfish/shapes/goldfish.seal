@@ -7,8 +7,8 @@
    hanging 12 cm up."
   (materialize :material "gravel" (noise :amplitude 0.003 :frequency 50 :octaves 1 (scale :factor [1 0.25 1] (intersect (sphere :r 0.09) (half-space :normal [0 -1 0])))))
   (materialize :material "weed"
-    (curve :from [-0.04 0.02 0] :control [-0.08 0.1 0.02] :to [-0.03 0.16 0.0] :r 0.006 :end 0.002)
-    (curve :from [-0.03 0.02 0.01] :control [0.0 0.08 0.04] :to [-0.06 0.13 0.05] :r 0.005 :end 0.002))
+    (wire :r 0.006 :taper 0.3333 :curve (bezier :points [[-0.04 0.02 0] [-0.08 0.1 0.02] [-0.03 0.16 0.0]]))
+    (wire :r 0.005 :taper 0.4 :curve (bezier :points [[-0.03 0.02 0.01] [0.0 0.08 0.04] [-0.06 0.13 0.05]])))
   (translate :offset [0.03 0.12 0]
     (materialize :material "fish"
       (scale :factor [1.4 1 0.6] (sphere :r 0.025))

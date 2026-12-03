@@ -38,17 +38,21 @@ public struct SealOwl : IShape {
         Aabb b28 = Aabb.centered(float3(0.0), float3(max(0.01, 0.0), 0.0125, max(0.01, 0.0)));
         Aabb b29 = b28.turned(rotationAbout(float3(1.0, 0.0, 0.0), 160.0));
         Aabb b30 = b29.moved(float3(0.0, 0.155, 0.078));
-        Aabb b31 = Aabb(min(min(float3(0.03, 0.0, 0.02), float3(0.03, -0.01, 0.035)), float3(0.03, -0.03, 0.03)), max(max(float3(0.03, 0.0, 0.02), float3(0.03, -0.01, 0.035)), float3(0.03, -0.03, 0.03))).grown(float3(max(0.003, 0.002)));
-        Aabb b32 = b31.grown(float3(0.012, 0.0, 0.0) * (float3(3.0, 1.0, 1.0) - 1.0) * 0.5);
-        Aabb b33 = b32.mirrored(true, false, false);
-        Aabb b34 = b17.join(b21);
-        Aabb b35 = b34.join(b24);
-        Aabb b36 = b35.join(b27);
-        Aabb b37 = b36.join(b30);
-        Aabb b38 = b37.join(b33);
-        Aabb b39 = b38.moved(float3(0.0, 0.05, 0.0));
-        Aabb b40 = b1.join(b39);
-        return b40;
+        float3 c31 = float3(0.03, 0.0, 0.02);
+        float3 c32 = float3(0.03, -0.01, 0.035);
+        float3 c33 = float3(0.03, -0.03, 0.03);
+        Aabb b34 = Aabb.around(c31, c33, 0.0).join(Aabb.around(c32, c32, 0.0));
+        Aabb b35 = b34.grown(float3((0.003 * max(1.0, 0.6667))));
+        Aabb b36 = b35.grown(float3(0.012, 0.0, 0.0) * (float3(3.0, 1.0, 1.0) - 1.0) * 0.5);
+        Aabb b37 = b36.mirrored(true, false, false);
+        Aabb b38 = b17.join(b21);
+        Aabb b39 = b38.join(b24);
+        Aabb b40 = b39.join(b27);
+        Aabb b41 = b40.join(b30);
+        Aabb b42 = b41.join(b37);
+        Aabb b43 = b42.moved(float3(0.0, 0.05, 0.0));
+        Aabb b44 = b1.join(b43);
+        return b44;
     }
 
     [Differentiable]
@@ -96,15 +100,21 @@ public struct SealOwl : IShape {
         R v40 = f38.apply(v39);
         Frame f41 = mirrorAcross(p2, float3(1.0, 0.0, 0.0));
         float3 p42 = repeatCentered(f41.p, float3(0.012, 0.0, 0.0), float3(3.0, 1.0, 1.0));
-        R v43 = sdfCurve<R>(p42, float3(0.03, 0.0, 0.02), float3(0.03, -0.01, 0.035), float3(0.03, -0.03, 0.03), 0.003, 0.002, 6u);
-        R v44 = f41.apply(v43);
-        R v45 = R.opUnion(v22, v28);
-        R v46 = R.opUnion(v45, v32);
-        R v47 = R.opUnion(v46, v36);
-        R v48 = R.opUnion(v47, v40);
-        R v49 = R.opUnion(v48, v44);
-        R v50 = R.opUnion(v1, v49);
-        return v50;
+        float3 q43 = p42;
+        float3 c44 = float3(0.03, 0.0, 0.02);
+        float3 c45 = float3(0.03, -0.01, 0.035);
+        float3 c46 = float3(0.03, -0.03, 0.03);
+        CurveHit h47 = CurveHit.start();
+        h47 = no_diff(curveQuadratic(h47, q43, c44, c45, c46));
+        R v48 = sdfWire<R>(q43, h47, 0.003, 0.003 * 0.6667, 6u);
+        R v49 = f41.apply(v48);
+        R v50 = R.opUnion(v22, v28);
+        R v51 = R.opUnion(v50, v32);
+        R v52 = R.opUnion(v51, v36);
+        R v53 = R.opUnion(v52, v40);
+        R v54 = R.opUnion(v53, v49);
+        R v55 = R.opUnion(v1, v54);
+        return v55;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

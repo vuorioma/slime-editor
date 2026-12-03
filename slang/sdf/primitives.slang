@@ -647,20 +647,6 @@ public float bezierNearest(float3 p, float3 a, float3 control, float3 b) {
     return dot(d0, d0) <= dot(d1, d1) ? t.x : t.y;
 }
 
-// A tube along the quadratic Bezier curve from a by way of control to b, its radius going from radiusA at a to
-// radiusB at b. The nearest point's place along the curve is found without differentiating it: at the nearest
-// point, the distance's gradient does not depend on how that place moves. Where the radius changes, the distance is
-// to the tube's radius at the nearest point of the curve, close to the true one while the taper is gentle. UV: u
-// along the curve, as its fraction times the chord's length, v the radius.
-[Differentiable]
-public R sdfCurve<R : ISdfValue>(float3 p, no_diff float3 a, no_diff float3 control, no_diff float3 b, no_diff float radiusA,
-                                 no_diff float radiusB, uint slot) {
-    float t = no_diff(bezierNearest(p, a, control, b));
-    float3 onCurve = lerp(lerp(a, control, t), lerp(control, b, t), t);
-    float d = length(p - onCurve) - lerp(radiusA, radiusB, t);
-    return R.leafUv(d, slot, SurfaceUv.planar(float2(t * distance(a, b), lerp(radiusA, radiusB, t))));
-}
-
 // Infinite, so not a shape of its own: dot(p, normal) = height, the half-space on the side the normal points away
 // from. normal has unit length. UV: the plane's own two axes, so a bounded piece of it maps flat.
 [Differentiable]

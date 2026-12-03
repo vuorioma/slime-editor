@@ -10,10 +10,14 @@ public struct SealLadle : IShape {
         Aabb b0 = Aabb(float3(-(0.045 + 0.001)), float3((0.045 + 0.001), min(0.0 + 0.001, (0.045 + 0.001)), (0.045 + 0.001)));
         Aabb b1 = b0.moved(float3(0.0, 0.045, 0.0));
         Aabb b2 = Aabb.around(float3(-0.044, 0.045, 0.0), float3(-0.2, 0.075, 0.0), length(float2(0.008, 0.0015)));
-        Aabb b3 = Aabb(min(min(float3(-0.2, 0.075, 0.0), float3(-0.27, 0.09, 0.0)), float3(-0.29, 0.06, 0.0)), max(max(float3(-0.2, 0.075, 0.0), float3(-0.27, 0.09, 0.0)), float3(-0.29, 0.06, 0.0))).grown(float3(max(0.008, 0.006)));
-        Aabb b4 = b1.join(b2);
-        Aabb b5 = b4.join(b3);
-        return b5;
+        float3 c3 = float3(-0.2, 0.075, 0.0);
+        float3 c4 = float3(-0.27, 0.09, 0.0);
+        float3 c5 = float3(-0.29, 0.06, 0.0);
+        Aabb b6 = Aabb.around(c3, c5, 0.0).join(Aabb.around(c4, c4, 0.0));
+        Aabb b7 = b6.grown(float3((0.008 * max(1.0, 0.75))));
+        Aabb b8 = b1.join(b2);
+        Aabb b9 = b8.join(b7);
+        return b9;
     }
 
     [Differentiable]
@@ -21,10 +25,16 @@ public struct SealLadle : IShape {
         float3 p0 = p - float3(0.0, 0.045, 0.0);
         R v1 = sdfBowl<R>(p0, 0.045, 0.0, 0.001, 1u);
         R v2 = sdfBeam<R>(p, float3(-0.044, 0.045, 0.0), float3(-0.2, 0.075, 0.0), float2(0.008, 0.0015), 0.001, 1u);
-        R v3 = sdfCurve<R>(p, float3(-0.2, 0.075, 0.0), float3(-0.27, 0.09, 0.0), float3(-0.29, 0.06, 0.0), 0.008, 0.006, 1u);
-        R v4 = R.opUnion(v1, v2);
-        R v5 = R.opUnion(v4, v3);
-        return v5;
+        float3 q3 = p;
+        float3 c4 = float3(-0.2, 0.075, 0.0);
+        float3 c5 = float3(-0.27, 0.09, 0.0);
+        float3 c6 = float3(-0.29, 0.06, 0.0);
+        CurveHit h7 = CurveHit.start();
+        h7 = no_diff(curveQuadratic(h7, q3, c4, c5, c6));
+        R v8 = sdfWire<R>(q3, h7, 0.008, 0.008 * 0.75, 1u);
+        R v9 = R.opUnion(v1, v2);
+        R v10 = R.opUnion(v9, v8);
+        return v10;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

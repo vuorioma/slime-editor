@@ -9,20 +9,24 @@ public struct SealBroccoli : IShape {
     public static Aabb bounds(Params prm) {
         Aabb b0 = Aabb.centered(float3(0.0), float3(0.018, 0.03, 0.018));
         Aabb b1 = b0.moved(float3(0.0, 0.03, 0.0));
-        Aabb b2 = Aabb(min(min(float3(0.0, 0.05, 0.0), float3(0.02, 0.07, 0.0)), float3(0.04, 0.09, 0.0)), max(max(float3(0.0, 0.05, 0.0), float3(0.02, 0.07, 0.0)), float3(0.04, 0.09, 0.0))).grown(float3(max(0.01, 0.007)));
-        Aabb b3 = b2.aroundY();
-        Aabb b4 = Aabb.around(float3(0.0, 0.05, 0.0), float3(0.0, 0.1, 0.0), 0.009);
-        Aabb b5 = b1.join(b3);
-        Aabb b6 = b5.join(b4);
-        Aabb b7 = Aabb.centered(float3(0.0), float3(0.035));
-        Aabb b8 = b7.moved(float3(0.0, 0.115, 0.0));
-        Aabb b9 = Aabb.centered(float3(0.0), float3(0.03));
-        Aabb b10 = b9.moved(float3(0.045, 0.095, 0.0));
-        Aabb b11 = b10.aroundY();
-        Aabb b12 = b8.join(b11);
-        Aabb b13 = b12.grown(float3(abs(0.004)));
-        Aabb b14 = b6.join(b13);
-        return b14;
+        float3 c2 = float3(0.0, 0.05, 0.0);
+        float3 c3 = float3(0.02, 0.07, 0.0);
+        float3 c4 = float3(0.04, 0.09, 0.0);
+        Aabb b5 = Aabb.around(c2, c4, 0.0).join(Aabb.around(c3, c3, 0.0));
+        Aabb b6 = b5.grown(float3((0.01 * max(1.0, 0.7))));
+        Aabb b7 = b6.aroundY();
+        Aabb b8 = Aabb.around(float3(0.0, 0.05, 0.0), float3(0.0, 0.1, 0.0), 0.009);
+        Aabb b9 = b1.join(b7);
+        Aabb b10 = b9.join(b8);
+        Aabb b11 = Aabb.centered(float3(0.0), float3(0.035));
+        Aabb b12 = b11.moved(float3(0.0, 0.115, 0.0));
+        Aabb b13 = Aabb.centered(float3(0.0), float3(0.03));
+        Aabb b14 = b13.moved(float3(0.045, 0.095, 0.0));
+        Aabb b15 = b14.aroundY();
+        Aabb b16 = b12.join(b15);
+        Aabb b17 = b16.grown(float3(abs(0.004)));
+        Aabb b18 = b10.join(b17);
+        return b18;
     }
 
     [Differentiable]
@@ -30,21 +34,27 @@ public struct SealBroccoli : IShape {
         float3 p0 = p - float3(0.0, 0.03, 0.0);
         R v1 = sdfCylinder<R>(p0, 0.018, 0.03, 0.005, 1u);
         Frame f2 = repeatedPolar(p, 5);
-        R v3 = sdfCurve<R>(f2.p, float3(0.0, 0.05, 0.0), float3(0.02, 0.07, 0.0), float3(0.04, 0.09, 0.0), 0.01, 0.007, 1u);
-        R v4 = f2.apply(v3);
-        R v5 = sdfCylinder<R>(p, float3(0.0, 0.05, 0.0), float3(0.0, 0.1, 0.0), 0.009, 0.0, 1u);
-        R v6 = R.opUnion(v1, v4);
-        R v7 = R.opUnion(v6, v5);
-        float3 p8 = p - float3(0.0, 0.115, 0.0);
-        R v9 = sdfSphere<R>(p8, 0.035, 2u);
-        Frame f10 = repeatedPolar(p, 5);
-        float3 p11 = f10.p - float3(0.045, 0.095, 0.0);
-        R v12 = sdfSphere<R>(p11, 0.03, 2u);
-        R v13 = f10.apply(v12);
-        R v14 = R.opUnion(v9, v13);
-        R v15 = withNoise3(v14, p, 0.004, 60.0, 2, noise3Factor(0.004, 60.0, 2));
-        R v16 = R.opUnion(v7, v15);
-        return v16;
+        float3 q3 = f2.p;
+        float3 c4 = float3(0.0, 0.05, 0.0);
+        float3 c5 = float3(0.02, 0.07, 0.0);
+        float3 c6 = float3(0.04, 0.09, 0.0);
+        CurveHit h7 = CurveHit.start();
+        h7 = no_diff(curveQuadratic(h7, q3, c4, c5, c6));
+        R v8 = sdfWire<R>(q3, h7, 0.01, 0.01 * 0.7, 1u);
+        R v9 = f2.apply(v8);
+        R v10 = sdfCylinder<R>(p, float3(0.0, 0.05, 0.0), float3(0.0, 0.1, 0.0), 0.009, 0.0, 1u);
+        R v11 = R.opUnion(v1, v9);
+        R v12 = R.opUnion(v11, v10);
+        float3 p13 = p - float3(0.0, 0.115, 0.0);
+        R v14 = sdfSphere<R>(p13, 0.035, 2u);
+        Frame f15 = repeatedPolar(p, 5);
+        float3 p16 = f15.p - float3(0.045, 0.095, 0.0);
+        R v17 = sdfSphere<R>(p16, 0.03, 2u);
+        R v18 = f15.apply(v17);
+        R v19 = R.opUnion(v14, v18);
+        R v20 = withNoise3(v19, p, 0.004, 60.0, 2, noise3Factor(0.004, 60.0, 2));
+        R v21 = R.opUnion(v12, v20);
+        return v21;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

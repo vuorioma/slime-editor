@@ -685,6 +685,7 @@ private:
             case ArgType::Bone: return value == Type::Bone;
             case ArgType::Bool: return value == Type::Bool;
             case ArgType::Point: return value == Type::Vec2 || value == Type::Vec3;
+            case ArgType::Curve: return IsCurve(value);
         }
         return false;
     }

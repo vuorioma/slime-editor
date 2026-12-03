@@ -11,10 +11,14 @@ public struct SealRopeCoil : IShape {
         Aabb b1 = b0.moved(float3(0.0, 0.06, 0.0));
         Aabb b2 = Aabb.centered(float3(0.0), float3(0.16 + 0.02, 0.06, 0.16 + 0.02));
         Aabb b3 = b2.moved(float3(0.0, 0.06, 0.0));
-        Aabb b4 = Aabb(min(min(float3(0.2, 0.1, 0.0), float3(0.3, 0.02, 0.1)), float3(0.45, 0.02, -0.05)), max(max(float3(0.2, 0.1, 0.0), float3(0.3, 0.02, 0.1)), float3(0.45, 0.02, -0.05))).grown(float3(max(0.02, 0.02)));
-        Aabb b5 = b1.join(b3);
-        Aabb b6 = b5.join(b4);
-        return b6;
+        float3 c4 = float3(0.2, 0.1, 0.0);
+        float3 c5 = float3(0.3, 0.02, 0.1);
+        float3 c6 = float3(0.45, 0.02, -0.05);
+        Aabb b7 = Aabb.around(c4, c6, 0.0).join(Aabb.around(c5, c5, 0.0));
+        Aabb b8 = b7.grown(float3((0.02 * max(1.0, 1.0))));
+        Aabb b9 = b1.join(b3);
+        Aabb b10 = b9.join(b8);
+        return b10;
     }
 
     [Differentiable]
@@ -23,10 +27,16 @@ public struct SealRopeCoil : IShape {
         R v1 = sdfHelix<R>(p0, 0.2, 0.04, 0.06, 0.02, 1u);
         float3 p2 = p - float3(0.0, 0.06, 0.0);
         R v3 = sdfHelix<R>(p2, 0.16, 0.04, 0.06, 0.02, 1u);
-        R v4 = sdfCurve<R>(p, float3(0.2, 0.1, 0.0), float3(0.3, 0.02, 0.1), float3(0.45, 0.02, -0.05), 0.02, 0.02, 1u);
-        R v5 = R.opUnion(v1, v3);
-        R v6 = R.opUnion(v5, v4);
-        return v6;
+        float3 q4 = p;
+        float3 c5 = float3(0.2, 0.1, 0.0);
+        float3 c6 = float3(0.3, 0.02, 0.1);
+        float3 c7 = float3(0.45, 0.02, -0.05);
+        CurveHit h8 = CurveHit.start();
+        h8 = no_diff(curveQuadratic(h8, q4, c5, c6, c7));
+        R v9 = sdfWire<R>(q4, h8, 0.02, 0.02 * 1.0, 1u);
+        R v10 = R.opUnion(v1, v3);
+        R v11 = R.opUnion(v10, v9);
+        return v11;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

@@ -12,16 +12,24 @@ public struct SealCherries : IShape {
         Aabb b2 = Aabb.centered(float3(0.0), float3(0.012));
         Aabb b3 = b2.moved(float3(0.022, 0.012, 0.01));
         Aabb b4 = b1.join(b3);
-        Aabb b5 = Aabb(min(min(float3(-0.02, 0.022, 0.0), float3(-0.015, 0.05, 0.0)), float3(0.0, 0.06, 0.004)), max(max(float3(-0.02, 0.022, 0.0), float3(-0.015, 0.05, 0.0)), float3(0.0, 0.06, 0.004))).grown(float3(max(0.0012, 0.001)));
-        Aabb b6 = Aabb(min(min(float3(0.022, 0.022, 0.01), float3(0.018, 0.05, 0.008)), float3(0.0, 0.06, 0.004)), max(max(float3(0.022, 0.022, 0.01), float3(0.018, 0.05, 0.008)), float3(0.0, 0.06, 0.004))).grown(float3(max(0.0012, 0.001)));
-        Aabb b7 = b5.join(b6);
-        Aabb b8 = Aabb.centered(float3(0.0), float3(float2(0.006, 0.015), 0.0));
-        Aabb b9 = Aabb(float3(b8.lo.xy, -5e-04), float3(b8.hi.xy, 5e-04));
-        Aabb b10 = b9.turned(rotationAbout(float3(0.0, 0.0, 1.0), -60.0));
-        Aabb b11 = b10.moved(float3(0.012, 0.064, 0.004));
-        Aabb b12 = b4.join(b7);
-        Aabb b13 = b12.join(b11);
-        return b13;
+        float3 c5 = float3(-0.02, 0.022, 0.0);
+        float3 c6 = float3(-0.015, 0.05, 0.0);
+        float3 c7 = float3(0.0, 0.06, 0.004);
+        Aabb b8 = Aabb.around(c5, c7, 0.0).join(Aabb.around(c6, c6, 0.0));
+        Aabb b9 = b8.grown(float3((0.0012 * max(1.0, 0.8333))));
+        float3 c10 = float3(0.022, 0.022, 0.01);
+        float3 c11 = float3(0.018, 0.05, 0.008);
+        float3 c12 = float3(0.0, 0.06, 0.004);
+        Aabb b13 = Aabb.around(c10, c12, 0.0).join(Aabb.around(c11, c11, 0.0));
+        Aabb b14 = b13.grown(float3((0.0012 * max(1.0, 0.8333))));
+        Aabb b15 = b9.join(b14);
+        Aabb b16 = Aabb.centered(float3(0.0), float3(float2(0.006, 0.015), 0.0));
+        Aabb b17 = Aabb(float3(b16.lo.xy, -5e-04), float3(b16.hi.xy, 5e-04));
+        Aabb b18 = b17.turned(rotationAbout(float3(0.0, 0.0, 1.0), -60.0));
+        Aabb b19 = b18.moved(float3(0.012, 0.064, 0.004));
+        Aabb b20 = b4.join(b15);
+        Aabb b21 = b20.join(b19);
+        return b21;
     }
 
     [Differentiable]
@@ -37,18 +45,30 @@ public struct SealCherries : IShape {
         R v8 = sdfSphere<R>(p7, 0.004, 1u);
         R v9 = R.opSmoothSubtract(v6, v8, 0.004);
         R v10 = R.opUnion(v4, v9);
-        R v11 = sdfCurve<R>(p, float3(-0.02, 0.022, 0.0), float3(-0.015, 0.05, 0.0), float3(0.0, 0.06, 0.004), 0.0012, 0.001, 2u);
-        R v12 = sdfCurve<R>(p, float3(0.022, 0.022, 0.01), float3(0.018, 0.05, 0.008), float3(0.0, 0.06, 0.004), 0.0012, 0.001, 2u);
-        R v13 = R.opUnion(v11, v12);
-        float3 p14 = p - float3(0.012, 0.064, 0.004);
-        Frame f15 = rotated(p14, float3(0.0, 0.0, 1.0), -60.0);
-        Extrusion e16 = extruded(f15.p, 5e-04);
-        R v17 = sdfLens<R>(e16.p, 0.006, 0.015, 3u);
-        R v18 = e16.apply(v17);
-        R v19 = f15.apply(v18);
-        R v20 = R.opUnion(v10, v13);
-        R v21 = R.opUnion(v20, v19);
-        return v21;
+        float3 q11 = p;
+        float3 c12 = float3(-0.02, 0.022, 0.0);
+        float3 c13 = float3(-0.015, 0.05, 0.0);
+        float3 c14 = float3(0.0, 0.06, 0.004);
+        CurveHit h15 = CurveHit.start();
+        h15 = no_diff(curveQuadratic(h15, q11, c12, c13, c14));
+        R v16 = sdfWire<R>(q11, h15, 0.0012, 0.0012 * 0.8333, 2u);
+        float3 q17 = p;
+        float3 c18 = float3(0.022, 0.022, 0.01);
+        float3 c19 = float3(0.018, 0.05, 0.008);
+        float3 c20 = float3(0.0, 0.06, 0.004);
+        CurveHit h21 = CurveHit.start();
+        h21 = no_diff(curveQuadratic(h21, q17, c18, c19, c20));
+        R v22 = sdfWire<R>(q17, h21, 0.0012, 0.0012 * 0.8333, 2u);
+        R v23 = R.opUnion(v16, v22);
+        float3 p24 = p - float3(0.012, 0.064, 0.004);
+        Frame f25 = rotated(p24, float3(0.0, 0.0, 1.0), -60.0);
+        Extrusion e26 = extruded(f25.p, 5e-04);
+        R v27 = sdfLens<R>(e26.p, 0.006, 0.015, 3u);
+        R v28 = e26.apply(v27);
+        R v29 = f25.apply(v28);
+        R v30 = R.opUnion(v10, v23);
+        R v31 = R.opUnion(v30, v29);
+        return v31;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

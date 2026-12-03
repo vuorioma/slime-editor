@@ -9,7 +9,7 @@
   (materialize :material "wood"
     (mirror :normal [1 0 0] (beam :from [0.7 0.4 0] :to [0.7 2.05 0] :section [0.12 0.12]))
     (cylinder :r 0.06 :from [-0.7 1.6 0] :to [0.72 1.6 0])
-    (wire :r 0.02 :points [[0.72 1.6 0] [0.85 1.6 0] [0.85 1.45 0] [0.95 1.45 0]]))
+    (wire :r 0.02 :curve (polyline :points [[0.72 1.6 0] [0.85 1.6 0] [0.85 1.45 0] [0.95 1.45 0]])))
   (materialize :material "roof" (translate :offset [0 2.25 0] (mirror :normal [0 0 1] (rotate :axis [1 0 0] :deg 35 (translate :offset [0 0 0.36] (box :size [1.8 0.05 0.85] :round 0.01))))))
   (materialize :material "rope"
     (cylinder :r 0.065 :from [-0.3 1.6 0] :to [0.3 1.6 0])

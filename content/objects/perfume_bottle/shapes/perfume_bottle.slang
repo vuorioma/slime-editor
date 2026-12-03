@@ -20,17 +20,21 @@ public struct SealPerfumeBottle : IShape {
         Aabb b10 = b9.moved(float3(0.02, 0.105, 0.0));
         Aabb b11 = b5.join(b7);
         Aabb b12 = b11.join(b10);
-        Aabb b13 = Aabb(min(min(float3(0.035, 0.105, 0.0), float3(0.08, 0.11, 0.0)), float3(0.09, 0.04, 0.02)), max(max(float3(0.035, 0.105, 0.0), float3(0.08, 0.11, 0.0)), float3(0.09, 0.04, 0.02))).grown(float3(max(0.0025, 0.0025)));
-        Aabb b14 = Aabb.centered(float3(0.0), float3(0.016));
-        Aabb b15 = Aabb(min(b14.lo * float3(1.0, 1.3, 1.0), b14.hi * float3(1.0, 1.3, 1.0)), max(b14.lo * float3(1.0, 1.3, 1.0), b14.hi * float3(1.0, 1.3, 1.0)));
-        Aabb b16 = b15.moved(float3(0.09, 0.025, 0.02));
-        Aabb b17 = Aabb.centered(float3(0.0), float3(max(0.008, 0.001), 0.01, max(0.008, 0.001)));
-        Aabb b18 = b17.moved(float3(0.09, 0.0, 0.02));
-        Aabb b19 = b16.join(b18);
-        Aabb b20 = b3.join(b12);
-        Aabb b21 = b20.join(b13);
-        Aabb b22 = b21.join(b19);
-        return b22;
+        float3 c13 = float3(0.035, 0.105, 0.0);
+        float3 c14 = float3(0.08, 0.11, 0.0);
+        float3 c15 = float3(0.09, 0.04, 0.02);
+        Aabb b16 = Aabb.around(c13, c15, 0.0).join(Aabb.around(c14, c14, 0.0));
+        Aabb b17 = b16.grown(float3((0.0025 * max(1.0, 1.0))));
+        Aabb b18 = Aabb.centered(float3(0.0), float3(0.016));
+        Aabb b19 = Aabb(min(b18.lo * float3(1.0, 1.3, 1.0), b18.hi * float3(1.0, 1.3, 1.0)), max(b18.lo * float3(1.0, 1.3, 1.0), b18.hi * float3(1.0, 1.3, 1.0)));
+        Aabb b20 = b19.moved(float3(0.09, 0.025, 0.02));
+        Aabb b21 = Aabb.centered(float3(0.0), float3(max(0.008, 0.001), 0.01, max(0.008, 0.001)));
+        Aabb b22 = b21.moved(float3(0.09, 0.0, 0.02));
+        Aabb b23 = b20.join(b22);
+        Aabb b24 = b3.join(b12);
+        Aabb b25 = b24.join(b17);
+        Aabb b26 = b25.join(b23);
+        return b26;
     }
 
     [Differentiable]
@@ -51,18 +55,24 @@ public struct SealPerfumeBottle : IShape {
         R v13 = f11.apply(v12);
         R v14 = R.opUnion(v7, v9);
         R v15 = R.opUnion(v14, v13);
-        R v16 = sdfCurve<R>(p, float3(0.035, 0.105, 0.0), float3(0.08, 0.11, 0.0), float3(0.09, 0.04, 0.02), 0.0025, 0.0025, 3u);
-        float3 p17 = p - float3(0.09, 0.025, 0.02);
-        Frame f18 = scaledUneven(p17, float3(1.0, 1.3, 1.0));
-        R v19 = sdfSphere<R>(f18.p, 0.016, 4u);
-        R v20 = f18.apply(v19);
-        float3 p21 = p - float3(0.09, 0.0, 0.02);
-        R v22 = sdfCone<R>(p21, 0.01, 0.008, 0.001, 4u);
-        R v23 = R.opUnion(v20, v22);
-        R v24 = R.opUnion(v5, v15);
-        R v25 = R.opUnion(v24, v16);
-        R v26 = R.opUnion(v25, v23);
-        return v26;
+        float3 q16 = p;
+        float3 c17 = float3(0.035, 0.105, 0.0);
+        float3 c18 = float3(0.08, 0.11, 0.0);
+        float3 c19 = float3(0.09, 0.04, 0.02);
+        CurveHit h20 = CurveHit.start();
+        h20 = no_diff(curveQuadratic(h20, q16, c17, c18, c19));
+        R v21 = sdfWire<R>(q16, h20, 0.0025, 0.0025 * 1.0, 3u);
+        float3 p22 = p - float3(0.09, 0.025, 0.02);
+        Frame f23 = scaledUneven(p22, float3(1.0, 1.3, 1.0));
+        R v24 = sdfSphere<R>(f23.p, 0.016, 4u);
+        R v25 = f23.apply(v24);
+        float3 p26 = p - float3(0.09, 0.0, 0.02);
+        R v27 = sdfCone<R>(p26, 0.01, 0.008, 0.001, 4u);
+        R v28 = R.opUnion(v25, v27);
+        R v29 = R.opUnion(v5, v15);
+        R v30 = R.opUnion(v29, v21);
+        R v31 = R.opUnion(v30, v28);
+        return v31;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

@@ -17,10 +17,14 @@ public struct SealKeyboard : IShape {
         Aabb b7 = Aabb.centered(float3(0.0), float3(0.055, 0.004, 0.008));
         Aabb b8 = b7.moved(float3(-0.03, 0.024, 0.045));
         Aabb b9 = b6.join(b8);
-        Aabb b10 = Aabb(min(min(float3(0.0, 0.012, -0.07), float3(0.0, 0.01, -0.12)), float3(0.08, 0.004, -0.18)), max(max(float3(0.0, 0.012, -0.07), float3(0.0, 0.01, -0.12)), float3(0.08, 0.004, -0.18))).grown(float3(max(0.002, 0.002)));
-        Aabb b11 = b2.join(b9);
-        Aabb b12 = b11.join(b10);
-        return b12;
+        float3 c10 = float3(0.0, 0.012, -0.07);
+        float3 c11 = float3(0.0, 0.01, -0.12);
+        float3 c12 = float3(0.08, 0.004, -0.18);
+        Aabb b13 = Aabb.around(c10, c12, 0.0).join(Aabb.around(c11, c11, 0.0));
+        Aabb b14 = b13.grown(float3((0.002 * max(1.0, 1.0))));
+        Aabb b15 = b2.join(b9);
+        Aabb b16 = b15.join(b14);
+        return b16;
     }
 
     [Differentiable]
@@ -37,10 +41,16 @@ public struct SealKeyboard : IShape {
         float3 p9 = p - float3(-0.03, 0.024, 0.045);
         R v10 = sdfBox<R>(p9, float3(0.055, 0.004, 0.008), 0.002, 2u);
         R v11 = R.opUnion(v8, v10);
-        R v12 = sdfCurve<R>(p, float3(0.0, 0.012, -0.07), float3(0.0, 0.01, -0.12), float3(0.08, 0.004, -0.18), 0.002, 0.002, 1u);
-        R v13 = R.opUnion(v3, v11);
-        R v14 = R.opUnion(v13, v12);
-        return v14;
+        float3 q12 = p;
+        float3 c13 = float3(0.0, 0.012, -0.07);
+        float3 c14 = float3(0.0, 0.01, -0.12);
+        float3 c15 = float3(0.08, 0.004, -0.18);
+        CurveHit h16 = CurveHit.start();
+        h16 = no_diff(curveQuadratic(h16, q12, c13, c14, c15));
+        R v17 = sdfWire<R>(q12, h16, 0.002, 0.002 * 1.0, 1u);
+        R v18 = R.opUnion(v3, v11);
+        R v19 = R.opUnion(v18, v17);
+        return v19;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

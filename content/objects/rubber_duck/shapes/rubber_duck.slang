@@ -11,21 +11,25 @@ public struct SealRubberDuck : IShape {
         Aabb b1 = b0.moved(float3(0.0, 0.035, 0.0));
         Aabb b2 = Aabb.centered(float3(0.0), float3(1e5));
         Aabb b3 = overlap(b1, b2);
-        Aabb b4 = Aabb(min(min(float3(-0.03, 0.035, 0.0), float3(-0.05, 0.05, 0.0)), float3(-0.058, 0.068, 0.0)), max(max(float3(-0.03, 0.035, 0.0), float3(-0.05, 0.05, 0.0)), float3(-0.058, 0.068, 0.0))).grown(float3(max(0.022, 0.004)));
-        Aabb b5 = Aabb.centered(float3(0.0), float3(0.027));
-        Aabb b6 = b5.moved(float3(0.025, 0.075, 0.0));
-        Aabb b7 = b3.join(b4);
-        Aabb b8 = b7.join(b6);
-        Aabb b9 = b8.grown(float3(0.02 * 0.25));
-        Aabb b10 = Aabb.centered(float3(0.0), float3(0.018));
-        Aabb b11 = Aabb(min(b10.lo * float3(1.0, 0.45, 0.8), b10.hi * float3(1.0, 0.45, 0.8)), max(b10.lo * float3(1.0, 0.45, 0.8), b10.hi * float3(1.0, 0.45, 0.8)));
-        Aabb b12 = b11.moved(float3(0.054, 0.07, 0.0));
-        Aabb b13 = Aabb.centered(float3(0.0), float3(0.0045));
-        Aabb b14 = b13.moved(float3(0.042, 0.084, 0.016));
-        Aabb b15 = b14.mirrored(false, false, true);
-        Aabb b16 = b9.join(b12);
-        Aabb b17 = b16.join(b15);
-        return b17;
+        float3 c4 = float3(-0.03, 0.035, 0.0);
+        float3 c5 = float3(-0.05, 0.05, 0.0);
+        float3 c6 = float3(-0.058, 0.068, 0.0);
+        Aabb b7 = Aabb.around(c4, c6, 0.0).join(Aabb.around(c5, c5, 0.0));
+        Aabb b8 = b7.grown(float3((0.022 * max(1.0, 0.1818))));
+        Aabb b9 = Aabb.centered(float3(0.0), float3(0.027));
+        Aabb b10 = b9.moved(float3(0.025, 0.075, 0.0));
+        Aabb b11 = b3.join(b8);
+        Aabb b12 = b11.join(b10);
+        Aabb b13 = b12.grown(float3(0.02 * 0.25));
+        Aabb b14 = Aabb.centered(float3(0.0), float3(0.018));
+        Aabb b15 = Aabb(min(b14.lo * float3(1.0, 0.45, 0.8), b14.hi * float3(1.0, 0.45, 0.8)), max(b14.lo * float3(1.0, 0.45, 0.8), b14.hi * float3(1.0, 0.45, 0.8)));
+        Aabb b16 = b15.moved(float3(0.054, 0.07, 0.0));
+        Aabb b17 = Aabb.centered(float3(0.0), float3(0.0045));
+        Aabb b18 = b17.moved(float3(0.042, 0.084, 0.016));
+        Aabb b19 = b18.mirrored(false, false, true);
+        Aabb b20 = b13.join(b16);
+        Aabb b21 = b20.join(b19);
+        return b21;
     }
 
     [Differentiable]
@@ -34,22 +38,28 @@ public struct SealRubberDuck : IShape {
         R v1 = sdfEllipsoid<R>(p0, float3(0.05, 0.035, 0.04), 1u);
         R v2 = sdfPlane<R>(p, float3(0.0, -1.0, 0.0), 0.0, 1u);
         R v3 = R.opIntersect(v1, v2);
-        R v4 = sdfCurve<R>(p, float3(-0.03, 0.035, 0.0), float3(-0.05, 0.05, 0.0), float3(-0.058, 0.068, 0.0), 0.022, 0.004, 1u);
-        float3 p5 = p - float3(0.025, 0.075, 0.0);
-        R v6 = sdfSphere<R>(p5, 0.027, 1u);
-        R v7 = R.opSmoothUnion(v3, v4, 0.02);
-        R v8 = R.opSmoothUnion(v7, v6, 0.02);
-        float3 p9 = p - float3(0.054, 0.07, 0.0);
-        Frame f10 = scaledUneven(p9, float3(1.0, 0.45, 0.8));
-        R v11 = sdfSphere<R>(f10.p, 0.018, 2u);
-        R v12 = f10.apply(v11);
-        Frame f13 = mirrorAcross(p, float3(0.0, 0.0, 1.0));
-        float3 p14 = f13.p - float3(0.042, 0.084, 0.016);
-        R v15 = sdfSphere<R>(p14, 0.0045, 3u);
-        R v16 = f13.apply(v15);
-        R v17 = R.opUnion(v8, v12);
-        R v18 = R.opUnion(v17, v16);
-        return v18;
+        float3 q4 = p;
+        float3 c5 = float3(-0.03, 0.035, 0.0);
+        float3 c6 = float3(-0.05, 0.05, 0.0);
+        float3 c7 = float3(-0.058, 0.068, 0.0);
+        CurveHit h8 = CurveHit.start();
+        h8 = no_diff(curveQuadratic(h8, q4, c5, c6, c7));
+        R v9 = sdfWire<R>(q4, h8, 0.022, 0.022 * 0.1818, 1u);
+        float3 p10 = p - float3(0.025, 0.075, 0.0);
+        R v11 = sdfSphere<R>(p10, 0.027, 1u);
+        R v12 = R.opSmoothUnion(v3, v9, 0.02);
+        R v13 = R.opSmoothUnion(v12, v11, 0.02);
+        float3 p14 = p - float3(0.054, 0.07, 0.0);
+        Frame f15 = scaledUneven(p14, float3(1.0, 0.45, 0.8));
+        R v16 = sdfSphere<R>(f15.p, 0.018, 2u);
+        R v17 = f15.apply(v16);
+        Frame f18 = mirrorAcross(p, float3(0.0, 0.0, 1.0));
+        float3 p19 = f18.p - float3(0.042, 0.084, 0.016);
+        R v20 = sdfSphere<R>(p19, 0.0045, 3u);
+        R v21 = f18.apply(v20);
+        R v22 = R.opUnion(v13, v17);
+        R v23 = R.opUnion(v22, v21);
+        return v23;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

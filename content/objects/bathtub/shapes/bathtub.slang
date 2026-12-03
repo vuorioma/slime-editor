@@ -14,19 +14,27 @@ public struct SealBathtub : IShape {
         Aabb b4 = b1.join(b3);
         Aabb b5 = b4.grown(float3(0.21, 0.0, 0.0));
         Aabb b6 = b5.moved(float3(0.0, 0.6, 0.0));
-        Aabb b7 = Aabb(min(min(float3(0.0, 0.22, 0.0), float3(0.04, 0.1, 0.03)), float3(0.06, 0.0, 0.05)), max(max(float3(0.0, 0.22, 0.0), float3(0.04, 0.1, 0.03)), float3(0.06, 0.0, 0.05))).grown(float3(max(0.035, 0.018)));
-        Aabb b8 = Aabb.centered(float3(0.0), float3(0.022));
-        Aabb b9 = b8.moved(float3(0.06, 0.012, 0.05));
-        Aabb b10 = b7.join(b9);
-        Aabb b11 = b10.moved(float3(0.55, 0.0, 0.2));
-        Aabb b12 = b11.mirrored(true, false, false);
-        Aabb b13 = b12.mirrored(false, false, true);
-        Aabb b14 = Aabb.around(float3(-0.7, 0.72, 0.0), float3(-0.7, 0.86, 0.0), 0.018);
-        Aabb b15 = Aabb(min(min(float3(-0.7, 0.86, 0.0), float3(-0.7, 0.92, 0.0)), float3(-0.6, 0.88, 0.0)), max(max(float3(-0.7, 0.86, 0.0), float3(-0.7, 0.92, 0.0)), float3(-0.6, 0.88, 0.0))).grown(float3(max(0.016, 0.014)));
-        Aabb b16 = b13.join(b14);
-        Aabb b17 = b16.join(b15);
-        Aabb b18 = b6.join(b17);
-        return b18;
+        float3 c7 = float3(0.0, 0.22, 0.0);
+        float3 c8 = float3(0.04, 0.1, 0.03);
+        float3 c9 = float3(0.06, 0.0, 0.05);
+        Aabb b10 = Aabb.around(c7, c9, 0.0).join(Aabb.around(c8, c8, 0.0));
+        Aabb b11 = b10.grown(float3((0.035 * max(1.0, 0.5143))));
+        Aabb b12 = Aabb.centered(float3(0.0), float3(0.022));
+        Aabb b13 = b12.moved(float3(0.06, 0.012, 0.05));
+        Aabb b14 = b11.join(b13);
+        Aabb b15 = b14.moved(float3(0.55, 0.0, 0.2));
+        Aabb b16 = b15.mirrored(true, false, false);
+        Aabb b17 = b16.mirrored(false, false, true);
+        Aabb b18 = Aabb.around(float3(-0.7, 0.72, 0.0), float3(-0.7, 0.86, 0.0), 0.018);
+        float3 c19 = float3(-0.7, 0.86, 0.0);
+        float3 c20 = float3(-0.7, 0.92, 0.0);
+        float3 c21 = float3(-0.6, 0.88, 0.0);
+        Aabb b22 = Aabb.around(c19, c21, 0.0).join(Aabb.around(c20, c20, 0.0));
+        Aabb b23 = b22.grown(float3((0.016 * max(1.0, 0.875))));
+        Aabb b24 = b17.join(b18);
+        Aabb b25 = b24.join(b23);
+        Aabb b26 = b6.join(b25);
+        return b26;
     }
 
     [Differentiable]
@@ -42,18 +50,30 @@ public struct SealBathtub : IShape {
         Frame f8 = mirrorAcross(p, float3(1.0, 0.0, 0.0));
         Frame f9 = mirrorAcross(f8.p, float3(0.0, 0.0, 1.0));
         float3 p10 = f9.p - float3(0.55, 0.0, 0.2);
-        R v11 = sdfCurve<R>(p10, float3(0.0, 0.22, 0.0), float3(0.04, 0.1, 0.03), float3(0.06, 0.0, 0.05), 0.035, 0.018, 2u);
-        float3 p12 = p10 - float3(0.06, 0.012, 0.05);
-        R v13 = sdfSphere<R>(p12, 0.022, 2u);
-        R v14 = R.opUnion(v11, v13);
-        R v15 = f9.apply(v14);
-        R v16 = f8.apply(v15);
-        R v17 = sdfCylinder<R>(p, float3(-0.7, 0.72, 0.0), float3(-0.7, 0.86, 0.0), 0.018, 0.006, 2u);
-        R v18 = sdfCurve<R>(p, float3(-0.7, 0.86, 0.0), float3(-0.7, 0.92, 0.0), float3(-0.6, 0.88, 0.0), 0.016, 0.014, 2u);
-        R v19 = R.opUnion(v16, v17);
-        R v20 = R.opUnion(v19, v18);
-        R v21 = R.opUnion(v7, v20);
-        return v21;
+        float3 q11 = p10;
+        float3 c12 = float3(0.0, 0.22, 0.0);
+        float3 c13 = float3(0.04, 0.1, 0.03);
+        float3 c14 = float3(0.06, 0.0, 0.05);
+        CurveHit h15 = CurveHit.start();
+        h15 = no_diff(curveQuadratic(h15, q11, c12, c13, c14));
+        R v16 = sdfWire<R>(q11, h15, 0.035, 0.035 * 0.5143, 2u);
+        float3 p17 = p10 - float3(0.06, 0.012, 0.05);
+        R v18 = sdfSphere<R>(p17, 0.022, 2u);
+        R v19 = R.opUnion(v16, v18);
+        R v20 = f9.apply(v19);
+        R v21 = f8.apply(v20);
+        R v22 = sdfCylinder<R>(p, float3(-0.7, 0.72, 0.0), float3(-0.7, 0.86, 0.0), 0.018, 0.006, 2u);
+        float3 q23 = p;
+        float3 c24 = float3(-0.7, 0.86, 0.0);
+        float3 c25 = float3(-0.7, 0.92, 0.0);
+        float3 c26 = float3(-0.6, 0.88, 0.0);
+        CurveHit h27 = CurveHit.start();
+        h27 = no_diff(curveQuadratic(h27, q23, c24, c25, c26));
+        R v28 = sdfWire<R>(q23, h27, 0.016, 0.016 * 0.875, 2u);
+        R v29 = R.opUnion(v21, v22);
+        R v30 = R.opUnion(v29, v28);
+        R v31 = R.opUnion(v7, v30);
+        return v31;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

@@ -45,12 +45,16 @@ public struct SealGrapes : IShape {
         Aabb b35 = b34.join(b29);
         Aabb b36 = b35.join(b31);
         Aabb b37 = Aabb.around(float3(0.0, 0.02, 0.0), float3(0.0, -0.11, 0.0), 0.0025);
-        Aabb b38 = Aabb(min(min(float3(0.0, 0.02, 0.0), float3(0.0, 0.04, 0.0)), float3(0.01, 0.05, 0.0)), max(max(float3(0.0, 0.02, 0.0), float3(0.0, 0.04, 0.0)), float3(0.01, 0.05, 0.0))).grown(float3(max(0.003, 0.002)));
-        Aabb b39 = b37.join(b38);
-        Aabb b40 = b36.join(b39);
-        Aabb b41 = b40.turned(rotationAbout(float3(0.0, 0.0, 1.0), 90.0));
-        Aabb b42 = b41.moved(float3(0.0, 0.045, 0.0));
-        return b42;
+        float3 c38 = float3(0.0, 0.02, 0.0);
+        float3 c39 = float3(0.0, 0.04, 0.0);
+        float3 c40 = float3(0.01, 0.05, 0.0);
+        Aabb b41 = Aabb.around(c38, c40, 0.0).join(Aabb.around(c39, c39, 0.0));
+        Aabb b42 = b41.grown(float3((0.003 * max(1.0, 0.6667))));
+        Aabb b43 = b37.join(b42);
+        Aabb b44 = b36.join(b43);
+        Aabb b45 = b44.turned(rotationAbout(float3(0.0, 0.0, 1.0), 90.0));
+        Aabb b46 = b45.moved(float3(0.0, 0.045, 0.0));
+        return b46;
     }
 
     [Differentiable]
@@ -110,11 +114,17 @@ public struct SealGrapes : IShape {
         R v52 = R.opUnion(v51, v46);
         R v53 = R.opUnion(v52, v48);
         R v54 = sdfCylinder<R>(f1.p, float3(0.0, 0.02, 0.0), float3(0.0, -0.11, 0.0), 0.0025, 0.0, 2u);
-        R v55 = sdfCurve<R>(f1.p, float3(0.0, 0.02, 0.0), float3(0.0, 0.04, 0.0), float3(0.01, 0.05, 0.0), 0.003, 0.002, 2u);
-        R v56 = R.opUnion(v54, v55);
-        R v57 = R.opUnion(v53, v56);
-        R v58 = f1.apply(v57);
-        return v58;
+        float3 q55 = f1.p;
+        float3 c56 = float3(0.0, 0.02, 0.0);
+        float3 c57 = float3(0.0, 0.04, 0.0);
+        float3 c58 = float3(0.01, 0.05, 0.0);
+        CurveHit h59 = CurveHit.start();
+        h59 = no_diff(curveQuadratic(h59, q55, c56, c57, c58));
+        R v60 = sdfWire<R>(q55, h59, 0.003, 0.003 * 0.6667, 2u);
+        R v61 = R.opUnion(v54, v60);
+        R v62 = R.opUnion(v53, v61);
+        R v63 = f1.apply(v62);
+        return v63;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

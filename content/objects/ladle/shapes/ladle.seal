@@ -6,4 +6,4 @@
   (materialize :material "steel"
     (translate :offset [0 0.045 0] (bowl :r 0.045 :cut 0.0 :thickness 0.002))
     (beam :from [-0.044 0.045 0] :to [-0.2 0.075 0] :section [0.016 0.003] :round 0.001)
-    (curve :from [-0.2 0.075 0] :control [-0.27 0.09 0] :to [-0.29 0.06 0] :r 0.008 :end 0.006)))
+    (wire :r 0.008 :taper 0.75 :curve (bezier :points [[-0.2 0.075 0] [-0.27 0.09 0] [-0.29 0.06 0]]))))

@@ -11,8 +11,8 @@
     (translate :offset [0 0.24 0] (sphere :r 0.055))
     (translate :offset [0 0.24 0.055] (sphere :r 0.02))
     (mirror :normal [1 0 0] (translate :offset [0.07 0.16 0.03] (sphere :r 0.02))))
-  (materialize :material "coat" (mirror :normal [1 0 0] (curve :from [0.05 0.2 0] :control [0.08 0.18 0] :to [0.07 0.16 0.03] :r 0.022 :end 0.02)))
+  (materialize :material "coat" (mirror :normal [1 0 0] (wire :r 0.022 :taper 0.9091 :curve (bezier :points [[0.05 0.2 0] [0.08 0.18 0] [0.07 0.16 0.03]]))))
   (materialize :material "beard" (translate :offset [0 0.19 0.035] (scale :factor [1 1.5 0.7] (intersect (sphere :r 0.05) (half-space :normal [0 0 -1])))))
   (materialize :material "hat"
     (translate :offset [0 0.27 0] (cone :bottom 0.06 :top 0.012 :height 0.14))
-    (curve :from [0 0.34 0] :control [0.0 0.39 0.0] :to [0.04 0.4 -0.03] :r 0.012 :end 0.004)))
+    (wire :r 0.012 :taper 0.3333 :curve (bezier :points [[0 0.34 0] [0.0 0.39 0.0] [0.04 0.4 -0.03]]))))

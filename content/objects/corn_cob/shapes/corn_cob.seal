@@ -14,4 +14,4 @@
       (materialize :material "husk"
         (for [i (range 3)]
           (rotate :axis [0 1 0] :deg (* i 120)
-            (curve :from [0.02 -0.08 0] :control [0.05 -0.12 0] :to [0.03 -0.2 0] :r 0.012 :end 0.003)))))))
+            (wire :r 0.012 :taper 0.25 :curve (bezier :points [[0.02 -0.08 0] [0.05 -0.12 0] [0.03 -0.2 0]]))))))))

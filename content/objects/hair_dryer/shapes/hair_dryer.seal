@@ -15,4 +15,4 @@
     (materialize :material "switch"
       (translate :offset [-0.005 0.0 0.09] (box :size [0.008 0.012 0.015] :round 0.002))
       (translate :offset [-0.008 -0.004 0.12] (box :size [0.008 0.012 0.01] :round 0.002))))
-  (materialize :material "cord" (curve :from [-0.02 0.025 0.195] :control [-0.05 0.004 0.3] :to [-0.2 0.004 0.32] :r 0.003 :end 0.003)))
+  (materialize :material "cord" (wire :r 0.003 :curve (bezier :points [[-0.02 0.025 0.195] [-0.05 0.004 0.3] [-0.2 0.004 0.32]]))))

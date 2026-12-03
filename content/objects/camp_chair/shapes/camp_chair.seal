@@ -5,9 +5,9 @@
   "An X-braced frame of thin tubes, a sagging fabric seat and back, padded armrests, and a cup holder on the right."
   (materialize :material "frame"
     (mirror :normal [1 0 0]
-      (wire :r 0.01 :points [[0.28 0.0 0.22] [0.28 0.45 -0.22] [0.28 0.9 -0.32]])
-      (wire :r 0.01 :points [[0.28 0.0 -0.22] [0.28 0.62 0.22]])
-      (wire :r 0.01 :points [[0.28 0.62 0.22] [0.28 0.62 -0.24]]))
+      (wire :r 0.01 :curve (polyline :points [[0.28 0.0 0.22] [0.28 0.45 -0.22] [0.28 0.9 -0.32]]))
+      (wire :r 0.01 :curve (polyline :points [[0.28 0.0 -0.22] [0.28 0.62 0.22]]))
+      (wire :r 0.01 :curve (polyline :points [[0.28 0.62 0.22] [0.28 0.62 -0.24]])))
     (mirror :normal [0 0 1] (cylinder :r 0.008 :from [-0.28 0.04 0.22] :to [0.28 0.04 0.22]))
     (cylinder :r 0.008 :from [-0.28 0.42 0.2] :to [0.28 0.42 0.2]))
   (materialize :material "fabric"

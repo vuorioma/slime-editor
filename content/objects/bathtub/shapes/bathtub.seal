@@ -12,7 +12,7 @@
   (materialize :material "brass"
     (mirror :normal [[1 0 0] [0 0 1]]
       (translate :offset [0.55 0 0.2]
-        (curve :from [0 0.22 0] :control [0.04 0.1 0.03] :to [0.06 0.0 0.05] :r 0.035 :end 0.018)
+        (wire :r 0.035 :taper 0.5143 :curve (bezier :points [[0 0.22 0] [0.04 0.1 0.03] [0.06 0.0 0.05]]))
         (translate :offset [0.06 0.012 0.05] (sphere :r 0.022))))
     (cylinder :r 0.018 :from [-0.7 0.72 0] :to [-0.7 0.86 0] :round 0.006)
-    (curve :from [-0.7 0.86 0] :control [-0.7 0.92 0] :to [-0.6 0.88 0] :r 0.016 :end 0.014)))
+    (wire :r 0.016 :taper 0.875 :curve (bezier :points [[-0.7 0.86 0] [-0.7 0.92 0] [-0.6 0.88 0]]))))

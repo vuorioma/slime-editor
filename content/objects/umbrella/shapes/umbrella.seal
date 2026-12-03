@@ -13,7 +13,7 @@
   (materialize :material "metal"
     (translate :offset [0 0.6 0] (cylinder :r 0.007 :height 0.8))
     (translate :offset [0 1.03 0] (cone :bottom 0.009 :top 0.002 :height 0.06))
-    (repeat-polar :count 8 (curve :from [0.02 0.985 0] :control [0.3 0.97 0] :to [0.47 0.79 0] :r 0.003 :end 0.003))
+    (repeat-polar :count 8 (wire :r 0.003 :curve (bezier :points [[0.02 0.985 0] [0.3 0.97 0] [0.47 0.79 0]])))
     (repeat-polar :count 8 (cylinder :r 0.002 :from [0.008 0.65 0] :to [0.28 0.92 0])))
   (materialize :material "handle"
     (translate :offset [0 0.1275 0] (cylinder :r 0.012 :height 0.145 :round 0.004))

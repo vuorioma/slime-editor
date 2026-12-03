@@ -27,20 +27,24 @@ public struct SealBirdBath : IShape {
         Aabb b17 = b16.moved(float3(0.0, 0.03, 0.0));
         Aabb b18 = Aabb.centered(float3(0.0), float3(0.016));
         Aabb b19 = b18.moved(float3(0.024, 0.052, 0.0));
-        Aabb b20 = Aabb(min(min(float3(-0.02, 0.03, 0.0), float3(-0.04, 0.035, 0.0)), float3(-0.06, 0.045, 0.0)), max(max(float3(-0.02, 0.03, 0.0), float3(-0.04, 0.035, 0.0)), float3(-0.06, 0.045, 0.0))).grown(float3(max(0.01, 0.003)));
-        Aabb b21 = b17.join(b19);
-        Aabb b22 = b21.join(b20);
-        Aabb b23 = Aabb.centered(float3(0.0), float3(max(0.004, 0.0), 0.006, max(0.004, 0.0)));
-        Aabb b24 = b23.turned(rotationAbout(float3(0.0, 0.0, 1.0), -90.0));
-        Aabb b25 = b24.moved(float3(0.042, 0.052, 0.0));
-        Aabb b26 = Aabb.around(float3(0.005, 0.012, 0.006), float3(0.005, 0.0, 0.008), 0.0015);
-        Aabb b27 = b26.mirrored(false, false, true);
-        Aabb b28 = b22.join(b25);
-        Aabb b29 = b28.join(b27);
-        Aabb b30 = b29.moved(float3(0.29, 0.77, 0.0));
-        Aabb b31 = b12.join(b14);
-        Aabb b32 = b31.join(b30);
-        return b32;
+        float3 c20 = float3(-0.02, 0.03, 0.0);
+        float3 c21 = float3(-0.04, 0.035, 0.0);
+        float3 c22 = float3(-0.06, 0.045, 0.0);
+        Aabb b23 = Aabb.around(c20, c22, 0.0).join(Aabb.around(c21, c21, 0.0));
+        Aabb b24 = b23.grown(float3((0.01 * max(1.0, 0.3))));
+        Aabb b25 = b17.join(b19);
+        Aabb b26 = b25.join(b24);
+        Aabb b27 = Aabb.centered(float3(0.0), float3(max(0.004, 0.0), 0.006, max(0.004, 0.0)));
+        Aabb b28 = b27.turned(rotationAbout(float3(0.0, 0.0, 1.0), -90.0));
+        Aabb b29 = b28.moved(float3(0.042, 0.052, 0.0));
+        Aabb b30 = Aabb.around(float3(0.005, 0.012, 0.006), float3(0.005, 0.0, 0.008), 0.0015);
+        Aabb b31 = b30.mirrored(false, false, true);
+        Aabb b32 = b26.join(b29);
+        Aabb b33 = b32.join(b31);
+        Aabb b34 = b33.moved(float3(0.29, 0.77, 0.0));
+        Aabb b35 = b12.join(b14);
+        Aabb b36 = b35.join(b34);
+        return b36;
     }
 
     [Differentiable]
@@ -68,21 +72,27 @@ public struct SealBirdBath : IShape {
         R v20 = f18.apply(v19);
         float3 p21 = p16 - float3(0.024, 0.052, 0.0);
         R v22 = sdfSphere<R>(p21, 0.016, 3u);
-        R v23 = sdfCurve<R>(p16, float3(-0.02, 0.03, 0.0), float3(-0.04, 0.035, 0.0), float3(-0.06, 0.045, 0.0), 0.01, 0.003, 3u);
-        R v24 = R.opUnion(v20, v22);
-        R v25 = R.opUnion(v24, v23);
-        float3 p26 = p16 - float3(0.042, 0.052, 0.0);
-        Frame f27 = rotated(p26, float3(0.0, 0.0, 1.0), -90.0);
-        R v28 = sdfCone<R>(f27.p, 0.006, 0.004, 0.0, 4u);
-        R v29 = f27.apply(v28);
-        Frame f30 = mirrorAcross(p16, float3(0.0, 0.0, 1.0));
-        R v31 = sdfCylinder<R>(f30.p, float3(0.005, 0.012, 0.006), float3(0.005, 0.0, 0.008), 0.0015, 0.0, 4u);
-        R v32 = f30.apply(v31);
-        R v33 = R.opUnion(v25, v29);
-        R v34 = R.opUnion(v33, v32);
-        R v35 = R.opUnion(v13, v15);
-        R v36 = R.opUnion(v35, v34);
-        return v36;
+        float3 q23 = p16;
+        float3 c24 = float3(-0.02, 0.03, 0.0);
+        float3 c25 = float3(-0.04, 0.035, 0.0);
+        float3 c26 = float3(-0.06, 0.045, 0.0);
+        CurveHit h27 = CurveHit.start();
+        h27 = no_diff(curveQuadratic(h27, q23, c24, c25, c26));
+        R v28 = sdfWire<R>(q23, h27, 0.01, 0.01 * 0.3, 3u);
+        R v29 = R.opUnion(v20, v22);
+        R v30 = R.opUnion(v29, v28);
+        float3 p31 = p16 - float3(0.042, 0.052, 0.0);
+        Frame f32 = rotated(p31, float3(0.0, 0.0, 1.0), -90.0);
+        R v33 = sdfCone<R>(f32.p, 0.006, 0.004, 0.0, 4u);
+        R v34 = f32.apply(v33);
+        Frame f35 = mirrorAcross(p16, float3(0.0, 0.0, 1.0));
+        R v36 = sdfCylinder<R>(f35.p, float3(0.005, 0.012, 0.006), float3(0.005, 0.0, 0.008), 0.0015, 0.0, 4u);
+        R v37 = f35.apply(v36);
+        R v38 = R.opUnion(v30, v34);
+        R v39 = R.opUnion(v38, v37);
+        R v40 = R.opUnion(v13, v15);
+        R v41 = R.opUnion(v40, v39);
+        return v41;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

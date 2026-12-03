@@ -390,23 +390,6 @@ smallest size.
       beam and the vertical
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
 
-`(wire :r :points)`
-    A round wire through the points in order, straight between them and rounded at every bend: a
-      cable, a bent pipe, a coat hanger, a paper clip.
-    `:r` float, > 0, default 0.02: the wire's radius
-    `:points` a vec3, or a list of them [[...] [...]], default [[0 0 0] [0 1 0]]: the points it runs
-      through, in order
-
-`(curve :from :control :to :r :end)`
-    A tube along a smooth curve from `from` to `to`, bending toward `control` (a quadratic Bezier
-      curve), its radius going from `r` to `end`: a handle, a stem, a horn, a cable, a tail. Close
-      to exact while the radius changes gently.
-    `:from` vec3, default [0 0 0]: where it starts
-    `:control` vec3, default [0.5 0.5 0]: the point it bends toward
-    `:to` vec3, default [1 0 0]: where it ends
-    `:r` float, >= 0, default 0.05: the radius at `from`
-    `:end` float, >= 0, default 0.05: the radius at `to`
-
 `(half-space :normal)`
     Everything on the side of a plane through the origin that `normal` points away from; `:offset`
       moves the plane along `normal`. Infinite: use it to cut or paint.
@@ -816,6 +799,16 @@ Curves made into profiles, and profiles into shapes.
     `:taper` float, >= 0, default 1: its thickness at the end, as a fraction of the start's,
       changing evenly along it
     then curves
+
+`(wire :r :taper :curve)`
+    A round tube along a curve, its ends round: a cable, a hose, a bent pipe, a handle, a stem, a
+      tail. Its joints are round where a polyline bends. Exact for an even radius, close while it
+      tapers gently.
+    `:r` float, >= 0, default 0.02: the radius at the curve's start
+    `:taper` float, >= 0, default 1: the radius at the end, as a fraction of the start's, changing
+      evenly along it
+    `:curve` curve, default (polyline :points [[0 -0.5 0] [0 0.5 0]]): the curve it runs along; a 2D
+      one lies in the XY plane
 
 `(extrude :depth profile)`
     A profile pushed along Z, `depth` thick, centered on Z = 0.

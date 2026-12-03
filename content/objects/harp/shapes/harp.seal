@@ -7,7 +7,7 @@
   (materialize :material "wood"
     (translate :offset [0.05 0.04 0] (box :size [0.4 0.08 0.25] :round 0.02))
     (beam :from [-0.1 0.08 0] :to [0.35 1.45 0] :section [0.14 0.08] :round 0.02)
-    (curve :from [0.35 1.45 0] :control [0.0 1.75 0] :to [-0.25 1.55 0] :r 0.04 :end 0.035)
+    (wire :r 0.04 :taper 0.875 :curve (bezier :points [[0.35 1.45 0] [0.0 1.75 0] [-0.25 1.55 0]]))
     (cylinder :r 0.035 :from [-0.25 1.55 0] :to [-0.2 0.08 0] :round 0.01)
     (translate :offset [-0.25 1.6 0] (sphere :r 0.05)))
   (materialize :material "gold"

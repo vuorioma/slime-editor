@@ -9,29 +9,39 @@ public struct SealHoe : IShape {
     public static Aabb bounds(Params prm) {
         Aabb b0 = Aabb.around(float3(-0.75, 0.016, 0.0), float3(0.6, 0.03, 0.0), 0.014);
         Aabb b1 = Aabb.around(float3(0.58, 0.03, 0.0), float3(0.66, 0.032, 0.0), 0.017);
-        Aabb b2 = Aabb(min(min(float3(0.66, 0.032, 0.0), float3(0.72, 0.035, 0.0)), float3(0.72, 0.09, 0.0)), max(max(float3(0.66, 0.032, 0.0), float3(0.72, 0.035, 0.0)), float3(0.72, 0.09, 0.0))).grown(float3(max(0.006, 0.006)));
-        Aabb b3 = Aabb.centered(float3(0.0), float3(0.0015, 0.06, 0.075));
-        Aabb b4 = b3.turned(rotationAbout(float3(0.0, 0.0, 1.0), -10.0));
-        Aabb b5 = b4.moved(float3(0.715, 0.06, 0.0));
-        Aabb b6 = b1.join(b2);
-        Aabb b7 = b6.join(b5);
-        Aabb b8 = b0.join(b7);
-        return b8;
+        float3 c2 = float3(0.66, 0.032, 0.0);
+        float3 c3 = float3(0.72, 0.035, 0.0);
+        float3 c4 = float3(0.72, 0.09, 0.0);
+        Aabb b5 = Aabb.around(c2, c4, 0.0).join(Aabb.around(c3, c3, 0.0));
+        Aabb b6 = b5.grown(float3((0.006 * max(1.0, 1.0))));
+        Aabb b7 = Aabb.centered(float3(0.0), float3(0.0015, 0.06, 0.075));
+        Aabb b8 = b7.turned(rotationAbout(float3(0.0, 0.0, 1.0), -10.0));
+        Aabb b9 = b8.moved(float3(0.715, 0.06, 0.0));
+        Aabb b10 = b1.join(b6);
+        Aabb b11 = b10.join(b9);
+        Aabb b12 = b0.join(b11);
+        return b12;
     }
 
     [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         R v0 = sdfCylinder<R>(p, float3(-0.75, 0.016, 0.0), float3(0.6, 0.03, 0.0), 0.014, 0.004, 1u);
         R v1 = sdfCylinder<R>(p, float3(0.58, 0.03, 0.0), float3(0.66, 0.032, 0.0), 0.017, 0.003, 2u);
-        R v2 = sdfCurve<R>(p, float3(0.66, 0.032, 0.0), float3(0.72, 0.035, 0.0), float3(0.72, 0.09, 0.0), 0.006, 0.006, 2u);
-        float3 p3 = p - float3(0.715, 0.06, 0.0);
-        Frame f4 = rotated(p3, float3(0.0, 0.0, 1.0), -10.0);
-        R v5 = sdfBox<R>(f4.p, float3(0.0015, 0.06, 0.075), 0.001, 2u);
-        R v6 = f4.apply(v5);
-        R v7 = R.opUnion(v1, v2);
-        R v8 = R.opUnion(v7, v6);
-        R v9 = R.opUnion(v0, v8);
-        return v9;
+        float3 q2 = p;
+        float3 c3 = float3(0.66, 0.032, 0.0);
+        float3 c4 = float3(0.72, 0.035, 0.0);
+        float3 c5 = float3(0.72, 0.09, 0.0);
+        CurveHit h6 = CurveHit.start();
+        h6 = no_diff(curveQuadratic(h6, q2, c3, c4, c5));
+        R v7 = sdfWire<R>(q2, h6, 0.006, 0.006 * 1.0, 2u);
+        float3 p8 = p - float3(0.715, 0.06, 0.0);
+        Frame f9 = rotated(p8, float3(0.0, 0.0, 1.0), -10.0);
+        R v10 = sdfBox<R>(f9.p, float3(0.0015, 0.06, 0.075), 0.001, 2u);
+        R v11 = f9.apply(v10);
+        R v12 = R.opUnion(v1, v7);
+        R v13 = R.opUnion(v12, v11);
+        R v14 = R.opUnion(v0, v13);
+        return v14;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

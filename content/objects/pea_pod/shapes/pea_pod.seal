@@ -8,5 +8,5 @@
       (intersect
         (onion :thickness 0.0015 (scale :factor [1 0.6 0.55] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.04 (lens :width 0.03 :height 0.1)))))
         (half-space :normal [0 -1 0] :offset -0.004))
-      (curve :from [0.05 0.0 0] :control [0.06 0.004 0] :to [0.065 0.012 0] :r 0.0015 :end 0.001)))
+      (wire :r 0.0015 :taper 0.6667 :curve (bezier :points [[0.05 0.0 0] [0.06 0.004 0] [0.065 0.012 0]]))))
   (materialize :material "pea" (translate :offset [-0.002 0.012 0] (repeat :spacing [0.013 0 0] :counts [6 1 1] (sphere :r 0.0058)))))

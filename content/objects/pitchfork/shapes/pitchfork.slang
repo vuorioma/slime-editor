@@ -9,32 +9,72 @@ public struct SealPitchfork : IShape {
     public static Aabb bounds(Params prm) {
         Aabb b0 = Aabb.around(float3(0.0, 0.42, 0.0), float3(0.0, 1.5, 0.0), 0.015);
         Aabb b1 = Aabb.around(float3(0.0, 0.36, 0.0), float3(0.0, 0.45, 0.0), 0.018);
-        Aabb b2 = Aabb(min(min(float3(0.0, 0.37, 0.0), float3(0.0, 0.33, 0.0)), float3(0.0, 0.3, 0.0)), max(max(float3(0.0, 0.37, 0.0), float3(0.0, 0.33, 0.0)), float3(0.0, 0.3, 0.0))).grown(float3(max(0.012, 0.01)));
-        Aabb b3 = Aabb(min(min(float3(0.0, 0.31, 0.0), float3(-0.077, 0.27, 0.0)), float3(-0.07, 0.0, 0.02)), max(max(float3(0.0, 0.31, 0.0), float3(-0.077, 0.27, 0.0)), float3(-0.07, 0.0, 0.02))).grown(float3(max(0.006, 0.003)));
-        Aabb b4 = Aabb(min(min(float3(0.0, 0.31, 0.0), float3(0.0, 0.27, 0.0)), float3(0.0, 0.0, 0.02)), max(max(float3(0.0, 0.31, 0.0), float3(0.0, 0.27, 0.0)), float3(0.0, 0.0, 0.02))).grown(float3(max(0.006, 0.003)));
-        Aabb b5 = Aabb(min(min(float3(0.0, 0.31, 0.0), float3(0.077, 0.27, 0.0)), float3(0.07, 0.0, 0.02)), max(max(float3(0.0, 0.31, 0.0), float3(0.077, 0.27, 0.0)), float3(0.07, 0.0, 0.02))).grown(float3(max(0.006, 0.003)));
-        Aabb b6 = b1.join(b2);
-        Aabb b7 = b6.join(b3);
-        Aabb b8 = b7.join(b4);
-        Aabb b9 = b8.join(b5);
-        Aabb b10 = b0.join(b9);
-        return b10;
+        float3 c2 = float3(0.0, 0.37, 0.0);
+        float3 c3 = float3(0.0, 0.33, 0.0);
+        float3 c4 = float3(0.0, 0.3, 0.0);
+        Aabb b5 = Aabb.around(c2, c4, 0.0).join(Aabb.around(c3, c3, 0.0));
+        Aabb b6 = b5.grown(float3((0.012 * max(1.0, 0.8333))));
+        float3 c7 = float3(0.0, 0.31, 0.0);
+        float3 c8 = float3(-0.077, 0.27, 0.0);
+        float3 c9 = float3(-0.07, 0.0, 0.02);
+        Aabb b10 = Aabb.around(c7, c9, 0.0).join(Aabb.around(c8, c8, 0.0));
+        Aabb b11 = b10.grown(float3((0.006 * max(1.0, 0.5))));
+        float3 c12 = float3(0.0, 0.31, 0.0);
+        float3 c13 = float3(0.0, 0.27, 0.0);
+        float3 c14 = float3(0.0, 0.0, 0.02);
+        Aabb b15 = Aabb.around(c12, c14, 0.0).join(Aabb.around(c13, c13, 0.0));
+        Aabb b16 = b15.grown(float3((0.006 * max(1.0, 0.5))));
+        float3 c17 = float3(0.0, 0.31, 0.0);
+        float3 c18 = float3(0.077, 0.27, 0.0);
+        float3 c19 = float3(0.07, 0.0, 0.02);
+        Aabb b20 = Aabb.around(c17, c19, 0.0).join(Aabb.around(c18, c18, 0.0));
+        Aabb b21 = b20.grown(float3((0.006 * max(1.0, 0.5))));
+        Aabb b22 = b1.join(b6);
+        Aabb b23 = b22.join(b11);
+        Aabb b24 = b23.join(b16);
+        Aabb b25 = b24.join(b21);
+        Aabb b26 = b0.join(b25);
+        return b26;
     }
 
     [Differentiable]
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         R v0 = sdfCylinder<R>(p, float3(0.0, 0.42, 0.0), float3(0.0, 1.5, 0.0), 0.015, 0.005, 1u);
         R v1 = sdfCylinder<R>(p, float3(0.0, 0.36, 0.0), float3(0.0, 0.45, 0.0), 0.018, 0.003, 2u);
-        R v2 = sdfCurve<R>(p, float3(0.0, 0.37, 0.0), float3(0.0, 0.33, 0.0), float3(0.0, 0.3, 0.0), 0.012, 0.01, 2u);
-        R v3 = sdfCurve<R>(p, float3(0.0, 0.31, 0.0), float3(-0.077, 0.27, 0.0), float3(-0.07, 0.0, 0.02), 0.006, 0.003, 2u);
-        R v4 = sdfCurve<R>(p, float3(0.0, 0.31, 0.0), float3(0.0, 0.27, 0.0), float3(0.0, 0.0, 0.02), 0.006, 0.003, 2u);
-        R v5 = sdfCurve<R>(p, float3(0.0, 0.31, 0.0), float3(0.077, 0.27, 0.0), float3(0.07, 0.0, 0.02), 0.006, 0.003, 2u);
-        R v6 = R.opUnion(v1, v2);
-        R v7 = R.opUnion(v6, v3);
-        R v8 = R.opUnion(v7, v4);
-        R v9 = R.opUnion(v8, v5);
-        R v10 = R.opUnion(v0, v9);
-        return v10;
+        float3 q2 = p;
+        float3 c3 = float3(0.0, 0.37, 0.0);
+        float3 c4 = float3(0.0, 0.33, 0.0);
+        float3 c5 = float3(0.0, 0.3, 0.0);
+        CurveHit h6 = CurveHit.start();
+        h6 = no_diff(curveQuadratic(h6, q2, c3, c4, c5));
+        R v7 = sdfWire<R>(q2, h6, 0.012, 0.012 * 0.8333, 2u);
+        float3 q8 = p;
+        float3 c9 = float3(0.0, 0.31, 0.0);
+        float3 c10 = float3(-0.077, 0.27, 0.0);
+        float3 c11 = float3(-0.07, 0.0, 0.02);
+        CurveHit h12 = CurveHit.start();
+        h12 = no_diff(curveQuadratic(h12, q8, c9, c10, c11));
+        R v13 = sdfWire<R>(q8, h12, 0.006, 0.006 * 0.5, 2u);
+        float3 q14 = p;
+        float3 c15 = float3(0.0, 0.31, 0.0);
+        float3 c16 = float3(0.0, 0.27, 0.0);
+        float3 c17 = float3(0.0, 0.0, 0.02);
+        CurveHit h18 = CurveHit.start();
+        h18 = no_diff(curveQuadratic(h18, q14, c15, c16, c17));
+        R v19 = sdfWire<R>(q14, h18, 0.006, 0.006 * 0.5, 2u);
+        float3 q20 = p;
+        float3 c21 = float3(0.0, 0.31, 0.0);
+        float3 c22 = float3(0.077, 0.27, 0.0);
+        float3 c23 = float3(0.07, 0.0, 0.02);
+        CurveHit h24 = CurveHit.start();
+        h24 = no_diff(curveQuadratic(h24, q20, c21, c22, c23));
+        R v25 = sdfWire<R>(q20, h24, 0.006, 0.006 * 0.5, 2u);
+        R v26 = R.opUnion(v1, v7);
+        R v27 = R.opUnion(v26, v13);
+        R v28 = R.opUnion(v27, v19);
+        R v29 = R.opUnion(v28, v25);
+        R v30 = R.opUnion(v0, v29);
+        return v30;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

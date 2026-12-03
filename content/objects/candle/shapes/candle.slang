@@ -21,16 +21,20 @@ public struct SealCandle : IShape {
         Aabb b11 = Aabb.around(float3(-0.006, 0.15, 0.0105), float3(-0.0065, 0.105, 0.011), 0.0025);
         Aabb b12 = b9.join(b10);
         Aabb b13 = b12.join(b11);
-        Aabb b14 = Aabb(min(min(float3(0.0, 0.152, 0.0), float3(0.0, 0.16, 0.0)), float3(0.002, 0.166, 0.0)), max(max(float3(0.0, 0.152, 0.0), float3(0.0, 0.16, 0.0)), float3(0.002, 0.166, 0.0))).grown(float3(max(8e-04, 8e-04)));
-        Aabb b15 = Aabb(float3(-0.008, -0.008, 0.0), float3(0.008, 1.7320508 * (0.008 - 0.0015) + 0.0015, 0.0));
-        float r16 = max(abs(b15.lo.x + 0.0), abs(b15.hi.x + 0.0));
-        Aabb b17 = Aabb(float3(-r16, b15.lo.y, -r16), float3(r16, b15.hi.y, r16));
-        Aabb b18 = b17.scaled(0.8);
-        Aabb b19 = b18.moved(float3(0.002, 0.174, 0.0));
-        Aabb b20 = b7.join(b13);
-        Aabb b21 = b20.join(b14);
-        Aabb b22 = b21.join(b19);
-        return b22;
+        float3 c14 = float3(0.0, 0.152, 0.0);
+        float3 c15 = float3(0.0, 0.16, 0.0);
+        float3 c16 = float3(0.002, 0.166, 0.0);
+        Aabb b17 = Aabb.around(c14, c16, 0.0).join(Aabb.around(c15, c15, 0.0));
+        Aabb b18 = b17.grown(float3((8e-04 * max(1.0, 1.0))));
+        Aabb b19 = Aabb(float3(-0.008, -0.008, 0.0), float3(0.008, 1.7320508 * (0.008 - 0.0015) + 0.0015, 0.0));
+        float r20 = max(abs(b19.lo.x + 0.0), abs(b19.hi.x + 0.0));
+        Aabb b21 = Aabb(float3(-r20, b19.lo.y, -r20), float3(r20, b19.hi.y, r20));
+        Aabb b22 = b21.scaled(0.8);
+        Aabb b23 = b22.moved(float3(0.002, 0.174, 0.0));
+        Aabb b24 = b7.join(b13);
+        Aabb b25 = b24.join(b18);
+        Aabb b26 = b25.join(b23);
+        return b26;
     }
 
     [Differentiable]
@@ -52,17 +56,23 @@ public struct SealCandle : IShape {
         R v14 = sdfCapsule<R>(p, float3(-0.006, 0.15, 0.0105), float3(-0.0065, 0.105, 0.011), 0.0025, 2u);
         R v15 = R.opUnion(v12, v13);
         R v16 = R.opUnion(v15, v14);
-        R v17 = sdfCurve<R>(p, float3(0.0, 0.152, 0.0), float3(0.0, 0.16, 0.0), float3(0.002, 0.166, 0.0), 8e-04, 8e-04, 3u);
-        float3 p18 = p - float3(0.002, 0.174, 0.0);
-        Frame f19 = scaled(p18, 0.8);
-        Frame f20 = revolved(f19.p, 0.0);
-        R v21 = sdfEgg<R>(f20.p, 0.008, 0.0015, 4u);
-        R v22 = f20.apply(v21);
-        R v23 = f19.apply(v22);
-        R v24 = R.opUnion(v10, v16);
-        R v25 = R.opUnion(v24, v17);
-        R v26 = R.opUnion(v25, v23);
-        return v26;
+        float3 q17 = p;
+        float3 c18 = float3(0.0, 0.152, 0.0);
+        float3 c19 = float3(0.0, 0.16, 0.0);
+        float3 c20 = float3(0.002, 0.166, 0.0);
+        CurveHit h21 = CurveHit.start();
+        h21 = no_diff(curveQuadratic(h21, q17, c18, c19, c20));
+        R v22 = sdfWire<R>(q17, h21, 8e-04, 8e-04 * 1.0, 3u);
+        float3 p23 = p - float3(0.002, 0.174, 0.0);
+        Frame f24 = scaled(p23, 0.8);
+        Frame f25 = revolved(f24.p, 0.0);
+        R v26 = sdfEgg<R>(f25.p, 0.008, 0.0015, 4u);
+        R v27 = f25.apply(v26);
+        R v28 = f24.apply(v27);
+        R v29 = R.opUnion(v10, v16);
+        R v30 = R.opUnion(v29, v22);
+        R v31 = R.opUnion(v30, v28);
+        return v31;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

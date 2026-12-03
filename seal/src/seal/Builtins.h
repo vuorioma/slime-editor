@@ -27,6 +27,7 @@ enum class ArgType {
     Bone,
     Bool,
     Point,        // a vec2 or a vec3: a curve's points, all of one
+    Curve,        // a 2D or a 3D curve
 };
 
 enum class Limit {

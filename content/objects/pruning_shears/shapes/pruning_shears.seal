@@ -12,6 +12,6 @@
       (translate :offset [0 0 0.006] (extrude :depth 0.005 (rotate :deg 10 (translate :offset [0.028 0] (moon :r 0.02 :cut 0.016 :offset 0.012)))))
       (translate :offset [0 0 0.003] (cylinder :r 0.006 :from [0 0 -0.008] :to [0 0 0.012])))
     (materialize :material "grip"
-      (curve :from [-0.005 0.005 0] :control [-0.06 0.02 0] :to [-0.14 0.022 0] :r 0.007 :end 0.009)
-      (curve :from [-0.005 -0.005 0.006] :control [-0.06 -0.02 0.006] :to [-0.14 -0.026 0.006] :r 0.007 :end 0.009))
+      (wire :r 0.007 :taper 1.286 :curve (bezier :points [[-0.005 0.005 0] [-0.06 0.02 0] [-0.14 0.022 0]]))
+      (wire :r 0.007 :taper 1.286 :curve (bezier :points [[-0.005 -0.005 0.006] [-0.06 -0.02 0.006] [-0.14 -0.026 0.006]])))
     (materialize :material "steel" (translate :offset [-0.035 0 0.003] (rotate :axis [0 0 1] :deg 90 (helix :r 0.005 :pitch 0.03 :height 0.006 :thickness 0.0012)))))))

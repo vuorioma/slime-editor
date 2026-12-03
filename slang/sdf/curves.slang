@@ -176,3 +176,17 @@ public R sdfStroke<R : ISdfValue>(float3 q, CurveHit h, no_diff float halfStart,
     float d = length(q - h.nearest) - lerp(halfStart, halfEnd, h.fraction());
     return R.leafUv(d, slot, SurfaceUv.planar(float2(h.along, dot(q - h.nearest, float3(-h.tangent.y, h.tangent.x, 0.0)))));
 }
+
+// A round tube along a curve, radiusStart at its start and radiusEnd at its end, evenly between, its ends round. Exact
+// for an even radius, close while it tapers gently. UV: u along the curve, v round it.
+[Differentiable]
+public R sdfWire<R : ISdfValue>(float3 p, CurveHit h, no_diff float radiusStart, no_diff float radiusEnd, uint slot) {
+    float radius = lerp(radiusStart, radiusEnd, h.fraction());
+    float d = length(p - h.nearest) - radius;
+    float3 side = abs(h.tangent.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    float3 u = normalize(cross(h.tangent, side));
+    float3 v = cross(h.tangent, u);
+    float3 off = p - h.nearest;
+    float around = atan2(dot(off, v), dot(off, u)) * max(radius, 1e-6);
+    return R.leafUv(d, slot, SurfaceUv.wrapped(float2(h.along, around), float2(0.0, 6.28318531 * max(radius, 1e-6))));
+}

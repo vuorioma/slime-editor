@@ -18,5 +18,5 @@
         (translate :offset [0 -0.03 0] (torus :r 0.14 :thickness 0.004))
         (translate :offset [0 0.04 0] (torus :r 0.1 :thickness 0.004))
         (translate :offset [0 0.05 0] (cylinder :r 0.02 :height 0.01 :round 0.004))
-        (repeat-polar :count 12 (curve :from [0.02 0.05 0] :control [0.14 0.05 0] :to [0.145 0.0 0] :r 0.002 :end 0.002))
-        (repeat-polar :count 12 (curve :from [0.03 -0.03 0] :control [0.14 -0.03 0] :to [0.145 0.0 0] :r 0.002 :end 0.002))))))
+        (repeat-polar :count 12 (wire :r 0.002 :curve (bezier :points [[0.02 0.05 0] [0.14 0.05 0] [0.145 0.0 0]])))
+        (repeat-polar :count 12 (wire :r 0.002 :curve (bezier :points [[0.03 -0.03 0] [0.14 -0.03 0] [0.145 0.0 0]])))))))

@@ -8,12 +8,12 @@
     (mirror :normal [0 0 1] (translate :offset [0 1.52 0.14] (extrude :depth 0.03 (rotate :deg 180 (stroke :thickness 0.05 (arc-curve :r 1.5 :from-deg 68 :to-deg 112)))))))
   (materialize :material "wood"
     (translate :offset [0 0.48 0] (scale :factor [1 0.65 0.6] (sphere :r 0.3)))
-    (curve :from [0.22 0.55 0] :control [0.32 0.68 0] :to [0.36 0.75 0] :r 0.08 :end 0.07)
+    (wire :r 0.08 :taper 0.875 :curve (bezier :points [[0.22 0.55 0] [0.32 0.68 0] [0.36 0.75 0]]))
     (translate :offset [0.42 0.75 0] (rotate :axis [0 0 1] :deg -30 (scale :factor [1.6 0.8 0.7] (sphere :r 0.08))))
     (mirror :normal [0 0 1] (translate :offset [0.33 0.85 0.035] (rotate :axis [0 0 1] :deg -10 (cone :bottom 0.02 :top 0.0 :height 0.07))))
     (mirror :normal [[1 0 0] [0 0 1]] (cylinder :r 0.035 :from [0.18 0.4 0.1] :to [0.3 0.06 0.14] :round 0.015))
     (mirror :normal [0 0 1] (cylinder :r 0.012 :from [0.37 0.75 0.0] :to [0.37 0.75 0.09])))
-  (materialize :material "mane" (curve :from [0.2 0.65 0] :control [0.27 0.82 0] :to [0.33 0.84 0] :r 0.025 :end 0.02))
-  (materialize :material "mane" (curve :from [-0.28 0.5 0] :control [-0.42 0.48 0] :to [-0.42 0.3 0] :r 0.03 :end 0.01))
+  (materialize :material "mane" (wire :r 0.025 :taper 0.8 :curve (bezier :points [[0.2 0.65 0] [0.27 0.82 0] [0.33 0.84 0]])))
+  (materialize :material "mane" (wire :r 0.03 :taper 0.3333 :curve (bezier :points [[-0.28 0.5 0] [-0.42 0.48 0] [-0.42 0.3 0]])))
   (materialize :material "saddle"
     (translate :offset [0 0.67 0] (scale :factor [1 0.35 1] (intersect (sphere :r 0.16) (half-space :normal [0 -1 0]))))))

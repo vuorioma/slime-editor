@@ -6,7 +6,7 @@
    holder keeping it upright."
   (materialize :material "wire"
     (translate :offset [0 0.002 0] (torus :r 0.03 :thickness 0.004))
-    (repeat-polar :count 3 (wire :r 0.002 :points [[0.03 0.002 0] [0.026 0.06 0]]))
+    (repeat-polar :count 3 (wire :r 0.002 :curve (polyline :points [[0.03 0.002 0] [0.026 0.06 0]])))
     (translate :offset [0 0.06 0] (torus :r 0.026 :thickness 0.004)))
   (materialize :material "waffle"
     (subtract

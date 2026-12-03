@@ -14,14 +14,18 @@ public struct SealPeaPod : IShape {
         Aabb b4 = b3.grown(float3(0.00075));
         Aabb b5 = Aabb.centered(float3(0.0), float3(1e5));
         Aabb b6 = overlap(b4, b5);
-        Aabb b7 = Aabb(min(min(float3(0.05, 0.0, 0.0), float3(0.06, 0.004, 0.0)), float3(0.065, 0.012, 0.0)), max(max(float3(0.05, 0.0, 0.0), float3(0.06, 0.004, 0.0)), float3(0.065, 0.012, 0.0))).grown(float3(max(0.0015, 0.001)));
-        Aabb b8 = b6.join(b7);
-        Aabb b9 = b8.moved(float3(0.0, 0.012, 0.0));
-        Aabb b10 = Aabb.centered(float3(0.0), float3(0.0058));
-        Aabb b11 = b10.grown(float3(0.013, 0.0, 0.0) * (float3(6.0, 1.0, 1.0) - 1.0) * 0.5);
-        Aabb b12 = b11.moved(float3(-0.002, 0.012, 0.0));
-        Aabb b13 = b9.join(b12);
-        return b13;
+        float3 c7 = float3(0.05, 0.0, 0.0);
+        float3 c8 = float3(0.06, 0.004, 0.0);
+        float3 c9 = float3(0.065, 0.012, 0.0);
+        Aabb b10 = Aabb.around(c7, c9, 0.0).join(Aabb.around(c8, c8, 0.0));
+        Aabb b11 = b10.grown(float3((0.0015 * max(1.0, 0.6667))));
+        Aabb b12 = b6.join(b11);
+        Aabb b13 = b12.moved(float3(0.0, 0.012, 0.0));
+        Aabb b14 = Aabb.centered(float3(0.0), float3(0.0058));
+        Aabb b15 = b14.grown(float3(0.013, 0.0, 0.0) * (float3(6.0, 1.0, 1.0) - 1.0) * 0.5);
+        Aabb b16 = b15.moved(float3(-0.002, 0.012, 0.0));
+        Aabb b17 = b13.join(b16);
+        return b17;
     }
 
     [Differentiable]
@@ -37,13 +41,19 @@ public struct SealPeaPod : IShape {
         R v8 = onion(v7, 0.00075);
         R v9 = sdfPlane<R>(p0, float3(0.0, -1.0, 0.0), -0.004, 1u);
         R v10 = R.opIntersect(v8, v9);
-        R v11 = sdfCurve<R>(p0, float3(0.05, 0.0, 0.0), float3(0.06, 0.004, 0.0), float3(0.065, 0.012, 0.0), 0.0015, 0.001, 1u);
-        R v12 = R.opUnion(v10, v11);
-        float3 p13 = p - float3(-0.002, 0.012, 0.0);
-        float3 p14 = repeatCentered(p13, float3(0.013, 0.0, 0.0), float3(6.0, 1.0, 1.0));
-        R v15 = sdfSphere<R>(p14, 0.0058, 2u);
-        R v16 = R.opUnion(v12, v15);
-        return v16;
+        float3 q11 = p0;
+        float3 c12 = float3(0.05, 0.0, 0.0);
+        float3 c13 = float3(0.06, 0.004, 0.0);
+        float3 c14 = float3(0.065, 0.012, 0.0);
+        CurveHit h15 = CurveHit.start();
+        h15 = no_diff(curveQuadratic(h15, q11, c12, c13, c14));
+        R v16 = sdfWire<R>(q11, h15, 0.0015, 0.0015 * 0.6667, 1u);
+        R v17 = R.opUnion(v10, v16);
+        float3 p18 = p - float3(-0.002, 0.012, 0.0);
+        float3 p19 = repeatCentered(p18, float3(0.013, 0.0, 0.0), float3(6.0, 1.0, 1.0));
+        R v20 = sdfSphere<R>(p19, 0.0058, 2u);
+        R v21 = R.opUnion(v17, v20);
+        return v21;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left

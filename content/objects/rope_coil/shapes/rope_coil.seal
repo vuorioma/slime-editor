@@ -6,4 +6,4 @@
   (materialize :material "rope"
     (translate :offset [0 0.06 0] (helix :r 0.2 :pitch 0.04 :height 0.12 :thickness 0.04))
     (translate :offset [0 0.06 0] (helix :r 0.16 :pitch 0.04 :height 0.12 :thickness 0.04))
-    (curve :from [0.2 0.1 0] :control [0.3 0.02 0.1] :to [0.45 0.02 -0.05] :r 0.02 :end 0.02)))
+    (wire :r 0.02 :curve (bezier :points [[0.2 0.1 0] [0.3 0.02 0.1] [0.45 0.02 -0.05]]))))

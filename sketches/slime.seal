@@ -1,0 +1,71 @@
+; SKETCH, not compiled: content/objects/slime/shapes/slime.slang written in SEAL (engine/SEAL.md).
+; Two things the Slang does that SEAL cannot say are marked APPROXIMATED below.
+
+(def k-scale 3.75)                 ; modeled 0.53 m tall, then scaled up by this
+(def body-center [0 0.27 0])
+(def body-r 0.26)
+
+(defshape bell []
+  "The body sphere narrowing into a blunt crown, melted into a wider, lower sphere that flares over the legs."
+  (smooth-union 0.12
+    (smooth-union 0.08
+      (translate body-center (sphere body-r))
+      ; APPROXIMATED: the Slang leans space to narrow the top; SEAL has no such warp, so a round cone caps it.
+      (translate [0 0.42 0] (round-cone 0.16 0.11 0.1)))
+    (translate [0 0.1 0] (sphere 0.25))))
+
+(defshape legs [t]
+  "Eight stubby legs around the rim, each foot shuffling in and out on its own beat."
+  (for [i (range 8)]
+    (let [angle (radians (+ 22.5 (* 45 i)))
+          out (vec3 (cos angle) 0 (sin angle))
+          reach (+ 0.3 (* 0.015 (sin (+ (* 1.5 t) (* 0.8 i)))))]
+      (round-cone 0.04 0.06 :from (+ (* reach out) [0 0.02 0]) :to (+ (* 0.2 out) [0 0.09 0])))))
+
+(defshape arm [t]
+  "The left arm, reaching out along +X and curling up into a knob that bobs."
+  (let [bob (* 0.02 (sin (* 1.8 t)))]
+    (smooth-union 0.04
+      (round-cone 0.04 0.07 :from (vec3 0.4 (+ 0.07 (* 0.5 bob)) 0) :to [0.2 0.14 0])
+      (translate (vec3 0.46 (+ 0.1 bob) 0) (sphere 0.05)))))
+
+(defshape eye [side look open squash (grow :default 0.0) (sink :default 0.0)]
+  "An oval eye on side (1 left, -1 right), on the body sphere's surface, glancing look meters aside, opened by open."
+  (let [cx (+ (* 0.075 side) look)
+        across (vec2 cx 0.03)
+        cz (- (sqrt (- (* body-r body-r) (dot across across))) sink)]
+    (translate (* squash (vec3 cx 0.3 cz))
+      (stretch (vec3 1 open 1)
+        (capsule (+ 0.03 grow) (+ 0.116 (* 2 grow)))))))
+
+(defshape slime [(time :default 0.0)]
+  "A green slime 3.8 m across the arms and 2 m tall: a bell on stubby legs, two curling arms, two blinking eyes on +Z."
+  (let [t time
+        h (+ 1 (* 0.05 (sin (* 2.2 t))))
+        squash (vec3 (/ 1.0 (sqrt h)) h (/ 1.0 (sqrt h)))
+        look (* 0.012 (clamp (* 3 (sin (* 0.9 t))) -1 1))
+        beat (fract (* 0.29 t))
+        shut (max (- 1 (smoothstep 0 0.025 (abs (- beat 0.5))))
+                  (- 1 (smoothstep 0 0.025 (abs (- beat 0.58)))))
+        open (max 0.4 (- 1 shut))]
+    (scale k-scale
+      (materialize "slime"
+        (smooth-subtract 0.015
+          (subtract
+            ; APPROXIMATED: the Slang moves the ripples and lumps with time; displace and noise have no offset.
+            (noise 0.03 6 2
+              (displace 0.01 2
+                (stretch squash
+                  (smooth-union 0.05
+                    (smooth-union 0.04 (bell) (legs t))
+                    (mirror :x (arm t))))))
+            (half-space :+y))
+          (for [side [1 -1]] (eye side look open squash :grow 0.006 :sink 0.012))))
+      (materialize "eyes"
+        (for [side [1 -1]] (eye side look open squash :sink 0.022))))))
+
+(defproxy slime [time]
+  (scale k-scale
+    (translate [0 0.31 0] (round-cone 0.26 0.11 0.22))
+    (translate [0 0.1 0] (sphere 0.25))
+    (mirror :x (capsule 0.055 :from [0.2 0.13 0] :to [0.46 0.1 0]))))

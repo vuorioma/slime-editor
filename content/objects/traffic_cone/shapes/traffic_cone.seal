@@ -1,0 +1,13 @@
+; traffic_cone.seal
+; A traffic cone 70 cm tall on a square base 38 cm wide, standing on Y = 0.
+
+(defshape traffic-cone []
+  "An orange cone on a black square base, two white reflective bands round it."
+  (materialize "base" (translate [0 0.015 0] (box [0.38 0.03 0.38] :round 0.012)))
+  (paint "band"
+    (union (translate [0 0.32 0] (cylinder 0.2 0.1)) (translate [0 0.5 0] (cylinder 0.2 0.07)))
+    (materialize "orange"
+      (subtract
+        (translate [0 0.36 0] (cone 0.15 0.025 0.66))
+        (translate [0 0.33 0] (cone 0.13 0.01 0.66)))))
+  (materialize "orange" (translate [0 0.69 0] (cylinder 0.026 0.02 :round 0.006))))

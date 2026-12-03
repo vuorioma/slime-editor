@@ -221,6 +221,38 @@ Object Umbrella(Scene& scene);
 // A lit hurricane lantern 30 cm tall to its handle, a red tank under a glass globe, standing on the floor.
 Object HurricaneLantern(Scene& scene);
 
+// A broadleaf tree about 6 m tall with a lumpy crown 5 m across, standing on the floor.
+Object OakTree(Scene& scene);
+
+// A pine 6.5 m tall with five tiers of boughs, 3 m across the lowest, standing on the floor.
+Object PineTree(Scene& scene);
+
+// A weathered boulder about 1.2 m long along X and 70 cm tall, mossy on top, resting on the floor.
+Object Rock(Scene& scene);
+
+// A white picket fence section 2.4 m long along X and 1.1 m tall to its posts, its pickets toward +Z,
+// standing on the floor.
+Object PicketFence(Scene& scene);
+
+// A rural mailbox on a wooden post 1.3 m tall, its door toward +Z and its red flag up, standing on the floor.
+Object Mailbox(Scene& scene);
+
+// An orange traffic cone 70 cm tall with two white bands, on a black base 38 cm square, on the floor.
+Object TrafficCone(Scene& scene);
+
+// A wooden picnic table 1.8 m long along X with a bench on each side, 1.5 m across in all, standing on the
+// floor.
+Object PicnicTable(Scene& scene);
+
+// A birdhouse on a pole 1.75 m tall, its entrance toward +Z, standing on the floor.
+Object Birdhouse(Scene& scene);
+
+// A campfire burning in a ring of stones 1 m across: leaning logs, glowing embers and flames, on the floor.
+Object Campfire(Scene& scene);
+
+// A red fire hydrant 80 cm tall, its pumper nozzle toward +Z, standing on the floor.
+Object FireHydrant(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

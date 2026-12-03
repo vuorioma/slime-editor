@@ -1,0 +1,12 @@
+; pine_tree.seal
+; A pine 6.5 m tall and 3 m across its lowest boughs, standing on Y = 0.
+
+(defshape pine-tree []
+  "A straight trunk under five tiers of drooping boughs, each a ragged cone smaller than the one below."
+  (materialize "bark" (cone 0.2 0.05 :from [0 0 0] :to [0 6.2 0]))
+  (materialize "needles"
+    (noise 0.08 4 2
+      (for [i (range 5)]
+        (let [base (+ 1.0 (* i 1.05))
+              r (- 1.5 (* i 0.27))]
+          (translate (vec3 0 (+ base 0.8) 0) (cone r 0.05 1.6)))))))

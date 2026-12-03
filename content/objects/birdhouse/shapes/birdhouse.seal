@@ -1,0 +1,17 @@
+; birdhouse.seal
+; A birdhouse on a pole, 1.75 m tall, its entrance toward +Z, standing on Y = 0.
+
+(defshape birdhouse []
+  "A pole with a flat base board, a little house with a round entrance and a perch, under a pitched roof."
+  (materialize "pole" (translate [0 0.75 0] (cylinder 0.025 1.5)))
+  (translate [0 1.5 0]
+    (materialize "wood"
+      (translate [0 0.01 0] (box [0.26 0.02 0.26] :round 0.004))
+      (subtract
+        (union
+          (translate [0 0.12 0] (box [0.18 0.2 0.18]))
+          (translate [0 0.22 0] (rotate [0 0 1] 45 (box [0.127 0.127 0.18]))))
+        (translate [0 0.15 0.08] (cylinder 0.03 :from [0 0 0] :to [0 0 0.03]))))
+    (materialize "perch" (cylinder 0.006 :from [0 0.09 0.09] :to [0 0.09 0.15]))
+    (materialize "roof"
+      (mirror [1 0 0] (translate [0.065 0.29 0] (rotate [0 0 1] -45 (box [0.2 0.015 0.24] :round 0.004)))))))

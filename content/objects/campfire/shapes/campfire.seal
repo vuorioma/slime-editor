@@ -1,0 +1,15 @@
+; campfire.seal
+; A campfire 1 m across its ring of stones and about 60 cm tall to its flames, on Y = 0.
+
+(defshape campfire []
+  "Twelve rough stones in a ring, logs leaning into a cone over a bed of glowing embers, and three tongues of flame."
+  (materialize "stone"
+    (repeat-polar 12 (translate [0.45 0.05 0] (noise 0.02 12 2 (ellipsoid [0.09 0.07 0.1])))))
+  (materialize "wood"
+    (repeat-polar 6 (cylinder 0.035 :from [0.26 0.03 0] :to [0.02 0.42 0] :round 0.01))
+    (cylinder 0.04 :from [-0.3 0.04 -0.08] :to [0.3 0.04 0.1] :round 0.01))
+  (materialize "ember" (translate [0 0.02 0] (noise 0.015 15 2 (ellipsoid [0.25 0.04 0.25]))))
+  (materialize "flame"
+    (translate [0 0.15 0] (scale [1 2.2 1] (revolve 0 (egg 0.09 0.02))))
+    (translate [0.08 0.1 0.04] (rotate [0 0 1] -12 (scale [1 2.0 1] (revolve 0 (egg 0.06 0.015)))))
+    (translate [-0.07 0.1 -0.05] (rotate [1 0 0] 10 (scale [1 1.8 1] (revolve 0 (egg 0.055 0.012)))))))

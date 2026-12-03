@@ -1,0 +1,17 @@
+; picket_fence.seal
+; A section of picket fence 2.4 m long along X and 1 m tall, its pickets toward +Z, standing on Y = 0.
+
+(defshape picket []
+  "One picket 9 cm wide and 94.5 cm tall, standing on Y = 0: a plank 90 cm tall under a pointed tip, a square turned
+   45 degrees."
+  (translate [0 0.45 0] (box [0.09 0.9 0.02]))
+  (translate [0 0.9 0] (rotate [0 0 1] 45 (box [0.0636 0.0636 0.02]))))
+
+(defshape picket-fence []
+  "Two square posts at the ends, two rails between them behind, and twelve pointed pickets in front."
+  (materialize "paint"
+    (mirror [1 0 0] (translate [1.15 0.55 0] (box [0.1 1.1 0.1] :round 0.01)))
+    (mirror [1 0 0] (translate [1.15 1.1 0] (pyramid 0.1 0.06)))
+    (translate [0 0.25 -0.01] (box [2.2 0.08 0.03]))
+    (translate [0 0.75 -0.01] (box [2.2 0.08 0.03]))
+    (translate [0 0 0.015] (repeat [0.18 0 0] [12 1 1] (picket)))))

@@ -1,0 +1,17 @@
+; corn_cob.seal
+; An ear of corn 22 cm long lying on Y = 0 along X, its husk peeled back toward -X.
+
+(defshape corn-cob []
+  "A cob covered in rows of yellow kernels, tapering to its tip at +X, and three green husk leaves peeled back from
+   its base; modeled along Y, then laid down."
+  (translate [0 0.025 0]
+    (rotate [0 0 1] -90
+      (materialize "kernel"
+        (taper 1.0 0.7 0.16
+          (union
+            (cylinder 0.02 0.16)
+            (repeat-polar 14 (repeat [0 0.009 0] [1 18 1] (translate [0.021 0 0] (scale [0.6 1 1] (sphere 0.0055))))))))
+      (materialize "husk"
+        (for [i (range 3)]
+          (rotate [0 1 0] (* i 120)
+            (curve [0.02 -0.08 0] [0.05 -0.12 0] [0.03 -0.2 0] 0.012 0.003)))))))

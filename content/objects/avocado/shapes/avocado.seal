@@ -1,0 +1,22 @@
+; avocado.seal
+; An avocado cut in half lying on Y = 0: one half cut side up with its stone, the other skin side up beside it.
+
+(defshape avocado-half []
+  "Half an avocado lying cut side up: the egg-shaped fruit cut lengthwise, its dark rough skin, pale green flesh
+   shading to yellow near the stone. Its long axis along X."
+  (paint "flesh"
+    (half-space [0 -1 0] :offset 0.005)
+    (paint "pale"
+      (intersect (translate [0.01 0 0] (scale [1.1 1 1] (sphere 0.028))) (half-space [0 -1 0] :offset 0.003))
+      (materialize "skin"
+        (intersect
+          (noise 0.0007 80 1 (rotate [0 0 1] -90 (revolve 0 (egg 0.035 0.02))))
+          (half-space [0 1 0]))))))
+
+(defshape avocado []
+  "The half with the stone, cut side up, its skin resting on the floor; and the other half beside it at +Z, resting
+   on its cut face, skin side up. A half spans 3.5 cm below its cut face."
+  (translate [0 0.035 0]
+    (avocado-half)
+    (materialize "stone" (translate [0.012 0.0 0] (scale [1.1 1 1] (sphere 0.02)))))
+  (translate [0 0.0 0.08] (rotate [1 0 0] 180 (avocado-half))))

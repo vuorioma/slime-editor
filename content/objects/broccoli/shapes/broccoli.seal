@@ -1,0 +1,15 @@
+; broccoli.seal
+; A head of broccoli 15 cm tall and 14 cm across, standing on its stem on Y = 0.
+
+(defshape broccoli []
+  "A pale thick stem branching into stalks, each topped by a bumpy dark green floret, the florets crowding into a
+   dome."
+  (materialize "stem"
+    (translate [0 0.03 0] (cylinder 0.018 0.06 :round 0.005))
+    (repeat-polar 5 (curve [0 0.05 0] [0.02 0.07 0] [0.04 0.09 0] 0.01 0.007))
+    (cylinder 0.009 :from [0 0.05 0] :to [0 0.1 0]))
+  (materialize "floret"
+    (noise 0.004 60 2
+      (union
+        (translate [0 0.115 0] (sphere 0.035))
+        (repeat-polar 5 (translate [0.045 0.095 0] (sphere 0.03)))))))

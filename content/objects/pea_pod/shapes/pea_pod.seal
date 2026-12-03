@@ -1,0 +1,12 @@
+; pea_pod.seal
+; An open pea pod 10 cm long lying on Y = 0 along X, six peas in it.
+
+(defshape pea-pod []
+  "A pod split open along its seam, a curved green shell holding a row of six round peas, a stem at one end."
+  (translate [0 0.012 0]
+    (materialize "pod"
+      (intersect
+        (onion 0.0015 (scale [1 0.6 0.55] (rotate [1 0 0] 90 (extrude 0.04 (lens 0.03 0.1)))))
+        (half-space [0 -1 0] :offset -0.004))
+      (curve [0.05 0.0 0] [0.06 0.004 0] [0.065 0.012 0] 0.0015 0.001)))
+  (materialize "pea" (translate [-0.002 0.012 0] (repeat [0.013 0 0] [6 1 1] (sphere 0.0058)))))

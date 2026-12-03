@@ -1,0 +1,22 @@
+; radish.seal
+; A bunch of three radishes lying on Y = 0, their roots toward -X and their leaves toward +X, tied with string.
+
+(defshape one-radish [around]
+  "One radish lying along X, turned `around` degrees about Y: a round red root narrowing to a white tail, and three
+   green leaves on stalks."
+  (rotate [0 1 0] around
+    (translate [0 0.016 0]
+      (paint "white" (translate [-0.04 0 0] (box [0.04 0.04 0.04]))
+        (materialize "red" (rotate [0 0 1] 90 (smooth-union 0.006 (sphere 0.016) (cone 0.006 0.0005 :from [0 0.01 0] :to [0 0.06 0])))))
+      (materialize "leaf"
+        (curve [0.015 0 0] [0.06 0.02 0.0] [0.12 0.02 0.01] 0.002 0.002)
+        (translate [0.14 0.02 0.01] (rotate [1 0 0] 90 (rotate [0 0 1] -90 (extrude 0.0015 (lens 0.03 0.06)))))
+        (curve [0.015 0 0] [0.06 0.0 0.02] [0.11 0.01 0.04] 0.002 0.002)
+        (translate [0.13 0.01 0.045] (rotate [1 0 0] 90 (rotate [0 0 1] -100 (extrude 0.0015 (lens 0.026 0.05)))))))))
+
+(defshape radish []
+  "Three radishes fanned out a little, and a string tied round their stalks."
+  (one-radish 0)
+  (translate [0 0 0.035] (one-radish 12))
+  (translate [0 0 -0.035] (one-radish -12))
+  (materialize "string" (translate [0.04 0.018 0] (rotate [0 0 1] 90 (torus 0.04 0.003)))))

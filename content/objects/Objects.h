@@ -727,6 +727,36 @@ Object SandPail(Scene& scene);
 // A red and white lighthouse 14 m tall on a rocky base, its lamp glowing, standing on the floor.
 Object Lighthouse(Scene& scene);
 
+// An ear of corn 22 cm long with its husk peeled back, lying on the floor along X.
+Object CornCob(Scene& scene);
+
+// A head of broccoli 15 cm tall standing on its stem on the floor.
+Object Broccoli(Scene& scene);
+
+// A bulb of garlic 6 cm across with one loose clove beside it, on the floor.
+Object Garlic(Scene& scene);
+
+// A red bell pepper 9 cm across and 11 cm tall to its stem, standing on the floor.
+Object BellPepper(Scene& scene);
+
+// A cucumber 24 cm long lying on the floor along X, two slices cut from it beside it.
+Object Cucumber(Scene& scene);
+
+// A bunch of three radishes with their leaves, tied with string, lying on the floor along X.
+Object Radish(Scene& scene);
+
+// An open pea pod 10 cm long with six peas in it, lying on the floor along X.
+Object PeaPod(Scene& scene);
+
+// An avocado cut in half, one half with its stone cut side up and the other skin side up, on the floor.
+Object Avocado(Scene& scene);
+
+// A pair of dark red cherries joined at their stems with a leaf, lying on the floor.
+Object Cherries(Scene& scene);
+
+// A whole hairy coconut 12 cm across and the half shell of another showing its flesh, on the floor.
+Object Coconut(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

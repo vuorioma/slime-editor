@@ -1,0 +1,16 @@
+; toilet.seal
+; A toilet 40 cm wide along X, 70 cm deep and 78 cm tall to its cistern, facing +Z, standing on Y = 0.
+
+(defshape toilet []
+  "A pedestal blending into a rounded bowl, an open seat and lid raised against the cistern, and a flush button."
+  (materialize "porcelain"
+    (smooth-union 0.05
+      (translate [0 0.2 0.05] (taper 0.75 1.0 0.4 (elongate [0 0 0.06] (cylinder 0.13 0.4 :round 0.03))))
+      (subtract
+        (translate [0 0.33 0.1] (elongate [0 0 0.08] (cylinder 0.18 0.14 :round 0.04)))
+        (translate [0 0.42 0.1] (scale [1 0.8 1.2] (sphere 0.14)))))
+    (translate [0 0.6 -0.2] (box [0.4 0.36 0.16] :round 0.03)))
+  (materialize "seat"
+    (translate [0 0.415 0.1] (elongate [0 0 0.08] (torus 0.14 0.04)))
+    (translate [0 0.62 -0.11] (rotate [1 0 0] -80 (translate [0 0 0.14] (elongate [0 0 0.08] (cylinder 0.18 0.02 :round 0.008))))))
+  (materialize "chrome" (translate [0 0.785 -0.2] (cylinder 0.025 0.01 :round 0.003))))

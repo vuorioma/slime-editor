@@ -1,0 +1,16 @@
+; cheval_mirror.seal
+; A standing cheval mirror 62 cm wide along X and 1.7 m tall, its glass toward +Z, tilted back a little, standing on
+; Y = 0.
+
+(defshape cheval-mirror []
+  "Two uprights on splayed feet hold an oval wooden frame on pivots; the mirror glass in it is polished silver."
+  (materialize "wood"
+    (mirror [1 0 0]
+      (beam [0.3 0.0 0] [0.3 1.2 0] [0.04 0.04] :round 0.006)
+      (beam [0.3 0.02 -0.2] [0.3 0.02 0.2] [0.05 0.04] :round 0.008))
+    (translate [0 1.0 0]
+      (rotate [1 0 0] -6
+        (rotate [1 0 0] 90 (scale [1 1 1.6] (torus 0.24 0.04))))))
+  (materialize "brass" (mirror [1 0 0] (cylinder 0.015 :from [0.24 1.0 0] :to [0.32 1.0 0])))
+  (materialize "mirror"
+    (translate [0 1.0 0] (rotate [1 0 0] -6 (rotate [1 0 0] 90 (scale [1 1 1.6] (cylinder 0.24 0.01)))))))

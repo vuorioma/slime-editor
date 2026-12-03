@@ -1,0 +1,27 @@
+; toothbrush_cup.seal
+; A ceramic cup 7 cm across and 10 cm tall with two toothbrushes and a tube of toothpaste in it, standing on Y = 0.
+
+(defshape toothbrush [color tilt around]
+  "A toothbrush in the cup, its handle painted `color`, leaning `tilt` degrees toward `around` degrees about Y, its
+   bristles at the top facing out."
+  (rotate [0 1 0] around
+    (rotate [0 0 1] (- tilt)
+      (materialize color
+        (beam [0 0.01 0] [0 0.17 0] [0.012 0.008] :round 0.003)
+        (translate [0 0.18 0.003] (box [0.012 0.026 0.006] :round 0.002)))
+      (materialize "bristle" (translate [0 0.18 0.01] (box [0.01 0.022 0.012] :round 0.002))))))
+
+(defshape toothbrush-cup []
+  "The cup, two brushes leaning out of it, and a tube of paste."
+  (materialize "ceramic"
+    (subtract
+      (translate [0 0.05 0] (cylinder 0.035 0.1 :round 0.008))
+      (translate [0 0.058 0] (cylinder 0.03 0.1 :round 0.006))))
+  (translate [0 0.008 0]
+    (toothbrush "blue" 10 20)
+    (toothbrush "green" 12 160))
+  (materialize "tube"
+    (rotate [0 1 0] 270
+      (rotate [0 0 1] -8
+        (translate [0 0.09 0] (scale [1 1 0.45] (cylinder 0.016 0.16 :round 0.004)))
+        (translate [0 0.175 0] (cylinder 0.008 0.012 :round 0.002))))))

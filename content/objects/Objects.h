@@ -318,6 +318,38 @@ Object SnareDrum(Scene& scene);
 // A brown teddy bear 30 cm tall sitting on the floor, facing +Z.
 Object TeddyBear(Scene& scene);
 
+// A white clawfoot bathtub 1.5 m long along X and 75 cm tall at its rim, on four brass feet, standing on the
+// floor.
+Object Bathtub(Scene& scene);
+
+// A pedestal sink 55 cm wide along X and 85 cm tall with a chrome tap, its front toward +Z, standing on the
+// floor.
+Object PedestalSink(Scene& scene);
+
+// A toilet 40 cm wide and 78 cm tall to its cistern, its seat down and lid up, facing +Z, standing on the floor.
+Object Toilet(Scene& scene);
+
+// A standing cheval mirror 62 cm wide and 1.4 m tall, an oval frame on pivots, facing +Z, on the floor.
+Object ChevalMirror(Scene& scene);
+
+// A chrome towel stand 60 cm wide along X and 85 cm tall with two towels folded over its bars, on the floor.
+Object TowelStand(Scene& scene);
+
+// A ceramic cup 7 cm across with two toothbrushes and a tube of toothpaste in it, standing on the floor.
+Object ToothbrushCup(Scene& scene);
+
+// A glass soap dispenser 8 cm across and 18 cm tall, full of green soap, its spout toward +X, on the floor.
+Object SoapDispenser(Scene& scene);
+
+// A wicker laundry basket 45 cm across and 50 cm tall, its domed lid ajar, standing on the floor.
+Object LaundryBasket(Scene& scene);
+
+// A sink plunger 60 cm tall with a red rubber cup and a wooden handle, standing on the floor.
+Object Plunger(Scene& scene);
+
+// A glass bathroom scale 30 cm square and 2.5 cm tall, its glowing display toward +Z, on the floor.
+Object BathroomScale(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

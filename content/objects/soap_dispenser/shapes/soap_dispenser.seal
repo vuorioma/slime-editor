@@ -1,0 +1,15 @@
+; soap_dispenser.seal
+; A glass soap dispenser 8 cm across and 18 cm tall to its pump, its spout toward +X, standing on Y = 0.
+
+(defshape soap-dispenser []
+  "A clear glass bottle, green liquid soap filling most of it, a chrome collar and pump, and a spout."
+  (materialize "glass"
+    (subtract
+      (translate [0 0.06 0] (cylinder 0.04 0.12 :round 0.012))
+      (translate [0 0.07 0] (cylinder 0.034 0.12 :round 0.008))))
+  (materialize "soap" (translate [0 0.052 0] (cylinder 0.0342 0.09 :round 0.008)))
+  (materialize "chrome"
+    (translate [0 0.125 0] (cylinder 0.02 0.02 :round 0.004))
+    (translate [0 0.15 0] (cylinder 0.007 0.04))
+    (translate [0 0.172 0] (cylinder 0.016 0.016 :round 0.005))
+    (cylinder 0.005 :from [0.01 0.174 0] :to [0.045 0.168 0] :round 0.002)))

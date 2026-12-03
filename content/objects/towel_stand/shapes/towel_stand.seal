@@ -1,0 +1,19 @@
+; towel_stand.seal
+; A chrome towel stand 60 cm wide along X and 85 cm tall, two towels folded over its bars, standing on Y = 0.
+
+(defshape towel-stand []
+  "Two uprights on flat feet joined by two bars, a white towel folded over the top one and a blue one over the lower."
+  (materialize "chrome"
+    (mirror [1 0 0]
+      (cylinder 0.012 :from [0.3 0.01 0] :to [0.3 0.85 0] :round 0.004)
+      (translate [0.3 0.008 0] (box [0.05 0.016 0.3] :round 0.006)))
+    (cylinder 0.01 :from [-0.3 0.82 0.04] :to [0.3 0.82 0.04])
+    (cylinder 0.01 :from [-0.3 0.6 -0.04] :to [0.3 0.6 -0.04]))
+  (materialize "white"
+    (translate [0 0.82 0.04]
+      ; The fold: half a ring standing across the bar, drawn out along it.
+      (elongate [0.24 0 0] (rotate [1 0 0] -90 (rotate [0 0 1] 90 (capped-torus 0.022 0.012 180))))
+      (mirror [0 0 1] (translate [0 -0.2 0.022] (box [0.48 0.4 0.012] :round 0.004)))))
+  (materialize "blue"
+    (translate [0 0.6 -0.04]
+      (mirror [0 0 1] (translate [0 -0.14 0.018] (box [0.4 0.29 0.01] :round 0.004))))))

@@ -1,0 +1,18 @@
+; bathtub.seal
+; A clawfoot bathtub 1.6 m long along X, 75 cm wide and 75 cm tall at its rolled rim, on four feet on Y = 0.
+
+(defshape bathtub []
+  "A white tub, an elongated bowl with a rolled rim, raised on four brass claw feet, a brass tap at its -X end."
+  (materialize "enamel"
+    (translate [0 0.6 0]
+      (elongate [0.42 0 0.0]
+        (union
+          (scale [1 1.2 1] (bowl 0.33 0.12 0.03))
+          (translate [0 0.12 0] (torus 0.33 0.04))))))
+  (materialize "brass"
+    (mirror [1 0 0] [0 0 1]
+      (translate [0.55 0 0.2]
+        (curve [0 0.22 0] [0.04 0.1 0.03] [0.06 0.0 0.05] 0.035 0.018)
+        (translate [0.06 0.012 0.05] (sphere 0.022))))
+    (cylinder 0.018 :from [-0.7 0.72 0] :to [-0.7 0.86 0] :round 0.006)
+    (curve [-0.7 0.86 0] [-0.7 0.92 0] [-0.6 0.88 0] 0.016 0.014)))

@@ -1,0 +1,10 @@
+; bathroom_scale.seal
+; A glass bathroom scale 30 cm square and 2.5 cm tall, its display toward +Z, standing on Y = 0.
+
+(defshape bathroom-scale []
+  "A tempered glass top on a dark base with four feet, a glowing display near its front edge."
+  (materialize "base"
+    (translate [0 0.012 0] (box [0.29 0.016 0.29] :round 0.006))
+    (mirror [1 0 0] [0 0 1] (translate [0.12 0.003 0.12] (cylinder 0.012 0.006))))
+  (materialize "glass" (translate [0 0.023 0] (box [0.3 0.006 0.3] :round 0.003)))
+  (materialize "display" (translate [0 0.027 0.1] (box [0.06 0.002 0.024] :round 0.001))))

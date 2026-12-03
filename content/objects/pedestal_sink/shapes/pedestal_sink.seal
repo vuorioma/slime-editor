@@ -1,0 +1,16 @@
+; pedestal_sink.seal
+; A pedestal sink 55 cm wide along X, 45 cm deep and 85 cm tall, its front toward +Z, standing on Y = 0, a mixer
+; tap at the back.
+
+(defshape pedestal-sink []
+  "A tapering column carrying a basin with a rounded front, its bowl hollowed out, a drain, and a chrome tap."
+  (materialize "porcelain"
+    (translate [0 0.36 -0.02] (taper 1.0 0.7 0.72 (elongate [0.04 0 0] (cylinder 0.09 0.72 :round 0.02))))
+    (subtract
+      (translate [0 0.8 0] (elongate [0.12 0 0.04] (cylinder 0.18 0.12 :round 0.03)))
+      (translate [0 0.86 0.03] (scale [1 0.55 0.85] (sphere 0.2)))))
+  (materialize "chrome"
+    (translate [0 0.75 0.03] (cylinder 0.018 0.006))
+    (translate [0 0.88 -0.17] (cylinder 0.02 0.04 :round 0.006))
+    (curve [0 0.9 -0.17] [0 0.98 -0.17] [0 0.95 -0.08] 0.012 0.01)
+    (beam [0 0.91 -0.2] [0 0.93 -0.12] [0.02 0.01] :round 0.004)))

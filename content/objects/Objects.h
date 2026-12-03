@@ -932,6 +932,27 @@ Object HandMirror(Scene& scene);
 // A tortoiseshell comb 18 cm long lying flat on the floor along X.
 Object Comb(Scene& scene);
 
+// A bus stop shelter 3 m wide and 2.5 m tall with a curved roof, glass back, bench and sign, on the floor.
+Object BusStop(Scene& scene);
+
+// A blue coin-operated newspaper box 1.1 m tall on its pedestal, its door toward +Z, on the floor.
+Object NewspaperStand(Scene& scene);
+
+// A grey coin parking meter 1.4 m tall on its post, its dial toward +Z, on the floor.
+Object ParkingMeter(Scene& scene);
+
+// A red public phone booth 1 m square and 2.4 m tall, open toward +Z, its phone on the back wall, on the floor.
+Object PhoneBooth(Scene& scene);
+
+// A black cast-iron fluted street litter bin 95 cm tall with a gold band, on the floor.
+Object StreetBin(Scene& scene);
+
+// A row of three steel hoop bike racks 2 m long along X, 85 cm tall, on the floor.
+Object BikeRack(Scene& scene);
+
+// A cast-iron manhole cover 70 cm across in its frame, set in a 1.2 m patch of paving on the floor.
+Object ManholeCover(Scene& scene);
+
 // A stylized grey rabbit crouching 30 cm long with its head toward +X, long ears up, on the floor.
 Object Rabbit(Scene& scene);
 

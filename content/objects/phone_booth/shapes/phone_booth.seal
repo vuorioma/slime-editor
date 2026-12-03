@@ -1,0 +1,20 @@
+; phone_booth.seal
+; A public phone booth 1 m square and 2.4 m tall with an open front toward +Z, standing on Y = 0. Only its sides are
+; glazed: glass shows other objects through it, not this one's own phone.
+
+(defshape phone-booth []
+  "A painted frame on a plinth with a roof and a lit header sign, glazed sides divided by bars, a back wall carrying
+   the phone and its shelf, the handset on a coiled cord."
+  (materialize "paint"
+    (translate [0 0.05 0] (box [1.0 0.1 1.0] :round 0.01))
+    (mirror [1 0 0] (mirror [0 0 1] (translate [0.47 1.2 0.47] (box [0.06 2.2 0.06]))))
+    (translate [0 2.33 0] (box [1.04 0.12 1.04] :round 0.02))
+    (translate [0 1.2 -0.48] (box [0.94 2.2 0.04]))
+    (mirror [1 0 0] (translate [0.48 1.2 0] (repeat [0 0.5 0] [1 4 1] (box [0.03 0.03 0.94])))))
+  (materialize "glass" (mirror [1 0 0] (translate [0.48 1.2 0] (box [0.01 2.0 0.9]))))
+  (materialize "sign" (translate [0 2.18 0.47] (box [0.8 0.14 0.02])))
+  (materialize "phone"
+    (translate [0 1.4 -0.43] (box [0.22 0.34 0.08] :round 0.02))
+    (translate [0 1.15 -0.38] (box [0.5 0.03 0.2] :round 0.006))
+    (translate [-0.08 1.42 -0.38] (capsule 0.016 :from [0 -0.08 0] :to [0 0.08 0]))
+    (translate [-0.08 1.2 -0.4] (helix 0.008 0.25 0.02 0.003))))

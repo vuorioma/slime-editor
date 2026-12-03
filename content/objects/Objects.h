@@ -443,6 +443,31 @@ Object OldKey(Scene& scene);
 // its lid at the front (+Z), standing on the floor.
 Object TreasureChest(Scene& scene);
 
+// A wooden rowboat 3 m long along X with two oars laid in it, resting on its keel on the floor.
+Object Rowboat(Scene& scene);
+
+// A green canoe 4.8 m long along X with a paddle in it, resting on the floor.
+Object Canoe(Scene& scene);
+
+// A sailing dinghy 4 m long along X, its bow at +X, its mast 5.6 m up, resting upright on its keel on the
+// floor.
+Object Sailboat(Scene& scene);
+
+// A hot air balloon 15 m across and 22 m tall, red and yellow, its basket resting on the floor, its burner lit.
+Object HotAirBalloon(Scene& scene);
+
+// A wire shopping cart 90 cm long along X and 1 m tall to its red handle at -X, on four castors on the floor.
+Object ShoppingCart(Scene& scene);
+
+// A kick scooter 80 cm long along X and 85 cm tall to its handlebar, its front at +X, standing on the floor.
+Object KickScooter(Scene& scene);
+
+// A white and red toy rocket 60 cm tall, a short flame under it, standing on its three fins on the floor.
+Object ToyRocket(Scene& scene);
+
+// A blue four-door car 4.5 m long along X, its front at +X, 1.45 m tall, standing on its wheels on the floor.
+Object Sedan(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

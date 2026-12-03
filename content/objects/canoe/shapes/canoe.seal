@@ -1,0 +1,20 @@
+; canoe.seal
+; A canoe 4.8 m long along X, 84 cm wide and 35 cm deep amidships, rising at its pointed ends, resting on Y = 0.
+
+(defshape canoe []
+  "A thin hull pointed at both ends, its sheer rising toward the bow and stern, two seats and a centre thwart, and a
+   paddle lying in it."
+  (translate [0 0.35 0]
+    (materialize "hull"
+      (intersect
+        (onion 0.012
+          (intersect
+            (ellipsoid [2.45 0.35 0.42])
+            (rotate [1 0 0] 90 (extrude 1.0 (rotate 90 (lens 0.84 4.9))))))
+        (bend -6 (half-space [0 1 0] :offset 0.0))))
+    (materialize "wood"
+      (translate [1.6 -0.06 0] (box [0.2 0.02 0.5] :round 0.006))
+      (translate [-1.6 -0.06 0] (box [0.2 0.02 0.5] :round 0.006))
+      (translate [0 -0.02 0] (box [0.06 0.02 0.8] :round 0.006))
+      (cylinder 0.016 :from [-0.9 -0.2 0.1] :to [0.4 -0.2 0.12] :round 0.008)
+      (translate [0.6 -0.2 0.12] (scale [1 0.15 0.35] (sphere 0.25))))))

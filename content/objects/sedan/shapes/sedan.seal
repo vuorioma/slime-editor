@@ -1,0 +1,30 @@
+; sedan.seal
+; A generic four-door car 4.5 m long along X, its front at +X, 1.8 m wide and 1.45 m tall, standing on its wheels on
+; Y = 0.
+
+(defshape wheel [at]
+  "One wheel at `at`, its axle along Z: a tire round a silver five-spoked rim."
+  (translate at
+    (rotate [1 0 0] 90
+      (materialize "tire" (torus 0.25 0.16))
+      (materialize "rim"
+        (cylinder 0.22 0.16 :round 0.02)
+        (translate [0 0.08 0] (repeat-polar 5 (translate [0.12 0 0] (box [0.18 0.02 0.04] :round 0.01))))))))
+
+(defshape sedan []
+  "A painted body with wheel arches cut out, a cabin with glass all round, bumpers, lamps glowing front and back, and
+   four wheels."
+  (paint "glass"
+    (translate [-0.1 1.18 0] (box [2.3 0.32 1.9]))
+    (materialize "paint"
+      (subtract
+        (smooth-union 0.25
+          (translate [0 0.62 0] (box [4.5 0.6 1.8] :round 0.2))
+          (translate [-0.15 1.12 0] (taper 1.0 0.82 0.5 (box [2.4 0.5 1.6] :round 0.25))))
+        (mirror [1 0 0] [0 0 1] (translate [1.4 0.33 0.95] (rotate [1 0 0] 90 (cylinder 0.45 0.4)))))))
+  (materialize "trim"
+    (translate [2.24 0.45 0] (box [0.08 0.18 1.7] :round 0.04))
+    (translate [-2.24 0.45 0] (box [0.08 0.18 1.7] :round 0.04)))
+  (materialize "headlight" (mirror [0 0 1] (translate [2.23 0.72 0.65] (box [0.06 0.12 0.3] :round 0.03))))
+  (materialize "taillight" (mirror [0 0 1] (translate [-2.23 0.75 0.7] (box [0.06 0.1 0.25] :round 0.03))))
+  (mirror [1 0 0] [0 0 1] (wheel [1.4 0.33 0.78])))

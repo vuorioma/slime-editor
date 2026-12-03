@@ -1,0 +1,26 @@
+; shopping_cart.seal
+; A shopping cart 90 cm long along X, 55 cm wide and 1 m tall to its handle, its handle at -X, on four castors on
+; Y = 0.
+
+(defshape shopping-cart []
+  "A wire basket narrowing toward the front, its sides a grid of bars; a tube frame under it on four castors; and a
+   red handle at the back."
+  (materialize "wire"
+    (translate [0 0.75 0]
+      (taper 0.85 1.0 0.45
+        (union
+          (box-frame [0.9 0.45 0.55] 0.012)
+          (repeat [0.06 0 0] [15 1 1] (mirror [0 0 1] (translate [0 0 0.27] (box [0.006 0.45 0.006]))))
+          (repeat [0 0.075 0] [1 6 1] (mirror [0 0 1] (translate [0 0 0.27] (box [0.9 0.006 0.006]))))
+          (translate [0 -0.22 0] (repeat [0.06 0 0] [15 1 1] (box [0.006 0.006 0.55])))))))
+  (materialize "steel"
+    (mirror [0 0 1]
+      (cylinder 0.014 :from [-0.42 0.12 0.2] :to [0.42 0.12 0.18])
+      (cylinder 0.014 :from [-0.42 0.12 0.2] :to [-0.47 0.95 0.25])
+      (cylinder 0.014 :from [0.4 0.12 0.18] :to [0.38 0.52 0.22])))
+  (materialize "rubber"
+    (mirror [1 0 0] [0 0 1]
+      (translate [0.4 0.06 0.19]
+        (rotate [1 0 0] 90 (cylinder 0.05 0.03 :round 0.01))
+        (beam [0 0 0] [0 0.07 0] [0.04 0.04]))))
+  (materialize "red" (cylinder 0.022 :from [-0.47 0.97 -0.27] :to [-0.47 0.97 0.27] :round 0.01)))

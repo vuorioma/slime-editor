@@ -1,0 +1,15 @@
+; headphones.seal
+; Over-ear headphones 19 cm tall and 18 cm across, standing on their ear cups on Y = 0, the headband arching over
+; along X.
+
+(defshape headphones []
+  "A padded headband arching between two yokes, each holding a round ear cup with a soft cushion turned inward."
+  (materialize "band"
+    (translate [0 0.11 0] (rotate [1 0 0] -90 (capped-torus 0.085 0.012 190))))
+  (materialize "cushion"
+    (translate [0 0.11 0] (rotate [1 0 0] -90 (capped-torus 0.076 0.012 120))))
+  (mirror [1 0 0]
+    (materialize "band" (beam [0.088 0.09 0] [0.084 0.05 0] [0.008 0.008]))
+    (translate [0.075 0.04 0]
+      (materialize "cup" (rotate [0 0 1] 90 (cylinder 0.042 0.028 :round 0.01)))
+      (materialize "cushion" (translate [-0.016 0 0] (rotate [0 0 1] 90 (torus 0.03 0.02)))))))

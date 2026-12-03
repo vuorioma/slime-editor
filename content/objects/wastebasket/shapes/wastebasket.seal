@@ -1,0 +1,12 @@
+; wastebasket.seal
+; A mesh wastebasket 28 cm across and 32 cm tall, a crumpled paper ball inside, standing on Y = 0.
+
+(defshape wastebasket []
+  "A round wire basket: a solid bottom and rims, its wall a ring of bars, slightly flared; and a ball of paper."
+  (materialize "metal"
+    (translate [0 0.003 0] (cylinder 0.12 0.006))
+    (translate [0 0.32 0] (torus 0.14 0.008))
+    (translate [0 0.01 0] (torus 0.12 0.008))
+    (translate [0 0.16 0] (tube 0.13 0.003 0.025))
+    (translate [0 0.16 0] (taper 0.86 1.0 0.32 (repeat-polar 40 (translate [0.14 0 0] (cylinder 0.0025 0.32))))))
+  (materialize "paper" (translate [0.03 0.06 -0.02] (noise 0.012 30 2 (sphere 0.05)))))

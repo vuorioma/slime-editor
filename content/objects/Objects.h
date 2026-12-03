@@ -253,6 +253,39 @@ Object Campfire(Scene& scene);
 // A red fire hydrant 80 cm tall, its pumper nozzle toward +Z, standing on the floor.
 Object FireHydrant(Scene& scene);
 
+// An open laptop 32 cm wide along X, its screen glowing and tilted back at the -Z edge, on the floor.
+Object Laptop(Scene& scene);
+
+// An articulated desk lamp 45 cm tall, its shade reaching out toward +X over a glowing bulb, standing on the
+// floor.
+Object DeskLamp(Scene& scene);
+
+// A swivel office chair 1.05 m tall on five castors, facing +Z, standing on the floor.
+Object OfficeChair(Scene& scene);
+
+// A computer monitor 61 cm wide along X and 46 cm tall on its stand, its glowing screen toward +Z, standing on
+// the floor.
+Object Monitor(Scene& scene);
+
+// A computer keyboard 44 cm wide along X with its cable, the space bar toward +Z, lying on the floor.
+Object Keyboard(Scene& scene);
+
+// Over-ear headphones 19 cm tall standing on their ear cups on the floor, the headband arching along X.
+Object Headphones(Scene& scene);
+
+// A smartphone 7.2 x 15 cm lying face up on the floor, its screen glowing, its length along Z.
+Object Smartphone(Scene& scene);
+
+// A grey steel filing cabinet of four drawers, 47 cm wide, 62 cm deep and 1.32 m tall, its drawers toward +Z,
+// standing on the floor.
+Object FilingCabinet(Scene& scene);
+
+// A wire mesh wastebasket 28 cm across and 32 cm tall with a crumpled ball of paper in it, on the floor.
+Object Wastebasket(Scene& scene);
+
+// A perforated steel pencil cup 8 cm across holding four yellow pencils, standing on the floor.
+Object PencilCup(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

@@ -1,0 +1,20 @@
+; desk_lamp.seal
+; An articulated desk lamp 45 cm tall, its shade reaching out toward +X and down, standing on Y = 0.
+
+(defshape desk-lamp []
+  "A round weighted base, two arms with springs at their elbows, and a conical shade over a glowing bulb."
+  (materialize "paint"
+    (translate [0 0.012 0] (cylinder 0.08 0.024 :round 0.006))
+    (beam [0 0.02 0] [-0.06 0.26 0] [0.016 0.016] :round 0.004)
+    (beam [-0.06 0.26 0] [0.17 0.4 0] [0.014 0.014] :round 0.004)
+    ; The shade, turned to point down and out from the end of the upper arm.
+    (translate [0.2 0.38 0]
+      (rotate [0 0 1] -40
+        (subtract
+          (translate [0 -0.04 0] (cone 0.075 0.03 0.12))
+          (translate [0 -0.05 0] (cone 0.07 0.024 0.12))))))
+  (materialize "steel"
+    (translate [0 0.03 0] (cylinder 0.015 0.02))
+    (translate [-0.06 0.26 0] (rotate [1 0 0] 90 (cylinder 0.018 0.04))))
+  (materialize "steel" (translate [-0.03 0.15 0.022] (rotate [0 0 1] -14 (helix 0.007 0.006 0.14 0.002))))
+  (materialize "bulb" (translate [0.2 0.38 0] (rotate [0 0 1] -40 (translate [0 -0.07 0] (sphere 0.025))))))

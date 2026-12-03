@@ -35,7 +35,7 @@ TEST_CASE("MarchConstants members sit at their constant buffer offsets") {
 
 TEST_CASE("MarchConstants members after aoStrength sit at their constant buffer offsets") {
     CHECK(offsetof(MarchConstants, aoStrength) == 60);
-    CHECK(offsetof(MarchConstants, lightBakeIndex) == 64);
+    CHECK(offsetof(MarchConstants, pointVisibilityBakeIndex) == 64);
     CHECK(offsetof(MarchConstants, sunShadowSteps) == 68);
     CHECK(offsetof(MarchConstants, pointShadowSteps) == 72);
     CHECK(offsetof(MarchConstants, aoSteps) == 76);
@@ -45,7 +45,9 @@ TEST_CASE("MarchConstants members after aoStrength sit at their constant buffer 
     CHECK(offsetof(MarchConstants, mirrorNormalIndex) == 96);
     CHECK(offsetof(MarchConstants, bakeMapUavIndex) == 100);
     CHECK(offsetof(MarchConstants, bakeBricksIndex) == 108);
-    CHECK(sizeof(MarchConstants) == 112);
+    CHECK(offsetof(MarchConstants, emittersUavIndex) == 120);
+    CHECK(offsetof(MarchConstants, directionalVisibilityBakeIndex) == 124);
+    CHECK(sizeof(MarchConstants) == 128);
 }
 
 TEST_CASE("acceleration structs match their shader layout") {
@@ -80,13 +82,17 @@ TEST_CASE("FrameConstants scene members sit at their constant buffer offsets") {
     CHECK(offsetof(FrameConstants, previousViewProjection) == 640);
     CHECK(offsetof(FrameConstants, jitter) == 704);
     CHECK(offsetof(FrameConstants, previousObjectsIndex) == 712);
-    CHECK(offsetof(FrameConstants, lightVisibilityIndex) == 716);
+    CHECK(offsetof(FrameConstants, pointVisibilityIndex) == 716);
     CHECK(offsetof(FrameConstants, shadowObjectsIndex) == 720);
     CHECK(offsetof(FrameConstants, dynamicBvhNodesIndex) == 728);
     CHECK(offsetof(FrameConstants, shadowBvhNodesIndex) == 732);
     CHECK(offsetof(FrameConstants, previousParamsIndex) == 736);
     CHECK(offsetof(FrameConstants, bakeMapIndex) == 744);
     CHECK(offsetof(FrameConstants, bakeAtlasScale) == 752);
+    CHECK(offsetof(FrameConstants, directionalLightsIndex) == 768);
+    CHECK(offsetof(FrameConstants, emitterGroupCount) == 812);
+    CHECK(offsetof(GpuEmitter, radiance) == 32);
+    CHECK(offsetof(GpuEmitterGroup, first) == 28);
 }
 
 TEST_CASE("scene buffer elements match their shader layout") {

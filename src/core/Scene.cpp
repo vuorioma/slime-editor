@@ -60,13 +60,18 @@ uint32_t Scene::AddPointLight(float3 position, float3 color, float range, float 
     return (uint32_t)lights.size() - 1;
 }
 
-uint32_t Scene::AddSun(float3 towardSun, float3 color) {
+uint32_t Scene::AddDirectionalLight(float3 direction, float3 color) {
     Light light;
     light.type = Light::Type::Directional;
-    light.direction = -Normalize(towardSun);
+    light.direction = Normalize(direction);
     light.color = color;
     lights.push_back(light);
     return (uint32_t)lights.size() - 1;
+}
+
+void Scene::AddSun(float3 towardSun, float3 color) {
+    environment.towardSun = Normalize(towardSun);
+    environment.sunColor = color;
 }
 
 uint32_t Scene::AddCamera(float3 position, float3 target) {

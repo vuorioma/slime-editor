@@ -98,6 +98,8 @@ public:
     // Whether the sun visibility is still to be baked: Init found none cached. Frames shade with live
     // shadows and ambient occlusion until it is done.
     bool BakePending() const { return m_bake.pending; }
+    // Whether that bake finds emitter patches (csFindEmitters): the scene has emissive static Objects.
+    bool BakeFindsEmitters() const { return m_bake.pending && m_bake.emitters; }
     // Records the next part of a pending bake into the frame: the next brick slices to sort (csClassifyBakeBricks),
     // then the next bricks to bake (csBakeSunVisibility). The frame constants must be bound. True when it recorded the
     // last of either, with its copy back: call FinishBake once that frame has finished on the GPU.
@@ -162,7 +164,11 @@ private:
     std::vector<uint32_t> m_objectMaterialsCpu;
     bool m_objectMaterialsChanged = false;  // by Spawn, since the last WriteMovedObjects
     ComPtr<ID3D12Resource> m_materials;
-    ComPtr<ID3D12Resource> m_lights;
+    ComPtr<ID3D12Resource> m_lights;  // the live point lights
+    // The live directional lights, and the baked lights of either kind, which only the bake reads.
+    ComPtr<ID3D12Resource> m_directionalLights, m_bakedPointLights, m_bakedDirectionalLights;
+    uint32_t m_directionalLightsSrv = 0, m_bakedPointLightsSrv = 0, m_bakedDirectionalLightsSrv = 0;
+    uint32_t m_directionalLightCount = 0, m_bakedPointLightCount = 0, m_bakedDirectionalLightCount = 0;
     std::vector<ComPtr<ID3D12Resource>> m_textures;
     std::vector<uint32_t> m_textureSrvs;  // per texture, the sky's among them
 
@@ -272,11 +278,16 @@ private:
     uint32_t m_bakeMapSrv = kInvalidIndex;
     ComPtr<ID3D12Resource> m_sunVisibility;
     uint32_t m_sunVisibilitySrv = kInvalidIndex;
-    ComPtr<ID3D12Resource> m_lightVisibility;
-    uint32_t m_lightVisibilitySrv = kInvalidIndex;
-    ComPtr<ID3D12Resource> m_tintVisibility;
-    uint32_t m_tintVisibilitySrv = kInvalidIndex;
+    ComPtr<ID3D12Resource> m_tintVisibility, m_pointVisibility, m_directionalVisibility;
+    uint32_t m_tintVisibilitySrv = kInvalidIndex, m_pointVisibilitySrv = kInvalidIndex, m_directionalVisibilitySrv = kInvalidIndex;
+    // The light channel's atlases, color and direction, for a scene with baked lights or emissive static Objects.
+    ComPtr<ID3D12Resource> m_bakedLight, m_bakedDirection;
+    uint32_t m_bakedLightSrv = kInvalidIndex, m_bakedDirectionSrv = kInvalidIndex;
     uint64_t m_sunVisibilityBytes = 0;
+    // The emitter patches and their groups (GpuEmitter, GpuEmitterGroup), while a bake that has them is under way.
+    ComPtr<ID3D12Resource> m_emitters, m_emitterGroups;
+    uint32_t m_emittersSrv = kInvalidIndex, m_emitterGroupsSrv = kInvalidIndex;
+    uint32_t m_emitterCount = 0, m_emitterGroupCount = 0;
 
     // A texture's copy back from the GPU, for the cache.
     struct BakeReadback {
@@ -291,32 +302,43 @@ private:
     static std::vector<uint8_t> ReadBakeReadback(const BakeReadback& readback, uint3 size, uint32_t bytesPerTexel);
 
     // A bake under way: its grid, how far it has got, and where it is cached once read back. It first sorts the bricks
-    // (classified false), into the map and the bricks list, then bakes the listed ones into the atlases.
+    // into the map and the bricks list, then finds the emissive static Objects' patches in the listed bricks, when the
+    // scene has any, then bakes the listed bricks into the atlases.
+    enum class BakePhase { Classify, FindEmitters, Bake };
     struct Bake {
         bool pending = false;
-        bool classified = false;
+        BakePhase phase = BakePhase::Classify;
         bool waiting = false;  // ContinueBake recorded a copy back, for FinishBake
-        bool lights = false, tint = false;  // whether it bakes the point light and tint channels
+        BakeChannels channels;
+        bool emitters = false;  // whether it finds emitter patches for the light channel
         Aabb bounds;  // the static Objects', which the grid covers
         uint32_t next = 0;  // the next brick slice to sort, or the next atlas slot to bake
         uint32_t mapUav = kInvalidIndex;
         uint32_t uav = kInvalidIndex;
-        uint32_t lightUav = kInvalidIndex;  // the point light channel's, when it is baked
         uint32_t tintUav = kInvalidIndex;   // the tint channel's, when it is baked
+        uint32_t pointVisibilityUav = kInvalidIndex, directionalVisibilityUav = kInvalidIndex;  // likewise
+        uint32_t bakedLightUav = kInvalidIndex, bakedDirectionUav = kInvalidIndex;  // the light channel's, likewise
         ComPtr<ID3D12Resource> count, bricks;  // MarchConstants::bakeCountIndex and bakeBricksIndex
         uint32_t countUav = kInvalidIndex, bricksUav = kInvalidIndex;
         ComPtr<ID3D12Resource> countReadback;
+        ComPtr<ID3D12Resource> foundEmitters, emittersReadback;  // csFindEmitters' list (emittersUavIndex), and its copy
+        uint32_t foundEmittersUav = kInvalidIndex;
         uint64_t key = 0;
         std::string cacheDir;
         std::string path;
         std::chrono::steady_clock::time_point start;
         BakeReadback mapReadback;
         BakeReadback readback;
-        BakeReadback lightReadback;
         BakeReadback tintReadback;
+        BakeReadback pointVisibilityReadback;
+        BakeReadback directionalVisibilityReadback;
+        BakeReadback bakedLightReadback;
+        BakeReadback bakedDirectionReadback;
     };
     // Starts sorting grid's bricks, in place of any earlier sorting.
     void StartBakeClassify(const SunVisibilityGrid& grid);
+    // Groups the patches csFindEmitters found, read back, and uploads them and their groups for the bake.
+    void UseFoundEmitters();
     // Gives the bake's descriptors back to the heap.
     void FreeBakeDescriptors();
     Bake m_bake;

@@ -66,27 +66,18 @@ TEST_CASE("the sun visibility key follows static Objects, their values and the s
     CHECK(dynamicKey == SunVisibilityKey(withDynamic, sun, 0.025f));
 }
 
-TEST_CASE("the sun visibility key follows the point lights that cast shadows") {
+TEST_CASE("live point lights may move: nothing of theirs is baked") {
     Scene scene = TwoBoxes();
     float3 sun = Normalize(float3{0.3f, 1, 0.2f});
-    CHECK(!BakesPointLights(scene));
     scene.AddPointLight({1, 2, 0}, {1, 1, 1}, 5, 0.05f);
-    CHECK(BakesPointLights(scene));
+    BakeChannels channels = BakeChannelsFor(scene, true);
+    CHECK(!channels.pointVisibility);
+    CHECK(!channels.light);
     uint64_t key = SunVisibilityKey(scene, sun, 0.025f);
-    CHECK(key != SunVisibilityKey(TwoBoxes(), sun, 0.025f));
-
+    CHECK(key == SunVisibilityKey(TwoBoxes(), sun, 0.025f));
     Scene moved = scene;
-    moved.lights[0].position.x += 0.01f;
-    CHECK(key != SunVisibilityKey(moved, sun, 0.025f));
-    Scene longer = scene;
-    longer.lights[0].range = 6;
-    CHECK(key != SunVisibilityKey(longer, sun, 0.025f));
-
-    // A light without shadows is not baked: it neither needs the channel nor changes the key.
-    Scene unshadowed = scene;
-    unshadowed.lights[0].castsShadows = false;
-    CHECK(!BakesPointLights(unshadowed));
-    CHECK(SunVisibilityKey(unshadowed, sun, 0.025f) == SunVisibilityKey(TwoBoxes(), sun, 0.025f));
+    moved.lights[0].position.x += 1.0f;
+    CHECK(key == SunVisibilityKey(moved, sun, 0.025f));
 }
 
 TEST_CASE("a sun visibility grid whose brick map is over its budget gets coarser voxels until it fits") {
@@ -120,7 +111,7 @@ TEST_CASE("sun visibility files round-trip and reject other bakes") {
     visibility.grid = SunVisibilityGridFor({{0, 0, 0}, {1, 0.5f, 0.3f}}, 0.1f);
     visibility.grid.brickCount = 3;
     for (uint64_t i = 0; i < visibility.grid.MapEntries(); ++i) visibility.map.push_back(i < 3 ? (uint32_t)i : kBakeOutside);
-    for (uint64_t i = 0; i < visibility.grid.AtlasSamples() * kSunVisibilityChannels; ++i) visibility.voxels.push_back((uint8_t)(i * 7));
+    for (uint64_t i = 0; i < visibility.grid.AtlasSamples() * SunVisibilityChannels(false); ++i) visibility.voxels.push_back((uint8_t)(i * 7));
     std::string path = (std::filesystem::temp_directory_path() / "sdf_engine_test.vis").string();
     REQUIRE(WriteSunVisibility(path, visibility, 42));
 
@@ -132,21 +123,144 @@ TEST_CASE("sun visibility files round-trip and reject other bakes") {
     CHECK(read.grid.origin == visibility.grid.origin);
     CHECK(read.map == visibility.map);
     CHECK(read.voxels == visibility.voxels);
-    CHECK(read.lightVoxels.empty());
     CHECK(read.tintVoxels.empty());
+    CHECK(read.bakedLightVoxels.empty());
     CHECK(!ReadSunVisibility(path, 43, read, error));
 
-    // With the point light and tint channels.
-    for (uint64_t i = 0; i < visibility.grid.AtlasSamples(); ++i) visibility.lightVoxels.push_back((uint8_t)(i * 3));
+    // With the tint and light channels: the first atlas holds the AO distance alone.
+    visibility.voxels.resize(visibility.grid.AtlasSamples() * SunVisibilityChannels(true));
     for (uint64_t i = 0; i < visibility.grid.AtlasSamples() * kSunTintChannels; ++i) visibility.tintVoxels.push_back((uint8_t)(i * 5));
+    for (uint64_t i = 0; i < visibility.grid.AtlasSamples() * kBakedLightBytes; ++i) visibility.bakedLightVoxels.push_back((uint8_t)(i * 3));
+    for (uint64_t i = 0; i < visibility.grid.AtlasSamples() * kBakedDirectionBytes; ++i)
+        visibility.bakedDirectionVoxels.push_back((uint8_t)(i * 11));
     REQUIRE(WriteSunVisibility(path, visibility, 42));
     REQUIRE(ReadSunVisibility(path, 42, read, error));
     CHECK(read.voxels == visibility.voxels);
-    CHECK(read.lightVoxels == visibility.lightVoxels);
     CHECK(read.tintVoxels == visibility.tintVoxels);
+    CHECK(read.bakedLightVoxels == visibility.bakedLightVoxels);
+    CHECK(read.bakedDirectionVoxels == visibility.bakedDirectionVoxels);
 
     std::filesystem::resize_file(path, std::filesystem::file_size(path) - 1);
     CHECK(!ReadSunVisibility(path, 42, read, error));
     CHECK(error == "truncated");
     std::filesystem::remove(path);
+}
+
+TEST_CASE("baked lights bake their visibility, emissive static Objects the light channel, and both change the key") {
+    Scene scene = TwoBoxes();
+    float3 sun = Normalize(float3{0.3f, 1, 0.2f});
+    BakeChannels plainChannels = BakeChannelsFor(scene, true);
+    CHECK(plainChannels.sun);
+    CHECK(!plainChannels.pointVisibility);
+    CHECK(!plainChannels.directionalVisibility);
+    CHECK(!plainChannels.light);
+    CHECK(plainChannels.BytesPerVoxel() == 2);
+    CHECK(BakeChannelsFor(scene, false).BytesPerVoxel() == 1);
+    uint64_t plain = SunVisibilityKey(scene, sun, 0.05f);
+
+    // A baked point light: a slot in the point visibility channel.
+    Scene baked = TwoBoxes();
+    uint32_t lamp = baked.AddPointLight({1, 2, 0}, {1, 1, 1}, 5, 0.05f);
+    baked.lights[lamp].baked = true;
+    BakeChannels bakedChannels = BakeChannelsFor(baked, true);
+    CHECK(bakedChannels.pointVisibility);
+    CHECK(!bakedChannels.light);
+    CHECK(BakedLightSlots(baked) == std::vector<uint32_t>{0});
+    CHECK(!BakesEmitters(baked));
+    // Without shadows, it needs no slot.
+    Scene unshadowed = baked;
+    unshadowed.lights[lamp].castsShadows = false;
+    CHECK(BakedLightSlots(unshadowed) == std::vector<uint32_t>{kBakedSlotUnshadowed});
+    CHECK(!BakeChannelsFor(unshadowed, true).pointVisibility);
+    uint64_t key = SunVisibilityKey(baked, sun, 0.05f);
+    CHECK(key != plain);
+    // Its color is in the bake, so it is in the key; a live light's is not.
+    Scene brighter = baked;
+    brighter.lights[lamp].color = {2, 2, 2};
+    CHECK(SunVisibilityKey(brighter, sun, 0.05f) != key);
+    Scene live = baked;
+    live.lights[lamp].baked = false;
+    Scene liveBrighter = live;
+    liveBrighter.lights[lamp].color = {2, 2, 2};
+    CHECK(SunVisibilityKey(live, sun, 0.05f) == SunVisibilityKey(liveBrighter, sun, 0.05f));
+
+    // A baked directional light.
+    Scene directional = TwoBoxes();
+    uint32_t moon = directional.AddDirectionalLight({0, -1, 0.5f}, {0.2f, 0.2f, 0.3f});
+    CHECK(!BakeChannelsFor(directional, true).directionalVisibility);
+    directional.lights[moon].baked = true;
+    CHECK(BakeChannelsFor(directional, true).directionalVisibility);
+    CHECK(!BakeChannelsFor(directional, true).light);
+
+    // An emissive material on a static Object, but not on a dynamic one.
+    Scene glowing = TwoBoxes();
+    glowing.materials[0].emissive = {3, 2, 1};
+    CHECK(BakesEmitters(glowing));
+    CHECK(BakeChannelsFor(glowing, true).light);
+    CHECK(SunVisibilityKey(glowing, sun, 0.05f) != plain);
+    for (Object& object : glowing.objects) object.dynamic = true;
+    CHECK(!BakesEmitters(glowing));
+}
+
+TEST_CASE("baked point lights whose ranges overlap get different slots, and the faintest past four go into the light channel") {
+    Scene scene = TwoBoxes();
+    auto add = [&](float3 position, float brightness, float range) {
+        uint32_t light = scene.AddPointLight(position, {brightness, brightness, brightness}, range, 0.05f);
+        scene.lights[light].baked = true;
+    };
+    // Five lights around one point, all overlapping, the brightest last; and one far away.
+    for (int i = 0; i < 5; ++i) add({(float)i, 2, 0}, 1.0f + (float)i, 5);
+    add({100, 2, 0}, 1, 5);
+    std::vector<uint32_t> slots = BakedLightSlots(scene);
+    REQUIRE(slots.size() == 6);
+    CHECK(slots[4] == 0);
+    CHECK(slots[3] == 1);
+    CHECK(slots[2] == 2);
+    CHECK(slots[1] == 3);
+    CHECK(slots[0] == kBakedSlotInLight);
+    CHECK(slots[5] == 0);  // overlaps none: the first slot
+    BakeChannels channels = BakeChannelsFor(scene, false);
+    CHECK(channels.pointVisibility);
+    CHECK(channels.light);
+}
+
+TEST_CASE("the sun a scene sets is its environment's, not a light") {
+    Scene scene = TwoBoxes();
+    scene.AddSun({0, 2, 0}, {2, 2, 2});
+    CHECK(scene.lights.empty());
+    CHECK(scene.environment.towardSun == float3{0, 1, 0});
+    CHECK(scene.environment.sunColor == float3{2, 2, 2});
+}
+
+TEST_CASE("emitter patches are grouped by Object, with each one's share of its group's power") {
+    auto patch = [](float x, uint32_t object, float3 radiance) {
+        GpuEmitter e = {};
+        e.position = {x, 0, 0};
+        e.area = 0.01f;
+        e.normal = {0, 1, 0};
+        e.group = object;
+        e.radiance = radiance;
+        return e;
+    };
+    // Found in no order, one of them dark.
+    std::vector<GpuEmitter> emitters = {patch(1, 7, {1, 1, 1}), patch(0, 3, {2, 2, 2}), patch(2, 7, {3, 3, 3}), patch(5, 3, {0, 0, 0}),
+                                        patch(-1, 3, {2, 2, 2})};
+    std::vector<GpuEmitterGroup> groups = GroupEmitters(emitters);
+    REQUIRE(emitters.size() == 4);
+    REQUIRE(groups.size() == 2);
+    // Object 3's two patches first, sorted by position.
+    CHECK(groups[0].first == 0);
+    CHECK(groups[0].count == 2);
+    CHECK(emitters[0].position.x == -1.0f);
+    CHECK(emitters[0].group == 0);
+    CHECK(emitters[0].cumulative == doctest::Approx(0.5f));
+    CHECK(emitters[1].cumulative == 1.0f);
+    CHECK(groups[0].center.x == doctest::Approx(-0.5f));
+    CHECK(groups[0].radius >= 0.5f);
+    CHECK(groups[0].power.x == doctest::Approx(0.04f));
+    // Object 7's: a quarter of its power in the first.
+    CHECK(groups[1].first == 2);
+    CHECK(emitters[2].group == 1);
+    CHECK(emitters[2].cumulative == doctest::Approx(0.25f));
+    CHECK(emitters[3].cumulative == 1.0f);
 }

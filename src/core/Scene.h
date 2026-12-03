@@ -52,7 +52,7 @@ struct ShapeWithParams {
     ShapeWithParams(Shape shape, ShapeParams params = {}) : shape(std::move(shape)), params(std::move(params)) {}
 };
 
-// A light of the Scene, placed in the world.
+// A light of the Scene, placed in the world. The sun is not one: it is the Environment's.
 struct Light {
     enum class Type { Directional, Point };
     Type type = Type::Point;
@@ -62,6 +62,10 @@ struct Light {
     float range = 10.0f;           // point lights fade to nothing here
     float bulbRadius = 0.0f;       // shadow rays stop this far short of a point light, so its bulb doesn't shadow it
     bool castsShadows = true;
+    // Baked with the static Objects' light (core/SunVisibility.h) instead of shaded live: it costs nothing a frame,
+    // and its shadows are as soft and long as the bake's, but dynamic Objects cast none of it, its highlights come from
+    // the bake's main direction of light, and changing it bakes again. Live, it is shaded every frame as before.
+    bool baked = false;
 };
 
 // A box, a ball or a capsule that an Object collides as, in the Object's space: size is its full size (a ball's
@@ -137,11 +141,14 @@ struct Object {
 // Sky, ambient light and fog.
 struct Environment {
     // Equirectangular Radiance .hdr or OpenEXR .exr file name in the texture directory. Texels
-    // brighter than sunThreshold become the sun, unless the scene has its own directional light.
+    // brighter than sunThreshold become the sun, unless sunColor sets one (Scene::AddSun).
     // Empty for no sky: black, but for the ambient light.
     std::string sky = "sky.hdr";
     float skyIntensity = 1.0f;
     float sunThreshold = 20.0f;
+    // The sun in place of the sky's, when sunColor is not zero: towards it, and its color times intensity.
+    float3 towardSun = {0, 1, 0};
+    float3 sunColor = {};
     // Light from every direction alike, added to the sky's diffuse light: a white surface open to it all around
     // reflects ambient. It is not drawn where the sky shows, nor in reflections, which see the sky alone.
     float3 ambient = {};
@@ -167,7 +174,9 @@ public:
 
     // Shorthands for the common cases: indices into lights and cameras.
     uint32_t AddPointLight(float3 position, float3 color, float range, float bulbRadius);
-    uint32_t AddSun(float3 towardSun, float3 color);
+    uint32_t AddDirectionalLight(float3 direction, float3 color);  // shining the way direction points
+    // Sets the sun (Environment::towardSun and sunColor), in place of the sky's.
+    void AddSun(float3 towardSun, float3 color);
     uint32_t AddCamera(float3 position, float3 target);  // looking at target
 
     // World transform of every Object, in Object order.

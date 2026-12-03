@@ -74,7 +74,9 @@ struct FrameConstants {
     // sample i along an axis is at sunVisibilityOrigin + i / bakeInvVoxelSize, i from 0 to bakeSampleMax, and the
     // brick map (bakeMapIndex) says which atlas brick holds the samples around a point (bakedAt in march.slang).
     float3 sunVisibilityOrigin;
-    uint sunVisibilityIndex;  // Texture3D<float2> atlas: sun visibility, AO distance; kInvalidIndex when there is none
+    // Texture3D<float2> atlas: sun visibility, AO distance; Texture3D<float> of the AO distance alone when the scene has
+    // no sun (sunColor zero); kInvalidIndex when there is none.
+    uint sunVisibilityIndex;
     float3 bakeSampleMax;     // the last sample along each axis
     float sunShadowStrength;  // 0 the sun casts no shadows, 1 full shadows
     // Static Objects (in the bake) and dynamic ones (traced live), as StructuredBuffer<uint> of Object indices.
@@ -88,9 +90,7 @@ struct FrameConstants {
     float4x4 previousViewProjection;  // last frame's, unjittered
     float2 jitter;                    // this frame's projection offset in pixels, (0, 0) when off
     uint previousObjectsIndex;        // StructuredBuffer<GpuObject>, last frame's placements
-    // Texture3D<float> atlas beside the sun visibility's: the nearest shadowing point light's visibility through the
-    // static Objects (core/SunVisibility.h); kInvalidIndex when there is none.
-    uint lightVisibilityIndex;
+    uint pointVisibilityIndex;  // Texture3D<float4> atlas: the baked point lights' visibility, a slot each, or kInvalidIndex
 
     // What the dynamic Objects cast shadows and occlusion with, as StructuredBuffer<uint> of Object indices: the
     // shadow entry of each one whose shape has a shadow shape, and the parts of each other one.
@@ -110,9 +110,29 @@ struct FrameConstants {
     uint bakeMapIndex;
     float bakeInvVoxelSize;
     float3 bakeAtlasScale;  // one over the atlases' size in texels
-    uint pad1;
+    uint directionalVisibilityIndex;  // Texture3D<float> atlas: the baked directional light's visibility, or kInvalidIndex
+
+    // The live directional lights, StructuredBuffer<GpuDirectionalLight>; the sun is not one of them.
+    uint directionalLightsIndex;
+    uint directionalLightCount;
+    // The baked light's atlases beside the sun visibility's (core/SunVisibility.h), kInvalidIndex when the scene bakes
+    // none: Texture3D<float3>, the light reaching a sample from the emissive static Objects and the baked point lights
+    // with no slot (kBakedSlotInLight), and Texture3D<float4> its main direction, as rgb * 0.5 + 0.5: towards where most of it comes from, as long as
+    // most of it comes from there (1 all from one direction, 0 from all around alike).
+    uint bakedLightIndex;
+    uint bakedDirectionIndex;
+    // The baked lights (StructuredBuffer<GpuBakedLight> and <GpuDirectionalLight>, one at most), which shading lights
+    // with from their visibility; and for csBakeSunVisibility, the emissive static Objects' surfaces in patches (StructuredBuffer<GpuEmitter>), grouped by Object (<GpuEmitterGroup>).
+    uint bakedPointLightsIndex;
+    uint bakedPointLightCount;
+    uint bakedDirectionalLightsIndex;
+    uint bakedDirectionalLightCount;
+    uint emittersIndex;
+    uint emitterCount;
+    uint emitterGroupsIndex;
+    uint emitterGroupCount;
 };
-SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 22 * 16);
+SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 25 * 16);
 
 // An Object with a shape. local -> world: position + rotate(rotation, p * scale).
 struct GpuObject {
@@ -183,6 +203,58 @@ struct GpuLight {
     float bulbRadius;  // shadow rays stop this short of the light; negative: no shadows
 };
 SHARED_CHECK_SIZE(GpuLight, 32);
+
+// A baked point light (Light::baked): as GpuLight, and its slot in the point visibility channel (core/SunVisibility.h),
+// from 0 to kBakedLightSlots - 1, or kBakedSlotUnshadowed or kBakedSlotInLight.
+struct GpuBakedLight {
+    float3 position;
+    float range;
+    float3 color;
+    float bulbRadius;  // negative: no shadows
+    uint slot;
+    uint pad0;
+    uint pad1;
+    uint pad2;
+};
+SHARED_CHECK_SIZE(GpuBakedLight, 48);
+static const uint kBakedLightSlots = 4;
+static const uint kBakedSlotUnshadowed = 0xFFFFFFFF;  // casts no shadow: shaded unshadowed
+static const uint kBakedSlotInLight = 0xFFFFFFFE;     // no slot was free: baked into the light channel
+
+struct GpuDirectionalLight {
+    float3 towardLight;
+    uint castsShadows;  // nonzero when it does
+    float3 color;
+    float pad0;
+};
+SHARED_CHECK_SIZE(GpuDirectionalLight, 32);
+
+// A patch of an emissive static Object's surface, about a voxel of the bake square (csFindEmitters): it lights the
+// bake as a small flat light of area square meters, facing normal.
+struct GpuEmitter {
+    float3 position;
+    float area;
+    float3 normal;
+    uint group;  // the Object entry it is on, as found; its GpuEmitterGroup once grouped
+    float3 radiance;  // the material's emissive
+    // Grouped: the share of its group's power (luminance of radiance * area) in it and the patches before it.
+    float cumulative;
+};
+SHARED_CHECK_SIZE(GpuEmitter, 48);
+
+// The patches of one emissive Object, emitters[first] to emitters[first + count - 1]: a ball around them and their
+// power together (radiance * area, summed), for choosing which group a sample's rays go to.
+struct GpuEmitterGroup {
+    float3 center;
+    float radius;
+    float3 power;
+    uint first;
+    uint count;
+    uint pad0;
+    uint pad1;
+    uint pad2;
+};
+SHARED_CHECK_SIZE(GpuEmitterGroup, 48);
 
 // --- Acceleration (slang/accel/) -------------------------------------------
 
@@ -301,7 +373,6 @@ static const uint kSkipBakedSun = 32;  // the sun shadow is traced live all the 
 static const uint kSkipRayLists = 64;  // shadow rays search the BVH (or the static or dynamic list) every step
 static const uint kSkipBakedAo = 128;  // ambient occlusion measures every Object live
 static const uint kSkipTileDepth = 256;  // primary rays start at the camera, not at their tile's cone-marched depth
-static const uint kSkipBakedLights = 512;  // point light shadows are traced live through every Object
 static const uint kSkipTransparency = 1024;  // transparent materials are drawn opaque
 static const uint kSkipReflections = 2048;   // mirrors reflect the sky alone, as rougher surfaces do
 
@@ -339,14 +410,15 @@ struct MarchConstants {
     uint skip;  // kSkip* flags
     uint tileListsIndex;  // StructuredBuffer<uint>, written by the tile pass
     uint tilesPerRow;
-    // csBakeSunVisibility only: the RWTexture3D<float2> atlas it writes. bakeFirst: the first brick slice of a
+    // csBakeSunVisibility only: the RWTexture3D<float2> atlas it writes (RWTexture3D<float>, the AO distance alone,
+    // without a sun). bakeFirst: the first brick slice of a
     // csClassifyBakeBricks dispatch, the first atlas slot of a csBakeSunVisibility one.
     uint sunBakeIndex;
     uint bakeFirst;
     uint reactiveIndex;  // RWTexture2D<float>, reactive mask for upscalers: the emissive share of the color
     float aoStrength;    // scales ambient occlusion: 0 none, 1 the default
-    // csBakeSunVisibility only: the RWTexture3D<float> of the point light channel, kInvalidIndex when not baked.
-    uint lightBakeIndex;
+    // csBakeSunVisibility only: the RWTexture3D<float4> of the point visibility channel, kInvalidIndex when not baked.
+    uint pointVisibilityBakeIndex;
     // The steps of the shadow rays traced live while shading: the sun's and the point lights'.
     uint sunShadowSteps;
     uint pointShadowSteps;
@@ -371,8 +443,17 @@ struct MarchConstants {
     uint bakeMapUavIndex;
     uint bakeCountIndex;
     uint bakeBricksIndex;
+    // csBakeSunVisibility only: the RWTexture3D<float3> and <float4> of the light channel (bakedLightIndex and
+    // bakedDirectionIndex), kInvalidIndex when not baked.
+    uint bakedLightBakeIndex;
+    uint bakedDirectionBakeIndex;
+    // csFindEmitters only: the RWStructuredBuffer<GpuEmitter> it lists patches in, as far as it reaches, counting them
+    // all in bakeCountIndex; it goes over the listed bricks from atlas slot bakeFirst on.
+    uint emittersUavIndex;
+    // csBakeSunVisibility only: the RWTexture3D<float> of the directional visibility channel, kInvalidIndex when not baked.
+    uint directionalVisibilityBakeIndex;
 };
-SHARED_CHECK_SIZE(MarchConstants, 112);
+SHARED_CHECK_SIZE(MarchConstants, 128);
 
 // --- Present (slang/post/present.slang) -----------------------------------
 

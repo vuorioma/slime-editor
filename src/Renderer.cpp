@@ -50,7 +50,7 @@ std::vector<ShapeLayout> ReflectLayouts(slang::ISession* session, const Scene& s
 // Every compute pass of the renderer and SceneGpu, for a precompile (LoadScene).
 const ShaderCompiler::Entries kComputePasses = {
     {"march/march", "csTileDepth"}, {"march/march", "csMain"},      {"march/march", "csBakeSunVisibility"},
-    {"march/march", "csClassifyBakeBricks"},
+    {"march/march", "csClassifyBakeBricks"}, {"march/march", "csFindEmitters"},
     {"accel/bounds", "csMain"},     {"accel/tiles", "csMain"},      {"accel/bvh", "csMortonCodes"},
     {"accel/bvh", "csSortStep"},    {"accel/bvh", "csHierarchy"},   {"accel/bvh", "csRefit"},
 };
@@ -148,6 +148,7 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool 
     if (m_scene->BakePending()) {
         marchPasses.emplace_back("march/march", "csClassifyBakeBricks");
         marchPasses.emplace_back("march/march", "csBakeSunVisibility");
+        if (m_scene->BakeFindsEmitters()) marchPasses.emplace_back("march/march", "csFindEmitters");
     }
     if (m_transparency) marchPasses.emplace_back("march/march", "csTransmit");
     if (m_mirrors) marchPasses.emplace_back("march/march", "csReflect");

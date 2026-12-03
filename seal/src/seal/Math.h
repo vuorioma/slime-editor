@@ -1,0 +1,29 @@
+#pragma once
+
+// The math functions (SEAL.md, Math): on numbers and vectors, per component, as in GLSL. On constants they give the
+// result; on run-time values, the expression that computes it, with the constants among the arguments of + and *
+// folded into one.
+
+#include "seal/Error.h"
+#include "seal/Value.h"
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace seal {
+
+// What went wrong in a step that has no form at hand: the evaluator gives it the place and the form.
+struct Failure {
+    ErrorKind kind;
+    std::string message;
+};
+
+bool IsMathFunction(std::string_view name);
+// The names, for the docs and for suggesting a name.
+const std::vector<std::string>& MathFunctionNames();
+// Throws Failure: a wrong number of arguments (argument), arguments of the wrong type or vectors of different
+// sizes (type), or an int divided by zero (limit).
+Value ApplyMath(const std::string& name, const std::vector<Value>& args, const Location& at);
+
+}  // namespace seal

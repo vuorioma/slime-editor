@@ -1,0 +1,228 @@
+#include <doctest/doctest.h>
+
+#include "seal/Error.h"
+#include "seal/Evaluator.h"
+#include "seal/Printer.h"
+#include "seal/Reader.h"
+
+#include <map>
+#include <regex>
+
+using namespace seal;
+
+namespace {
+
+// Files in memory, by path.
+struct Files {
+    std::map<std::string, std::string> texts;
+
+    FileReader Reader() const {
+        return [this](const std::string& path) {
+            auto it = texts.find(path);
+            if (it == texts.end()) throw Error(ErrorKind::File, {path}, "cannot read the file");
+            return it->second;
+        };
+    }
+};
+
+std::string Flat(const Form& f) { return Print(f, 1000000); }
+
+// The output of text as the file at path, on one line.
+std::string Output(const std::string& text, const std::string& path = "test.seal") {
+    Files files;
+    files.texts[path] = text;
+    return Flat(Evaluate(path, files.Reader()));
+}
+
+// The body of the output alone: what (shape name params body) holds third.
+std::string Body(const std::string& text) {
+    Files files;
+    files.texts["test.seal"] = text;
+    return Flat(Evaluate("test.seal", files.Reader()).items[3]);
+}
+
+struct Caught {
+    ErrorKind kind = ErrorKind::File;
+    std::string what;
+};
+
+Caught ErrorOf(const std::string& text, const std::string& path = "test.seal", Files files = {}) {
+    files.texts[path] = text;
+    try {
+        Evaluate(path, files.Reader());
+    } catch (const Error& e) {
+        return {e.Kind(), e.what()};
+    }
+    FAIL("no error");
+    return {};
+}
+
+std::string ReadText(const std::string& path) { return ReadFile(path); }
+
+// The ```lisp blocks of a markdown file whose first line names a file: "; crate.seal".
+std::map<std::string, std::string> Examples(const std::string& markdown) {
+    std::map<std::string, std::string> examples;
+    std::regex block("```lisp\\n; ([a-z_]+\\.seal)\\n([\\s\\S]*?)```");
+    for (std::sregex_iterator it(markdown.begin(), markdown.end(), block), end; it != end; ++it) examples[(*it)[1]] = (*it)[2];
+    return examples;
+}
+
+}  // namespace
+
+TEST_CASE("a shape's output") {
+    CHECK(Output("(defshape test [] (materialize \"stone\" (sphere 0.5)))") ==
+          "(shape \"test\" (params) (materialize \"stone\" (sphere 0.5)))");
+}
+
+TEST_CASE("defaults are written out, ints where floats go are floats") {
+    CHECK(Body("(defshape test [] (materialize \"m\" (box [1 2 3])))") == "(materialize \"m\" (box [1 2 3] :round 0))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (cylinder 1 2 :round 0.1)))") == "(materialize \"m\" (cylinder 1 2 :round 0.1))");
+}
+
+TEST_CASE("a body and a modifier's shapes are a union") {
+    CHECK(Body("(defshape test [] (materialize \"m\" (sphere 1) (sphere 2)))") ==
+          "(materialize \"m\" (union (sphere 1) (sphere 2)))");
+    CHECK(Body("(defshape test [] (materialize \"m\" ((sphere 1) (sphere 2))))") ==
+          "(materialize \"m\" (union (sphere 1) (sphere 2)))");
+    CHECK(Body("(defshape test [] (materialize \"a\" (sphere 1)) (materialize \"b\" (sphere 2)))") ==
+          "(union (materialize \"a\" (sphere 1)) (materialize \"b\" (sphere 2)))");
+}
+
+TEST_CASE("for, let and if expand") {
+    CHECK(Body("(defshape test [] (materialize \"m\" (for [i (range 3)] (translate [i 0 0] (sphere 0.1)))))") ==
+          "(materialize \"m\" (union (translate [0 0 0] (sphere 0.1)) (translate [1 0 0] (sphere 0.1)) (translate [2 0 0] (sphere 0.1))))");
+    // Inside an operation the copies are separate arguments.
+    CHECK(Body("(defshape test [] (materialize \"m\" (smooth-union 0.1 (for [x [-1 1]] (translate [x 0 0] (sphere 0.5))))))") ==
+          "(materialize \"m\" (smooth-union 0.1 (translate [-1 0 0] (sphere 0.5)) (translate [1 0 0] (sphere 0.5))))");
+    CHECK(Body("(defshape test [] (let [r 0.5 d (* r 2)] (materialize \"m\" (sphere d))))") == "(materialize \"m\" (sphere 1))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (sphere (if (> 2 1) 0.5 0.25))))") == "(materialize \"m\" (sphere 0.5))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (for [i (range 1 7 3)] (sphere i))))") ==
+          "(materialize \"m\" (union (sphere 1) (sphere 4)))");
+}
+
+TEST_CASE("defs and helpers inline") {
+    const char* text = R"(
+        (def wall 0.02)
+        (defshape hollow [s (t wall)] (onion t s))
+        (defshape test [] (materialize "m" (hollow (sphere 1)) (hollow (sphere 2) :t 0.1))))";
+    CHECK(Body(text) == "(materialize \"m\" (union (onion 0.02 (sphere 1)) (onion 0.1 (sphere 2))))");
+}
+
+TEST_CASE("run-time parameters stay as expressions; constants fold") {
+    CHECK(Output("(defshape test [(size [1 2 3]) (open 0)] (materialize \"m\" (box (* 0.5 2 size)) (sphere (+ 1 open -1))))") ==
+          "(shape \"test\" (params (size [1 2 3]) (open 0)) (materialize \"m\" (union (box size :round 0) (sphere open))))");
+    CHECK(Body("(defshape test [(h 1.0)] (materialize \"m\" (translate (vec3 0 (* 0.2 -2 h) 0) (sphere 0.1))))") ==
+          "(materialize \"m\" (translate (vec3 0 (* -0.4 h) 0) (sphere 0.1)))");
+    CHECK(Body("(defshape test [(h 1.0)] (materialize \"m\" (translate [0 (* 0 h) 0] (sphere 0.1))))") ==
+          "(materialize \"m\" (translate [0 0 0] (sphere 0.1)))");
+    CHECK(Body("(defshape test [(open false)] (materialize \"m\" (if open (sphere 1) (sphere 2))))") ==
+          "(materialize \"m\" (if open (sphere 1) (sphere 2)))");
+    CHECK(Body("(defshape test [(s [1 1 1])] (materialize \"m\" (box (vec3 (+ (x s) 0.1) 0.5 1))))") ==
+          "(materialize \"m\" (box (vec3 (+ (x s) 0.1) 0.5 1) :round 0))");
+}
+
+TEST_CASE("math on constants") {
+    CHECK(Body("(defshape test [] (materialize \"m\" (sphere (/ 7 2))))") == "(materialize \"m\" (sphere 3))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (sphere (/ 7.0 2))))") == "(materialize \"m\" (sphere 3.5))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (box (* [1 2 3] 0.5))))") == "(materialize \"m\" (box [0.5 1 1.5] :round 0))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (sphere (length [3 4]))))") == "(materialize \"m\" (sphere 5))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (sphere (max 0.1 (- 0.5) (abs -0.3)))))") == "(materialize \"m\" (sphere 0.3))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (box (vec3 1))))") == "(materialize \"m\" (box [1 1 1] :round 0))");
+}
+
+TEST_CASE("from/to replaces the height") {
+    CHECK(Body("(defshape test [] (materialize \"m\" (capsule 0.1 :from [0 0 0] :to [0 1 0])))") ==
+          "(materialize \"m\" (capsule 0.1 :from [0 0 0] :to [0 1 0]))");
+}
+
+TEST_CASE("directions are normalized; profiles take their own forms") {
+    CHECK(Body("(defshape test [] (materialize \"m\" (rotate [0 2 0] 90 (sphere 1))))") ==
+          "(materialize \"m\" (rotate [0 1 0] 90 (sphere 1)))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (extrude 0.1 (rotate 30 (translate [1 0] (circle 0.5))))))") ==
+          "(materialize \"m\" (extrude 0.1 (rotate 30 (translate [1 0] (circle 0.5)))))");
+    CHECK(Body("(defshape test [] (materialize \"m\" (scale [1 0.5 1] (sphere 1))))") ==
+          "(materialize \"m\" (scale [1 0.5 1] (sphere 1)))");
+}
+
+TEST_CASE("split stays") {
+    CHECK(Body("(defshape test [] (materialize \"m\" (split (sphere 1) (split (sphere 2) (sphere 3)))))") ==
+          "(materialize \"m\" (split (sphere 1) (split (sphere 2) (sphere 3))))");
+}
+
+TEST_CASE("bones and proxies") {
+    const char* text = R"(
+        (defshape test [(size 1.0) head]
+          (materialize "m" (on-bone head (translate (rest head) (sphere size)))))
+        (defproxy test [size head] (sphere size)))";
+    CHECK(Output(text) ==
+          "(shape \"test\" (params (size 1) head) (materialize \"m\" (on-bone head (translate (rest head) (sphere size)))) (proxy (sphere size)))");
+}
+
+TEST_CASE("imports, relative to the file") {
+    Files files;
+    files.texts["lib/parts.seal"] = "(defshape knob [] (sphere 0.1))";
+    files.texts["lib/main.seal"] = "(import \"parts\") (defshape main [] (materialize \"m\" (knob)))";
+    CHECK(Flat(Evaluate("lib/main.seal", files.Reader()).items[3]) == "(materialize \"m\" (sphere 0.1))");
+}
+
+TEST_CASE("the main shape is named like the file, _ read as -") {
+    CHECK(Output("(defshape desk-lamp [] (materialize \"m\" (sphere 1)))", "desk_lamp.seal") ==
+          "(shape \"desk-lamp\" (params) (materialize \"m\" (sphere 1)))");
+}
+
+TEST_CASE("errors name their kind, place, shape and form") {
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (spere 0.1)))").what ==
+          "test.seal:1: name error in test, spere: unknown `spere`, did you mean `sphere`?");
+    CHECK(ErrorOf("(defshape test []\n  (materialize \"m\" (cylinder 0.1 0.5 :round 0.01 :round 0.02)))").what ==
+          "test.seal:2: argument error in test, (cylinder 0.1 0.5 :round 0.01 :round 0.02): :round given twice");
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (sphere [1 2 3])))").what ==
+          "test.seal:1: type error in test, [1 2 3]: `r` expects float, got vec3");
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (cylinder -0.1 0.5)))").what ==
+          "test.seal:1: limit error in test, -0.1: `r` must be > 0, got -0.1");
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (box)))").what ==
+          "test.seal:1: argument error in test, (box): missing `size`");
+    CHECK(ErrorOf("(defshape test [] (box [1 1 1]))").kind == ErrorKind::Material);
+    CHECK(ErrorOf("(defshape test [(n 3)] (materialize \"m\" (repeat-polar n (sphere 1))))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defshape test [(n 3)] (materialize \"m\" (for [i (range n)] (sphere 1))))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defshape a [] (a)) (defshape test [] (materialize \"m\" (a)))").kind == ErrorKind::Definition);
+    CHECK(ErrorOf("(defshape other [] (sphere 1))").what == "test.seal: name error: the file has no main shape: a defshape named test");
+    CHECK(ErrorOf("(defshape test [] (sphere 1)) (defshape test [] (sphere 2))").kind == ErrorKind::Name);
+    CHECK(ErrorOf("(defshape box [] (sphere 1))").kind == ErrorKind::Name);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (box 1)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (capsule 0.5 0.6)))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (box [1 1 1] :round 0.6)))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (capsule 0.1 1 :from [0 0 0] :to [0 1 0])))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (capsule 0.1 :from [0 0 0])))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (union (sphere 1) (circle 1))))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (extrude 0.1 (sphere 1))))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defshape test [b] (materialize \"m\" (translate [0 1 0] (on-bone b (sphere 1)))))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (sphere 1) 0.5))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (repeat [1 0 0] [2.5 1 1] (sphere 0.1))))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (mirror [0 0 0] (sphere 1))))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defproxy test [] (sphere 1)) (defshape other [] (sphere 1))", "test.seal").kind == ErrorKind::Definition);
+    CHECK(ErrorOf("(defshape test [] (materialize \"m\" (sphere (/ 1 0))))").kind == ErrorKind::Limit);
+    Files files;
+    files.texts["b.seal"] = "(import \"test\")";
+    CHECK(ErrorOf("(import \"b\") (defshape test [] (sphere 1))", "test.seal", files).kind == ErrorKind::Definition);
+}
+
+TEST_CASE("the examples in SEAL.md evaluate") {
+    std::map<std::string, std::string> examples = Examples(ReadText(SEAL_SPEC));
+    REQUIRE(examples.contains("crate.seal"));
+    REQUIRE(examples.contains("desk_lamp.seal"));
+    REQUIRE(examples.contains("mushroom.seal"));
+    for (const auto& [path, text] : examples) {
+        INFO(path);
+        CHECK_NOTHROW(Output(text, path));
+    }
+}
+
+TEST_CASE("the crate evaluates to the output in SEAL-OUTPUT.md") {
+    std::map<std::string, std::string> examples = Examples(ReadText(SEAL_SPEC));
+    std::string outputDoc = ReadText(SEAL_OUTPUT_SPEC);
+    std::smatch match;
+    REQUIRE(std::regex_search(outputDoc, match, std::regex("```lisp\\n(\\(shape \"crate\"[\\s\\S]*?)```")));
+    std::vector<Form> expected = Read(match[1].str(), "SEAL-OUTPUT.md");
+    REQUIRE(expected.size() == 1);
+    CHECK(Output(examples["crate.seal"], "crate.seal") == Flat(expected[0]));
+}

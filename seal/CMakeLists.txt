@@ -23,11 +23,17 @@ add_library(seal STATIC ${SEAL_SOURCES})
 target_include_directories(seal PUBLIC src)
 target_compile_options(seal PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus)
 
+add_executable(seal_cli cli/main.cpp)
+set_target_properties(seal_cli PROPERTIES OUTPUT_NAME seal)
+target_compile_options(seal_cli PRIVATE /W4 /permissive- /utf-8)
+target_link_libraries(seal_cli PRIVATE seal)
+
 file(GLOB SEAL_TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 add_executable(seal_tests ${SEAL_TEST_SOURCES})
 target_include_directories(seal_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}")
 # Include the standard headers instead of doctest's forward declarations, which newer MSVC rejects (C5285).
-target_compile_definitions(seal_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+target_compile_definitions(seal_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS
+    SEAL_SPEC="${CMAKE_CURRENT_SOURCE_DIR}/../SEAL.md" SEAL_OUTPUT_SPEC="${CMAKE_CURRENT_SOURCE_DIR}/../SEAL-OUTPUT.md")
 target_compile_options(seal_tests PRIVATE /W4 /permissive- /utf-8)
 target_link_libraries(seal_tests PRIVATE seal)
 add_test(NAME seal_tests COMMAND seal_tests)

@@ -1,0 +1,859 @@
+#include "seal/Evaluator.h"
+
+#include "seal/Builtins.h"
+#include "seal/Error.h"
+#include "seal/Math.h"
+#include "seal/Printer.h"
+#include "seal/Reader.h"
+#include "seal/Value.h"
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <numbers>
+#include <optional>
+#include <set>
+
+namespace seal {
+
+std::string ReadFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw Error(ErrorKind::File, {path}, "cannot read the file");
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+namespace {
+
+struct Param {
+    std::string name;
+    std::optional<Form> defaultValue;
+    Location at;
+};
+
+// A defshape or a defproxy.
+struct ShapeDef {
+    std::string name;
+    std::vector<Param> params;
+    std::vector<Form> body;
+    Location at;
+};
+
+// A def: evaluated the first time it is used, in no scope but the file's.
+struct ValueDef {
+    Form form;
+    Location at;
+    std::optional<Value> value;
+    bool evaluating = false;
+};
+
+// The names a form sees: let and for bindings and a defshape's parameters, innermost first. A helper's scope does
+// not see its caller's.
+struct Scope {
+    std::map<std::string, Value, std::less<>> names;
+    const Scope* parent = nullptr;
+
+    const Value* Find(std::string_view name) const {
+        for (const Scope* s = this; s; s = s->parent) {
+            auto it = s->names.find(name);
+            if (it != s->names.end()) return &it->second;
+        }
+        return nullptr;
+    }
+};
+
+bool IsNodeName(std::string_view name) { return !FindNodes(name).empty(); }
+bool IsSpecialForm(std::string_view name) {
+    return name == "defshape" || name == "defproxy" || name == "def" || name == "import" || name == "let" || name == "for" ||
+           name == "if" || name == "range";
+}
+
+size_t EditDistance(std::string_view a, std::string_view b) {
+    std::vector<size_t> row(b.size() + 1);
+    for (size_t j = 0; j <= b.size(); ++j) row[j] = j;
+    for (size_t i = 1; i <= a.size(); ++i) {
+        size_t diagonal = row[0];
+        row[0] = i;
+        for (size_t j = 1; j <= b.size(); ++j) {
+            size_t above = row[j];
+            row[j] = std::min({row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] == b[j - 1] ? 0 : 1)});
+            diagonal = above;
+        }
+    }
+    return row[b.size()];
+}
+
+std::string MainName(const std::string& path) {
+    std::string stem = std::filesystem::path(path).stem().string();
+    std::replace(stem.begin(), stem.end(), '_', '-');
+    return stem;
+}
+
+std::string Key(const std::string& path) { return std::filesystem::path(path).lexically_normal().generic_string(); }
+
+class Evaluator {
+public:
+    explicit Evaluator(const FileReader& read) : m_read(read) {}
+
+    Form Run(const std::string& path) {
+        Load(path, nullptr);
+        CheckProxies();
+        std::string name = MainName(path);
+        auto main = m_shapes.find(name);
+        if (main == m_shapes.end())
+            throw Error(ErrorKind::Name, {path}, std::format("the file has no main shape: a defshape named {}", name));
+        return EvaluateMain(main->second);
+    }
+
+private:
+    const FileReader& m_read;
+    std::map<std::string, ShapeDef, std::less<>> m_shapes;
+    std::map<std::string, ShapeDef, std::less<>> m_proxies;
+    std::map<std::string, ValueDef, std::less<>> m_values;
+    std::map<std::string, Location, std::less<>> m_defined;  // every top-level name, where it is defined
+    std::set<std::string> m_loaded;
+    std::vector<std::string> m_loading;
+    std::vector<std::string> m_calls;  // the defshapes being evaluated, outermost first
+
+    // --- Errors
+
+    [[noreturn]] void Throw(ErrorKind kind, const Form& form, const std::string& message) const {
+        throw Error(kind, form.at, message, m_calls.empty() ? std::string() : m_calls.back(), PrintShort(form));
+    }
+
+    std::string Suggest(std::string_view name, const Scope& scope) const {
+        std::vector<std::string_view> candidates;
+        for (const Scope* s = &scope; s; s = s->parent)
+            for (const auto& [n, v] : s->names) candidates.push_back(n);
+        for (const auto& [n, at] : m_defined) candidates.push_back(n);
+        for (const NodeSpec& n : Nodes()) candidates.push_back(n.name);
+        for (const std::string& n : MathFunctionNames()) candidates.push_back(n);
+        std::string_view best;
+        size_t bestDistance = 3;
+        for (std::string_view c : candidates) {
+            size_t d = EditDistance(name, c);
+            if (d < bestDistance && d < c.size()) {
+                bestDistance = d;
+                best = c;
+            }
+        }
+        return best.empty() ? std::string() : std::format(", did you mean `{}`?", best);
+    }
+
+    // --- Files and definitions
+
+    void Load(const std::string& path, const Form* importForm) {
+        std::string key = Key(path);
+        if (m_loaded.contains(key)) return;
+        if (std::find(m_loading.begin(), m_loading.end(), key) != m_loading.end())
+            Throw(ErrorKind::Definition, *importForm, std::format("{} imports itself", path));
+        m_loading.push_back(key);
+        for (const Form& form : Read(m_read(path), path)) Define(form, path);
+        m_loading.pop_back();
+        m_loaded.insert(key);
+    }
+
+    void Name(const Form& nameForm, const Form& form) {
+        if (!nameForm.IsSymbol()) Throw(ErrorKind::Argument, form, "a definition's name must be a name");
+        const std::string& name = nameForm.text;
+        if (IsNodeName(name) || IsMathFunction(name) || IsSpecialForm(name) || name == "pi")
+            Throw(ErrorKind::Name, form, std::format("`{}` is a built-in", name));
+        auto [it, added] = m_defined.emplace(name, form.at);
+        if (!added)
+            Throw(ErrorKind::Name, form, std::format("`{}` is defined twice, first at {}:{}", name, it->second.file, it->second.line));
+    }
+
+    std::vector<Param> Params(const Form& vector, const Form& form, bool proxy) {
+        if (!vector.IsVector()) Throw(ErrorKind::Argument, form, "the parameters go in a vector after the name: [a (b 0.5)]");
+        std::vector<Param> params;
+        for (const Form& p : vector.items) {
+            Param param;
+            param.at = p.at;
+            if (p.IsSymbol()) {
+                param.name = p.text;
+            } else if (p.IsList() && p.items.size() == 2 && p.items[0].IsSymbol() && !proxy) {
+                param.name = p.items[0].text;
+                param.defaultValue = p.items[1];
+            } else {
+                Throw(ErrorKind::Argument, p, proxy ? "a defproxy's parameters are names, with no defaults"
+                                                     : "a parameter is a name, or a name and its default: (radius 0.05)");
+            }
+            for (const Param& other : params)
+                if (other.name == param.name) Throw(ErrorKind::Name, p, std::format("parameter `{}` is listed twice", param.name));
+            params.push_back(std::move(param));
+        }
+        return params;
+    }
+
+    void Define(const Form& form, const std::string& path) {
+        const std::string& head = form.Head();
+        if (head == "import") {
+            if (form.items.size() != 2 || form.items[1].kind != FormKind::String)
+                Throw(ErrorKind::Argument, form, "import takes a file name: (import \"file\")");
+            std::filesystem::path target = std::filesystem::path(path).parent_path() / form.items[1].text;
+            if (!target.has_extension()) target += ".seal";
+            Load(target.generic_string(), &form);
+            return;
+        }
+        if (head == "def") {
+            if (form.items.size() != 3) Throw(ErrorKind::Argument, form, "def takes a name and a value: (def name value)");
+            Name(form.items[1], form);
+            m_values[form.items[1].text] = ValueDef{form.items[2], form.at};
+            return;
+        }
+        if (head == "defshape" || head == "defproxy") {
+            bool proxy = head == "defproxy";
+            if (form.items.size() < 4)
+                Throw(ErrorKind::Argument, form, std::format("{} takes a name, a parameter vector and a body", head));
+            ShapeDef def;
+            def.at = form.at;
+            if (!form.items[1].IsSymbol()) Throw(ErrorKind::Argument, form, "a definition's name must be a name");
+            def.name = form.items[1].text;
+            def.params = Params(form.items[2], form, proxy);
+            size_t first = 3;
+            // A string first, with a body after it, is the documentation.
+            if (!proxy && form.items[3].kind == FormKind::String && form.items.size() > 4) first = 4;
+            def.body.assign(form.items.begin() + (ptrdiff_t)first, form.items.end());
+            if (proxy) {
+                if (m_proxies.contains(def.name)) Throw(ErrorKind::Name, form, std::format("`{}` has two defproxy", def.name));
+                m_proxies[def.name] = std::move(def);
+            } else {
+                Name(form.items[1], form);
+                m_shapes[def.name] = std::move(def);
+            }
+            return;
+        }
+        Throw(ErrorKind::Argument, form, "only defshape, defproxy, def and import go at the top level of a file");
+    }
+
+    void CheckProxies() const {
+        for (const auto& [name, proxy] : m_proxies) {
+            auto shape = m_shapes.find(name);
+            if (shape == m_shapes.end())
+                throw Error(ErrorKind::Definition, proxy.at, std::format("defproxy {} has no defshape {}", name, name));
+            bool same = shape->second.params.size() == proxy.params.size();
+            for (size_t i = 0; same && i < proxy.params.size(); ++i) same = shape->second.params[i].name == proxy.params[i].name;
+            if (!same)
+                throw Error(ErrorKind::Definition, proxy.at,
+                            std::format("defproxy {} must list the parameters of its defshape, in the same order", name));
+        }
+    }
+
+    // --- The main shape
+
+    Form EvaluateMain(const ShapeDef& main) {
+        m_calls.push_back(main.name);
+        Scope scope;
+        std::vector<Form> params = {Form::Symbol("params", main.at)};
+        for (const Param& p : main.params) {
+            if (!p.defaultValue) {
+                // Without a default, a main shape's parameter is a bone.
+                Value bone = Value::Geometry(Type::Bone, Form::Symbol(p.name, p.at));
+                scope.names[p.name] = bone;
+                params.push_back(Form::Symbol(p.name, p.at));
+                continue;
+            }
+            Scope empty;
+            Value v = Single(Evaluate(*p.defaultValue, empty), *p.defaultValue);
+            if (!v.IsConstant())
+                Throw(ErrorKind::Type, *p.defaultValue,
+                      std::format("a main shape's parameter takes a number, vector or bool as its default, got {}", TypeName(v.type)));
+            scope.names[p.name] = Value::Runtime(v.type, Form::Symbol(p.name, p.at));
+            params.push_back(Form::List({Form::Symbol(p.name, p.at), v.ToForm()}, p.at));
+        }
+
+        Form mainForm = Form::List({Form::Symbol("defshape", main.at), Form::Symbol(main.name, main.at)}, main.at);
+        Value body = Body(main.body, scope, mainForm);
+        if (body.type != Type::Shape) Throw(ErrorKind::Type, mainForm, "the main shape is a profile: make it 3D with extrude or revolve");
+        CheckTree(body.node, false, false);
+
+        std::vector<Form> output = {Form::Symbol("shape", main.at), Form::String(main.name, main.at),
+                                    Form::List(std::move(params), main.at), body.node};
+        auto proxy = m_proxies.find(main.name);
+        if (proxy != m_proxies.end()) {
+            Value stand = Body(proxy->second.body, scope, mainForm);
+            if (stand.type != Type::Shape) Throw(ErrorKind::Type, mainForm, "the defproxy is a profile");
+            output.push_back(Form::List({Form::Symbol("proxy", proxy->second.at), stand.node}, proxy->second.at));
+        }
+        m_calls.pop_back();
+        return Form::List(std::move(output), main.at);
+    }
+
+    // Every shape inside a materialize, and no on-bone inside a modifier that moves space.
+    void CheckTree(const Form& node, bool painted, bool moved) const {
+        const std::string& head = node.Head();
+        if (head == "if") {
+            CheckTree(node.items[2], painted, moved);
+            CheckTree(node.items[3], painted, moved);
+            return;
+        }
+        std::vector<const NodeSpec*> specs = FindNodes(head);
+        if (specs.empty()) return;
+        const NodeSpec& spec = *specs[0];
+        if (spec.category == Category::Primitive || spec.category == Category::Profile || spec.category == Category::Solid) {
+            if (!painted)
+                throw Error(ErrorKind::Material, node.at, "part of the main shape is inside no materialize", m_calls.back(),
+                            PrintShort(node));
+            return;
+        }
+        if (head == "on-bone" && moved)
+            throw Error(ErrorKind::Argument, node.at, "on-bone inside a modifier: nothing that moves space goes around it",
+                        m_calls.back(), PrintShort(node));
+        bool childPainted = painted || head == "materialize";
+        bool childMoved = moved || (spec.category == Category::Modifier && head != "materialize" && head != "on-bone");
+        bool region = head == "paint";  // its first shape is a region, painted or not
+        for (const Form& item : node.items) {
+            if (!item.IsList() || (!IsNodeName(item.Head()) && item.Head() != "if")) continue;
+            if (region) {
+                region = false;
+                continue;
+            }
+            CheckTree(item, childPainted, childMoved);
+        }
+    }
+
+    // --- Evaluation
+
+    // A single value: the copies of a for as their union.
+    Value Single(Value v, const Form& form) const {
+        if (v.type != Type::Copies) return v;
+        if (v.copies.empty()) Throw(ErrorKind::Argument, form, "a for with no copies where a shape goes");
+        return Union(v.copies, form);
+    }
+
+    // The union of shapes or profiles, all of one kind; one is itself.
+    Value Union(const std::vector<Value>& values, const Form& form) const {
+        if (values.empty()) Throw(ErrorKind::Argument, form, "no shapes");
+        Type type = values[0].type;
+        for (const Value& v : values) {
+            if (!IsGeometry(v.type))
+                Throw(ErrorKind::Type, form, std::format("a list of shapes holds a {}", TypeName(v.type)));
+            if (v.type != type) Throw(ErrorKind::Type, form, "shapes and profiles mixed");
+        }
+        if (values.size() == 1) return values[0];
+        std::vector<Form> items = {Form::Symbol("union", form.at)};
+        for (const Value& v : values) items.push_back(v.node);
+        return Value::Geometry(type, Form::List(std::move(items), form.at));
+    }
+
+    // Shapes, with the copies of a for spread among them.
+    void Spread(Value v, std::vector<Value>& out) const {
+        if (v.type == Type::Copies) {
+            for (Value& c : v.copies) out.push_back(std::move(c));
+        } else {
+            out.push_back(std::move(v));
+        }
+    }
+
+    // A defshape's or let's body: the union of its forms.
+    Value Body(const std::vector<Form>& forms, const Scope& scope, const Form& form) {
+        std::vector<Value> values;
+        for (const Form& f : forms) {
+            Value v = Evaluate(f, scope);
+            if (!IsGeometry(v.type) && v.type != Type::Copies)
+                Throw(ErrorKind::Type, f, std::format("a body holds shapes, got {}", TypeName(v.type)));
+            Spread(std::move(v), values);
+        }
+        return Union(values, form);
+    }
+
+    Value Evaluate(const Form& form, const Scope& scope) {
+        switch (form.kind) {
+            case FormKind::Int: return Value::Scalar(Type::Int, form.number, form.at);
+            case FormKind::Float: return Value::Scalar(Type::Float, form.number, form.at);
+            case FormKind::Bool: return Value::Scalar(Type::Bool, form.number, form.at);
+            case FormKind::String: {
+                Value v;
+                v.type = Type::String;
+                v.text = form.text;
+                v.at = form.at;
+                return v;
+            }
+            case FormKind::Keyword: Throw(ErrorKind::Argument, form, "a keyword where a value goes");
+            case FormKind::Symbol: return Lookup(form, scope);
+            case FormKind::Vector: return VectorLiteral(form, scope);
+            case FormKind::List: return Call(form, scope);
+        }
+        return {};
+    }
+
+    Value Lookup(const Form& form, const Scope& scope) {
+        if (const Value* v = scope.Find(form.text)) return *v;
+        auto def = m_values.find(form.text);
+        if (def != m_values.end()) return DefValue(def->second, form);
+        if (form.text == "pi") return Value::Scalar(Type::Float, std::numbers::pi, form.at);
+        if (IsNodeName(form.text) || IsMathFunction(form.text) || m_shapes.contains(form.text))
+            Throw(ErrorKind::Type, form, std::format("`{}` is called, not used as a value: ({} ...)", form.text, form.text));
+        Throw(ErrorKind::Name, form, std::format("unknown `{}`{}", form.text, Suggest(form.text, scope)));
+    }
+
+    Value DefValue(ValueDef& def, const Form& use) {
+        if (def.value) return *def.value;
+        if (def.evaluating) Throw(ErrorKind::Definition, use, std::format("`{}` refers to itself", use.text));
+        def.evaluating = true;
+        // A def belongs to no defshape.
+        std::vector<std::string> calls;
+        std::swap(calls, m_calls);
+        Scope empty;
+        Value v = Evaluate(def.form, empty);
+        std::swap(calls, m_calls);
+        def.evaluating = false;
+        def.value = v;
+        return v;
+    }
+
+    Value VectorLiteral(const Form& form, const Scope& scope) {
+        if (form.items.size() < 2 || form.items.size() > 4)
+            Throw(ErrorKind::Type, form, std::format("a vector holds 2 to 4 numbers, got {}", form.items.size()));
+        std::vector<Value> items;
+        for (const Form& f : form.items) {
+            Value v = Evaluate(f, scope);
+            if (v.type != Type::Int && v.type != Type::Float)
+                Throw(ErrorKind::Type, f, std::format("a vector holds numbers, got {}", TypeName(v.type)));
+            items.push_back(v);
+        }
+        return Math(std::format("vec{}", items.size()), items, form);
+    }
+
+    Value Math(const std::string& name, const std::vector<Value>& args, const Form& form) const {
+        try {
+            return ApplyMath(name, args, form.at);
+        } catch (const Failure& failure) {
+            Throw(failure.kind, form, failure.message);
+        }
+    }
+
+    Value Call(const Form& form, const Scope& scope) {
+        if (form.items.empty()) Throw(ErrorKind::Argument, form, "an empty list");
+        const Form& headForm = form.items[0];
+        if (!headForm.IsSymbol()) return BareUnion(form, scope);
+        const std::string& head = headForm.text;
+        if (head == "defshape" || head == "defproxy" || head == "def" || head == "import")
+            Throw(ErrorKind::Argument, form, std::format("{} goes only at the top level of a file", head));
+        if (head == "let") return Let(form, scope);
+        if (head == "for") return For(form, scope);
+        if (head == "if") return If(form, scope);
+        if (head == "range") Throw(ErrorKind::Argument, form, "range goes only in a for: (for [i (range 3)] ...)");
+        if (IsMathFunction(head)) {
+            std::vector<Value> args;
+            for (size_t i = 1; i < form.items.size(); ++i) {
+                if (form.items[i].IsKeyword()) Throw(ErrorKind::Argument, form, std::format("{} takes no keywords", head));
+                args.push_back(Single(Evaluate(form.items[i], scope), form.items[i]));
+            }
+            return Math(head, args, form);
+        }
+        if (IsNodeName(head)) return Node(form, scope);
+        auto shape = m_shapes.find(head);
+        if (shape != m_shapes.end()) return Helper(shape->second, form, scope);
+        if (scope.Find(head) || m_values.contains(head)) return BareUnion(form, scope);
+        Throw(ErrorKind::Name, headForm, std::format("unknown `{}`{}", head, Suggest(head, scope)));
+    }
+
+    Value BareUnion(const Form& form, const Scope& scope) {
+        std::vector<Value> values;
+        for (const Form& f : form.items) {
+            if (f.IsKeyword()) Throw(ErrorKind::Argument, form, "a keyword in a list of shapes");
+            Spread(Evaluate(f, scope), values);
+        }
+        for (size_t i = 0; i < values.size(); ++i)
+            if (!IsGeometry(values[i].type))
+                Throw(ErrorKind::Type, form,
+                      std::format("a list of shapes holds a {}: a call starts with a name", TypeName(values[i].type)));
+        return Union(values, form);
+    }
+
+    Value Let(const Form& form, const Scope& scope) {
+        if (form.items.size() < 3 || !form.items[1].IsVector() || form.items[1].items.size() % 2 != 0)
+            Throw(ErrorKind::Argument, form, "let takes a vector of names and values, then a body: (let [a 1 b 2] ...)");
+        Scope inner;
+        inner.parent = &scope;
+        const std::vector<Form>& bindings = form.items[1].items;
+        for (size_t i = 0; i < bindings.size(); i += 2) {
+            if (!bindings[i].IsSymbol()) Throw(ErrorKind::Argument, bindings[i], "let binds names");
+            inner.names[bindings[i].text] = Single(Evaluate(bindings[i + 1], inner), bindings[i + 1]);
+        }
+        if (form.items.size() == 3) return Evaluate(form.items[2], inner);
+        return Body({form.items.begin() + 2, form.items.end()}, inner, form);
+    }
+
+    int64_t ConstantInt(const Form& f, const Scope& scope, const char* what) {
+        Value v = Evaluate(f, scope);
+        if (v.runtime) Throw(ErrorKind::Constant, f, std::format("{} must be constant", what));
+        if (v.type != Type::Int) Throw(ErrorKind::Type, f, std::format("{} takes ints, got {}", what, TypeName(v.type)));
+        return (int64_t)v.v[0];
+    }
+
+    // The values a for runs over: a range of ints, or the elements of a constant vector.
+    std::vector<Value> Range(const Form& f, const Scope& scope) {
+        std::vector<Value> values;
+        if (f.Head() == "range") {
+            size_t n = f.items.size() - 1;
+            if (n < 1 || n > 3) Throw(ErrorKind::Argument, f, "range takes 1 to 3 ints: (range to), (range from to), (range from to step)");
+            int64_t from = 0, to = 0, step = 1;
+            if (n == 1) {
+                to = ConstantInt(f.items[1], scope, "range");
+            } else {
+                from = ConstantInt(f.items[1], scope, "range");
+                to = ConstantInt(f.items[2], scope, "range");
+                if (n == 3) step = ConstantInt(f.items[3], scope, "range");
+            }
+            if (step == 0) Throw(ErrorKind::Limit, f, "range's step must not be 0");
+            for (int64_t i = from; step > 0 ? i < to : i > to; i += step) values.push_back(Value::Scalar(Type::Int, (double)i, f.at));
+            return values;
+        }
+        if (f.IsVector()) {
+            for (const Form& item : f.items) {
+                Value v = Evaluate(item, scope);
+                if (v.runtime) Throw(ErrorKind::Constant, item, "a for's values must be constant");
+                if (v.type != Type::Int && v.type != Type::Float) Throw(ErrorKind::Type, item, "a for runs over numbers");
+                values.push_back(v);
+            }
+            return values;
+        }
+        Value v = Evaluate(f, scope);
+        if (v.runtime) Throw(ErrorKind::Constant, f, "a for's values must be constant");
+        if (!IsVector(v.type)) Throw(ErrorKind::Type, f, std::format("a for runs over a range or a vector, got {}", TypeName(v.type)));
+        for (uint32_t i = 0; i < Components(v.type); ++i) values.push_back(Value::Scalar(Type::Float, v.v[i], f.at));
+        return values;
+    }
+
+    Value For(const Form& form, const Scope& scope) {
+        if (form.items.size() < 3 || !form.items[1].IsVector() || form.items[1].items.size() != 2 || !form.items[1].items[0].IsSymbol())
+            Throw(ErrorKind::Argument, form, "for takes a name and its values, then a body: (for [i (range 3)] ...)");
+        const std::string& name = form.items[1].items[0].text;
+        Value copies;
+        copies.type = Type::Copies;
+        copies.at = form.at;
+        for (const Value& i : Range(form.items[1].items[1], scope)) {
+            Scope inner;
+            inner.parent = &scope;
+            inner.names[name] = i;
+            copies.copies.push_back(Body({form.items.begin() + 2, form.items.end()}, inner, form));
+        }
+        return copies;
+    }
+
+    Value If(const Form& form, const Scope& scope) {
+        if (form.items.size() != 4) Throw(ErrorKind::Argument, form, "if takes a condition, then and else: (if c a b)");
+        Value condition = Evaluate(form.items[1], scope);
+        if (condition.type != Type::Bool)
+            Throw(ErrorKind::Type, form.items[1], std::format("if's condition is a bool, got {}", TypeName(condition.type)));
+        if (!condition.runtime) return Evaluate(form.items[condition.v[0] != 0.0 ? 2 : 3], scope);
+        Value a = Single(Evaluate(form.items[2], scope), form.items[2]);
+        Value b = Single(Evaluate(form.items[3], scope), form.items[3]);
+        Type type = a.type;
+        bool numbers = (a.type == Type::Int || a.type == Type::Float) && (b.type == Type::Int || b.type == Type::Float);
+        if (numbers) type = a.type == Type::Int && b.type == Type::Int ? Type::Int : Type::Float;
+        else if (a.type != b.type)
+            Throw(ErrorKind::Type, form, std::format("if's branches are a {} and a {}", TypeName(a.type), TypeName(b.type)));
+        if (type == Type::String || type == Type::Bone) Throw(ErrorKind::Type, form, "a run-time if picks numbers, vectors, bools or shapes");
+        Form node = Form::List({Form::Symbol("if", form.at), condition.ToForm(), a.ToForm(), b.ToForm()}, form.at);
+        return IsGeometry(type) ? Value::Geometry(type, std::move(node)) : Value::Runtime(type, std::move(node));
+    }
+
+    // --- Helpers
+
+    Value Helper(const ShapeDef& def, const Form& form, const Scope& callerScope) {
+        if (std::find(m_calls.begin(), m_calls.end(), def.name) != m_calls.end())
+            Throw(ErrorKind::Definition, form, std::format("`{}` calls itself", def.name));
+        std::vector<Value> positional;
+        std::map<std::string, std::pair<Value, const Form*>, std::less<>> keywords;
+        for (size_t i = 1; i < form.items.size(); ++i) {
+            const Form& f = form.items[i];
+            if (f.IsKeyword()) {
+                if (i + 1 >= form.items.size()) Throw(ErrorKind::Argument, form, std::format(":{} without a value", f.text));
+                if (keywords.contains(f.text)) Throw(ErrorKind::Argument, form, std::format(":{} given twice", f.text));
+                keywords.emplace(f.text, std::make_pair(Single(Evaluate(form.items[i + 1], callerScope), form.items[i + 1]), &f));
+                ++i;
+                continue;
+            }
+            positional.push_back(Single(Evaluate(f, callerScope), f));
+        }
+        Scope scope;
+        size_t next = 0;
+        std::vector<std::string> optional;
+        for (const Param& p : def.params) {
+            if (p.defaultValue) {
+                optional.push_back(p.name);
+                continue;
+            }
+            if (next >= positional.size()) Throw(ErrorKind::Argument, form, std::format("missing `{}`", p.name));
+            scope.names[p.name] = positional[next++];
+        }
+        if (next < positional.size())
+            Throw(ErrorKind::Argument, form, std::format("{} takes {} arguments by position, got {}", def.name, next, positional.size()));
+        for (const auto& [name, value] : keywords)
+            if (std::find(optional.begin(), optional.end(), name) == optional.end())
+                Throw(ErrorKind::Argument, form,
+                      std::format("unknown :{}{}", name, optional.empty() ? std::format("; {} takes no keywords", def.name) : ""));
+        m_calls.push_back(def.name);
+        for (const Param& p : def.params) {
+            if (!p.defaultValue) continue;
+            auto given = keywords.find(p.name);
+            scope.names[p.name] = given != keywords.end() ? given->second.first : Single(Evaluate(*p.defaultValue, scope), *p.defaultValue);
+        }
+        Value body = Body(def.body, scope, form);
+        m_calls.pop_back();
+        return body;
+    }
+
+    // --- Built-in nodes
+
+    const char* ArgTypeName(ArgType type) const {
+        switch (type) {
+            case ArgType::Float: return "float";
+            case ArgType::Int: return "int";
+            case ArgType::Vec2: return "vec2";
+            case ArgType::Vec3: return "vec3";
+            case ArgType::FloatOrVec2: return "float or vec2";
+            case ArgType::FloatOrVec3: return "float or vec3";
+            case ArgType::Direction2: return "vec2";
+            case ArgType::Direction3: return "vec3";
+            case ArgType::Counts3: return "vec3";
+            case ArgType::String: return "string";
+            case ArgType::Bone: return "bone";
+        }
+        return "";
+    }
+
+    bool Accepts(ArgType type, Type value) const {
+        switch (type) {
+            case ArgType::Float: return value == Type::Float || value == Type::Int;
+            case ArgType::Int: return value == Type::Int;
+            case ArgType::Vec2:
+            case ArgType::Direction2: return value == Type::Vec2;
+            case ArgType::Vec3:
+            case ArgType::Direction3:
+            case ArgType::Counts3: return value == Type::Vec3;
+            case ArgType::FloatOrVec2: return value == Type::Float || value == Type::Int || value == Type::Vec2;
+            case ArgType::FloatOrVec3: return value == Type::Float || value == Type::Int || value == Type::Vec3;
+            case ArgType::String: return value == Type::String;
+            case ArgType::Bone: return value == Type::Bone;
+        }
+        return false;
+    }
+
+    // An argument checked against its spec: its type, that it is constant if it must be, its limits if it is constant;
+    // a direction normalized, an int where a float goes made a float.
+    Value Argument(const ArgSpec& spec, Value v, const Form& form) const {
+        if (!Accepts(spec.type, v.type))
+            Throw(ErrorKind::Type, form, std::format("`{}` expects {}, got {}", spec.name, ArgTypeName(spec.type), TypeName(v.type)));
+        if (spec.constant && v.runtime) Throw(ErrorKind::Constant, form, std::format("`{}` must be constant", spec.name));
+        if (v.runtime || !IsNumeric(v.type)) return v;
+        uint32_t n = Components(v.type);
+        for (uint32_t i = 0; i < n; ++i) {
+            double x = v.v[i];
+            if (spec.limit == Limit::Positive && !(x > 0.0))
+                Throw(ErrorKind::Limit, form, std::format("`{}` must be > 0, got {}", spec.name, PrintNumber(x)));
+            if (spec.limit == Limit::NonNegative && !(x >= 0.0))
+                Throw(ErrorKind::Limit, form, std::format("`{}` must be >= 0, got {}", spec.name, PrintNumber(x)));
+            if (spec.type == ArgType::Counts3 && x != std::floor(x))
+                Throw(ErrorKind::Limit, form, std::format("`{}` counts copies: whole numbers, got {}", spec.name, PrintNumber(x)));
+        }
+        if (spec.type == ArgType::Direction2 || spec.type == ArgType::Direction3) {
+            double length = 0.0;
+            for (uint32_t i = 0; i < n; ++i) length += v.v[i] * v.v[i];
+            length = std::sqrt(length);
+            if (length == 0.0) Throw(ErrorKind::Limit, form, std::format("`{}` must not be zero", spec.name));
+            for (uint32_t i = 0; i < n; ++i) v.v[i] /= length;
+        }
+        if (spec.type == ArgType::Float || spec.type == ArgType::FloatOrVec2 || spec.type == ArgType::FloatOrVec3)
+            if (v.type == Type::Int) v.type = Type::Float;
+        return v;
+    }
+
+    // The limits between arguments, on constants: a capsule at least as tall as it is wide, rounding at most half
+    // the smallest size, and the like.
+    void CrossCheck(const NodeSpec& spec, const std::map<std::string, Value, std::less<>>& args, const Form& form) const {
+        auto constant = [&](const char* name) -> const Value* {
+            auto it = args.find(name);
+            return it != args.end() && it->second.IsConstant() ? &it->second : nullptr;
+        };
+        auto smallest = [](const Value& v) {
+            double m = v.v[0];
+            for (uint32_t i = 1; i < Components(v.type); ++i) m = std::min(m, v.v[i]);
+            return m;
+        };
+        const Value* round = constant("round");
+        if (round && round->v[0] > 0.0) {
+            double limit = -1.0;
+            if (const Value* size = constant("size")) limit = smallest(*size) * 0.5;
+            if (spec.name == "cylinder") {
+                const Value* r = constant("r");
+                const Value* h = constant("height");
+                if (r && h) limit = std::min(r->v[0], h->v[0] * 0.5);
+            }
+            if (limit >= 0.0 && round->v[0] > limit)
+                Throw(ErrorKind::Limit, form, std::format("`round` must be at most half the smallest size, {}", PrintNumber(limit)));
+        }
+        if (spec.name == "capsule") {
+            const Value* r = constant("r");
+            const Value* h = constant("height");
+            if (r && h && h->v[0] < 2.0 * r->v[0]) Throw(ErrorKind::Limit, form, "`height` must be at least 2 * r, caps included");
+        }
+        if (spec.name == "box-frame") {
+            const Value* size = constant("size");
+            const Value* t = constant("thickness");
+            if (size && t && t->v[0] > smallest(*size) * 0.5)
+                Throw(ErrorKind::Limit, form, "`thickness` must be at most half the smallest size");
+        }
+        if (spec.name == "cone" || spec.name == "round-cone") {
+            const Value* b = constant("bottom");
+            const Value* t = constant("top");
+            if (b && t && b->v[0] == 0.0 && t->v[0] == 0.0) Throw(ErrorKind::Limit, form, "`bottom` and `top` must not both be 0");
+        }
+        if (spec.name == "arc") {
+            const Value* a = constant("aperture");
+            if (a && a->v[0] > 360.0) Throw(ErrorKind::Limit, form, "`aperture` must be at most 360");
+        }
+        const Value* from = constant("from");
+        const Value* to = constant("to");
+        if (from && to && spec.name != "capsule" && spec.name != "round-cone" && from->v[0] == to->v[0] && from->v[1] == to->v[1] &&
+            from->v[2] == to->v[2])
+            Throw(ErrorKind::Limit, form, "`from` and `to` must differ");
+    }
+
+    Value Node(const Form& form, const Scope& scope) {
+        const std::string& name = form.Head();
+        std::vector<const NodeSpec*> specs = FindNodes(name);
+        // The copies of a for are separate shapes for a node that takes any number of them; for one that takes a
+        // fixed number (paint's region, extrude's profile), they are one, their union.
+        bool spreads = specs[0]->maxChildren == 0;
+        // Arguments by position, then by keyword, then shapes.
+        std::vector<std::pair<Value, const Form*>> positional;
+        std::vector<std::pair<const Form*, std::pair<Value, const Form*>>> keywords;
+        std::vector<Value> children;
+        for (size_t i = 1; i < form.items.size(); ++i) {
+            const Form& f = form.items[i];
+            if (f.IsKeyword()) {
+                if (i + 1 >= form.items.size()) Throw(ErrorKind::Argument, form, std::format(":{} without a value", f.text));
+                if (!children.empty()) Throw(ErrorKind::Argument, form, std::format(":{} after the shapes: keywords go before them", f.text));
+                const Form& valueForm = form.items[i + 1];
+                keywords.push_back({&f, {Single(Evaluate(valueForm, scope), valueForm), &valueForm}});
+                ++i;
+                continue;
+            }
+            Value v = Evaluate(f, scope);
+            if (IsGeometry(v.type) || v.type == Type::Copies) {
+                if (spreads) Spread(std::move(v), children);
+                else children.push_back(Single(std::move(v), f));
+                continue;
+            }
+            if (!children.empty()) Throw(ErrorKind::Argument, f, std::format("a {} after the shapes: arguments go before them", TypeName(v.type)));
+            if (!keywords.empty())
+                Throw(ErrorKind::Argument, f, std::format("an argument after :{}: arguments by position go first", keywords.back().first->text));
+            positional.push_back({std::move(v), &f});
+        }
+
+        bool profiles = !children.empty() && children[0].type == Type::Profile;
+        for (const Value& c : children)
+            if ((c.type == Type::Profile) != profiles) Throw(ErrorKind::Type, form, "shapes and profiles mixed");
+        const NodeSpec* spec = specs[0];
+        if (specs.size() > 1 && profiles) spec = specs[1];
+
+        switch (spec->children) {
+            case Children::None:
+                if (!children.empty()) Throw(ErrorKind::Argument, form, std::format("{} takes no shapes", name));
+                break;
+            case Children::Shapes:
+                if (profiles) Throw(ErrorKind::Type, form, std::format("{} takes shapes, got a profile", name));
+                break;
+            case Children::Profiles:
+            case Children::OneProfile:
+                if (!children.empty() && !profiles) Throw(ErrorKind::Type, form, std::format("{} takes a profile, got a shape", name));
+                break;
+            case Children::Geometry: break;
+        }
+        if (children.size() < spec->minChildren)
+            Throw(ErrorKind::Argument, form,
+                  spec->minChildren == 1 ? std::format("{} takes {} after its arguments", name, spec->children == Children::OneProfile ? "a profile" : "shapes")
+                                         : std::format("{} takes {} shapes after its arguments", name, spec->minChildren));
+        if (spec->maxChildren > 0 && children.size() > spec->maxChildren)
+            Throw(ErrorKind::Argument, form,
+                  spec->maxChildren == 1 ? std::format("{} takes one profile", name) : std::format("{} takes {} shapes", name, spec->maxChildren));
+
+        // Keywords: the options, and :from and :to for the primitives placed between two points.
+        std::map<std::string, Value, std::less<>> named;
+        std::vector<Form> options;
+        bool hasFrom = false, hasTo = false;
+        for (auto& [keyword, given] : keywords) {
+            const std::string& key = keyword->text;
+            if (named.contains(key)) Throw(ErrorKind::Argument, form, std::format(":{} given twice", key));
+            if (spec->fromTo && (key == "from" || key == "to")) {
+                ArgSpec point;
+                point.name = key;
+                point.type = ArgType::Vec3;
+                named[key] = Argument(point, given.first, *given.second);
+                (key == "from" ? hasFrom : hasTo) = true;
+                continue;
+            }
+            auto option = std::find_if(spec->options.begin(), spec->options.end(), [&](const ArgSpec& o) { return o.name == key; });
+            if (option == spec->options.end()) {
+                std::string known;
+                for (const ArgSpec& o : spec->options) known += (known.empty() ? " :" : ", :") + o.name;
+                if (spec->fromTo) known += known.empty() ? " :from, :to" : ", :from, :to";
+                Throw(ErrorKind::Argument, form,
+                      std::format("unknown :{}; {} takes{}", key, name, known.empty() ? " no keywords" : known));
+            }
+            named[key] = Argument(*option, given.first, *given.second);
+        }
+        if (hasFrom != hasTo) Throw(ErrorKind::Argument, form, ":from and :to go together");
+
+        // Arguments by position; with :from and :to, the height is left out.
+        size_t expected = spec->args.size() - (hasFrom ? 1 : 0);
+        if (spec->variadic) {
+            size_t least = spec->args.size() - 1 + spec->minVariadic;
+            if (positional.size() < least)
+                Throw(ErrorKind::Argument, form,
+                      positional.size() < spec->args.size() - 1 ? std::format("missing `{}`", spec->args[positional.size()].name)
+                                                                 : std::format("{} takes at least {} {}", name, spec->minVariadic,
+                                                                               spec->args.back().name));
+        } else if (positional.size() < expected) {
+            Throw(ErrorKind::Argument, form, std::format("missing `{}`", spec->args[positional.size()].name));
+        } else if (positional.size() > expected) {
+            Throw(ErrorKind::Argument, form,
+                  expected == 0 ? std::format("{} takes no arguments before its shapes", name)
+                                : std::format("{} takes {} arguments{}, got {}", name, expected,
+                                              hasFrom ? " with :from and :to" : "", positional.size()));
+        }
+        std::vector<Form> items = {Form::Symbol(name, form.at)};
+        for (size_t i = 0; i < positional.size(); ++i) {
+            const ArgSpec& arg = spec->args[std::min(i, spec->args.size() - 1)];
+            Value v = Argument(arg, positional[i].first, *positional[i].second);
+            if (!spec->variadic || i < spec->args.size() - 1) named[arg.name] = v;
+            items.push_back(v.ToForm());
+        }
+        CrossCheck(*spec, named, form);
+
+        // Every option written out, with its default where it was left out; then :from and :to.
+        for (const ArgSpec& o : spec->options) {
+            items.push_back(Form::Keyword(o.name, form.at));
+            auto it = named.find(o.name);
+            items.push_back(it != named.end() ? it->second.ToForm() : Value::Scalar(Type::Float, *o.defaultValue, form.at).ToForm());
+        }
+        if (hasFrom) {
+            items.push_back(Form::Keyword("from", form.at));
+            items.push_back(named["from"].ToForm());
+            items.push_back(Form::Keyword("to", form.at));
+            items.push_back(named["to"].ToForm());
+        }
+
+        // A modifier has one child: the union of what it was given.
+        if (spec->category == Category::Modifier && children.size() > 1) {
+            items.push_back(Union(children, form).node);
+        } else {
+            for (const Value& c : children) items.push_back(c.node);
+        }
+        Type type = spec->MakesProfile(profiles) ? Type::Profile : Type::Shape;
+        return Value::Geometry(type, Form::List(std::move(items), form.at));
+    }
+};
+
+}  // namespace
+
+Form Evaluate(const std::string& path, const FileReader& read) { return Evaluator(read).Run(path); }
+
+}  // namespace seal

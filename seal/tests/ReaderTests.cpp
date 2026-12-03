@@ -92,8 +92,7 @@ TEST_CASE("printing reads back the same") {
 TEST_CASE("long lists break after their head") {
     Form f = ReadOne("(translate [0 0.5 0] (materialize \"wood\" (box [1 1 1] :round 0.01)) (materialize \"iron\" (box-frame [1.01 1.01 1.01] 0.04)))");
     CHECK(Print(f, 60) ==
-          "(translate\n"
-          "  [0 0.5 0]\n"
+          "(translate [0 0.5 0]\n"
           "  (materialize \"wood\" (box [1 1 1] :round 0.01))\n"
           "  (materialize \"iron\" (box-frame [1.01 1.01 1.01] 0.04)))");
 }

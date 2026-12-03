@@ -51,13 +51,13 @@ void Pretty(const Form& f, size_t indent, size_t width, std::string& out) {
         out += flat;
         return;
     }
-    // The head and the atoms after it stay on the first line, with a keyword's value; from the first list or
-    // vector on, each item goes on a line of its own.
+    // The head and the atoms and vectors after it stay on the first line, with a keyword's value; from the first
+    // list on, each item goes on a line of its own.
     out += f.kind == FormKind::List ? "(" : "[";
     size_t i = 0;
     for (; i < f.items.size(); ++i) {
         const Form& item = f.items[i];
-        if (IsSequence(item) && !(i > 0 && f.items[i - 1].kind == FormKind::Keyword)) break;
+        if (item.kind == FormKind::List && !(i > 0 && f.items[i - 1].kind == FormKind::Keyword)) break;
         if (i > 0) out += ' ';
         out += Flat(item);
     }

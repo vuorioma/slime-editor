@@ -1,7 +1,7 @@
 #pragma once
 
 // The printer: forms back to text. A list that fits in the width stays on one line; a longer one keeps its head and
-// leading atoms on the first line and puts each list or vector after them on a line of its own, two spaces in.
+// leading atoms and vectors on the first line and puts each list after them on a line of its own, two spaces in.
 
 #include "seal/Form.h"
 

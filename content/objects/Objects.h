@@ -286,6 +286,38 @@ Object Wastebasket(Scene& scene);
 // A perforated steel pencil cup 8 cm across holding four yellow pencils, standing on the floor.
 Object PencilCup(Scene& scene);
 
+// An orange basketball 24 cm across with black seams, resting on the floor.
+Object Basketball(Scene& scene);
+
+// A hexagonal dumbbell 30 cm long along X, lying on the floor on two faces of its rubber heads.
+Object Dumbbell(Scene& scene);
+
+// A skateboard 80 cm long along X with kicktails, standing on its four wheels on the floor.
+Object Skateboard(Scene& scene);
+
+// A bicycle 1.7 m long along X, its front wheel at +X, about 1 m tall to its handlebar, standing upright on
+// the floor.
+Object Bicycle(Scene& scene);
+
+// A boxwood chess pawn 6.5 cm tall, standing on the floor.
+Object ChessPawn(Scene& scene);
+
+// A boxwood chess king 10 cm tall with a cross on its crown, standing on the floor.
+Object ChessKing(Scene& scene);
+
+// A yellow rubber duck 11 cm long, facing +X, sitting on the floor.
+Object RubberDuck(Scene& scene);
+
+// A strung tennis racket 68 cm long lying flat on the floor, its head toward +X.
+Object TennisRacket(Scene& scene);
+
+// A red snare drum 36 cm across and 16 cm tall with chrome hoops, two drumsticks across its head, standing on
+// the floor.
+Object SnareDrum(Scene& scene);
+
+// A brown teddy bear 30 cm tall sitting on the floor, facing +Z.
+Object TeddyBear(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

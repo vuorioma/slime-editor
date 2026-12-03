@@ -1,0 +1,11 @@
+; dumbbell.seal
+; A hexagonal dumbbell 30 cm long along X, lying on Y = 0 on two faces of its heads.
+
+(defshape dumbbell []
+  "A knurled chrome handle between two black hexagonal heads."
+  (translate [0 0.055 0]
+    (materialize "rubber"
+      (mirror [1 0 0] (translate [0.11 0 0] (rotate [0 0 1] 90 (rotate [0 1 0] 30 (hex-prism 0.11 0.07))))))
+    (materialize "chrome"
+      (cylinder 0.016 :from [-0.08 0 0] :to [0.08 0 0])
+      (repeat [0.012 0 0] [11 1 1] (rotate [0 0 1] 90 (torus 0.016 0.003))))))

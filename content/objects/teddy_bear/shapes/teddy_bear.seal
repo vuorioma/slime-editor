@@ -1,0 +1,22 @@
+; teddy_bear.seal
+; A teddy bear sitting on Y = 0, 30 cm tall, facing +Z.
+
+(defshape teddy-bear []
+  "A plump body and round head of brown plush, ears, arms and legs blended on, a pale snout and paw pads, button eyes
+   and a black nose."
+  (materialize "plush"
+    (noise 0.002 60 1
+      (smooth-union 0.025
+        (translate [0 0.1 0] (ellipsoid [0.075 0.09 0.065]))
+        (translate [0 0.22 0.005] (sphere 0.065))
+        (mirror [1 0 0]
+          (translate [0.05 0.27 -0.005] (scale [1 1 0.6] (sphere 0.024)))
+          (capsule 0.025 :from [0.06 0.15 0.02] :to [0.1 0.07 0.07])
+          (capsule 0.03 :from [0.045 0.04 0.03] :to [0.06 0.03 0.12])))))
+  (materialize "pale"
+    (translate [0 0.205 0.062] (scale [1 0.8 0.75] (sphere 0.028)))
+    (mirror [1 0 0] (translate [0.061 0.03 0.148] (scale [1 1 0.35] (sphere 0.024))))
+    (mirror [1 0 0] (translate [0.05 0.27 0.007] (scale [1 1 0.4] (sphere 0.014)))))
+  (materialize "black"
+    (translate [0 0.214 0.085] (scale [1 0.7 0.7] (sphere 0.01)))
+    (mirror [1 0 0] (translate [0.025 0.24 0.058] (sphere 0.007)))))

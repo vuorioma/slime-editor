@@ -1,0 +1,12 @@
+; basketball.seal
+; A basketball 24 cm across resting on Y = 0.
+
+(defshape basketball []
+  "An orange ball, pebbled by fine noise, its black seams two great circles and two curves round the X axis."
+  (translate [0 0.12 0]
+    (paint "seam"
+      (union
+        (box [0.006 0.3 0.3])
+        (box [0.3 0.3 0.006])
+        (onion 0.006 (cylinder 0.09 :from [-0.2 0 0] :to [0.2 0 0])))
+      (materialize "leather" (noise 0.0006 120 1 (sphere 0.12))))))

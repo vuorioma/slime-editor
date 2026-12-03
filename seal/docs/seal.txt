@@ -4,7 +4,7 @@ SEAL: SLIME ENGINE AUTHORING LANGUAGE
 SEAL describes shapes as signed distance fields, written as S-expressions: a tree of primitives and
 operations, each painted with a material.
 
-Version 2. The version goes up by one whenever the language changes.
+Version 3. The version goes up by one whenever the language changes.
 
     ; mushroom.seal
     (defshape mushroom []

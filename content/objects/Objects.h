@@ -60,6 +60,10 @@ Object Chair(Scene& scene);
 // The Celestial Sanctuary: a clockwork observatory about 97 m tall and 90 m across, standing on the floor at its center.
 Object CelestialSanctuary(Scene& scene);
 
+// A board of the shape library's newer primitives, profiles, operations and modifiers, each on a plinth of its own:
+// rows along X about 6 m long, 1.2 m apart in Z, standing on the floor at their center.
+Object Specimens(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

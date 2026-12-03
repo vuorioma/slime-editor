@@ -369,6 +369,84 @@ public struct Pyramid : IShape {
     }
 }
 
+// A chain link standing in the XY plane: a ring of radius (to the middle of its bar) pulled apart along Y by length,
+// the bar thickness thick. Inigo Quilez's. UV: planar on XY.
+public struct Link : IShape {
+    public struct Params {
+        public float radius;
+        public float length;
+        public float thickness;
+    }
+    public static Aabb bounds(Params prm) {
+        float t = prm.thickness * 0.5;
+        return Aabb.centered(float3(0.0), float3(prm.radius + t, prm.length * 0.5 + prm.radius + t, t));
+    }
+    [Differentiable]
+    public static R eval<R : ISdfValue>(float3 p, Params prm) { return eval<R>(p, prm, 0); }
+    [Differentiable]
+    public static R eval<R : ISdfValue>(float3 p, Params prm, uint slot) {
+        float3 q = float3(p.x, max(abs(p.y) - prm.length * 0.5, 0.0), p.z);
+        float d = length(float2(length(q.xy) - prm.radius, q.z)) - prm.thickness * 0.5;
+        return R.leafUv(d, slot, SurfaceUv.planar(p.xy));
+    }
+}
+
+// A bowl: a spherical shell of radius (to the middle of its wall) cut level at height cut above its center, the part
+// below the cut kept, its wall thickness thick. Inigo Quilez's cut hollow sphere. UV: planar on XZ, seen from above.
+public struct Bowl : IShape {
+    public struct Params {
+        public float radius;
+        public float cut;
+        public float thickness;
+    }
+    public static Aabb bounds(Params prm) {
+        float r = prm.radius + prm.thickness * 0.5;
+        return Aabb(float3(-r), float3(r, min(prm.cut + prm.thickness * 0.5, r), r));
+    }
+    [Differentiable]
+    public static R eval<R : ISdfValue>(float3 p, Params prm) { return eval<R>(p, prm, 0); }
+    [Differentiable]
+    public static R eval<R : ISdfValue>(float3 p, Params prm, uint slot) {
+        float h = clamp(prm.cut, -prm.radius, prm.radius);
+        float w = sqrt(max(prm.radius * prm.radius - h * h, 0.0));
+        float2 q = float2(length(p.xz), p.y);
+        // Above the cone through the rim the nearest point is on the rim; below it, on the sphere.
+        float d = (h * q.x < w * q.y ? length(q - float2(w, h)) : abs(length(q) - prm.radius)) - prm.thickness * 0.5;
+        return R.leafUv(d, slot, SurfaceUv.planar(p.xz));
+    }
+}
+
+// A coil spring along Y: a bar thickness thick wound at radius (to the middle of the bar) from the axis, rising pitch
+// per turn, cut flat height tall. The distance is measured in the plane through the axis, the bar's cross section
+// there stretched by the winding's slope; close to exact while the pitch is small next to the radius. UV: u around the
+// axis as arc length, v the height.
+public struct Helix : IShape {
+    public struct Params {
+        public float radius;
+        public float pitch;
+        public float height;
+        public float thickness;
+    }
+    public static Aabb bounds(Params prm) {
+        float r = prm.radius + prm.thickness * 0.5;
+        return Aabb.centered(float3(0.0), float3(r, prm.height * 0.5, r));
+    }
+    [Differentiable]
+    public static R eval<R : ISdfValue>(float3 p, Params prm) { return eval<R>(p, prm, 0); }
+    [Differentiable]
+    public static R eval<R : ISdfValue>(float3 p, Params prm, uint slot) {
+        float around = atan2(p.z, p.x);
+        float circumference = 2.0 * 3.14159265 * prm.radius;
+        // How far the point is along Y from the nearest turn of the bar at its angle.
+        float dy = p.y - prm.pitch * around / (2.0 * 3.14159265);
+        dy -= prm.pitch * floor(dy / prm.pitch + 0.5);
+        float slope = circumference / sqrt(circumference * circumference + prm.pitch * prm.pitch);
+        float d = length(float2(length(p.xz) - prm.radius, dy * slope)) - prm.thickness * 0.5;
+        d = max(d, abs(p.y) - prm.height * 0.5);
+        return R.leafUv(d, slot, SurfaceUv.wrapped(float2(around * prm.radius, p.y), float2(circumference, 0)));
+    }
+}
+
 // The point in the frame of the segment from a to b: Y along it, the origin at its middle. For the primitives
 // along Y placed between two points.
 [Differentiable]
@@ -480,6 +558,24 @@ public R sdfOctahedron<R : ISdfValue>(float3 p, float radius, uint slot) {
 [Differentiable]
 public R sdfPyramid<R : ISdfValue>(float3 p, float halfBase, float halfHeight, uint slot) {
     return Pyramid.eval<R>(p, { halfBase * 2.0, halfHeight * 2.0 }, slot);
+}
+
+// halfLength is half the straight part's length; halfThickness half the bar's.
+[Differentiable]
+public R sdfLink<R : ISdfValue>(float3 p, float radius, float halfLength, float halfThickness, uint slot) {
+    return Link.eval<R>(p, { radius, halfLength * 2.0, halfThickness * 2.0 }, slot);
+}
+
+// halfThickness is half the wall's.
+[Differentiable]
+public R sdfBowl<R : ISdfValue>(float3 p, float radius, float cut, float halfThickness, uint slot) {
+    return Bowl.eval<R>(p, { radius, cut, halfThickness * 2.0 }, slot);
+}
+
+// halfHeight and halfThickness: half the spring's height and half the bar's thickness.
+[Differentiable]
+public R sdfHelix<R : ISdfValue>(float3 p, float radius, float pitch, float halfHeight, float halfThickness, uint slot) {
+    return Helix.eval<R>(p, { radius, pitch, halfHeight * 2.0, halfThickness * 2.0 }, slot);
 }
 
 // Infinite, so not a shape of its own: dot(p, normal) = height, the half-space on the side the normal points away

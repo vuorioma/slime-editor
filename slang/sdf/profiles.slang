@@ -196,6 +196,52 @@ struct Polygon<let N : int> {
     }
 }
 
+// A star of points points, its tips radius from the center, the corners between them inner from it, a tip on +Y.
+// The point folded into one tip's half sector, then the distance to the edge from the tip to the corner.
+[Differentiable]
+float starDistance(float2 p, float radius, float inner, no_diff uint points) {
+    float half = 3.14159265 / float(points);
+    float around = atan2(p.x, p.y);
+    around -= 2.0 * half * floor(around / (2.0 * half) + 0.5);
+    float2 q = length(p) * float2(cos(around), abs(sin(around)));
+    float2 tip = float2(radius, 0.0);
+    float2 edge = inner * float2(cos(half), sin(half)) - tip;
+    float2 w = q - tip;
+    float d = length(w - edge * clamp(dot(w, edge) / dot(edge, edge), 0.0, 1.0));
+    return edge.x * w.y - edge.y * w.x > 0.0 ? -d : d;
+}
+
+// A lens, pointed at both ends: width across X, height along Y, the meeting of two circles. Inigo Quilez's vesica.
+[Differentiable]
+float lensDistance(float2 p, float halfWidth, float halfHeight) {
+    float r = (halfWidth * halfWidth + halfHeight * halfHeight) / (2.0 * halfWidth);
+    float d = r - halfWidth;
+    p = abs(p);
+    return (p.y - halfHeight) * d > p.x * halfHeight ? length(p - float2(0.0, halfHeight)) : length(p + float2(d, 0.0)) - r;
+}
+
+// An egg standing on +Y: a circle of radius at the origin below, narrowing to a round tip of top. Inigo Quilez's,
+// its top at y = sqrt(3) (radius - top) + top.
+[Differentiable]
+float eggDistance(float2 p, float radius, float top) {
+    float k = 1.7320508;
+    float r = radius - top;
+    p.x = abs(p.x);
+    float d = p.y < 0.0 ? length(p) - r : (k * (p.x + r) < p.y ? length(float2(p.x, p.y - k * r)) : length(float2(p.x + r, p.y)) - 2.0 * r);
+    return d - top;
+}
+
+// A slice of a circle of radius, open to apertureDegrees around +Y. Inigo Quilez's pie.
+[Differentiable]
+float pieDistance(float2 p, float radius, float apertureDegrees) {
+    float half = radians(clamp(apertureDegrees, 0.0, 360.0) * 0.5);
+    float2 c = float2(sin(half), cos(half));
+    p.x = abs(p.x);
+    float l = length(p) - radius;
+    float m = length(p - c * clamp(dot(p, c), 0.0, radius));
+    return max(l, m * signOf(c.y * p.x - c.x * p.y));
+}
+
 // --- Function forms -------------------------------------------------------------------------------------------
 // The profile at p (its Z is ignored), with the fields of its struct above in order and its material slot last.
 // A profile is evaluated at the point extruded or revolved gives (modifiers.slang).
@@ -255,6 +301,26 @@ public R sdfUnevenCapsule<R : ISdfValue>(float3 p, float bottomRadius, float top
 public R sdfEllipse<R : ISdfValue>(float3 p, float2 radii, uint slot) {
     Ellipse n = { radii, slot };
     return n.eval<R>(p);
+}
+
+[Differentiable]
+public R sdfStar<R : ISdfValue>(float3 p, float radius, float inner, no_diff uint points, uint slot) {
+    return R.leafUv(starDistance(p.xy, radius, inner, points), slot, SurfaceUv.planar(p.xy));
+}
+
+[Differentiable]
+public R sdfLens<R : ISdfValue>(float3 p, float halfWidth, float halfHeight, uint slot) {
+    return R.leafUv(lensDistance(p.xy, halfWidth, halfHeight), slot, SurfaceUv.planar(p.xy));
+}
+
+[Differentiable]
+public R sdfEgg<R : ISdfValue>(float3 p, float radius, float top, uint slot) {
+    return R.leafUv(eggDistance(p.xy, radius, top), slot, SurfaceUv.planar(p.xy));
+}
+
+[Differentiable]
+public R sdfPie<R : ISdfValue>(float3 p, float radius, float apertureDegrees, uint slot) {
+    return R.leafUv(pieDistance(p.xy, radius, apertureDegrees), slot, SurfaceUv.planar(p.xy));
 }
 
 //     float2 corners[4] = { float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0.5) };

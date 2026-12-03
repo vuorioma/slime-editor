@@ -277,6 +277,36 @@ smallest size.
     `base` float, > 0: the square base's width
     `height` float, > 0: from the base to the apex
 
+`(octahedron r)`
+    Eight triangles, a corner on each axis: a cut gem, two pyramids base to base.
+    `r` float, > 0: from the center to each corner
+
+`(capped-torus r thickness aperture)`
+    Part of a ring lying flat in XZ, centered on +Z, its ends round: a handle, a hook, a horseshoe.
+    `r` float, > 0: from the center to the middle of the tube
+    `thickness` float, > 0: the tube's thickness
+    `aperture` float, > 0: how much of the ring is there, in degrees, at most 360
+
+`(link r length thickness)`
+    A chain link standing in XY: a ring pulled apart along Y.
+    `r` float, > 0: from the middle of each round end to the middle of the bar
+    `length` float, >= 0: of the straight sides, along Y
+    `thickness` float, > 0: the bar's thickness
+
+`(bowl r cut thickness)`
+    A hollow sphere cut level at `cut`, the part below kept: a bowl, a cup, a dome upside down. Its
+      origin is the sphere's center, its bottom at -`r`.
+    `r` float, > 0: the sphere's radius, to the middle of the wall
+    `cut` float: the rim's height above the sphere's center, from -r to r
+    `thickness` float, > 0: the wall's thickness
+
+`(helix r pitch height thickness)`
+    A coil spring along Y. Close to exact while `pitch` is small next to `r`.
+    `r` float, > 0: from the axis to the middle of the bar
+    `pitch` float, > 0: how far it rises per turn
+    `height` float, > 0: bottom to top, the ends cut flat
+    `thickness` float, > 0: the bar's thickness, less than the pitch
+
 `(half-space normal)`
     Everything on the side of a plane through the origin that `normal` points away from; `:offset`
       moves the plane along `normal`. Infinite: use it to cut or paint.
@@ -317,6 +347,37 @@ Profiles
     `bottom` float, >= 0: the width at the bottom
     `top` float, >= 0: the width at the top
     `height` float, > 0: bottom to top
+
+`(regular-polygon r sides)`
+    A regular polygon, a corner on +Y: 5 a pentagon, 6 a hexagon, 8 an octagon.
+    `r` float, > 0: from the center to each corner
+    `sides` int, > 0, constant: how many sides, at least 3
+
+`(ellipse radii)`
+    An ellipse.
+    `radii` vec2, > 0: the radius along X and along Y
+
+`(star r inner points)`
+    A star, a tip on +Y.
+    `r` float, > 0: from the center to each tip
+    `inner` float, > 0: from the center to each corner between two tips
+    `points` int, > 0, constant: how many tips, at least 2
+
+`(lens width height)`
+    Pointed at both ends, where two circles meet: a leaf, a seed, an eye.
+    `width` float, > 0: across, along X
+    `height` float, > 0: tip to tip, along Y
+
+`(egg r top)`
+    An egg standing up: a circle of radius `r` at the origin, narrowing to a round top `top` in
+      radius, 1.73 (`r` - `top`) + `top` above the origin. Revolve it for an egg, a pear, a gourd.
+    `r` float, > 0: the round bottom's radius
+    `top` float, > 0: the top's radius, less than `r`
+
+`(pie r aperture)`
+    A slice of a circle, centered on +Y, its point at the origin.
+    `r` float, > 0: the radius
+    `aperture` float, > 0: the slice's angle, in degrees, at most 360
 
 `(arc r thickness aperture)`
     A stroke along part of a circle, centered on +Y.

@@ -1,0 +1,39 @@
+; specimens.seal
+; A board of specimens: each of the shape library's newer primitives, profiles, operations and modifiers on a stone
+; plinth of its own, in a row along X, 1 m apart, to look at in the viewer. The row is centered on the origin and
+; stands on Y = 0.
+
+(defshape plinth []
+  "A stone plinth 0.7 m square and 0.2 m tall, standing on Y = 0."
+  (materialize "stone" (translate [0 0.1 0] (box [0.7 0.2 0.7] :round 0.02))))
+
+(defshape specimens []
+  "The specimens in a row along X, each on its plinth: the primitives at the back (Z = -0.6), the profiles made solid
+   at the front (Z = 0.6)."
+  (union
+    ; The primitives, at the back.
+    (translate [0 0 -0.6]
+      (translate [-2.5 0 0] (plinth) (materialize "gold" (translate [0 0.5 0] (octahedron 0.25))))
+      (translate [-1.5 0 0] (plinth)
+        (materialize "steel" (translate [0 0.32 0] (rotate [1 0 0] 90 (capped-torus 0.2 0.05 270)))))
+      (translate [-0.5 0 0] (plinth)
+        (materialize "steel"
+          (translate [0 0.45 0] (link 0.08 0.15 0.04))
+          (translate [0 0.67 0] (rotate [0 1 0] 90 (link 0.08 0.15 0.04)))))
+      (translate [0.5 0 0] (plinth) (materialize "clay" (translate [0 0.45 0] (bowl 0.25 0.1 0.03))))
+      (translate [1.5 0 0] (plinth) (materialize "copper" (translate [0 0.45 0] (helix 0.12 0.08 0.5 0.03))))
+      (translate [2.5 0 0] (plinth) (materialize "clay" (translate [0 0.45 0] (bowl 0.2 -0.1 0.04)))))
+    ; The profiles, made solid, at the front.
+    (translate [0 0 0.6]
+      (translate [-2.5 0 0] (plinth)
+        (materialize "gold" (translate [0 0.48 0] (extrude 0.08 (regular-polygon 0.25 6)))))
+      (translate [-1.5 0 0] (plinth)
+        (materialize "clay" (translate [0 0.45 0] (revolve 0 (ellipse [0.2 0.25])))))
+      (translate [-0.5 0 0] (plinth)
+        (materialize "gold" (translate [0 0.48 0] (extrude 0.06 (star 0.27 0.12 5)))))
+      (translate [0.5 0 0] (plinth)
+        (materialize "leaf" (translate [0 0.48 0] (rotate [0 0 1] 20 (extrude 0.02 (lens 0.16 0.5))))))
+      (translate [1.5 0 0] (plinth)
+        (materialize "shell" (translate [0 0.38 0] (revolve 0 (egg 0.15 0.09)))))
+      (translate [2.5 0 0] (plinth)
+        (materialize "cheese" (translate [0 0.24 0] (rotate [1 0 0] -90 (extrude 0.12 (pie 0.3 60)))))))))

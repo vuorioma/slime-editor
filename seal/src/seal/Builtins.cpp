@@ -179,6 +179,32 @@ std::vector<NodeSpec> MakeNodes() {
                   {Arg("base", ArgType::Float, Limit::Positive, "the square base's width"),
                    Arg("height", ArgType::Float, Limit::Positive, "from the base to the apex")},
                   "(pyramid base height)", "A square base `base` wide, the apex `height` above it."));
+    add(Primitive("octahedron", {Arg("r", ArgType::Float, Limit::Positive, "from the center to each corner")}, "(octahedron r)",
+                  "Eight triangles, a corner on each axis: a cut gem, two pyramids base to base."));
+    add(Primitive("capped-torus",
+                  {Arg("r", ArgType::Float, Limit::Positive, "from the center to the middle of the tube"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "the tube's thickness"),
+                   Arg("aperture", ArgType::Float, Limit::Positive, "how much of the ring is there, in degrees, at most 360")},
+                  "(capped-torus r thickness aperture)",
+                  "Part of a ring lying flat in XZ, centered on +Z, its ends round: a handle, a hook, a horseshoe."));
+    add(Primitive("link",
+                  {Arg("r", ArgType::Float, Limit::Positive, "from the middle of each round end to the middle of the bar"),
+                   Arg("length", ArgType::Float, Limit::NonNegative, "of the straight sides, along Y"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "the bar's thickness")},
+                  "(link r length thickness)", "A chain link standing in XY: a ring pulled apart along Y."));
+    add(Primitive("bowl",
+                  {Arg("r", ArgType::Float, Limit::Positive, "the sphere's radius, to the middle of the wall"),
+                   Arg("cut", ArgType::Float, Limit::Any, "the rim's height above the sphere's center, from -r to r"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "the wall's thickness")},
+                  "(bowl r cut thickness)",
+                  "A hollow sphere cut level at `cut`, the part below kept: a bowl, a cup, a dome upside down. Its origin is "
+                  "the sphere's center, its bottom at -`r`."));
+    add(Primitive("helix",
+                  {Arg("r", ArgType::Float, Limit::Positive, "from the axis to the middle of the bar"),
+                   Arg("pitch", ArgType::Float, Limit::Positive, "how far it rises per turn"),
+                   Arg("height", ArgType::Float, Limit::Positive, "bottom to top, the ends cut flat"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "the bar's thickness, less than the pitch")},
+                  "(helix r pitch height thickness)", "A coil spring along Y. Close to exact while `pitch` is small next to `r`."));
     add(Primitive("half-space", {Arg("normal", ArgType::Direction3, Limit::Any, "the plane's normal")}, "(half-space normal)",
                   "Everything on the side of a plane through the origin that `normal` points away from; `:offset` moves the "
                   "plane along `normal`. Infinite: use it to cut or paint."))
@@ -207,6 +233,31 @@ std::vector<NodeSpec> MakeNodes() {
                  Arg("top", ArgType::Float, Limit::NonNegative, "the width at the top"),
                  Arg("height", ArgType::Float, Limit::Positive, "bottom to top")},
                 "(trapezoid bottom top height)", "A trapezoid symmetric about Y."));
+    add(Profile("regular-polygon",
+                {Arg("r", ArgType::Float, Limit::Positive, "from the center to each corner"),
+                 Constant("sides", ArgType::Int, Limit::Positive, "how many sides, at least 3")},
+                "(regular-polygon r sides)", "A regular polygon, a corner on +Y: 5 a pentagon, 6 a hexagon, 8 an octagon."));
+    add(Profile("ellipse", {Arg("radii", ArgType::Vec2, Limit::Positive, "the radius along X and along Y")}, "(ellipse radii)",
+                "An ellipse."));
+    add(Profile("star",
+                {Arg("r", ArgType::Float, Limit::Positive, "from the center to each tip"),
+                 Arg("inner", ArgType::Float, Limit::Positive, "from the center to each corner between two tips"),
+                 Constant("points", ArgType::Int, Limit::Positive, "how many tips, at least 2")},
+                "(star r inner points)", "A star, a tip on +Y."));
+    add(Profile("lens",
+                {Arg("width", ArgType::Float, Limit::Positive, "across, along X"),
+                 Arg("height", ArgType::Float, Limit::Positive, "tip to tip, along Y")},
+                "(lens width height)", "Pointed at both ends, where two circles meet: a leaf, a seed, an eye."));
+    add(Profile("egg",
+                {Arg("r", ArgType::Float, Limit::Positive, "the round bottom's radius"),
+                 Arg("top", ArgType::Float, Limit::Positive, "the top's radius, less than `r`")},
+                "(egg r top)",
+                "An egg standing up: a circle of radius `r` at the origin, narrowing to a round top `top` in radius, "
+                "1.73 (`r` - `top`) + `top` above the origin. Revolve it for an egg, a pear, a gourd."));
+    add(Profile("pie",
+                {Arg("r", ArgType::Float, Limit::Positive, "the radius"),
+                 Arg("aperture", ArgType::Float, Limit::Positive, "the slice's angle, in degrees, at most 360")},
+                "(pie r aperture)", "A slice of a circle, centered on +Y, its point at the origin."));
     add(Profile("arc",
                 {Arg("r", ArgType::Float, Limit::Positive, "the radius, to the middle of the stroke"),
                  Arg("thickness", ArgType::Float, Limit::Positive, "the stroke's thickness"),

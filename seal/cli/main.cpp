@@ -3,6 +3,7 @@
 //     seal crate.seal [--width N] [--const NAME=VALUE ...]
 //     seal crate.seal --slang          the Slang shape the engine compiles from it
 //     seal --docs DIR [--check]     seal.txt and seal.html in DIR; --check writes nothing and fails if they differ
+//     seal --version                the language's version
 
 #include "seal/Docs.h"
 #include "seal/Error.h"
@@ -10,6 +11,7 @@
 #include "seal/Printer.h"
 #include "seal/Reader.h"
 #include "seal/SlangShape.h"
+#include "seal/Version.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -61,6 +63,10 @@ int main(int argc, char** argv) {
     bool usage = argc < 2;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
+        if (arg == "--version") {
+            printf("SEAL %d\n", seal::kLanguageVersion);
+            return 0;
+        }
         if (arg == "--docs" && i + 1 < argc) {
             docs = argv[++i];
         } else if (arg == "--const" && i + 1 < argc) {
@@ -91,7 +97,8 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (usage || docs.empty() == path.empty()) {
-        fprintf(stderr, "usage: seal <file.seal> [--width N | --slang] [--const NAME=VALUE ...]\n       seal --docs DIR [--check]\n");
+        fprintf(stderr, "usage: seal <file.seal> [--width N | --slang] [--const NAME=VALUE ...]\n       seal --docs DIR [--check]\n"
+                        "       seal --version\n");
         return 2;
     }
     try {

@@ -2,6 +2,7 @@
 
 #include "seal/Builtins.h"
 #include "seal/Math.h"
+#include "seal/Version.h"
 
 #include <algorithm>
 #include <cctype>
@@ -504,6 +505,7 @@ std::vector<DocBlock> Documentation() {
     d.Heading(1, "SEAL: Slime Engine Authoring Language");
     d.Paragraph(R"(SEAL describes shapes as signed distance fields, written as S-expressions: a tree of primitives
         and operations, each painted with a material.)");
+    d.Paragraph(std::format("**Version {}.** The version goes up by one whenever the language changes.", kLanguageVersion));
     d.CodeBlock(kMushroom);
     Language(d);
     Shapes(d);

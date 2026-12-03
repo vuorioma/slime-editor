@@ -911,6 +911,27 @@ Object YogaMat(Scene& scene);
 // A table-tennis paddle 26 cm long with red rubber and an orange ball, lying on the floor.
 Object PingPongPaddle(Scene& scene);
 
+// A red twin-bell wind-up alarm clock 16 cm tall, its face toward +Z, on the floor.
+Object AlarmClock(Scene& scene);
+
+// A pink hair dryer 25 cm long lying on its side on the floor, its nozzle toward +X.
+Object HairDryer(Scene& scene);
+
+// A faceted pink glass perfume bottle 12 cm tall with a gold pump and atomizer bulb, on the floor.
+Object PerfumeBottle(Scene& scene);
+
+// An open wooden jewelry box 22 cm wide with a mirror in its lid and a pearl necklace, on the floor.
+Object JewelryBox(Scene& scene);
+
+// A pair of fluffy pink slippers 27 cm long side by side on the floor, toes toward +Z.
+Object Slippers(Scene& scene);
+
+// An oval silver hand mirror 32 cm long lying face up on the floor, its handle toward -X.
+Object HandMirror(Scene& scene);
+
+// A tortoiseshell comb 18 cm long lying flat on the floor along X.
+Object Comb(Scene& scene);
+
 // A stylized grey rabbit crouching 30 cm long with its head toward +X, long ears up, on the floor.
 Object Rabbit(Scene& scene);
 

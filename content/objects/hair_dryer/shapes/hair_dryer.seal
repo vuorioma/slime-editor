@@ -1,0 +1,18 @@
+; hair_dryer.seal
+; A hair dryer 25 cm long lying on its side on Y = 0, its nozzle toward +X, its handle toward +Z.
+
+(defshape hair-dryer []
+  "A barrel with a vented intake at its back and a flat nozzle at its front, a handle with two switches, and a cord
+   from its end."
+  (translate [0 0.045 0]
+    (materialize "plastic"
+      (rotate [0 0 1] 90 (cylinder 0.045 0.16 :round 0.02))
+      (smooth-union 0.02
+        (translate [-0.01 0 0.0] (sphere 0.035))
+        (capsule 0.022 :from [-0.01 -0.01 0.02] :to [-0.02 -0.02 0.15])))
+    (materialize "grille" (translate [-0.081 0 0] (rotate [0 0 1] 90 (cylinder 0.038 0.004))))
+    (materialize "nozzle" (translate [0.1 0 0] (scale [1 0.45 1] (rotate [0 0 1] 90 (cone 0.035 0.03 0.05)))))
+    (materialize "switch"
+      (translate [-0.005 0.0 0.09] (box [0.008 0.012 0.015] :round 0.002))
+      (translate [-0.008 -0.004 0.12] (box [0.008 0.012 0.01] :round 0.002))))
+  (materialize "cord" (curve [-0.02 0.025 0.195] [-0.05 0.004 0.3] [-0.2 0.004 0.32] 0.003 0.003)))

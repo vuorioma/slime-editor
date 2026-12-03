@@ -1,0 +1,17 @@
+; slippers.seal
+; A pair of fluffy slippers 27 cm long side by side on Y = 0, their toes toward +Z.
+
+(defshape slipper []
+  "One slipper on Y = 0, its toe toward +Z: a flat sole, a soft rounded upper closed over the toes and open at the
+   heel, with a fluffy rim."
+  (materialize "sole" (translate [0 0.008 0] (rotate [1 0 0] 90 (extrude 0.016 (squircle [0.1 0.27] 3)))))
+  (materialize "plush"
+    (intersect
+      (translate [0 0.016 0.045] (scale [1 0.6 1.4] (onion 0.01 (sphere 0.055))))
+      (half-space [0 -1 0] :offset -0.016))
+    (translate [0 0.045 -0.03] (rotate [1 0 0] -20 (scale [1 1 0.5] (torus 0.048 0.012))))))
+
+(defshape slippers []
+  "The left and right slippers, turned a little apart."
+  (translate [-0.065 0 0] (rotate [0 1 0] -6 (slipper)))
+  (translate [0.065 0 0] (rotate [0 1 0] 6 (slipper))))

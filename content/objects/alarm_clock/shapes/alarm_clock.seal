@@ -1,0 +1,21 @@
+; alarm_clock.seal
+; A twin-bell wind-up alarm clock 16 cm tall, its face toward +Z, standing on two feet on Y = 0.
+
+(defshape alarm-clock []
+  "A round drum body with a white dial, twelve hour marks and two hands, two bells on top with a striker between
+   them, a carrying knob, and two splayed feet."
+  (translate [0 0.075 0]
+    (materialize "metal"
+      (rotate [1 0 0] 90 (cylinder 0.06 0.04 :round 0.006))
+      (translate [0 0 0.021] (rotate [1 0 0] 90 (torus 0.058 0.005)))
+      (mirror [1 0 0] (translate [0.035 0.07 0] (rotate [0 0 1] -30 (intersect (sphere 0.025) (half-space [0 -1 0] :offset -0.005)))))
+      (cylinder 0.003 :from [0 0.06 0] :to [0 0.095 0])
+      (translate [0 0.097 0] (sphere 0.005))
+      (mirror [1 0 0] (cylinder 0.005 :from [0.03 -0.04 0] :to [0.045 -0.068 0]))
+      (mirror [1 0 0] (translate [0.045 -0.068 0] (sphere 0.007))))
+    (materialize "dial" (translate [0 0 0.02] (rotate [1 0 0] 90 (cylinder 0.053 0.002))))
+    (materialize "mark"
+      (translate [0 0 0.0215] (rotate [1 0 0] 90 (repeat-polar 12 (translate [0.045 0 0] (box [0.01 0.001 0.003]))))))
+    (materialize "hand"
+      (translate [0 0 0.023] (rotate [0 0 1] -60 (translate [0 0.02 0] (box [0.003 0.04 0.001] :round 0.0005))))
+      (translate [0 0 0.024] (rotate [0 0 1] 75 (translate [0 0.013 0] (box [0.004 0.028 0.001] :round 0.0005)))))))

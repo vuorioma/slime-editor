@@ -665,6 +665,7 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "repeat") return moved(std::format("repeatCentered({}, {}, {})", p, arg(0), arg(1)));
     if (h == "repeat-polar") return framed("Frame", std::format("repeatedPolar({}, {})", p, arg(0)));
     if (h == "elongate") return moved(std::format("elongated({}, {})", p, g.Half(*a.args[0])));
+    if (h == "shear") return framed("Frame", std::format("sheared({}, {})", p, arg(0)));
     if (h == "taper") {
         // The factor that keeps the distance an underestimate comes from how far the part reaches from the Y axis.
         std::string box = Box(child);
@@ -847,6 +848,12 @@ std::string Code::Box(const Form& node) {
     if (h == "repeat-polar" || h == "twist") return box(b + ".aroundY()");
     if (h == "bend") return box(b + ".anyRotation()");
     if (h == "elongate") return box(std::format("{}.grown({})", b, g.Half(*a.args[0])));
+    if (h == "shear") {
+        // The box's top and bottom each slide by the slope times their height.
+        std::string lo = std::format("min({0}.lo.y * {1}, {0}.hi.y * {1})", b, arg(0));
+        std::string hi = std::format("max({0}.lo.y * {1}, {0}.hi.y * {1})", b, arg(0));
+        return box(std::format("Aabb({0}.lo + float3({1}.x, 0.0, {1}.y), {0}.hi + float3({2}.x, 0.0, {2}.y))", b, lo, hi));
+    }
     if (h == "taper") {
         std::string k = std::format("max({}, {})", arg(0), arg(1));
         return box(std::format("Aabb(float3({0}.lo.x * {1}, {0}.lo.y, {0}.lo.z * {1}), float3({0}.hi.x * {1}, {0}.hi.y, {0}.hi.z * {1}))", b, k));

@@ -393,6 +393,10 @@ std::vector<NodeSpec> MakeNodes() {
                  Children::Shapes, "(taper bottom top height ...)",
                  "Scaled across X and Z by `bottom` at the bottom and `top` at the top, linearly in between, and beyond each "
                  "end as at that end: a box tapers to a plinth, a cylinder to a cone, a vase narrows to its neck."));
+    add(Modifier("shear", {Arg("slope", ArgType::Vec2, Limit::Any, "how far it slants along X and along Z per meter up")},
+                 Children::Shapes, "(shear slope ...)",
+                 "Slanted: each point moved along X and Z by `slope` times its height, the bottom staying put at y = 0: a "
+                 "leaning tower, a parallelogram, italic letters."));
     add(Modifier("twist", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "the turn per meter along Y")}, Children::Shapes,
                  "(twist deg-per-meter ...)", "Twisted about Y."));
     add(Modifier("bend", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "the turn per meter along X")}, Children::Shapes,

@@ -579,6 +579,12 @@ Each takes one or more shapes after its arguments. Those that move space act abo
     `height` float, > 0: from the bottom, y = -height / 2, to the top, +height / 2
     then shapes
 
+`(shear slope ...)`
+    Slanted: each point moved along X and Z by `slope` times its height, the bottom staying put at y
+      = 0: a leaning tower, a parallelogram, italic letters.
+    `slope` vec2: how far it slants along X and along Z per meter up
+    then shapes
+
 `(twist deg-per-meter ...)`
     Twisted about Y.
     `deg-per-meter` float: the turn per meter along Y

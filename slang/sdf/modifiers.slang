@@ -141,6 +141,16 @@ public Frame tapered(float3 p, no_diff float bottom, no_diff float top, no_diff 
     return Frame(float3(p.x / k, p.y, p.z / k), kIdentity3, factor);
 }
 
+// A part slanted: each point moved along X by slope.x and along Z by slope.y times its height. The distance is
+// scaled down by the shear's largest stretch, (s + sqrt(s^2 + 4)) / 2 for a slope of length s, so it stays an
+// underestimate.
+[Differentiable]
+public Frame sheared(float3 p, no_diff float2 slope) {
+    float s = length(slope);
+    float stretch = (s + sqrt(s * s + 4.0)) * 0.5;
+    return Frame(float3(p.x - slope.x * p.y, p.y, p.z - slope.y * p.y), kIdentity3, 1.0 / stretch);
+}
+
 // The matrix that turns a point by radians about Z.
 float3x3 rotationZ(float radians) {
     float s, c;

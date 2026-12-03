@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <functional>
 
 namespace seal {
 
@@ -122,22 +123,41 @@ std::string Usage(const NodeSpec& n) {
     return out + ")";
 }
 
+std::string Capitalized(std::string text) {
+    if (!text.empty()) text[0] = (char)std::toupper(text[0]);
+    return text;
+}
+
+// The groups the operations are listed in, by what they take.
+enum class Group { General, ProfilesAndShapes, Shapes, Conversions };
+
+Group GroupOf(const NodeSpec& n) {
+    if (n.category == Category::Solid) return Group::Conversions;
+    if (n.name == "translate" || n.name == "rotate" || n.name == "scale") return Group::General;
+    bool profiles = FindNodes(n.name).size() > 1 || n.children == Children::Geometry;
+    return profiles ? Group::ProfilesAndShapes : Group::Shapes;
+}
+
+bool InGroup(const NodeSpec& n, Group group) {
+    return (n.category == Category::Operation || n.category == Category::Solid) && GroupOf(n) == group;
+}
+
 std::string Join(const std::vector<std::string>& lines, const char* separator) {
     std::string out;
     for (size_t i = 0; i < lines.size(); ++i) out += (i ? separator : "") + lines[i];
     return out;
 }
 
-// The rows of the built-ins of these categories, in the registry's order; a modifier's form for profiles shares the
-// row of its form for shapes.
-std::vector<std::vector<std::string>> NodeTable(std::initializer_list<Category> categories) {
+// The rows of the built-ins that belong, in the registry's order; an operation's form for profiles shares the row
+// of its form for shapes. An operation's description starts with its kind.
+std::vector<std::vector<std::string>> NodeTable(const std::function<bool(const NodeSpec&)>& belongs) {
     std::vector<std::vector<std::string>> rows = {{"Form", "What it is", "Arguments"}};
     for (const NodeSpec& n : Nodes()) {
-        if (std::find(categories.begin(), categories.end(), n.category) == categories.end()) continue;
+        if (!belongs(n)) continue;
         std::vector<const NodeSpec*> forms = FindNodes(n.name);
         if (forms.size() > 1 && &n == forms[1]) continue;
         std::string usage = "`" + Usage(n) + "`";
-        std::string doc = n.doc;
+        std::string doc = n.kind == Kind::None ? n.doc : std::format("*{}.* {}", Capitalized(KindName(n.kind)), n.doc);
         std::vector<std::string> args = ArgLines(n);
         if (forms.size() > 1) {
             const NodeSpec& profile = *forms[1];
@@ -221,16 +241,18 @@ void Language(Builder& d) {
 
     d.Heading(2, "Definitions");
     d.CodeBlock(R"seal(
-(defshape name [params] "doc"? body+)   ; a shape; its body is the union of its forms
-(defproxy name [params] body+)          ; a cheap stand-in for shape name, used for its shadows
-(def name value)                        ; a named value or shape for the whole file
-(defconst name default)                 ; a constant each object may set: see Constants
-(let [a 1.0  b (* a 2)] body)           ; named values for body
+(defshape name [params] "doc"? body+)    ; a shape; its body is the union of its forms
+(defprofile name [params] "doc"? body+)  ; a profile, the same way
+(defproxy name [params] body+)           ; a cheap stand-in for shape name, used for its shadows
+(def name value)                         ; a number, vector, bool or string for the whole file
+(defconst name default)                  ; a constant each object may set: see Constants
+(let [a 1.0  b (* a 2)] body)            ; named values for body
 )seal");
     d.Paragraph(R"(The file's **main shape** is the `defshape` named like the file: `crate.seal` defines `crate`, and
-        `desk_lamp.seal` defines `desk-lamp`. Every other `defshape` is a helper. A file is all its shape: it has
-        no imports, so a helper another file needs is copied into it. SEAL has no side effects: using a `def`, a `let`
-        or a helper call twice is the same as writing its form out twice.)");
+        `desk_lamp.seal` defines `desk-lamp`. Every other `defshape` or `defprofile` is a helper, called like a
+        built-in, and its body is the kind its definition says: a `defshape` makes a shape, a `defprofile` a profile.
+        A file is all its shape: it has no imports, so a helper another file needs is copied into it. SEAL has no side
+        effects: using a `def`, a `let` or a helper call twice is the same as writing its form out twice.)");
     d.Paragraph(R"(A parameter is a name and its default, in a list: `[(center [0 0 0]) (radius 0.05)]`. Types are never
         declared: a parameter's type comes from its default.)");
     d.Paragraph(R"(A helper is called like a built-in, its arguments by keyword, any left out taking their defaults:
@@ -334,12 +356,43 @@ void Shapes(Builder& d) {
         outside the limits is an error; a run-time value is clamped.)");
     d.Paragraph(R"(**Rounding** (`:round`, default 0) rounds the edges with that radius, inside the size, at most half the
         smallest size.)");
-    d.Table(NodeTable({Category::Primitive}));
+    d.Table(NodeTable([](const NodeSpec& n) { return n.category == Category::Primitive; }));
 
     d.Heading(3, "Profiles");
     d.Paragraph(R"(2D shapes in the XY plane, centered on the origin. Points and sizes are vec2. `extrude` and `revolve`
         make them 3D.)");
-    d.Table(NodeTable({Category::Profile, Category::Solid}));
+    d.Table(NodeTable([](const NodeSpec& n) { return n.category == Category::Profile; }));
+
+    d.Heading(2, "Operations");
+    d.Paragraph(R"(Operations take shapes or profiles and make one from them. They are grouped by what they take. Each is
+        one of four kinds, which the rules below name: it **combines** several into one, **moves space** (moves,
+        turns, copies or bends what it takes, about the origin), **changes the surface**, or **paints**. One that
+        takes one thing and is given several takes their union: `(translate :offset v a b)` moves `a` and `b`
+        together, `(subtract a b c)` cuts `b` and `c` from `a`.)");
+
+    d.Heading(3, "General");
+    d.Paragraph("Shapes and profiles alike; a profile moves in its plane.");
+    d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::General); }));
+
+    d.Heading(3, "Profiles and shapes");
+    d.Paragraph(R"(Shapes or profiles, but not both at once. The smooth ones take `:k`, the size of the blend.)");
+    d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::ProfilesAndShapes); }));
+    d.Paragraph(R"(`mirror`, `repeat` and `repeat-polar` cost the same as one copy, because they fold space: each point is
+        moved into one region of space and the shape is evaluated there. So **each copy must stay inside its own region
+        of space**, or it is cut where it crosses into the next. For copies that overlap, differ or blend, use
+        `for`.)");
+
+    d.Heading(3, "Shapes");
+    d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Shapes); }));
+    d.Paragraph(R"(**Split** marks how a shape breaks into parts, which the engine culls one by one: a ray near the shape
+        evaluates only the parts it comes near. Nested splits make a hierarchy. Split where pieces meet with a plain
+        union, into parts that overlap little; anything that blends, cuts or paints across two pieces goes in one part.
+        A `split` directly under an operation that takes one thing, a union or another `split` makes parts; anywhere
+        else it is a plain union.)");
+
+    d.Heading(3, "Conversions");
+    d.Paragraph("Profiles made into shapes.");
+    d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Conversions); }));
     d.Paragraph(R"(**Revolve** reads the profile at `(d - offset, y)` for a point `d` from the Y axis at height `y`. A
         solid (a column, a vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0, offset the
         ring's radius.)");
@@ -347,35 +400,16 @@ void Shapes(Builder& d) {
 (revolve (trapezoid :bottom 0.14 :top 0.08 :height 0.34))  ; a solid column, 0.14 wide at the foot, 0.08 at the top
 (revolve :offset 0.3 (circle :r 0.02))                     ; a ring of radius 0.3, 0.04 thick
 )seal");
-    d.Paragraph(R"(Operations, `round` and `onion` take profiles as well as shapes, but not both at once. `translate`,
-        `rotate`, `scale` and `mirror` move profiles too, in their plane (see **Modifiers**); the other modifiers take
-        shapes only.)");
-
-    d.Heading(2, "Operations");
-    d.Paragraph("The smooth ones take `k` first, the size of the blend.");
-    d.Table(NodeTable({Category::Operation}));
-    d.Paragraph(R"(**Split** marks how a shape breaks into parts, which the engine culls one by one: a ray near the shape
-        evaluates only the parts it comes near. Nested splits make a hierarchy. Split where pieces meet with a plain
-        union, into parts that overlap little; anything that blends, cuts or paints across two pieces goes in one part.
-        A `split` directly under a modifier, a union or another `split` makes parts; anywhere else it is a plain
-        union.)");
-
-    d.Heading(2, "Modifiers");
-    d.Paragraph("Each takes one or more shapes after its arguments. Those that move space act about the origin.");
-    d.Table(NodeTable({Category::Modifier}));
-    d.Paragraph(R"(`mirror`, `repeat` and `repeat-polar` cost the same as one copy, because they fold space: each point is
-        moved into one region of space and the shape is evaluated there. So **each copy must stay inside its own region
-        of space**, or it is cut where it crosses into the next. For copies that overlap, differ or blend, use
-        `for`.)");
 
     d.Heading(2, "Bones");
     d.Paragraph(R"(A bone parameter is a joint of the object's rig. `(on-bone :b b s...)` makes its shapes follow that joint,
         rigidly. Model them where they are in the rest pose, in the main shape's coordinates: `(rest b)` is where the
         joint is.)");
     d.CodeBlock("(on-bone :b head (translate :offset (+ (rest head) [0 0.1 0]) (sphere :r 0.12)))");
-    d.Paragraph(R"(Nothing that moves space goes around `on-bone`: not `translate`, `rotate`, `scale`, `mirror`, `repeat`
-        or the other modifiers, nor a helper called from inside one. Operations, `split` and `materialize` may enclose
-        it; any modifier may go inside it. A rigged shape is not scaled as a whole.)");
+    d.Paragraph(R"(No operation that moves space goes around `on-bone`: not `translate`, `rotate`, `scale`, `mirror`,
+        `repeat` or the others, nor a helper called from inside one. Those that combine, change the surface or paint,
+        `split` and `materialize` among them, may enclose it; any operation may go inside it. A rigged shape is not
+        scaled as a whole.)");
 }
 
 void Examples(Builder& d) {

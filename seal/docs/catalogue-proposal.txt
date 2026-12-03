@@ -170,7 +170,7 @@ PART 2: PROFILES
 
 Kept as they are: `circle`, `rectangle`, `triangle`, `polygon`, `trapezoid`, `regular-polygon`,
 `ellipse`, `star`, `stairs`, `plus`, `rhombus`, `squircle`, `heart`, `moon`, `lens`, `egg`, `pie`.
-`segment` and `arc` stay as short forms of `stroke` (below).
+`segment` and `arc` go: `stroke` (below) draws them.
 
 New
 
@@ -386,14 +386,9 @@ A tail on two bones: a run-time curve
       (wire :r 0.03 :end 0.005
         :curve (spline :points [(rest root) (* 0.5 (+ (rest root) (rest tip))) (rest tip)])))
 
-OPEN QUESTIONS
-==============
+DECIDED
+=======
 
-1. `spline` passes near its points, through the midpoints between them. A curve through the points
-   themselves needs a fit when the file compiles, which the design rules leave out. Is near
-   enough, with `bezier` for exact control?
-2. A sampled volume, `(volume :file "rock.vol")`, read from a 3D texture. It is the only honest way
-   to "any shape": scans, sculpts and meshes. The brick bake already samples to bricks, so the
-   reading side may be mostly there. It reads a file, but computes nothing when SEAL compiles.
-3. Should `segment`, `arc` and `wire :points` stay as short forms, or go, now that `stroke` and
-   `wire :curve` cover them?
+1. `spline` passes near its points, through the midpoints between them; `bezier` gives exact control.
+2. No sampled volume. The only data a file gives is a constant array or a run-time array.
+3. `segment`, `arc` and `wire :points` go; their uses are migrated to `stroke` and `wire :curve`.

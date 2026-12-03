@@ -33,9 +33,10 @@ struct Param {
     Location at;
 };
 
-// A defshape or a defproxy.
+// A defshape, a defprofile or a defproxy.
 struct ShapeDef {
     std::string name;
+    Type type = Type::Shape;  // what its body must be: a shape, or a profile for a defprofile
     std::vector<Param> params;
     std::vector<Form> body;
     Location at;
@@ -107,6 +108,8 @@ public:
         auto main = m_shapes.find(name);
         if (main == m_shapes.end())
             throw Error(ErrorKind::Name, {path}, std::format("the file has no main shape: a defshape named {}", name));
+        if (main->second.type != Type::Shape)
+            throw Error(ErrorKind::Definition, main->second.at, std::format("the main shape {} must be a defshape", name));
         // The defconsts set. Each is checked now, used or not; those that differ from their
         // default are listed in the output.
         std::vector<Form> changed;
@@ -210,7 +213,7 @@ private:
             m_values[form.items[1].text] = std::move(def);
             return;
         }
-        if (head == "defshape" || head == "defproxy") {
+        if (head == "defshape" || head == "defprofile" || head == "defproxy") {
             bool proxy = head == "defproxy";
             if (form.items.size() < 4)
                 Throw(ErrorKind::Argument, form, std::format("{} takes a name, a parameter vector and a body", head));
@@ -218,6 +221,7 @@ private:
             def.at = form.at;
             if (!form.items[1].IsSymbol()) Throw(ErrorKind::Argument, form, "a definition's name must be a name");
             def.name = form.items[1].text;
+            def.type = head == "defprofile" ? Type::Profile : Type::Shape;
             def.params = Params(form.items[2], form, proxy);
             size_t first = 3;
             // A string first, with a body after it, is the documentation.
@@ -232,7 +236,7 @@ private:
             }
             return;
         }
-        Throw(ErrorKind::Argument, form, "only defshape, defproxy, def and defconst go at the top level of a file");
+        Throw(ErrorKind::Argument, form, "only defshape, defprofile, defproxy, def and defconst go at the top level of a file");
     }
 
     void CheckProxies() const {
@@ -300,9 +304,9 @@ private:
         if (specs.empty()) return;
         const NodeSpec& spec = *specs[0];
         if (head == "on-bone" && moved)
-            throw Error(ErrorKind::Argument, node.at, "on-bone inside a modifier: nothing that moves space goes around it",
+            throw Error(ErrorKind::Argument, node.at, "on-bone inside an operation that moves space: none goes around it",
                         m_calls.back(), PrintShort(node));
-        bool childMoved = moved || (spec.category == Category::Modifier && head != "materialize" && head != "on-bone");
+        bool childMoved = moved || spec.kind == Kind::MovesSpace;
         for (const Form& item : node.items)
             if (item.IsList() && (IsNodeName(item.Head()) || item.Head() == "if")) CheckBones(item, childMoved);
     }
@@ -385,6 +389,11 @@ private:
     Value DefValue(ValueDef& def, const Form& use) {
         if (def.value) return *def.value;
         Value v = def.isConst ? ConstValue(def, use) : Unscoped(def, use);
+        if (IsGeometry(v.type) || v.type == Type::Copies)
+            throw Error(ErrorKind::Type, def.form.at,
+                        std::format("def {} holds a number, vector, bool or string, got a {}: a shape goes in a defshape, a "
+                                    "profile in a defprofile",
+                                    use.text, v.type == Type::Copies ? "shape" : TypeName(v.type)));
         def.value = v;
         return v;
     }
@@ -646,6 +655,12 @@ private:
         }
         Value body = Body(def.body, scope, form);
         m_calls.pop_back();
+        if (body.type != def.type) {
+            bool profile = def.type == Type::Profile;
+            Throw(ErrorKind::Type, form,
+                  std::format("{} is a {} but its body is a {}: define it with {}", def.name, profile ? "defprofile" : "defshape",
+                              TypeName(body.type), profile ? "defshape" : "defprofile"));
+        }
         return body;
     }
 
@@ -781,7 +796,7 @@ private:
         for (double& a : about) a /= length;
         double angle = std::acos(std::clamp(c, -1.0, 1.0));
         Form direction = Value::Number(Type::Vec3, about, form.at).ToForm();
-        if (spec.category == Category::Modifier) {
+        if (spec.category == Category::Operation) {
             Form child = std::move(node.items.back());
             node.items.back() = rotate({direction, degrees(-angle)}, std::move(child));
         }
@@ -947,8 +962,8 @@ private:
             items.push_back(named["to"].ToForm());
         }
 
-        // A modifier has one child: the union of what it was given.
-        if (spec->category == Category::Modifier && children.size() > 1) {
+        // An operation that takes one thing has one child: the union of what it was given.
+        if (spec->single && children.size() > 1) {
             items.push_back(Union(children, form).node);
         } else {
             for (const Value& c : children) items.push_back(c.node);

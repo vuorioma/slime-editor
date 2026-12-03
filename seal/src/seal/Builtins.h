@@ -44,7 +44,18 @@ struct ArgSpec {
     std::string doc;
 };
 
-enum class Category { Primitive, Profile, Solid, Operation, Modifier };
+enum class Category { Primitive, Profile, Solid, Operation };
+
+// What an operation does, which the language's rules name: nothing that moves space goes around on-bone, and the
+// copies of one that folds space stay inside their cells.
+enum class Kind {
+    None,            // a primitive, a profile or a solid
+    Combines,        // makes one of several: union, subtract, the blends, morph, split
+    MovesSpace,      // moves, turns, copies or bends: translate, rotate, the repeats, twist
+    ChangesSurface,  // round, onion, displace, noise
+    Paints,          // materialize, paint
+    FollowsBone,     // on-bone
+};
 
 // What a node takes after its arguments.
 enum class Children { None, Shapes, Profiles, Geometry, OneProfile };
@@ -62,6 +73,8 @@ struct NodeSpec {
     // is turned onto it, a modifier works about it, a profile is turned in its plane. The output has a rotate.
     std::optional<ArgSpec> axis;
     Children children = Children::None;
+    Kind kind = Kind::None;
+    bool single = false;           // an operation that takes one thing: given several, it takes their union
     uint32_t minChildren = 0;
     uint32_t maxChildren = 0;      // 0: no limit
     std::string usage;             // how it is written, for the docs: (cone bottom top height)
@@ -77,8 +90,9 @@ const char* ArgTypeName(ArgType type);
 const char* LimitName(Limit limit);
 const char* ChildrenName(Children children);
 const char* CategoryName(Category category);
+const char* KindName(Kind kind);
 
-// Every built-in, in the order the docs list them. A name can have two: a modifier's form for shapes and its form
+// Every built-in, in the order the docs list them. A name can have two: an operation's form for shapes and its form
 // for profiles (translate, rotate, scale, mirror).
 const std::vector<NodeSpec>& Nodes();
 // The built-ins of a name: none, one, or the shape form and then the profile form.

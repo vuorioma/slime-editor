@@ -7,8 +7,7 @@ bool NodeSpec::MakesProfile(bool childrenAreProfiles) const {
         case Category::Primitive:
         case Category::Solid: return false;
         case Category::Profile: return true;
-        case Category::Operation:
-        case Category::Modifier: return childrenAreProfiles;
+        case Category::Operation: return childrenAreProfiles;
     }
     return false;
 }
@@ -56,7 +55,18 @@ const char* CategoryName(Category category) {
         case Category::Profile: return "profile";
         case Category::Solid: return "solid";
         case Category::Operation: return "operation";
-        case Category::Modifier: return "modifier";
+    }
+    return "";
+}
+
+const char* KindName(Kind kind) {
+    switch (kind) {
+        case Kind::None: return "";
+        case Kind::Combines: return "combines";
+        case Kind::MovesSpace: return "moves space";
+        case Kind::ChangesSurface: return "changes surface";
+        case Kind::Paints: return "paints";
+        case Kind::FollowsBone: return "follows a bone";
     }
     return "";
 }
@@ -110,9 +120,10 @@ NodeSpec Operation(std::string name, std::vector<ArgSpec> args, Children childre
     return n;
 }
 
+// An operation that takes one thing, or the union of several.
 NodeSpec Modifier(std::string name, std::vector<ArgSpec> args, Children children, std::string usage, std::string doc) {
     NodeSpec n = Operation(std::move(name), std::move(args), children, 1, std::move(usage), std::move(doc));
-    n.category = Category::Modifier;
+    n.single = true;
     return n;
 }
 
@@ -481,6 +492,20 @@ std::vector<NodeSpec> MakeNodes() {
     add(Modifier("on-bone", {Arg("b", ArgType::Bone, Limit::Any, "", "a bone parameter")}, Children::Shapes, "(on-bone b ...)",
                  "Follows bone `b`, rigidly. Model at rest, in the main shape's coordinates. Nothing that moves space goes "
                  "around it."));
+
+    // What each operation does.
+    auto kind = [&](Kind k, std::initializer_list<const char*> names) {
+        for (NodeSpec& n : nodes)
+            for (const char* name : names)
+                if (n.name == name) n.kind = k;
+    };
+    kind(Kind::Combines, {"union", "smooth-union", "intersect", "smooth-intersect", "subtract", "smooth-subtract", "chamfer-union",
+                          "chamfer-intersect", "chamfer-subtract", "stepped-union", "xor", "morph", "split"});
+    kind(Kind::MovesSpace, {"translate", "rotate", "scale", "mirror", "repeat", "scatter", "repeat-polar", "elongate", "taper",
+                            "shear", "twist", "bend"});
+    kind(Kind::ChangesSurface, {"round", "onion", "displace", "noise"});
+    kind(Kind::Paints, {"materialize", "paint"});
+    kind(Kind::FollowsBone, {"on-bone"});
 
     // :axis on the nodes built along a direction of their own, which is its default.
     auto axis = [&](std::initializer_list<const char*> names, ArgType type, const char* native, const char* doc) {

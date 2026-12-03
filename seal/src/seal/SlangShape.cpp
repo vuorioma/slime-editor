@@ -442,9 +442,9 @@ private:
             if (!split) return {node};
             return parts;
         }
-        // A modifier that maps each point on its own, or paints, carries over to each part; onion does not (the shell
-        // of a union is not the union of the shells).
-        if (Spec(node).category != Category::Modifier || h == "onion" || a.children.size() != 1) return {node};
+        // An operation that takes one thing and maps each point on its own, or paints, carries over to each part;
+        // onion does not (the shell of a union is not the union of the shells).
+        if (!Spec(node).single || h == "onion" || a.children.size() != 1) return {node};
         std::vector<Form> inner = Parts(*a.children[0]);
         if (inner.size() == 1) return {node};
         std::vector<Form> parts;
@@ -638,8 +638,8 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         return v;
     }
 
-    // Modifiers
-    if (spec.category != Category::Modifier) g.Fail(node, std::format("no Slang for `{}`", h));
+    // The operations that take one thing.
+    if (!spec.single) g.Fail(node, std::format("no Slang for `{}`", h));
     const Form& child = *a.children[0];
     bool profile = IsProfile(child);
     if (h == "materialize") return Shape(child, p, value, g.Slot(a.args[0]->text));

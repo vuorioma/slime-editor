@@ -187,6 +187,28 @@ TEST_CASE("every argument is named and has a default") {
           "(cylinder 0.1 3 :round 0)");
 }
 
+TEST_CASE("defprofile makes a profile, defshape a shape, and def holds plain values") {
+    CHECK(Body("(defprofile outline [(r 0.2)] (circle :r r)) (defshape test [] (extrude :depth 0.1 (outline :r 0.3)))") ==
+          "(extrude 0.1 (circle 0.3))");
+    CHECK(ErrorOf("(defprofile outline [] (sphere)) (defshape test [] (outline))").what ==
+          "test.seal:1: type error in test, (outline): outline is a defprofile but its body is a shape: define it with defshape");
+    CHECK(ErrorOf("(defshape outline [] (circle)) (defshape test [] (extrude (outline)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defprofile test [] (circle))").kind == ErrorKind::Definition);
+    CHECK(ErrorOf("(def ball (sphere)) (defshape test [] ball)").kind == ErrorKind::Type);
+    CHECK(Body("(def r 0.25) (defshape test [] (sphere :r r))") == "(sphere 0.25)");
+}
+
+TEST_CASE("operations have kinds; nothing that moves space goes around on-bone") {
+    CHECK(FindNodes("translate")[0]->kind == Kind::MovesSpace);
+    CHECK(FindNodes("smooth-union")[0]->kind == Kind::Combines);
+    CHECK(FindNodes("onion")[0]->kind == Kind::ChangesSurface);
+    CHECK(FindNodes("materialize")[0]->kind == Kind::Paints);
+    CHECK(FindNodes("translate")[0]->single);
+    CHECK(!FindNodes("subtract")[0]->single);
+    CHECK(ErrorOf("(defshape test [b] (translate :offset [0 1 0] (on-bone :b b (sphere))))").kind == ErrorKind::Argument);
+    CHECK(Body("(defshape test [b] (round :r 0.01 (on-bone :b b (sphere))))") == "(round 0.01 (on-bone b (sphere 0.5)))");
+}
+
 TEST_CASE(":axis turns a node's own axis, by the shortest turn") {
     CHECK(Body("(defshape test [] (cylinder :axis [1 0 0]))") == "(rotate [0 0 -1] 90 (cylinder 0.5 1 :round 0))");
     CHECK(Body("(defshape test [] (cylinder :axis [0 1 0]))") == "(cylinder 0.5 1 :round 0)");

@@ -55,16 +55,19 @@ up.
 Definitions
 -----------
 
-    (defshape name [params] "doc"? body+)   ; a shape; its body is the union of its forms
-    (defproxy name [params] body+)          ; a cheap stand-in for shape name, used for its shadows
-    (def name value)                        ; a named value or shape for the whole file
-    (defconst name default)                 ; a constant each object may set: see Constants
-    (let [a 1.0  b (* a 2)] body)           ; named values for body
+    (defshape name [params] "doc"? body+)    ; a shape; its body is the union of its forms
+    (defprofile name [params] "doc"? body+)  ; a profile, the same way
+    (defproxy name [params] body+)           ; a cheap stand-in for shape name, used for its shadows
+    (def name value)                         ; a number, vector, bool or string for the whole file
+    (defconst name default)                  ; a constant each object may set: see Constants
+    (let [a 1.0  b (* a 2)] body)            ; named values for body
 
 The file's main shape is the `defshape` named like the file: `crate.seal` defines `crate`, and
-`desk_lamp.seal` defines `desk-lamp`. Every other `defshape` is a helper. A file is all its shape:
-it has no imports, so a helper another file needs is copied into it. SEAL has no side effects: using
-a `def`, a `let` or a helper call twice is the same as writing its form out twice.
+`desk_lamp.seal` defines `desk-lamp`. Every other `defshape` or `defprofile` is a helper, called
+like a built-in, and its body is the kind its definition says: a `defshape` makes a shape, a
+`defprofile` a profile. A file is all its shape: it has no imports, so a helper another file needs
+is copied into it. SEAL has no side effects: using a `def`, a `let` or a helper call twice is the
+same as writing its form out twice.
 
 A parameter is a name and its default, in a list: `[(center [0 0 0]) (radius 0.05)]`. Types are
 never declared: a parameter's type comes from its default.
@@ -505,6 +508,239 @@ Profiles
     `:axis` vec2 direction, constant, default [0 1]: the direction its own axis points, +Y unless
       given
 
+Operations
+----------
+
+Operations take shapes or profiles and make one from them. They are grouped by what they take. Each
+is one of four kinds, which the rules below name: it combines several into one, moves space (moves,
+turns, copies or bends what it takes, about the origin), changes the surface, or paints. One that
+takes one thing and is given several takes their union: `(translate :offset v a b)` moves `a` and
+`b` together, `(subtract a b c)` cuts `b` and `c` from `a`.
+
+General
+
+Shapes and profiles alike; a profile moves in its plane.
+
+`(translate :offset ...)`
+`(translate :offset profile...)`
+    Moves space. Moved by `offset`. On a profile: a profile moved by `offset`.
+    `:offset` vec3, default [0 0 0]: the offset
+    then shapes
+    on a profile: `:offset` vec2, default [0 0]: the offset
+
+`(rotate :axis :deg ...)`
+`(rotate :deg profile...)`
+    Moves space. Turned by `deg` degrees about `axis`. Nested ones apply innermost first. On a
+      profile: a profile turned in the XY plane.
+    `:axis` vec3 direction, default [0 1 0]: the direction to turn about
+    `:deg` float, default 0: the angle, by the right-hand rule
+    then shapes
+    on a profile: `:deg` float, default 0: the angle, counterclockwise
+
+`(scale :factor ...)`
+`(scale :factor profile...)`
+    Moves space. Scaled by `factor`, a float, or a vec3 to scale each axis on its own. An uneven
+      scale makes the march slower, the more the farther apart its factors. On a profile: a profile
+      scaled.
+    `:factor` float or vec3, > 0, default 1: the factor, or one per axis
+    then shapes
+    on a profile: `:factor` float or vec2, > 0, default 1: the factor, or one per axis
+
+Profiles and shapes
+
+Shapes or profiles, but not both at once. The smooth ones take `:k`, the size of the blend.
+
+`(union a b ...)`
+    Combines. Inside any. A plain list of shapes is a union too.
+    then shapes or profiles
+
+`(smooth-union :k a b ...)`
+    Combines. A union, the joints blended, and their materials with them.
+    `:k` float, > 0, default 0.05: the size of the blend, in meters
+    then shapes or profiles
+
+`(intersect a b ...)`
+    Combines. Inside all.
+    then shapes or profiles
+
+`(smooth-intersect :k a b ...)`
+    Combines. Inside all, the edges blended.
+    `:k` float, > 0, default 0.05: the size of the blend, in meters
+    then shapes or profiles
+
+`(subtract a b ...)`
+    Combines. `a` without the rest; the cut keeps `a`'s material.
+    then shapes or profiles
+
+`(smooth-subtract :k a b ...)`
+    Combines. A subtract, the cut's edges blended.
+    `:k` float, > 0, default 0.05: the size of the blend, in meters
+    then shapes or profiles
+
+`(chamfer-union :size a b ...)`
+    Combines. A union, its joints filled with a flat at 45 degrees: a weld, a fillet in wood.
+    `:size` float, > 0, default 0.05: how wide the flat is, in meters
+    then shapes or profiles
+
+`(chamfer-intersect :size a b ...)`
+    Combines. Inside all, the edges cut flat at 45 degrees: a bevelled block.
+    `:size` float, > 0, default 0.05: how wide the flat is, in meters
+    then shapes or profiles
+
+`(chamfer-subtract :size a b ...)`
+    Combines. A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole.
+    `:size` float, > 0, default 0.05: how wide the flat is, in meters
+    then shapes or profiles
+
+`(stepped-union :size :steps a b ...)`
+    Combines. A union, its joints filled with a run of small steps: a stepped moulding, a ziggurat's
+      corner.
+    `:size` float, > 0, default 0.1: how far the steps reach, in meters
+    `:steps` float, > 0, default 4: how many steps
+    then shapes or profiles
+
+`(xor a b ...)`
+    Combines. Inside one but not both: where two overlap is empty.
+    then shapes or profiles
+
+`(morph :t a b)`
+    Combines. Partway from one shape to another, painted as `a` until halfway and as `b` after.
+    `:t` float, default 0.5: how far from `a` to `b`, 0 to 1
+    then two shapes
+
+`(mirror :normal ...)`
+`(mirror :normal profile...)`
+    Moves space. The shapes and their mirror image across the plane through the origin facing each
+      normal. Model them on the side the normals point to. On a profile: a profile and its mirror
+      images.
+    `:normal` a vec3 direction, or a list of them [[...] [...]], default [1 0 0]: a mirror plane's
+      normal
+    then shapes
+    on a profile: `:normal` a vec2 direction, or a list of them [[...] [...]], default [1 0]: a
+      mirror line's normal
+
+`(round :r ...)`
+    Changes surface. Inflated by `r`.
+    `:r` float, >= 0, default 0: how far
+    then shapes or profiles
+
+`(onion :thickness ...)`
+    Changes surface. Hollowed into a shell, centered on the surface.
+    `:thickness` float, > 0, default 0.05: the shell's thickness
+    then shapes or profiles
+
+`mirror`, `repeat` and `repeat-polar` cost the same as one copy, because they fold space: each point
+is moved into one region of space and the shape is evaluated there. So each copy must stay inside
+its own region of space, or it is cut where it crosses into the next. For copies that overlap,
+differ or blend, use `for`.
+
+Shapes
+
+`(paint :material region shape)`
+    Paints. `shape`, its surface painted `material` inside `region`.
+    `:material` string, default "default": the material's name
+    then two shapes
+
+`(split a b ...)`
+    Combines. A union, each argument a part of its own, which the engine culls one by one. Nested
+      splits make a hierarchy. Directly under a modifier, a union or another split it makes parts;
+      anywhere else it is a plain union.
+    then shapes
+
+`(materialize :material ...)`
+    Paints. Painted with the named material; the innermost wins. A shape inside none is painted with
+      the fallback material, slot 0, which every object has and which `"default"` names.
+    `:material` string, default "default": the material's name
+    then shapes
+
+`(repeat :spacing :counts ...)`
+    Moves space. Copies on a grid, centered on the origin. A count of 1 is not repeated. Each copy
+      must stay inside its own cell.
+    `:spacing` vec3, >= 0, default [1 1 1]: the distance between copies along each axis
+    `:counts` vec3 of whole numbers, > 0, constant, default [1 1 1]: how many copies along each axis
+    then shapes
+
+`(scatter :spacing :counts :jitter :turn ...)`
+    Moves space. Copies on a grid like `repeat`'s, each moved and turned a little, differently, by a
+      hash of its place: a field of cabbages, cobblestones, a shelf of uneven books. Each copy,
+      moved and turned, must stay inside its own cell; `:seed` picks another arrangement.
+    `:spacing` vec3, >= 0, default [1 1 1]: the distance between cells along each axis
+    `:counts` vec3 of whole numbers, > 0, constant, default [1 1 1]: how many copies along each axis
+    `:jitter` vec3, >= 0, default [0 0 0]: how far each copy may move along each axis
+    `:turn` float, >= 0, default 0: how far each copy may turn about Y, in degrees
+    `:seed` float, >= 0, default 0: a whole number: another seed, another arrangement
+    then shapes
+
+`(repeat-polar :count ...)`
+    Moves space. Copies turned evenly about Y. Model the first copy on +X.
+    `:count` int, > 0, constant, default 6: how many copies
+    `:axis` vec3 direction, constant, default [0 1 0]: the axis it works about, Y unless given; its
+      shapes are turned onto Y by the shortest turn, and back
+    then shapes
+
+`(elongate :length ...)`
+    Moves space. Pulled apart along each axis, the cross section at the origin filling the gap.
+    `:length` vec3, >= 0, default [0 0 0]: how far along each axis
+    then shapes
+
+`(taper :bottom :top :height ...)`
+    Moves space. Scaled across X and Z by `bottom` at the bottom and `top` at the top, linearly in
+      between, and beyond each end as at that end: a box tapers to a plinth, a cylinder to a cone, a
+      vase narrows to its neck.
+    `:bottom` float, > 0, default 1: the scale across X and Z at the bottom
+    `:top` float, > 0, default 1: the scale across at the top
+    `:height` float, > 0, default 1: from the bottom, y = -height / 2, to the top, +height / 2
+    `:axis` vec3 direction, constant, default [0 1 0]: the axis it works about, Y unless given; its
+      shapes are turned onto Y by the shortest turn, and back
+    then shapes
+
+`(shear :slope ...)`
+    Moves space. Slanted: each point moved along X and Z by `slope` times its height, the bottom
+      staying put at y = 0: a leaning tower, a parallelogram, italic letters.
+    `:slope` vec2, default [0 0]: how far it slants along X and along Z per meter up
+    then shapes
+
+`(twist :deg-per-meter ...)`
+    Moves space. Twisted about Y.
+    `:deg-per-meter` float, default 0: the turn per meter along Y
+    `:axis` vec3 direction, constant, default [0 1 0]: the axis it works about, Y unless given; its
+      shapes are turned onto Y by the shortest turn, and back
+    then shapes
+
+`(bend :deg-per-meter ...)`
+    Moves space. Bent along X, in the XY plane.
+    `:deg-per-meter` float, default 0: the turn per meter along X
+    then shapes
+
+`(displace :amplitude :frequency ...)`
+    Changes surface. Sine waves on the surface.
+    `:amplitude` float, default 0.01: how far in and out
+    `:frequency` float, > 0, default 10: waves per meter
+    then shapes
+
+`(noise :amplitude :frequency :octaves ...)`
+    Changes surface. Fractal noise on the surface.
+    `:amplitude` float, default 0.01: how far in and out
+    `:frequency` float, > 0, default 10: noise cells per meter
+    `:octaves` int, > 0, constant, default 2: how many layers, each twice as fine
+    then shapes
+
+`(on-bone :b ...)`
+    Follows a bone. Follows bone `b`, rigidly. Model at rest, in the main shape's coordinates.
+      Nothing that moves space goes around it.
+    `:b` bone, default none: a bone parameter
+    then shapes
+
+Split marks how a shape breaks into parts, which the engine culls one by one: a ray near the shape
+evaluates only the parts it comes near. Nested splits make a hierarchy. Split where pieces meet with
+a plain union, into parts that overlap little; anything that blends, cuts or paints across two
+pieces goes in one part. A `split` directly under an operation that takes one thing, a union or
+another `split` makes parts; anywhere else it is a plain union.
+
+Conversions
+
+Profiles made into shapes.
+
 `(extrude :depth profile)`
     A profile pushed along Z, `depth` thick, centered on Z = 0.
     `:depth` float, > 0, default 1: the thickness along Z
@@ -527,227 +763,6 @@ offset the ring's radius.
     (revolve (trapezoid :bottom 0.14 :top 0.08 :height 0.34))  ; a solid column, 0.14 wide at the foot, 0.08 at the top
     (revolve :offset 0.3 (circle :r 0.02))                     ; a ring of radius 0.3, 0.04 thick
 
-Operations, `round` and `onion` take profiles as well as shapes, but not both at once. `translate`,
-`rotate`, `scale` and `mirror` move profiles too, in their plane (see Modifiers); the other
-modifiers take shapes only.
-
-Operations
-----------
-
-The smooth ones take `k` first, the size of the blend.
-
-`(union a b ...)`
-    Inside any. A plain list of shapes is a union too.
-    then shapes or profiles
-
-`(smooth-union :k a b ...)`
-    A union, the joints blended, and their materials with them.
-    `:k` float, > 0, default 0.05: the size of the blend, in meters
-    then shapes or profiles
-
-`(intersect a b ...)`
-    Inside all.
-    then shapes or profiles
-
-`(smooth-intersect :k a b ...)`
-    Inside all, the edges blended.
-    `:k` float, > 0, default 0.05: the size of the blend, in meters
-    then shapes or profiles
-
-`(subtract a b ...)`
-    `a` without the rest; the cut keeps `a`'s material.
-    then shapes or profiles
-
-`(smooth-subtract :k a b ...)`
-    A subtract, the cut's edges blended.
-    `:k` float, > 0, default 0.05: the size of the blend, in meters
-    then shapes or profiles
-
-`(chamfer-union :size a b ...)`
-    A union, its joints filled with a flat at 45 degrees: a weld, a fillet in wood.
-    `:size` float, > 0, default 0.05: how wide the flat is, in meters
-    then shapes or profiles
-
-`(chamfer-intersect :size a b ...)`
-    Inside all, the edges cut flat at 45 degrees: a bevelled block.
-    `:size` float, > 0, default 0.05: how wide the flat is, in meters
-    then shapes or profiles
-
-`(chamfer-subtract :size a b ...)`
-    A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole.
-    `:size` float, > 0, default 0.05: how wide the flat is, in meters
-    then shapes or profiles
-
-`(stepped-union :size :steps a b ...)`
-    A union, its joints filled with a run of small steps: a stepped moulding, a ziggurat's corner.
-    `:size` float, > 0, default 0.1: how far the steps reach, in meters
-    `:steps` float, > 0, default 4: how many steps
-    then shapes or profiles
-
-`(xor a b ...)`
-    Inside one but not both: where two overlap is empty.
-    then shapes or profiles
-
-`(morph :t a b)`
-    Partway from one shape to another, painted as `a` until halfway and as `b` after.
-    `:t` float, default 0.5: how far from `a` to `b`, 0 to 1
-    then two shapes
-
-`(paint :material region shape)`
-    `shape`, its surface painted `material` inside `region`.
-    `:material` string, default "default": the material's name
-    then two shapes
-
-`(split a b ...)`
-    A union, each argument a part of its own, which the engine culls one by one. Nested splits make
-      a hierarchy. Directly under a modifier, a union or another split it makes parts; anywhere else
-      it is a plain union.
-    then shapes
-
-Split marks how a shape breaks into parts, which the engine culls one by one: a ray near the shape
-evaluates only the parts it comes near. Nested splits make a hierarchy. Split where pieces meet with
-a plain union, into parts that overlap little; anything that blends, cuts or paints across two
-pieces goes in one part. A `split` directly under a modifier, a union or another `split` makes
-parts; anywhere else it is a plain union.
-
-Modifiers
----------
-
-Each takes one or more shapes after its arguments. Those that move space act about the origin.
-
-`(materialize :material ...)`
-    Painted with the named material; the innermost wins. A shape inside none is painted with the
-      fallback material, slot 0, which every object has and which `"default"` names.
-    `:material` string, default "default": the material's name
-    then shapes
-
-`(translate :offset ...)`
-`(translate :offset profile...)`
-    Moved by `offset`. On a profile: a profile moved by `offset`.
-    `:offset` vec3, default [0 0 0]: the offset
-    then shapes
-    on a profile: `:offset` vec2, default [0 0]: the offset
-
-`(rotate :axis :deg ...)`
-`(rotate :deg profile...)`
-    Turned by `deg` degrees about `axis`. Nested ones apply innermost first. On a profile: a profile
-      turned in the XY plane.
-    `:axis` vec3 direction, default [0 1 0]: the direction to turn about
-    `:deg` float, default 0: the angle, by the right-hand rule
-    then shapes
-    on a profile: `:deg` float, default 0: the angle, counterclockwise
-
-`(scale :factor ...)`
-`(scale :factor profile...)`
-    Scaled by `factor`, a float, or a vec3 to scale each axis on its own. An uneven scale makes the
-      march slower, the more the farther apart its factors. On a profile: a profile scaled.
-    `:factor` float or vec3, > 0, default 1: the factor, or one per axis
-    then shapes
-    on a profile: `:factor` float or vec2, > 0, default 1: the factor, or one per axis
-
-`(mirror :normal ...)`
-`(mirror :normal profile...)`
-    The shapes and their mirror image across the plane through the origin facing each normal. Model
-      them on the side the normals point to. On a profile: a profile and its mirror images.
-    `:normal` a vec3 direction, or a list of them [[...] [...]], default [1 0 0]: a mirror plane's
-      normal
-    then shapes
-    on a profile: `:normal` a vec2 direction, or a list of them [[...] [...]], default [1 0]: a
-      mirror line's normal
-
-`(repeat :spacing :counts ...)`
-    Copies on a grid, centered on the origin. A count of 1 is not repeated. Each copy must stay
-      inside its own cell.
-    `:spacing` vec3, >= 0, default [1 1 1]: the distance between copies along each axis
-    `:counts` vec3 of whole numbers, > 0, constant, default [1 1 1]: how many copies along each axis
-    then shapes
-
-`(scatter :spacing :counts :jitter :turn ...)`
-    Copies on a grid like `repeat`'s, each moved and turned a little, differently, by a hash of its
-      place: a field of cabbages, cobblestones, a shelf of uneven books. Each copy, moved and
-      turned, must stay inside its own cell; `:seed` picks another arrangement.
-    `:spacing` vec3, >= 0, default [1 1 1]: the distance between cells along each axis
-    `:counts` vec3 of whole numbers, > 0, constant, default [1 1 1]: how many copies along each axis
-    `:jitter` vec3, >= 0, default [0 0 0]: how far each copy may move along each axis
-    `:turn` float, >= 0, default 0: how far each copy may turn about Y, in degrees
-    `:seed` float, >= 0, default 0: a whole number: another seed, another arrangement
-    then shapes
-
-`(repeat-polar :count ...)`
-    Copies turned evenly about Y. Model the first copy on +X.
-    `:count` int, > 0, constant, default 6: how many copies
-    `:axis` vec3 direction, constant, default [0 1 0]: the axis it works about, Y unless given; its
-      shapes are turned onto Y by the shortest turn, and back
-    then shapes
-
-`(elongate :length ...)`
-    Pulled apart along each axis, the cross section at the origin filling the gap.
-    `:length` vec3, >= 0, default [0 0 0]: how far along each axis
-    then shapes
-
-`(taper :bottom :top :height ...)`
-    Scaled across X and Z by `bottom` at the bottom and `top` at the top, linearly in between, and
-      beyond each end as at that end: a box tapers to a plinth, a cylinder to a cone, a vase narrows
-      to its neck.
-    `:bottom` float, > 0, default 1: the scale across X and Z at the bottom
-    `:top` float, > 0, default 1: the scale across at the top
-    `:height` float, > 0, default 1: from the bottom, y = -height / 2, to the top, +height / 2
-    `:axis` vec3 direction, constant, default [0 1 0]: the axis it works about, Y unless given; its
-      shapes are turned onto Y by the shortest turn, and back
-    then shapes
-
-`(shear :slope ...)`
-    Slanted: each point moved along X and Z by `slope` times its height, the bottom staying put at y
-      = 0: a leaning tower, a parallelogram, italic letters.
-    `:slope` vec2, default [0 0]: how far it slants along X and along Z per meter up
-    then shapes
-
-`(twist :deg-per-meter ...)`
-    Twisted about Y.
-    `:deg-per-meter` float, default 0: the turn per meter along Y
-    `:axis` vec3 direction, constant, default [0 1 0]: the axis it works about, Y unless given; its
-      shapes are turned onto Y by the shortest turn, and back
-    then shapes
-
-`(bend :deg-per-meter ...)`
-    Bent along X, in the XY plane.
-    `:deg-per-meter` float, default 0: the turn per meter along X
-    then shapes
-
-`(round :r ...)`
-    Inflated by `r`.
-    `:r` float, >= 0, default 0: how far
-    then shapes or profiles
-
-`(onion :thickness ...)`
-    Hollowed into a shell, centered on the surface.
-    `:thickness` float, > 0, default 0.05: the shell's thickness
-    then shapes or profiles
-
-`(displace :amplitude :frequency ...)`
-    Sine waves on the surface.
-    `:amplitude` float, default 0.01: how far in and out
-    `:frequency` float, > 0, default 10: waves per meter
-    then shapes
-
-`(noise :amplitude :frequency :octaves ...)`
-    Fractal noise on the surface.
-    `:amplitude` float, default 0.01: how far in and out
-    `:frequency` float, > 0, default 10: noise cells per meter
-    `:octaves` int, > 0, constant, default 2: how many layers, each twice as fine
-    then shapes
-
-`(on-bone :b ...)`
-    Follows bone `b`, rigidly. Model at rest, in the main shape's coordinates. Nothing that moves
-      space goes around it.
-    `:b` bone, default none: a bone parameter
-    then shapes
-
-`mirror`, `repeat` and `repeat-polar` cost the same as one copy, because they fold space: each point
-is moved into one region of space and the shape is evaluated there. So each copy must stay inside
-its own region of space, or it is cut where it crosses into the next. For copies that overlap,
-differ or blend, use `for`.
-
 Bones
 -----
 
@@ -757,10 +772,10 @@ b)` is where the joint is.
 
     (on-bone :b head (translate :offset (+ (rest head) [0 0.1 0]) (sphere :r 0.12)))
 
-Nothing that moves space goes around `on-bone`: not `translate`, `rotate`, `scale`, `mirror`,
-`repeat` or the other modifiers, nor a helper called from inside one. Operations, `split` and
-`materialize` may enclose it; any modifier may go inside it. A rigged shape is not scaled as a
-whole.
+No operation that moves space goes around `on-bone`: not `translate`, `rotate`, `scale`, `mirror`,
+`repeat` or the others, nor a helper called from inside one. Those that combine, change the surface
+or paint, `split` and `materialize` among them, may enclose it; any operation may go inside it. A
+rigged shape is not scaled as a whole.
 
 Examples
 --------

@@ -129,7 +129,7 @@ NodeSpec Operation(std::string name, std::vector<ArgSpec> args, Children childre
 }
 
 // An operation that takes one thing, or the union of several.
-NodeSpec Modifier(std::string name, std::vector<ArgSpec> args, Children children, std::string usage, std::string doc) {
+NodeSpec SingleOperation(std::string name, std::vector<ArgSpec> args, Children children, std::string usage, std::string doc) {
     NodeSpec n = Operation(std::move(name), std::move(args), children, 1, std::move(usage), std::move(doc));
     n.single = true;
     return n;
@@ -469,42 +469,43 @@ std::vector<NodeSpec> MakeNodes() {
     }
     add(Operation("split", {}, Children::Shapes, 1, "(split a b ...)",
                   "A union, each argument a part of its own, which the engine culls one by one. Nested splits make a hierarchy. "
-                  "Directly under a modifier, a union or another split it makes parts; anywhere else it is a plain union."));
+                  "Directly under an operation that takes one thing, a union or another split it makes parts; anywhere else it "
+                  "is a plain union."));
 
-    // --- Modifiers
-    add(Modifier("materialize", {Arg("material", ArgType::String, Limit::Any, "\"default\"", "the material's name")}, Children::Shapes,
+    // --- Operations that take one thing
+    add(SingleOperation("materialize", {Arg("material", ArgType::String, Limit::Any, "\"default\"", "the material's name")}, Children::Shapes,
                  "(materialize material ...)",
                  "Painted with the named material; the innermost wins. A shape inside none is painted with the fallback "
                  "material, slot 0, which every object has and which `\"default\"` names."));
-    add(Modifier("translate", {Arg("offset", ArgType::Vec3, Limit::Any, "[0 0 0]", "the offset")}, Children::Shapes, "(translate offset ...)",
+    add(SingleOperation("translate", {Arg("offset", ArgType::Vec3, Limit::Any, "[0 0 0]", "the offset")}, Children::Shapes, "(translate offset ...)",
                  "Moved by `offset`."));
-    add(Modifier("translate", {Arg("offset", ArgType::Vec2, Limit::Any, "[0 0]", "the offset")}, Children::Profiles, "(translate offset profile...)",
+    add(SingleOperation("translate", {Arg("offset", ArgType::Vec2, Limit::Any, "[0 0]", "the offset")}, Children::Profiles, "(translate offset profile...)",
                  "A profile moved by `offset`."));
-    add(Modifier("rotate",
+    add(SingleOperation("rotate",
                  {Arg("axis", ArgType::Direction3, Limit::Any, "[0 1 0]", "the direction to turn about"),
                   Arg("deg", ArgType::Float, Limit::Any, "0", "the angle, by the right-hand rule")},
                  Children::Shapes, "(rotate axis deg ...)", "Turned by `deg` degrees about `axis`. Nested ones apply innermost first."));
-    add(Modifier("rotate", {Arg("deg", ArgType::Float, Limit::Any, "0", "the angle, counterclockwise")}, Children::Profiles,
+    add(SingleOperation("rotate", {Arg("deg", ArgType::Float, Limit::Any, "0", "the angle, counterclockwise")}, Children::Profiles,
                  "(rotate deg profile...)", "A profile turned in the XY plane."));
-    add(Modifier("scale", {Arg("factor", ArgType::FloatOrVec3, Limit::Positive, "1", "the factor, or one per axis")}, Children::Shapes,
+    add(SingleOperation("scale", {Arg("factor", ArgType::FloatOrVec3, Limit::Positive, "1", "the factor, or one per axis")}, Children::Shapes,
                  "(scale factor ...)",
                  "Scaled by `factor`, a float, or a vec3 to scale each axis on its own. An uneven scale makes the march slower, the "
                  "more the farther apart its factors."));
-    add(Modifier("scale", {Arg("factor", ArgType::FloatOrVec2, Limit::Positive, "1", "the factor, or one per axis")}, Children::Profiles,
+    add(SingleOperation("scale", {Arg("factor", ArgType::FloatOrVec2, Limit::Positive, "1", "the factor, or one per axis")}, Children::Profiles,
                  "(scale factor profile...)", "A profile scaled."));
     {
-        NodeSpec& n = add(Modifier("mirror", {Arg("normal", ArgType::Direction3, Limit::Any, "[1 0 0]", "a mirror plane's normal")},
+        NodeSpec& n = add(SingleOperation("mirror", {Arg("normal", ArgType::Direction3, Limit::Any, "[1 0 0]", "a mirror plane's normal")},
                                    Children::Shapes, "(mirror normal... ...)",
                                    "The shapes and their mirror image across the plane through the origin facing each normal. "
                                    "Model them on the side the normals point to."));
         n.variadic = true;
     }
     {
-        NodeSpec& n = add(Modifier("mirror", {Arg("normal", ArgType::Direction2, Limit::Any, "[1 0]", "a mirror line's normal")},
+        NodeSpec& n = add(SingleOperation("mirror", {Arg("normal", ArgType::Direction2, Limit::Any, "[1 0]", "a mirror line's normal")},
                                    Children::Profiles, "(mirror normal... profile...)", "A profile and its mirror images."));
         n.variadic = true;
     }
-    add(Modifier("repeat",
+    add(SingleOperation("repeat",
                  {Arg("spacing", ArgType::Vec3, Limit::NonNegative, "[1 1 1]",
                       "the distance between copies along each axis"),
                   Constant("counts", ArgType::Counts3, Limit::Positive, "[1 1 1]", "how many copies along each axis")},
@@ -512,7 +513,7 @@ std::vector<NodeSpec> MakeNodes() {
                  "Copies on a grid, centered on the origin. A count of 1 is not repeated. Each copy must stay inside its own "
                  "cell."));
     {
-        NodeSpec& n = add(Modifier("scatter",
+        NodeSpec& n = add(SingleOperation("scatter",
                                    {Arg("spacing", ArgType::Vec3, Limit::NonNegative, "[1 1 1]",
                                         "the distance between cells along each axis"),
                                     Constant("counts", ArgType::Counts3, Limit::Positive, "[1 1 1]",
@@ -527,11 +528,11 @@ std::vector<NodeSpec> MakeNodes() {
                                    "and turned, must stay inside its own cell; `:seed` picks another arrangement."));
         n.options = {Option("seed", Limit::NonNegative, "0", "a whole number: another seed, another arrangement")};
     }
-    add(Modifier("repeat-polar", {Constant("count", ArgType::Int, Limit::Positive, "6", "how many copies")}, Children::Shapes,
+    add(SingleOperation("repeat-polar", {Constant("count", ArgType::Int, Limit::Positive, "6", "how many copies")}, Children::Shapes,
                  "(repeat-polar count ...)", "Copies turned evenly about Y. Model the first copy on +X."));
-    add(Modifier("elongate", {Arg("length", ArgType::Vec3, Limit::NonNegative, "[0 0 0]", "how far along each axis")}, Children::Shapes,
+    add(SingleOperation("elongate", {Arg("length", ArgType::Vec3, Limit::NonNegative, "[0 0 0]", "how far along each axis")}, Children::Shapes,
                  "(elongate length ...)", "Pulled apart along each axis, the cross section at the origin filling the gap."));
-    add(Modifier("taper",
+    add(SingleOperation("taper",
                  {Arg("bottom", ArgType::Float, Limit::Positive, "1", "the scale across X and Z at the bottom"),
                   Arg("top", ArgType::Float, Limit::Positive, "1", "the scale across at the top"),
                   Arg("height", ArgType::Float, Limit::Positive, "1",
@@ -539,36 +540,36 @@ std::vector<NodeSpec> MakeNodes() {
                  Children::Shapes, "(taper bottom top height ...)",
                  "Scaled across X and Z by `bottom` at the bottom and `top` at the top, linearly in between, and beyond each "
                  "end as at that end: a box tapers to a plinth, a cylinder to a cone, a vase narrows to its neck."));
-    add(Modifier("shear", {Arg("slope", ArgType::Vec2, Limit::Any, "[0 0]", "how far it slants along X and along Z per meter up")},
+    add(SingleOperation("shear", {Arg("slope", ArgType::Vec2, Limit::Any, "[0 0]", "how far it slants along X and along Z per meter up")},
                  Children::Shapes, "(shear slope ...)",
                  "Slanted: each point moved along X and Z by `slope` times its height, the bottom staying put at y = 0: a "
                  "leaning tower, a parallelogram, italic letters."));
-    add(Modifier("twist", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "0", "the turn per meter along Y")}, Children::Shapes,
+    add(SingleOperation("twist", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "0", "the turn per meter along Y")}, Children::Shapes,
                  "(twist deg-per-meter ...)", "Twisted about Y."));
-    add(Modifier("bend", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "0", "the turn per meter along X")}, Children::Shapes,
+    add(SingleOperation("bend", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "0", "the turn per meter along X")}, Children::Shapes,
                  "(bend deg-per-meter ...)", "Bent along X, in the XY plane."));
-    add(Modifier("inflate", {Arg("d", ArgType::Float, Limit::NonNegative, "0", "how far")}, Children::Geometry, "(inflate d ...)",
+    add(SingleOperation("inflate", {Arg("d", ArgType::Float, Limit::NonNegative, "0", "how far")}, Children::Geometry, "(inflate d ...)",
                  "Grown by `d` all round, its outside edges and corners rounded with that radius: a box 1 m across becomes "
                  "1 + 2 `d` across, its edges round."));
-    add(Modifier("shrink", {Arg("d", ArgType::Float, Limit::NonNegative, "0", "how far")}, Children::Geometry, "(shrink d ...)",
+    add(SingleOperation("shrink", {Arg("d", ArgType::Float, Limit::NonNegative, "0", "how far")}, Children::Geometry, "(shrink d ...)",
                  "Made smaller by `d` all round, its inside corners rounded with that radius; parts thinner than 2 `d` "
                  "vanish: an inset, a lip within a plate. Exact where the distance is: primitives, `fill`, `extrude`."));
-    add(Modifier("skin",
+    add(SingleOperation("skin",
                  {Arg("thickness", ArgType::Float, Limit::Positive, "0.05", "the shell's thickness"),
                   Constant("side", ArgType::Int, Limit::Any, "-1", "-1 inside the surface, 0 centered on it, 1 outside it")},
                  Children::Geometry, "(skin thickness side ...)",
                  "Hollowed into a shell `thickness` thick: inside the surface, so the size stays, unless `:side` says "
                  "otherwise. A solid's shell is closed: cut it open to see in. A profile's is its outline, a frame."));
-    add(Modifier("displace",
+    add(SingleOperation("displace",
                  {Arg("amplitude", ArgType::Float, Limit::Any, "0.01", "how far in and out"),
                   Arg("frequency", ArgType::Float, Limit::Positive, "10", "waves per meter")},
                  Children::Shapes, "(displace amplitude frequency ...)", "Sine waves on the surface."));
-    add(Modifier("noise",
+    add(SingleOperation("noise",
                  {Arg("amplitude", ArgType::Float, Limit::Any, "0.01", "how far in and out"),
                   Arg("frequency", ArgType::Float, Limit::Positive, "10", "noise cells per meter"),
                   Constant("octaves", ArgType::Int, Limit::Positive, "2", "how many layers, each twice as fine")},
                  Children::Shapes, "(noise amplitude frequency octaves ...)", "Fractal noise on the surface."));
-    add(Modifier("on-bone", {Arg("b", ArgType::Bone, Limit::Any, "", "a bone parameter")}, Children::Shapes, "(on-bone b ...)",
+    add(SingleOperation("on-bone", {Arg("b", ArgType::Bone, Limit::Any, "", "a bone parameter")}, Children::Shapes, "(on-bone b ...)",
                  "Follows bone `b`, rigidly. Model at rest, in the main shape's coordinates. Nothing that moves space goes "
                  "around it."));
 

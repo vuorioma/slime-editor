@@ -311,9 +311,9 @@ void Shapes(Builder& d) {
     d.Heading(1, "Part 2: Shapes");
 
     d.Heading(2, "Conventions");
-    d.Paragraph(R"(A shape is a tree. Its leaves are **primitives**: a sphere, a box, a cylinder. **Modifiers** move, turn,
-        copy and paint what is under them. **Operations** combine shapes: add them, cut one from another, blend
-        them.)");
+    d.Paragraph(R"(A shape is a tree. Its leaves are **primitives**: a sphere, a box, a cylinder. **Operations** take shapes
+        and make one of them: they combine shapes (add them, cut one from another, blend them), or move, turn, copy
+        and paint the one shape they take.)");
     d.List({
         R"(**Meters, full sizes.** A `size`, `height`, `width`, `length`, `depth` or `thickness` is the whole extent,
         end to end: `(box :size [1 2 3])` is 1 m wide, 2 m tall and 3 m deep. Only `r`, `radius` and `radii` are radii.)",
@@ -482,8 +482,8 @@ void Examples(Builder& d) {
 std::vector<DocBlock> Documentation() {
     Builder d;
     d.Heading(1, "SEAL: Slime Engine Authoring Language");
-    d.Paragraph(R"(SEAL describes shapes as signed distance fields, written as S-expressions: a tree of primitives,
-        operations and modifiers, each painted with a material.)");
+    d.Paragraph(R"(SEAL describes shapes as signed distance fields, written as S-expressions: a tree of primitives
+        and operations, each painted with a material.)");
     d.CodeBlock(kMushroom);
     Language(d);
     Shapes(d);

@@ -294,7 +294,7 @@ private:
         return Form::List(std::move(output), main.at);
     }
 
-    // No on-bone inside a modifier that moves space.
+    // No on-bone inside an operation that moves space.
     void CheckBones(const Form& node, bool moved) const {
         const std::string& head = node.Head();
         if (head == "if") {
@@ -781,7 +781,7 @@ private:
     }
 
     // A node turned so its own axis, its :axis default, points along axis: a rotate around it, by the shortest turn.
-    // A modifier works about the axis instead: its child is turned onto its own axis, and the whole turned back.
+    // An operation that takes one thing works about the axis instead: its child is turned onto its own axis, and the whole turned back.
     Form Turned(const NodeSpec& spec, const Value& axis, Form node, const Form& form) {
         Value native = Default(*spec.axis, form.at);
         auto rotate = [&](std::vector<Form> args, Form child) {

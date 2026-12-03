@@ -108,7 +108,7 @@ TEST_CASE("inflate and shrink move the surface; skin makes a shell on a side of 
     CHECK(ErrorOf("(defshape test [] (shrink :d -0.1 (sphere)))").kind == ErrorKind::Limit);
 }
 
-TEST_CASE("a body and a modifier's shapes are a union") {
+TEST_CASE("a body and the shapes of an operation that takes one thing are a union") {
     CHECK(Body("(defshape test [] (materialize :material \"m\" (sphere :r 1) (sphere :r 2)))") ==
           "(materialize \"m\" (union (sphere 1) (sphere 2)))");
     CHECK(Body("(defshape test [] (materialize :material \"m\" ((sphere :r 1) (sphere :r 2))))") ==

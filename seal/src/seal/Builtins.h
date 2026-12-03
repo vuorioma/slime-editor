@@ -1,6 +1,6 @@
 #pragma once
 
-// The built-in nodes: every primitive, profile, operation and modifier (SEAL.md, Part 2), with its arguments, their
+// The built-in nodes: every primitive, profile and operation (SEAL.md, Part 2), with its arguments, their
 // types, limits and defaults, what it takes as children, and its documentation. The evaluator checks calls against
 // it and writes output from it; the docs are generated from it.
 
@@ -73,7 +73,7 @@ struct NodeSpec {
     uint32_t minVariadic = 1;
     bool fromTo = false;           // :from and :to may replace the last positional argument (the height)
     // :axis, in the source only: the direction to turn the node's own axis, its default, to. A primitive or a solid
-    // is turned onto it, a modifier works about it, a profile is turned in its plane. The output has a rotate.
+    // is turned onto it, an operation that takes one thing works about it, a profile is turned in its plane. The output has a rotate.
     std::optional<ArgSpec> axis;
     Children children = Children::None;
     Kind kind = Kind::None;
@@ -87,11 +87,11 @@ struct NodeSpec {
     std::string doc;
 
     // What a call makes: a shape for a primitive or solid, a profile for a profile, and what its children are for
-    // an operation or modifier.
+    // an operation.
     bool MakesProfile(bool childrenAreProfiles) const;
 };
 
-// Names, as errors and the docs write them: "float or vec3", "> 0", "shapes", "modifier".
+// Names, as errors and the docs write them: "float or vec3", "> 0", "shapes", "operation".
 const char* ArgTypeName(ArgType type);
 const char* LimitName(Limit limit);
 const char* ChildrenName(Children children);

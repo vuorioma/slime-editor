@@ -443,7 +443,7 @@ private:
         for (const Form& item : f.items) CollectMaterials(item);
     }
 
-    // The parts of a node: the arguments of each split, wherever only modifiers that carry over to each part, unions
+    // The parts of a node: the arguments of each split, wherever only operations that take one thing and carry over to each part, unions
     // and splits are between it and the top; the node itself when it has no split.
     std::vector<Form> Parts(const Form& node) const {
         const std::string& h = node.Head();
@@ -1163,7 +1163,7 @@ std::string Code::Box(const Form& node) {
     if (h == "xor" || h == "morph") return join(children());
     if (h == "paint") return Box(*a.children[1]);
 
-    // Modifiers
+    // The operations that take one thing.
     const Form& child = *a.children[0];
     bool profile = IsProfile(child);
     std::string b = Box(child);

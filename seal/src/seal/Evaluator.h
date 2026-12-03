@@ -6,7 +6,7 @@
 //     (shape "crate" (params (size [1 1 1])) body (proxy body))
 //
 // Every def, let, for and helper call is gone; constants are folded; every optional argument is written
-// out; a modifier has one child, a union of several where the source gave more. Only what depends on a run-time
+// out; an operation that takes one thing has one child, a union of several where the source gave more. Only what depends on a run-time
 // parameter stays an expression. Errors are found here, all of them (Error).
 
 #include "seal/Form.h"

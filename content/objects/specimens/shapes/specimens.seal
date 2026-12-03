@@ -57,7 +57,11 @@
         (materialize "stone" (translate [0 0.2 0] (shear [0.3 0] (translate [0 0.3 0] (box [0.2 0.6 0.2] :round 0.01))))))
       (translate [-1.5 0 0] (plinth)
         (materialize "gold"
-          (translate [0 0.23 0] (scatter [0.14 0 0.14] [4 1 4] [0.025 0 0.025] 40 (box [0.06 0.06 0.06] :round 0.006))))))
+          (translate [0 0.23 0] (scatter [0.14 0 0.14] [4 1 4] [0.025 0 0.025] 40 (box [0.06 0.06 0.06] :round 0.006)))))
+      (translate [-0.5 0 0] (plinth) (materialize "clay" (translate [0 0.45 0] (extrude 0.06 (plus 0.4 0.12)))))
+      (translate [0.5 0 0] (plinth) (materialize "gold" (translate [0 0.45 0] (extrude 0.06 (rhombus [0.3 0.45])))))
+      (translate [1.5 0 0] (plinth) (materialize "clay" (translate [0 0.22 0] (extrude 0.06 (round 0.01 (heart 0.4))))))
+      (translate [2.5 0 0] (plinth) (materialize "gold" (translate [0 0.45 0] (extrude 0.06 (moon 0.22 0.18 0.1))))))
     ; The operations and the taper, nearest.
     (translate [0 0 1.8]
       (translate [-2.5 0 0] (plinth)

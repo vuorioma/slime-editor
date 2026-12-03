@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include "seal/Builtins.h"
 #include "seal/Docs.h"
 #include "seal/Error.h"
 #include "seal/Evaluator.h"
@@ -59,6 +60,10 @@ Caught ErrorOf(const std::string& text, const std::string& path = "test.seal", F
 }
 
 }  // namespace
+
+TEST_CASE("no built-in shares its name with a math function, which would shadow it") {
+    for (const NodeSpec& node : Nodes()) CHECK_MESSAGE(!IsMathFunction(node.name), node.name);
+}
 
 TEST_CASE("a shape's output") {
     CHECK(Output("(defshape test [] (materialize \"stone\" (sphere 0.5)))") ==

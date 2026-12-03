@@ -393,6 +393,25 @@ Profiles
     `step` vec2, > 0: each step's depth along X and height
     `count` float, > 0: how many steps
 
+`(plus size thickness)`
+    A plus sign: two bars crossing at the origin, along X and along Y.
+    `size` float, > 0: each bar's length, end to end
+    `thickness` float, > 0: each bar's thickness
+
+`(rhombus size)`
+    A diamond, its corners on the axes.
+    `size` vec2, > 0: its width and height, corner to corner
+
+`(heart size)`
+    A heart, its point at the origin, its lobes above, rising to 1.1 `size`.
+    `size` float, > 0: from the point to the dip between the lobes
+
+`(moon r cut offset)`
+    A crescent: a circle with another bitten out of its +X side, its horns toward +X.
+    `r` float, > 0: the radius of the circle at the origin
+    `cut` float, > 0: the radius of the circle taken from it
+    `offset` float, > 0: how far along +X the cut's center is
+
 `(lens width height)`
     Pointed at both ends, where two circles meet: a leaf, a seed, an eye.
     `width` float, > 0: across, along X

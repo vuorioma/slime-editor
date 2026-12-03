@@ -571,6 +571,10 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "ellipse") return leaf(std::format("sdfEllipse<{}>({}, {}, {})", R, p, arg(0), s));
     if (h == "star") return leaf(std::format("sdfStar<{}>({}, {}, {}, uint({}), {})", R, p, arg(0), arg(1), arg(2), s));
     if (h == "stairs") return leaf(std::format("sdfStairs<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
+    if (h == "plus") return leaf(std::format("sdfCross<{}>({}, float2({}, {}), {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
+    if (h == "rhombus") return leaf(std::format("sdfRhombus<{}>({}, {}, {})", R, p, g.Half(*a.args[0]), s));
+    if (h == "heart") return leaf(std::format("sdfHeart<{}>({}, {}, {})", R, p, arg(0), s));
+    if (h == "moon") return leaf(std::format("sdfMoon<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(1), arg(2), s));
     if (h == "lens") return leaf(std::format("sdfLens<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
     if (h == "egg") return leaf(std::format("sdfEgg<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
     if (h == "pie") return leaf(std::format("sdfPie<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
@@ -782,6 +786,10 @@ std::string Code::Box(const Form& node) {
     if (h == "regular-polygon" || h == "star" || h == "pie") return flat(std::format("float2({})", arg(0)));
     if (h == "ellipse") return flat(arg(0));
     if (h == "stairs") return box(std::format("Aabb(float3(0.0), float3({0} * {1}, 0.0))", arg(0), arg(1)));
+    if (h == "plus") return flat(std::format("float2({})", g.Half(*a.args[0])));
+    if (h == "rhombus") return flat(g.Half(*a.args[0]));
+    if (h == "heart") return box(std::format("Aabb(float3(-0.61 * {0}, 0.0, 0.0), float3(0.61 * {0}, 1.11 * {0}, 0.0))", arg(0)));
+    if (h == "moon") return flat(std::format("float2({})", arg(0)));
     if (h == "lens") return flat(std::format("float2({}, {})", g.Half(*a.args[0]), g.Half(*a.args[1])));
     if (h == "egg")
         return box(std::format("Aabb(float3(-{0}, -{0}, 0.0), float3({0}, 1.7320508 * ({0} - {1}) + {1}, 0.0))", arg(0), arg(1)));

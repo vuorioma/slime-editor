@@ -273,6 +273,19 @@ std::vector<NodeSpec> MakeNodes() {
                 "(stairs step count)",
                 "A flight of steps rising toward +X from the origin, solid underneath down to y = 0 and back to its top "
                 "step. Extrude it for a staircase."));
+    add(Profile("plus",
+                {Arg("size", ArgType::Float, Limit::Positive, "each bar's length, end to end"),
+                 Arg("thickness", ArgType::Float, Limit::Positive, "each bar's thickness")},
+                "(plus size thickness)", "A plus sign: two bars crossing at the origin, along X and along Y."));
+    add(Profile("rhombus", {Arg("size", ArgType::Vec2, Limit::Positive, "its width and height, corner to corner")},
+                "(rhombus size)", "A diamond, its corners on the axes."));
+    add(Profile("heart", {Arg("size", ArgType::Float, Limit::Positive, "from the point to the dip between the lobes")},
+                "(heart size)", "A heart, its point at the origin, its lobes above, rising to 1.1 `size`."));
+    add(Profile("moon",
+                {Arg("r", ArgType::Float, Limit::Positive, "the radius of the circle at the origin"),
+                 Arg("cut", ArgType::Float, Limit::Positive, "the radius of the circle taken from it"),
+                 Arg("offset", ArgType::Float, Limit::Positive, "how far along +X the cut's center is")},
+                "(moon r cut offset)", "A crescent: a circle with another bitten out of its +X side, its horns toward +X."));
     add(Profile("lens",
                 {Arg("width", ArgType::Float, Limit::Positive, "across, along X"),
                  Arg("height", ArgType::Float, Limit::Positive, "tip to tip, along Y")},

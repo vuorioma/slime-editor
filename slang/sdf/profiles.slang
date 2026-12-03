@@ -236,6 +236,51 @@ float stairsDistance(float2 p, float2 step, float count) {
     return sqrt(d) * s;
 }
 
+// A plus sign: two bars halfSize.y * 2 thick crossing at the origin, each halfSize.x * 2 long. Inigo Quilez's cross.
+[Differentiable]
+float crossDistance(float2 p, float2 halfSize) {
+    p = abs(p);
+    p = p.y > p.x ? p.yx : p;
+    float2 q = p - halfSize;
+    float k = max(q.y, q.x);
+    float2 w = k > 0.0 ? q : float2(halfSize.y - p.x, -k);
+    return signOf(k) * length(max(w, 0.0));
+}
+
+// A diamond halfSize.x * 2 wide and halfSize.y * 2 tall, its corners on the axes. Inigo Quilez's rhombus.
+[Differentiable]
+float rhombusDistance(float2 p, float2 halfSize) {
+    p = abs(p);
+    float2 a = halfSize - 2.0 * p;
+    float h = clamp((a.x * halfSize.x - a.y * halfSize.y) / dot(halfSize, halfSize), -1.0, 1.0);
+    float d = length(p - 0.5 * halfSize * float2(1.0 - h, 1.0 + h));
+    return d * signOf(p.x * halfSize.y + p.y * halfSize.x - halfSize.x * halfSize.y);
+}
+
+// A heart, its point at the origin and its lobes above, size its height to the dip between them; the lobes rise
+// to 1.104 size. Inigo Quilez's heart, for size 1, scaled.
+[Differentiable]
+float heartDistance(float2 p, float size) {
+    p /= size;
+    p.x = abs(p.x);
+    float2 lobe = p - float2(0.25, 0.75);
+    if (p.y + p.x > 1.0) return (length(lobe) - 0.35355339) * size;
+    float2 top = p - float2(0.0, 1.0);
+    float2 side = p - 0.5 * max(p.x + p.y, 0.0);
+    return sqrt(min(dot(top, top), dot(side, side))) * signOf(p.x - p.y) * size;
+}
+
+// A crescent: the circle of radius at the origin without the circle of cut radius offset along +X, its horns
+// toward +X. Inigo Quilez's moon.
+[Differentiable]
+float moonDistance(float2 p, float radius, float cut, float offset) {
+    p.y = abs(p.y);
+    float a = (radius * radius - cut * cut + offset * offset) / (2.0 * offset);
+    float b = sqrt(max(radius * radius - a * a, 0.0));
+    if (offset * (p.x * b - p.y * a) > offset * offset * max(b - p.y, 0.0)) return length(p - float2(a, b));
+    return max(length(p) - radius, -(length(p - float2(offset, 0.0)) - cut));
+}
+
 // A lens, pointed at both ends: width across X, height along Y, the meeting of two circles. Inigo Quilez's vesica.
 [Differentiable]
 float lensDistance(float2 p, float halfWidth, float halfHeight) {
@@ -336,6 +381,26 @@ public R sdfStar<R : ISdfValue>(float3 p, float radius, float inner, no_diff uin
 [Differentiable]
 public R sdfStairs<R : ISdfValue>(float3 p, float2 step, float count, uint slot) {
     return R.leafUv(stairsDistance(p.xy, step, count), slot, SurfaceUv.planar(p.xy));
+}
+
+[Differentiable]
+public R sdfCross<R : ISdfValue>(float3 p, float2 halfSize, uint slot) {
+    return R.leafUv(crossDistance(p.xy, halfSize), slot, SurfaceUv.planar(p.xy));
+}
+
+[Differentiable]
+public R sdfRhombus<R : ISdfValue>(float3 p, float2 halfSize, uint slot) {
+    return R.leafUv(rhombusDistance(p.xy, halfSize), slot, SurfaceUv.planar(p.xy));
+}
+
+[Differentiable]
+public R sdfHeart<R : ISdfValue>(float3 p, float size, uint slot) {
+    return R.leafUv(heartDistance(p.xy, size), slot, SurfaceUv.planar(p.xy));
+}
+
+[Differentiable]
+public R sdfMoon<R : ISdfValue>(float3 p, float radius, float cut, float offset, uint slot) {
+    return R.leafUv(moonDistance(p.xy, radius, cut, offset), slot, SurfaceUv.planar(p.xy));
 }
 
 [Differentiable]

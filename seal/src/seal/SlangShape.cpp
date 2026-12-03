@@ -598,6 +598,18 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "smooth-intersect") return Fold("opSmoothIntersect", children(slot), R, arg(0));
     if (h == "subtract") return Fold("opSubtract", children(slot), R, "");
     if (h == "smooth-subtract") return Fold("opSmoothSubtract", children(slot), R, arg(0));
+    // The library's other operations are functions of the two values.
+    auto call = [&](const char* function, std::vector<std::string> values, const std::string& k) {
+        std::string acc = values[0];
+        for (size_t i = 1; i < values.size(); ++i)
+            acc = leaf(std::format("{}<{}>({}, {}{})", function, R, acc, values[i], k.empty() ? "" : ", " + k));
+        return acc;
+    };
+    if (h == "chamfer-union") return call("chamferUnion", children(slot), arg(0));
+    if (h == "chamfer-intersect") return call("chamferIntersect", children(slot), arg(0));
+    if (h == "chamfer-subtract") return call("chamferSubtract", children(slot), arg(0));
+    if (h == "xor") return call("exclusiveUnion", children(slot), "");
+    if (h == "morph") return call("morph", children(slot), arg(0));
     if (h == "paint") {
         std::string shape = Shape(*a.children[1], p, value, slot);
         std::string region = Shape(*a.children[0], p, "float", 0);
@@ -649,6 +661,13 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "repeat") return moved(std::format("repeatCentered({}, {}, {})", p, arg(0), arg(1)));
     if (h == "repeat-polar") return framed("Frame", std::format("repeatedPolar({}, {})", p, arg(0)));
     if (h == "elongate") return moved(std::format("elongated({}, {})", p, g.Half(*a.args[0])));
+    if (h == "taper") {
+        // The factor that keeps the distance an underestimate comes from how far the part reaches from the Y axis.
+        std::string box = Box(child);
+        std::string reach = std::format("length(max(abs({0}.lo.xz), abs({0}.hi.xz)))", box);
+        std::string factor = std::format("taperFactor({}, {}, {}, {})", arg(0), arg(1), g.Half(*a.args[2]), reach);
+        return framed("Frame", std::format("tapered({}, {}, {}, {}, {})", p, arg(0), arg(1), g.Half(*a.args[2]), g.NoDiff(factor)));
+    }
     if (h == "twist" || h == "bend") {
         // The factor that keeps the distance an underestimate comes from how far the part reaches: from the Y axis for
         // a twist, from the origin for a bend.
@@ -771,7 +790,16 @@ std::string Code::Box(const Form& node) {
         for (size_t i = 1; i < boxes.size(); ++i) acc = box(std::format("overlap({}, {})", acc, boxes[i]));
         return acc;
     }
-    if (h == "subtract" || h == "smooth-subtract") return Box(*a.children[0]);
+    if (h == "subtract" || h == "smooth-subtract" || h == "chamfer-subtract") return Box(*a.children[0]);
+    // The chamfer fills only where both parts are nearer than its size, so within half of it of either one's box.
+    if (h == "chamfer-union") return box(std::format("{}.grown(float3({} * 0.5))", join(children()), arg(0)));
+    if (h == "chamfer-intersect") {
+        std::vector<std::string> boxes = children();
+        std::string acc = boxes[0];
+        for (size_t i = 1; i < boxes.size(); ++i) acc = box(std::format("overlap({}, {})", acc, boxes[i]));
+        return acc;
+    }
+    if (h == "xor" || h == "morph") return join(children());
     if (h == "paint") return Box(*a.children[1]);
 
     // Modifiers
@@ -808,6 +836,10 @@ std::string Code::Box(const Form& node) {
     if (h == "repeat-polar" || h == "twist") return box(b + ".aroundY()");
     if (h == "bend") return box(b + ".anyRotation()");
     if (h == "elongate") return box(std::format("{}.grown({})", b, g.Half(*a.args[0])));
+    if (h == "taper") {
+        std::string k = std::format("max({}, {})", arg(0), arg(1));
+        return box(std::format("Aabb(float3({0}.lo.x * {1}, {0}.lo.y, {0}.lo.z * {1}), float3({0}.hi.x * {1}, {0}.hi.y, {0}.hi.z * {1}))", b, k));
+    }
     if (h == "round") return box(std::format("{}.grown(float3({}))", b, arg(0)));
     if (h == "onion") return box(std::format("{}.grown(float3({}))", b, g.Half(*a.args[0])));
     if (h == "displace" || h == "noise") return box(std::format("{}.grown(float3(abs({})))", b, arg(0)));

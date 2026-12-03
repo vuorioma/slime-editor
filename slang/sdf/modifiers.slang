@@ -124,6 +124,23 @@ public Frame twisted(float3 p, no_diff float degreesPerMeter, no_diff float fact
     return Frame(float3(c * p.x - s * p.z, p.y, s * p.x + c * p.z), no_diff(rotationY(-rate * p.y)), factor);
 }
 
+// A part scaled across X and Z by bottom at y = -halfHeight and by top at y = +halfHeight, in between linearly, and
+// beyond each end as at that end. factor: taperFactor of the part's largest distance from the Y axis, in its own
+// frame, which keeps the distance an underestimate where the scale changes with the height.
+[Differentiable]
+public float taperFactor(float bottom, float top, float halfHeight, float radiusAroundY) {
+    float smallest = min(bottom, top);
+    float slope = abs(top - bottom) / (2.0 * halfHeight);
+    float across = max(1.0, 1.0 / smallest);
+    float lean = radiusAroundY * slope / smallest;
+    return 1.0 / sqrt(across * across + lean * lean);
+}
+[Differentiable]
+public Frame tapered(float3 p, no_diff float bottom, no_diff float top, no_diff float halfHeight, no_diff float factor) {
+    float k = lerp(bottom, top, clamp((p.y + halfHeight) / (2.0 * halfHeight), 0.0, 1.0));
+    return Frame(float3(p.x / k, p.y, p.z / k), kIdentity3, factor);
+}
+
 // The matrix that turns a point by radians about Z.
 float3x3 rotationZ(float radians) {
     float s, c;

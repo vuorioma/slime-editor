@@ -291,6 +291,20 @@ std::vector<NodeSpec> MakeNodes() {
     add(Operation("smooth-intersect", {k}, Children::Geometry, 1, "(smooth-intersect k a b ...)", "Inside all, the edges blended."));
     add(Operation("subtract", {}, Children::Geometry, 1, "(subtract a b ...)", "`a` without the rest; the cut keeps `a`'s material."));
     add(Operation("smooth-subtract", {k}, Children::Geometry, 1, "(smooth-subtract k a b ...)", "A subtract, the cut's edges blended."));
+    const ArgSpec chamfer = Arg("size", ArgType::Float, Limit::Positive, "how wide the flat is, in meters");
+    add(Operation("chamfer-union", {chamfer}, Children::Geometry, 1, "(chamfer-union size a b ...)",
+                  "A union, its joints filled with a flat at 45 degrees: a weld, a fillet in wood."));
+    add(Operation("chamfer-intersect", {chamfer}, Children::Geometry, 1, "(chamfer-intersect size a b ...)",
+                  "Inside all, the edges cut flat at 45 degrees: a bevelled block."));
+    add(Operation("chamfer-subtract", {chamfer}, Children::Geometry, 1, "(chamfer-subtract size a b ...)",
+                  "A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole."));
+    add(Operation("xor", {}, Children::Geometry, 1, "(xor a b ...)", "Inside one but not both: where two overlap is empty."));
+    {
+        NodeSpec& n = add(Operation("morph", {Arg("t", ArgType::Float, Limit::Any, "how far from `a` to `b`, 0 to 1")},
+                                    Children::Geometry, 2, "(morph t a b)",
+                                    "Partway from one shape to another, painted as `a` until halfway and as `b` after."));
+        n.maxChildren = 2;
+    }
     {
         NodeSpec& n = add(Operation("paint", {Arg("material", ArgType::String, Limit::Any, "the material's name")}, Children::Shapes,
                                     2, "(paint material region shape)", "`shape`, its surface painted `material` inside `region`."));
@@ -343,6 +357,13 @@ std::vector<NodeSpec> MakeNodes() {
                  "(repeat-polar count ...)", "Copies turned evenly about Y. Model the first copy on +X."));
     add(Modifier("elongate", {Arg("length", ArgType::Vec3, Limit::NonNegative, "how far along each axis")}, Children::Shapes,
                  "(elongate length ...)", "Pulled apart along each axis, the cross section at the origin filling the gap."));
+    add(Modifier("taper",
+                 {Arg("bottom", ArgType::Float, Limit::Positive, "the scale across X and Z at the bottom"),
+                  Arg("top", ArgType::Float, Limit::Positive, "the scale across at the top"),
+                  Arg("height", ArgType::Float, Limit::Positive, "from the bottom, y = -height / 2, to the top, +height / 2")},
+                 Children::Shapes, "(taper bottom top height ...)",
+                 "Scaled across X and Z by `bottom` at the bottom and `top` at the top, linearly in between, and beyond each "
+                 "end as at that end: a box tapers to a plinth, a cylinder to a cone, a vase narrows to its neck."));
     add(Modifier("twist", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "the turn per meter along Y")}, Children::Shapes,
                  "(twist deg-per-meter ...)", "Twisted about Y."));
     add(Modifier("bend", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "the turn per meter along X")}, Children::Shapes,

@@ -439,6 +439,30 @@ The smooth ones take `k` first, the size of the blend.
     `k` float, > 0: the size of the blend, in meters
     then shapes or profiles
 
+`(chamfer-union size a b ...)`
+    A union, its joints filled with a flat at 45 degrees: a weld, a fillet in wood.
+    `size` float, > 0: how wide the flat is, in meters
+    then shapes or profiles
+
+`(chamfer-intersect size a b ...)`
+    Inside all, the edges cut flat at 45 degrees: a bevelled block.
+    `size` float, > 0: how wide the flat is, in meters
+    then shapes or profiles
+
+`(chamfer-subtract size a b ...)`
+    A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole.
+    `size` float, > 0: how wide the flat is, in meters
+    then shapes or profiles
+
+`(xor a b ...)`
+    Inside one but not both: where two overlap is empty.
+    then shapes or profiles
+
+`(morph t a b)`
+    Partway from one shape to another, painted as `a` until halfway and as `b` after.
+    `t` float: how far from `a` to `b`, 0 to 1
+    then two shapes
+
 `(paint material region shape)`
     `shape`, its surface painted `material` inside `region`.
     `material` string: the material's name
@@ -514,6 +538,15 @@ Each takes one or more shapes after its arguments. Those that move space act abo
 `(elongate length ...)`
     Pulled apart along each axis, the cross section at the origin filling the gap.
     `length` vec3, >= 0: how far along each axis
+    then shapes
+
+`(taper bottom top height ...)`
+    Scaled across X and Z by `bottom` at the bottom and `top` at the top, linearly in between, and
+      beyond each end as at that end: a box tapers to a plinth, a cylinder to a cone, a vase narrows
+      to its neck.
+    `bottom` float, > 0: the scale across X and Z at the bottom
+    `top` float, > 0: the scale across at the top
+    `height` float, > 0: from the bottom, y = -height / 2, to the top, +height / 2
     then shapes
 
 `(twist deg-per-meter ...)`

@@ -8,8 +8,8 @@
   (materialize "stone" (translate [0 0.1 0] (box [0.7 0.2 0.7] :round 0.02))))
 
 (defshape specimens []
-  "The specimens in a row along X, each on its plinth: the primitives at the back (Z = -0.6), the profiles made solid
-   at the front (Z = 0.6)."
+  "The specimens in rows along X, each on its plinth: the primitives at the back (Z = -0.6), the profiles made solid
+   in the middle (Z = 0.6), the operations and modifiers at the front (Z = 1.8)."
   (union
     ; The primitives, at the back.
     (translate [0 0 -0.6]
@@ -23,7 +23,7 @@
       (translate [0.5 0 0] (plinth) (materialize "clay" (translate [0 0.45 0] (bowl 0.25 0.1 0.03))))
       (translate [1.5 0 0] (plinth) (materialize "copper" (translate [0 0.45 0] (helix 0.12 0.08 0.5 0.03))))
       (translate [2.5 0 0] (plinth) (materialize "clay" (translate [0 0.45 0] (bowl 0.2 -0.1 0.04)))))
-    ; The profiles, made solid, at the front.
+    ; The profiles, made solid, in the middle.
     (translate [0 0 0.6]
       (translate [-2.5 0 0] (plinth)
         (materialize "gold" (translate [0 0.48 0] (extrude 0.08 (regular-polygon 0.25 6)))))
@@ -36,4 +36,23 @@
       (translate [1.5 0 0] (plinth)
         (materialize "shell" (translate [0 0.38 0] (revolve 0 (egg 0.15 0.09)))))
       (translate [2.5 0 0] (plinth)
-        (materialize "cheese" (translate [0 0.24 0] (rotate [1 0 0] -90 (extrude 0.12 (pie 0.3 60)))))))))
+        (materialize "cheese" (translate [0 0.24 0] (rotate [1 0 0] -90 (extrude 0.12 (pie 0.3 60)))))))
+    ; The operations and the taper, nearest.
+    (translate [0 0 1.8]
+      (translate [-2.5 0 0] (plinth)
+        (materialize "steel"
+          (translate [0 0.45 0]
+            (chamfer-union 0.08 (box [0.4 0.1 0.3]) (translate [0 0.15 0] (box [0.1 0.4 0.3]))))))
+      (translate [-1.5 0 0] (plinth)
+        (materialize "gold"
+          (translate [0 0.45 0] (chamfer-intersect 0.05 (box [0.4 0.4 0.4]) (rotate [0 1 0] 45 (box [0.46 0.3 0.46]))))))
+      (translate [-0.5 0 0] (plinth)
+        (materialize "stone"
+          (translate [0 0.33 0]
+            (chamfer-subtract 0.06 (box [0.5 0.1 0.5]) (cylinder 0.08 0.3)))))
+      (translate [0.5 0 0] (plinth)
+        (materialize "copper" (translate [0 0.45 0] (xor (sphere 0.2) (translate [0.12 0 0] (sphere 0.2))))))
+      (translate [1.5 0 0] (plinth)
+        (translate [0 0.45 0] (morph 0.5 (materialize "clay" (box [0.4 0.4 0.4])) (materialize "shell" (sphere 0.24)))))
+      (translate [2.5 0 0] (plinth)
+        (materialize "clay" (translate [0 0.5 0] (taper 1.0 0.45 0.6 (cylinder 0.2 0.6))))))))

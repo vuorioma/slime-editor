@@ -1,0 +1,12 @@
+; nightstand.seal
+; A nightstand 45 cm wide along X, 38 cm deep and 58 cm tall, its drawer toward +Z, standing on Y = 0.
+
+(defshape nightstand []
+  "A cabinet on four tapered legs: a drawer with a round knob above an open shelf."
+  (materialize "wood"
+    (subtract
+      (translate [0 0.39 0] (box [0.45 0.38 0.38] :round 0.008))
+      (translate [0 0.29 0.04] (box [0.41 0.14 0.36])))
+    (translate [0 0.48 0.19] (box [0.4 0.14 0.012] :round 0.003))
+    (mirror [1 0 0] [0 0 1] (translate [0.19 0.1 0.155] (cone 0.016 0.022 0.2))))
+  (materialize "brass" (translate [0 0.48 0.2] (sphere 0.013))))

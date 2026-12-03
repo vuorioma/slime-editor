@@ -1,0 +1,16 @@
+; wardrobe.seal
+; A two-door wardrobe 1 m wide along X, 60 cm deep and 2.06 m tall, its doors toward +Z, standing on Y = 0.
+
+(defshape wardrobe []
+  "A carcass on a plinth under a cornice, two doors with a recessed panel each and a tall brass handle by the middle."
+  (materialize "wood"
+    (translate [0 0.04 0] (box [0.96 0.08 0.56] :round 0.004))
+    (translate [0 1.04 0] (box [1.0 1.92 0.6] :round 0.006))
+    (translate [0 2.03 0.01] (box [1.06 0.06 0.64] :round 0.01))
+    ; The doors: a gap down the middle, and a panel set into each.
+    (subtract
+      (translate [0 1.04 0.31] (box [0.96 1.86 0.025] :round 0.004))
+      (translate [0 1.04 0.31] (box [0.006 1.9 0.04]))
+      (translate [0 1.04 0.325] (repeat [0.48 0 0] [2 1 1] (box [0.36 1.6 0.012] :round 0.005)))))
+  (materialize "brass"
+    (mirror [1 0 0] (translate [0.04 1.1 0.335] (cylinder 0.007 0.3 :round 0.003)))))

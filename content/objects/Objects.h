@@ -156,6 +156,37 @@ Object Toolbox(Scene& scene);
 // A flat paintbrush 23 cm long lying on the floor along X, its bristles toward +X, their tips blue with paint.
 Object Paintbrush(Scene& scene);
 
+// A three-legged wooden stool 47 cm tall with a round seat 34 cm across, standing on the floor.
+Object Stool(Scene& scene);
+
+// A wooden bench 1.4 m long along X, 35 cm deep and 45 cm tall, standing on the floor.
+Object Bench(Scene& scene);
+
+// A writing desk 1.2 m wide along X, 60 cm deep and 76 cm tall, drawers on the left, its front toward +Z,
+// standing on the floor.
+Object Desk(Scene& scene);
+
+// A made single bed 1 m wide and 2 m long along Z, its headboard at -Z, standing on the floor.
+Object Bed(Scene& scene);
+
+// A three-seat sofa 2.2 m wide along X, 90 cm deep and 85 cm tall, facing +Z, standing on the floor.
+Object Sofa(Scene& scene);
+
+// A two-door wardrobe 1 m wide along X, 60 cm deep and 2.06 m tall, its doors toward +Z, standing on the floor.
+Object Wardrobe(Scene& scene);
+
+// A nightstand 45 cm wide along X, 38 cm deep and 58 cm tall, its drawer toward +Z, standing on the floor.
+Object Nightstand(Scene& scene);
+
+// A wooden rocking chair 60 cm wide along X and 1.05 m tall, facing +Z, its rockers along Z, on the floor.
+Object RockingChair(Scene& scene);
+
+// An oval coffee table 1.2 m long along X, 60 cm wide and 42 cm tall with a glass shelf, standing on the floor.
+Object CoffeeTable(Scene& scene);
+
+// A floor lamp 1.6 m tall with a fabric drum shade 46 cm across over a glowing bulb, standing on the floor.
+Object FloorLamp(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

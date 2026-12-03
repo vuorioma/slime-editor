@@ -1,0 +1,9 @@
+; coffee_table.seal
+; An oval coffee table 1.2 m long along X, 60 cm wide and 42 cm tall, standing on Y = 0.
+
+(defshape coffee-table []
+  "A rounded oval top on four tapered, splayed legs, a glass shelf between them."
+  (materialize "wood"
+    (translate [0 0.4 0] (elongate [0.3 0 0] (cylinder 0.3 0.04 :round 0.012)))
+    (mirror [1 0 0] [0 0 1] (cone 0.012 0.022 :from [0.45 0 0.2] :to [0.4 0.39 0.17])))
+  (materialize "glass" (translate [0 0.15 0] (box [0.86 0.012 0.38] :round 0.004))))

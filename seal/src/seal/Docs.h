@@ -1,7 +1,7 @@
 #pragma once
 
 // SEAL's documentation: the spec, written here as blocks of text, with the tables of built-ins and math functions
-// made from their registries and the output example made by the evaluator, so none of it can drift from the code.
+// made from their registries and its examples checked by the tests, so none of it can drift from the code.
 // Rendered as plain text, for copying into a prompt, and as one HTML page.
 //
 // Text in blocks may mark `code`, **bold** and *italic*. A table cell's lines are separated by '\n'.

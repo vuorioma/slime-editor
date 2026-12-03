@@ -1,7 +1,7 @@
 #pragma once
 
-// The reader: SEAL text to forms (SEAL.md, Syntax). `;` starts a comment to the end of the line; commas count as
-// spaces, as in EDN.
+// The reader: SEAL text to forms (seal/docs/seal.txt, Syntax). `;` starts a comment to the end of the line; commas
+// count as spaces, as in EDN.
 
 #include "seal/Form.h"
 

@@ -1,7 +1,7 @@
 #pragma once
 
-// Forms: what a SEAL file reads as (SEAL.md, Syntax), and what its evaluated output is written in (SEAL-OUTPUT.md).
-// Both are S-expressions, so one tree serves for both: the reader makes forms from text, the evaluator makes the
+// Forms: what a SEAL file reads as (seal/docs/seal.txt, Syntax), and what its evaluated output is written in. Both
+// are S-expressions, so one tree serves for both: the reader makes forms from text, the evaluator makes the
 // output from forms, and the printer writes either back as text.
 
 #include <cstdint>

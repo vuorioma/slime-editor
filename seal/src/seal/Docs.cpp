@@ -344,7 +344,7 @@ void Shapes(Builder& d) {
         `:thickness`. So `cone` and `round-cone` both take `:bottom :top :height`. Those with `:from` and `:to` can
         instead be placed between two points, which replace the height: `(capsule :r 0.05 :from a :to b)`.)");
     d.Paragraph(R"(**Limits.** Sizes are never negative, and greater than 0 unless the table says otherwise. A constant
-        outside the limits is an error; a run-time value is clamped.)");
+        outside the limits is an error; a run-time value is not checked, so keep it within them.)");
     d.Paragraph(R"(**Rounding** (`:round`, default 0) rounds the edges with that radius, inside the size, at most half the
         smallest size. **Chamfering** (`:chamfer`, default 0) bevels them flat at 45 degrees instead, cutting that far
         into each face, within the same limit: a crate, an armour plate, a pillar's base. An edge takes one or the

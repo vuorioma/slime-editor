@@ -232,7 +232,7 @@ Arguments have the same names wherever they mean the same: `:r` a radius, `:heig
 :to b)`.
 
 Limits. Sizes are never negative, and greater than 0 unless the table says otherwise. A constant
-outside the limits is an error; a run-time value is clamped.
+outside the limits is an error; a run-time value is not checked, so keep it within them.
 
 Rounding (`:round`, default 0) rounds the edges with that radius, inside the size, at most half the
 smallest size. Chamfering (`:chamfer`, default 0) bevels them flat at 45 degrees instead, cutting
@@ -442,7 +442,7 @@ Profiles
     A flight of steps rising toward +X from the origin, solid underneath down to y = 0 and back to
       its top step. Extrude it for a staircase.
     `:step` vec2, > 0, default [0.25 0.2]: each step's depth along X and height
-    `:count` float, > 0, default 4: how many steps
+    `:count` int, > 0, default 4: how many steps
     `:axis` vec2 direction, constant, default [1 0]: the direction its own axis points, +X unless
       given
 
@@ -628,7 +628,7 @@ Shapes or profiles, but not both at once. The smooth ones take `:k`, the size of
     Combines. A union, its joints filled with a run of small steps: a stepped moulding, a ziggurat's
       corner.
     `:size` float, > 0, default 0.1: how far the steps reach, in meters
-    `:steps` float, > 0, default 4: how many steps
+    `:steps` int, > 0, default 4: how many steps
     then shapes or profiles
 
 `(xor a b ...)`
@@ -713,7 +713,7 @@ Shapes
     `:counts` vec3 of whole numbers, > 0, constant, default [1 1 1]: how many copies along each axis
     `:jitter` vec3, >= 0, default [0 0 0]: how far each copy may move along each axis
     `:turn` float, >= 0, default 0: how far each copy may turn about Y, in degrees
-    `:seed` float, >= 0, default 0: a whole number: another seed, another arrangement
+    `:seed` int, >= 0, default 0: another seed, another arrangement
     then shapes
 
 `(repeat-polar :count ...)`

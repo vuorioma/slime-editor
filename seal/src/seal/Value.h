@@ -1,9 +1,9 @@
 #pragma once
 
-// Values: what evaluating a form gives (SEAL.md, Data types). A number, bool or vector is a constant, held as
-// numbers, or depends on a run-time parameter, held as the output expression that computes it. A shape or a
-// profile is its output tree; a bone is its parameter's name. Copies are what a for gives: its body once per
-// value, which an operation takes as separate arguments.
+// Values: what evaluating a form gives (seal/docs/seal.txt, Data types). A number, bool or vector is a constant, held
+// as numbers, or depends on a run-time parameter, held as the output expression that computes it. A shape or a profile
+// is its output tree; a bone is its parameter's name. Copies are what a for gives: its body once per value, which an
+// operation takes as separate arguments.
 
 #include "seal/Form.h"
 

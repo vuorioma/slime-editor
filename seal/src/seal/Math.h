@@ -1,8 +1,8 @@
 #pragma once
 
-// The math functions (SEAL.md, Math): on numbers and vectors, per component, as in GLSL. On constants they give the
-// result; on run-time values, the expression that computes it, with the constants among the arguments of + and *
-// folded into one.
+// The math functions (seal/docs/seal.txt, Math): on numbers and vectors, per component, as in GLSL. On constants they
+// give the result; on run-time values, the expression that computes it, with the constants among the arguments of + and
+// * folded into one.
 
 #include "seal/Error.h"
 #include "seal/Value.h"

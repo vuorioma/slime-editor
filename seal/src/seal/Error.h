@@ -1,7 +1,7 @@
 #pragma once
 
 // SEAL's errors: every one is found when a file compiles, and names its kind, the file and line, the defshape it is
-// in and the form (SEAL.md, Math):
+// in and the form:
 //
 //     crate.seal:12: argument error in crate, (cylinder 0.1 0.5 :round ...): :round given twice
 

@@ -1,13 +1,13 @@
 #pragma once
 
-// The evaluator: a SEAL file (SEAL.md) to its output (SEAL-OUTPUT.md), the main shape as a plain tree of built-in
-// nodes:
+// The evaluator: a SEAL file (seal/docs/seal.txt) to its output, the main shape as a plain tree of built-in nodes,
+// which the Slang generator (SlangShape.h) reads:
 //
 //     (shape "crate" (params (size [1 1 1])) body (proxy body))
 //
-// Every def, let, for and helper call is gone; constants are folded; every optional argument is written
-// out; an operation that takes one thing has one child, a union of several where the source gave more. Only what depends on a run-time
-// parameter stays an expression. Errors are found here, all of them (Error).
+// Every def, let, for and helper call is gone; constants are folded; every optional argument is written out; an
+// operation that takes one thing has one child, a union of several where the source gave more. Only what depends on a
+// run-time parameter stays an expression. Errors are found here, all of them (Error).
 
 #include "seal/Form.h"
 

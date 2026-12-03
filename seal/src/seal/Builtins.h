@@ -1,6 +1,6 @@
 #pragma once
 
-// The built-in nodes: every primitive, profile and operation (SEAL.md, Part 2), with its arguments, their
+// The built-in nodes: every primitive, profile and operation (seal/docs/seal.txt, Part 2), with its arguments, their
 // types, limits and defaults, what it takes as children, and its documentation. The evaluator checks calls against
 // it and writes output from it; the docs are generated from it.
 

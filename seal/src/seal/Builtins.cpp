@@ -286,7 +286,7 @@ std::vector<NodeSpec> MakeNodes() {
                 "(star r inner points)", "A star, a tip on +Y."));
     add(Profile("stairs",
                 {Arg("step", ArgType::Vec2, Limit::Positive, "[0.25 0.2]", "each step's depth along X and height"),
-                 Arg("count", ArgType::Float, Limit::Positive, "4", "how many steps")},
+                 Arg("count", ArgType::Int, Limit::Positive, "4", "how many steps")},
                 "(stairs step count)",
                 "A flight of steps rising toward +X from the origin, solid underneath down to y = 0 and back to its top "
                 "step. Extrude it for a staircase."));
@@ -444,7 +444,7 @@ std::vector<NodeSpec> MakeNodes() {
                   "A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole."));
     add(Operation("stepped-union",
                   {Arg("size", ArgType::Float, Limit::Positive, "0.1", "how far the steps reach, in meters"),
-                   Arg("steps", ArgType::Float, Limit::Positive, "4", "how many steps")},
+                   Arg("steps", ArgType::Int, Limit::Positive, "4", "how many steps")},
                   Children::Geometry, 1, "(stepped-union size steps a b ...)",
                   "A union, its joints filled with a run of small steps: a stepped moulding, a ziggurat's corner."));
     add(Operation("xor", {}, Children::Geometry, 1, "(xor a b ...)", "Inside one but not both: where two overlap is empty."));
@@ -526,7 +526,7 @@ std::vector<NodeSpec> MakeNodes() {
                                    "Copies on a grid like `repeat`'s, each moved and turned a little, differently, by a hash "
                                    "of its place: a field of cabbages, cobblestones, a shelf of uneven books. Each copy, moved "
                                    "and turned, must stay inside its own cell; `:seed` picks another arrangement."));
-        n.options = {Option("seed", Limit::NonNegative, "0", "a whole number: another seed, another arrangement")};
+        n.options = {Arg("seed", ArgType::Int, Limit::NonNegative, "0", "another seed, another arrangement")};
     }
     add(SingleOperation("repeat-polar", {Constant("count", ArgType::Int, Limit::Positive, "6", "how many copies")}, Children::Shapes,
                  "(repeat-polar count ...)", "Copies turned evenly about Y. Model the first copy on +X."));

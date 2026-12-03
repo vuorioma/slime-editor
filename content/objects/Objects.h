@@ -187,6 +187,40 @@ Object CoffeeTable(Scene& scene);
 // A floor lamp 1.6 m tall with a fabric drum shade 46 cm across over a glowing bulb, standing on the floor.
 Object FloorLamp(Scene& scene);
 
+// A lit wax candle in a brass holder, 21 cm tall to the tip of its flame, standing on the floor.
+Object Candle(Scene& scene);
+
+// A stack of four hardback books about 24 x 17 cm and 16 cm tall, their spines toward -X, on the floor.
+Object BookStack(Scene& scene);
+
+// A desk globe 45 cm tall on a wooden stand, tilted 23.5 degrees in a brass meridian, standing on the floor.
+Object Globe(Scene& scene);
+
+// A wooden mantel clock 30 cm wide and 32 cm tall showing ten past ten, its face toward +Z, standing on the
+// floor.
+Object MantelClock(Scene& scene);
+
+// A blue glazed vase of five pink flowers on curved stems, 52 cm tall to the highest bloom, standing on the
+// floor.
+Object FlowerVase(Scene& scene);
+
+// A spider plant in a terracotta pot 24 cm across and 22 cm tall, its leaves arching out to about 70 cm
+// across, standing on the floor.
+Object PottedPlant(Scene& scene);
+
+// An acoustic guitar 1.1 m long lying on its back on the floor, its body at +Z and its neck toward -Z.
+Object Guitar(Scene& scene);
+
+// An aluminium step ladder 1.2 m tall and 50 cm wide along X, opened into an A, its steps toward +Z, standing
+// on the floor.
+Object StepLadder(Scene& scene);
+
+// An open red umbrella 95 cm across, resting on its crook handle on the floor, its tip 1.03 m up.
+Object Umbrella(Scene& scene);
+
+// A lit hurricane lantern 30 cm tall to its handle, a red tank under a glass globe, standing on the floor.
+Object HurricaneLantern(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

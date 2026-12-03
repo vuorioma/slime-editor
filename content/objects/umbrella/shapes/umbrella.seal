@@ -1,0 +1,20 @@
+; umbrella.seal
+; An open umbrella 95 cm across, resting on its crook handle on Y = 0, its tip 1.03 m up.
+
+(defshape umbrella []
+  "A domed canopy on eight curved ribs and their struts, scalloped between the ribs, over a shaft ending in a wooden
+   crook. The canopy is a cap of a sphere 62 cm in radius: a bowl cut 40 cm below its center, turned over, its rim
+   78 cm up."
+  (materialize "canopy"
+    (subtract
+      (translate [0 0.38 0] (rotate [1 0 0] 180 (bowl 0.62 -0.4 0.006)))
+      ; The scallops: shallow bites from the rim between the ribs.
+      (rotate [0 1 0] 22.5 (repeat-polar 8 (translate [0.47 0.78 0] (scale [1 0.5 1] (sphere 0.1)))))))
+  (materialize "metal"
+    (translate [0 0.6 0] (cylinder 0.007 0.8))
+    (translate [0 1.03 0] (cone 0.009 0.002 0.06))
+    (repeat-polar 8 (curve [0.02 0.985 0] [0.3 0.97 0] [0.47 0.79 0] 0.003 0.003))
+    (repeat-polar 8 (cylinder 0.002 :from [0.008 0.65 0] :to [0.28 0.92 0])))
+  (materialize "handle"
+    (translate [0 0.1275 0] (cylinder 0.012 0.145 :round 0.004))
+    (translate [0.04 0.055 0] (rotate [1 0 0] 90 (capped-torus 0.04 0.022 200)))))

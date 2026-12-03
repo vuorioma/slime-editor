@@ -1,0 +1,17 @@
+; globe.seal
+; A desk globe 45 cm tall, its sphere 30 cm across tilted 23.5 degrees, standing on Y = 0.
+
+(defshape globe []
+  "A turned wooden base and stem, a brass meridian half ring holding the globe on its tilted axis, and the globe:
+   blue seas with green-brown land scattered by noise."
+  (materialize "wood"
+    (revolve 0 (polygon [0 0] [0.1 0] [0.1 0.015] [0.07 0.03] [0.02 0.04] [0.015 0.1] [0.025 0.115] [0 0.115])))
+  (translate [0 0.29 0]
+    (rotate [0 0 1] 23.5
+      (materialize "brass"
+        (rotate [1 0 0] 90 (rotate [0 1 0] 90 (capped-torus 0.165 0.012 200)))
+        (cylinder 0.004 0.35))
+      (paint "land"
+        (noise 0.03 7 3 (sphere 0.149))
+        (materialize "sea" (sphere 0.15)))))
+  (materialize "brass" (cylinder 0.01 :from [0 0.1 0] :to [-0.06 0.14 0])))

@@ -1,0 +1,18 @@
+; book_stack.seal
+; A stack of four hardback books, about 24 x 17 cm and 16 cm tall, lying on Y = 0, their spines toward -X.
+
+(defshape book [cover size]
+  "A hardback book `size` big lying flat, its middle at the origin: a cover painted `cover`, open on every side but
+   the spine's, at -X, and the pages inside, set back from its edges."
+  (materialize cover
+    (subtract
+      (box size :round 0.002)
+      (translate [0.004 0 0] (box (vec3 (x size) (- (y size) 0.006) (+ (z size) 0.01))))))
+  (materialize "pages" (box (vec3 (- (x size) 0.008) (- (y size) 0.006) (- (z size) 0.008)))))
+
+(defshape book-stack []
+  "Four books of different sizes and colors, each turned a little from the one under it."
+  (translate [0 0.024 0] (book "red" [0.26 0.048 0.18]))
+  (translate [0 0.067 0] (rotate [0 1 0] 8 (book "green" [0.24 0.038 0.17])))
+  (translate [0.01 0.103 0] (rotate [0 1 0] -5 (book "blue" [0.22 0.034 0.15])))
+  (translate [0 0.139 0] (rotate [0 1 0] 14 (book "brown" [0.2 0.038 0.14]))))

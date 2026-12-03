@@ -1,6 +1,14 @@
 ; television.seal
 ; A flat television with a 1.2 m wide screen on a low wooden media console, its screen toward +Z, standing on Y = 0.
 
+(defshape box-frame [(size [1 1 1]) (thickness 0.05)]
+  "The twelve edges of a box size big, as bars thickness thick, inside the box."
+  (let [in (- size (* 2 thickness))  long (* 2 size)]
+    (subtract (box :size size)
+              (box :size (vec3 (x in) (y in) (z long)))
+              (box :size (vec3 (x in) (y long) (z in)))
+              (box :size (vec3 (x long) (y in) (z in))))))
+
 (defshape television []
   "A low console with two doors and an open shelf holding a set-top box, and on it a thin black television on a
    pedestal foot."

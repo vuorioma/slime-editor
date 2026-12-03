@@ -3,6 +3,31 @@
 ; plinth of its own, in a row along X, 1 m apart, to look at in the viewer. The row is centered on the origin and
 ; stands on Y = 0.
 
+(defprofile rhombus [(size [1 1])]
+  "A diamond, its corners on the axes, size across."
+  (let [w (* 0.5 (x size))  h (* 0.5 (y size))]
+    (polygon :corners [[w 0] [0 h] [(- w) 0] [0 (- h)]])))
+
+(defprofile plus [(size 1) (thickness 0.3)]
+  "A plus sign: two bars size long and thickness thick, crossing at the origin."
+  (rectangle :size (vec2 size thickness))
+  (rectangle :size (vec2 thickness size)))
+
+(defprofile moon [(r 0.5) (cut 0.4) (offset 0.2)]
+  "A crescent: a circle of radius r with one of radius cut bitten out, offset along +X."
+  (subtract (circle :r r) (translate :offset (vec2 offset 0) (circle :r cut))))
+
+(defprofile heart [(size 1)]
+  "A heart, its point at the origin, 1.1 size tall: a square on its corner and a circle on each upper side."
+  (let [a (* 0.705 size)  d (* 0.70711 a)]
+    (union (translate :offset (vec2 0 d) (rotate :deg 45 (rectangle :size (vec2 a a))))
+           (translate :offset (vec2 (* -0.5 d) (* 1.5 d)) (circle :r (* 0.5 a)))
+           (translate :offset (vec2 (* 0.5 d) (* 1.5 d)) (circle :r (* 0.5 a))))))
+
+(defshape link [(r 0.2) (length 0.3) (thickness 0.06)]
+  "A chain link standing in XY: a ring of radius r pulled apart by length along Y."
+  (elongate :length (vec3 0 length 0) (rotate :axis [1 0 0] :deg 90 (torus :r r :thickness thickness))))
+
 (defshape plinth []
   "A stone plinth 0.7 m square and 0.2 m tall, standing on Y = 0."
   (materialize :material "stone" (translate :offset [0 0.1 0] (box :size [0.7 0.2 0.7] :round 0.02))))
@@ -63,9 +88,9 @@
       (translate :offset [0.5 0 0] (plinth)
         (materialize :material "stone"
           (translate :offset [0 0.3 0]
-            (stepped-union :size 0.15 :steps 4 (box :size [0.5 0.1 0.4]) (translate :offset [0 0.25 0] (box :size [0.12 0.5 0.4]))))))
-      (translate :offset [1.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.35 0] (superellipsoid :size [0.45 0.3 0.35] :n 4))))
-      (translate :offset [2.5 0 0] (plinth) (materialize :material "copper" (translate :offset [0 0.38 0] (superellipsoid :size [0.36 0.36 0.36] :n 10)))))
+            (chamfer-union :size 0.15 (box :size [0.5 0.1 0.4]) (translate :offset [0 0.25 0] (box :size [0.12 0.5 0.4]))))))
+      (translate :offset [1.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.35 0] (box :size [0.45 0.3 0.35] :round 0.1))))
+      (translate :offset [2.5 0 0] (plinth) (materialize :material "copper" (translate :offset [0 0.38 0] (box :size [0.36 0.36 0.36] :round 0.05)))))
     ; Curves made into profiles, nearest of all: a leaf filled from half a spline and mirrored, a letter O (a rounded
     ; polyline with a circle cutting its hole), a tapering stroke along a spline, a closed bezier teardrop, and a
     ; stroke along a polyline joined to an arc.

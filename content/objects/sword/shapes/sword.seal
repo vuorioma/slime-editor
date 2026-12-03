@@ -1,6 +1,11 @@
 ; sword.seal
 ; A longsword 1 m long lying flat on Y = 0 along X, its point toward +X.
 
+(defprofile rhombus [(size [1 1])]
+  "A diamond, its corners on the axes, size across."
+  (let [w (* 0.5 (x size))  h (* 0.5 (y size))]
+    (polygon :corners [[w 0] [0 h] [(- w) 0] [0 (- h)]])))
+
 (defshape sword []
   "A double-edged blade with a fuller down its middle, a cross guard, a leather-wrapped grip and a round pommel;
    modeled in XY, then laid down."

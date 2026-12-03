@@ -1,6 +1,10 @@
 ; moon_lamp.seal
 ; A crescent moon night light 30 cm tall on a round base, the moon facing +Z, standing on Y = 0.
 
+(defprofile moon [(r 0.5) (cut 0.4) (offset 0.2)]
+  "A crescent: a circle of radius r with one of radius cut bitten out, offset along +X."
+  (subtract (circle :r r) (translate :offset (vec2 offset 0) (circle :r cut))))
+
 (defshape moon-lamp []
   "A glowing crescent standing on a brass rod from a wooden base, a little star hanging from its upper horn."
   (materialize :material "wood" (translate :offset [0 0.015 0] (cylinder :r 0.08 :height 0.03 :round 0.008)))

@@ -565,9 +565,6 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "sphere") return leaf(std::format("sdfSphere<{}>({}, {}, {})", R, p, arg(0), s));
     if (h == "box" && chamfered) return leaf(std::format("sdfChamferBox<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), option("chamfer"), s));
     if (h == "box") return leaf(std::format("sdfBox<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), option("round"), s));
-    if (h == "box-frame") return leaf(std::format("sdfBoxFrame<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
-    if (h == "superellipsoid")
-        return leaf(std::format("sdfSuperellipsoid<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), arg(1), s));
     if (h == "ellipsoid") return leaf(std::format("sdfEllipsoid<{}>({}, {}, {})", R, p, arg(0), s));
     if (h == "capsule") {
         if (fromTo) return leaf(std::format("sdfCapsule<{}>({}, {}, {}, {}, {})", R, p, from, to, arg(0), s));
@@ -595,7 +592,6 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "octahedron") return leaf(std::format("sdfOctahedron<{}>({}, {}, {})", R, p, arg(0), s));
     if (h == "capped-torus")
         return leaf(std::format("sdfCappedTorus<{}>({}, {}, {}, {}, {})", R, p, arg(0), g.Half(*a.args[1]), g.Half(*a.args[2]), s));
-    if (h == "link") return leaf(std::format("sdfLink<{}>({}, {}, {}, {}, {})", R, p, arg(0), g.Half(*a.args[1]), g.Half(*a.args[2]), s));
     if (h == "tube") return leaf(std::format("sdfTube<{}>({}, {}, {}, {}, {})", R, p, arg(0), g.Half(*a.args[1]), g.Half(*a.args[2]), s));
     if (h == "bowl") return leaf(std::format("sdfBowl<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), s));
     if (h == "helix")
@@ -624,7 +620,6 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "ellipse") return leaf(std::format("sdfEllipse<{}>({}, {}, {})", R, p, arg(0), s));
     if (h == "star") return leaf(std::format("sdfStar<{}>({}, {}, {}, uint({}), {})", R, p, arg(0), arg(1), arg(2), s));
     if (h == "stairs") return leaf(std::format("sdfStairs<{}>({}, {}, float({}), {})", R, p, arg(0), arg(1), s));
-    if (h == "plus") return leaf(std::format("sdfCross<{}>({}, float2({}, {}), {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
     if (h == "fill" || h == "stroke") {
         std::string q = Name("q");
         Line(std::format("float3 {} = float3(({}).xy, 0.0);", q, p));
@@ -633,9 +628,6 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         return leaf(std::format("sdfStroke<{}>({}, {}, {}, {} * {}, {})", R, q, hit, g.Half(*a.args[0]), g.Half(*a.args[0]), arg(1), s));
     }
     if (h == "squircle") return leaf(std::format("sdfSquircle<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), arg(1), s));
-    if (h == "rhombus") return leaf(std::format("sdfRhombus<{}>({}, {}, {})", R, p, g.Half(*a.args[0]), s));
-    if (h == "heart") return leaf(std::format("sdfHeart<{}>({}, {}, {})", R, p, arg(0), s));
-    if (h == "moon") return leaf(std::format("sdfMoon<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(1), arg(2), s));
     if (h == "lens") return leaf(std::format("sdfLens<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
     if (h == "egg") return leaf(std::format("sdfEgg<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
     if (h == "pie") return leaf(std::format("sdfPie<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
@@ -717,7 +709,6 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "chamfer-union") return call("chamferUnion", children(slot), arg(0));
     if (h == "chamfer-intersect") return call("chamferIntersect", children(slot), arg(0));
     if (h == "chamfer-subtract") return call("chamferSubtract", children(slot), arg(0));
-    if (h == "stepped-union") return call("steppedUnion", children(slot), arg(0) + ", float(" + arg(1) + ")");
     if (h == "xor") return call("exclusiveUnion", children(slot), "");
     if (h == "morph") return call("morph", children(slot), arg(0));
     if (h == "paint") {
@@ -797,7 +788,7 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
                 return std::abs(offset.items[axis].number) > half ? &f : nullptr;
             }
             if (head == "materialize" || head == "union" || head == "smooth-union" || head == "chamfer-union" ||
-                head == "stepped-union" || head == "split" || head == "xor") {
+                head == "split" || head == "xor") {
                 for (const Form* c : parts.children)
                     if (const Form* found = movedOut(*c, axis, half)) return found;
                 return nullptr;
@@ -1144,7 +1135,7 @@ std::string Code::Box(const Form& node) {
 
     // Primitives
     if (h == "sphere") return centered(std::format("float3({})", arg(0)));
-    if (h == "box" || h == "box-frame" || h == "superellipsoid") return centered(g.Half(*a.args[0]));
+    if (h == "box") return centered(g.Half(*a.args[0]));
     if (h == "ellipsoid") return centered(arg(0));
     if (h == "capsule") return centered(std::format("float3({0}, max({1}, {0}), {0})", arg(0), g.Half(*a.args[1])));
     if (h == "cylinder") return centered(std::format("float3({0}, {1}, {0})", arg(0), g.Half(*a.args[1])));
@@ -1156,8 +1147,6 @@ std::string Code::Box(const Form& node) {
     if (h == "pyramid") return centered(std::format("float3({0}, {1}, {0})", g.Half(*a.args[0]), g.Half(*a.args[1])));
     if (h == "octahedron") return centered(std::format("float3({})", arg(0)));
     if (h == "capped-torus") return centered(std::format("float3({0} + {1}, {1}, {0} + {1})", arg(0), g.Half(*a.args[1])));
-    if (h == "link")
-        return centered(std::format("float3({0} + {2}, {1} + {0} + {2}, {2})", arg(0), g.Half(*a.args[1]), g.Half(*a.args[2])));
     if (h == "tube") return centered(std::format("float3({0} + {1}, {2}, {0} + {1})", arg(0), g.Half(*a.args[1]), g.Half(*a.args[2])));
     if (h == "bowl") {
         std::string r = std::format("({} + {})", arg(0), g.Half(*a.args[2]));
@@ -1180,10 +1169,7 @@ std::string Code::Box(const Form& node) {
     if (h == "regular-polygon" || h == "star" || h == "pie") return flat(std::format("float2({})", arg(0)));
     if (h == "ellipse") return flat(arg(0));
     if (h == "stairs") return box(std::format("Aabb(float3(0.0), float3({0} * float({1}), 0.0))", arg(0), arg(1)));
-    if (h == "plus") return flat(std::format("float2({})", g.Half(*a.args[0])));
-    if (h == "rhombus" || h == "squircle") return flat(g.Half(*a.args[0]));
-    if (h == "heart") return box(std::format("Aabb(float3(-0.61 * {0}, 0.0, 0.0), float3(0.61 * {0}, 1.11 * {0}, 0.0))", arg(0)));
-    if (h == "moon") return flat(std::format("float2({})", arg(0)));
+    if (h == "squircle") return flat(g.Half(*a.args[0]));
     if (h == "lens") return flat(std::format("float2({}, {})", g.Half(*a.args[0]), g.Half(*a.args[1])));
     if (h == "egg")
         return box(std::format("Aabb(float3(-{0}, -{0}, 0.0), float3({0}, 1.7320508 * ({0} - {1}) + {1}, 0.0))", arg(0), arg(1)));
@@ -1259,7 +1245,6 @@ std::string Code::Box(const Form& node) {
         return acc;
     }
     // The steps fill only where both parts are nearer than its size.
-    if (h == "stepped-union") return box(std::format("{}.grown(float3({}))", join(children()), arg(0)));
     if (h == "xor" || h == "morph") return join(children());
     if (h == "paint") return Box(*a.children[1]);
     // Every copy along the curve stays within the copy's reach from its origin.

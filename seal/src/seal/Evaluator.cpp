@@ -765,12 +765,6 @@ private:
             const Value* h = constant("height");
             if (r && h && h->v[0] < 2.0 * r->v[0]) Throw(ErrorKind::Limit, form, "`height` must be at least 2 * r, caps included");
         }
-        if (spec.name == "box-frame") {
-            const Value* size = constant("size");
-            const Value* t = constant("thickness");
-            if (size && t && t->v[0] > smallest(*size) * 0.5)
-                Throw(ErrorKind::Limit, form, "`thickness` must be at most half the smallest size");
-        }
         if (spec.name == "cone" || spec.name == "round-cone") {
             const Value* b = constant("bottom");
             const Value* t = constant("top");

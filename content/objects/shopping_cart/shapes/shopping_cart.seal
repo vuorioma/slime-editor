@@ -2,6 +2,14 @@
 ; A shopping cart 90 cm long along X, 55 cm wide and 1 m tall to its handle, its handle at -X, on four castors on
 ; Y = 0.
 
+(defshape box-frame [(size [1 1 1]) (thickness 0.05)]
+  "The twelve edges of a box size big, as bars thickness thick, inside the box."
+  (let [in (- size (* 2 thickness))  long (* 2 size)]
+    (subtract (box :size size)
+              (box :size (vec3 (x in) (y in) (z long)))
+              (box :size (vec3 (x in) (y long) (z in)))
+              (box :size (vec3 (x long) (y in) (z in))))))
+
 (defshape shopping-cart []
   "A wire basket narrowing toward the front, its sides a grid of bars; a tube frame under it on four castors; and a
    red handle at the back."

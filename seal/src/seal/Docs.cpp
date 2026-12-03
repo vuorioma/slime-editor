@@ -436,18 +436,24 @@ void Examples(Builder& d) {
     d.CodeBlock(R"seal(
 ; crate.seal
 (defshape crate [(size [1 1 1])]
-  "A wooden crate standing on the floor, with dark bands across its planks and iron at the edges."
-  (translate :offset (vec3 0 (* 0.5 (y size)) 0)
-    (materialize :material "wood"
-      (paint :material "dark-wood"
-        (for [i (range -2 3)]
-          (translate :offset (vec3 0 (* 0.2 i (y size)) 0) (box :size (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)))))
-        (box :size size)))
-    (materialize :material "iron"
-      (box-frame :size (+ size 0.01) :thickness 0.04))))
+  "A wooden crate standing on the floor, with dark bands across its planks and iron at its edges."
+  (let [lift (* size [0 0.5 0])                    ; from the crate's middle up onto the floor
+        band (+ (* size [1 0 1]) [0.1 0.006 0.1])  ; a dark band 6 mm thick, 5 cm proud of each side
+        iron (+ size 0.01)                         ; the iron edges sit just outside the wood
+        gap (- iron 0.08)]                         ; and are 4 cm wide
+    (translate :offset lift
+      (materialize :material "wood"
+        (paint :material "dark-wood"
+          (for [i (range -2 3)] (translate :offset (* size [0 0.2 0] i) (box :size band)))
+          (box :size size)))
+      (materialize :material "iron"
+        (subtract (box :size iron)
+                  (box :size (+ (* gap [1 1 0]) (* iron [0 0 2])))
+                  (box :size (+ (* gap [1 0 1]) (* iron [0 2 0])))
+                  (box :size (+ (* gap [0 1 1]) (* iron [2 0 0]))))))))
 
 (defproxy crate [size]
-  (translate :offset (vec3 0 (* 0.5 (y size)) 0) (box :size size)))
+  (translate :offset (* size [0 0.5 0]) (box :size size)))
 )seal");
 
     d.Heading(3, "A rigged desk lamp");

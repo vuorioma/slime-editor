@@ -162,7 +162,6 @@ TEST_CASE("repeat-along copies along a curve") {
 TEST_CASE("counts are whole numbers") {
     CHECK(Body("(defshape test [] (extrude (stairs :count 3)))") == "(extrude 1 :round 0 :chamfer 0 (stairs [0.25 0.2] 3))");
     CHECK(ErrorOf("(defshape test [] (extrude (stairs :count 2.5)))").kind == ErrorKind::Type);
-    CHECK(ErrorOf("(defshape test [] (stepped-union :steps 2.5 (sphere) (box)))").kind == ErrorKind::Type);
     CHECK(ErrorOf("(defshape test [] (scatter :seed 1.5 (sphere)))").kind == ErrorKind::Type);
 }
 
@@ -385,23 +384,39 @@ TEST_CASE("the examples in the docs evaluate") {
 TEST_CASE("the crate's output") {
     std::map<std::string, std::string> examples;
     for (const auto& [name, text] : DocExamples(Documentation())) examples[name] = text;
-    // The for's five bands, each offset folded; the middle one's to a constant.
+    // The for's five bands, each offset an expression of the run-time size.
     const char* expected = R"seal(
         (shape "crate"
           (params (size [1 1 1]))
-          (translate (vec3 0 (* 0.5 (y size)) 0)
+          (translate
+            (* size [0 0.5 0])
             (union
               (materialize "wood"
                 (paint "dark-wood"
                   (union
-                    (translate (vec3 0 (* -0.4 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0 :chamfer 0))
-                    (translate (vec3 0 (* -0.2 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0 :chamfer 0))
-                    (translate [0 0 0] (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0 :chamfer 0))
-                    (translate (vec3 0 (* 0.2 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0 :chamfer 0))
-                    (translate (vec3 0 (* 0.4 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0 :chamfer 0)))
+                    (translate
+                      (* size [0 -0.4 0])
+                      (box (+ (* size [1 0 1]) [0.1 0.006 0.1]) :round 0 :chamfer 0))
+                    (translate
+                      (* size [0 -0.2 0])
+                      (box (+ (* size [1 0 1]) [0.1 0.006 0.1]) :round 0 :chamfer 0))
+                    (translate
+                      (* size [0 0 0])
+                      (box (+ (* size [1 0 1]) [0.1 0.006 0.1]) :round 0 :chamfer 0))
+                    (translate
+                      (* size [0 0.2 0])
+                      (box (+ (* size [1 0 1]) [0.1 0.006 0.1]) :round 0 :chamfer 0))
+                    (translate
+                      (* size [0 0.4 0])
+                      (box (+ (* size [1 0 1]) [0.1 0.006 0.1]) :round 0 :chamfer 0)))
                   (box size :round 0 :chamfer 0)))
-              (materialize "iron" (box-frame (+ size 0.01) 0.04))))
-          (proxy (translate (vec3 0 (* 0.5 (y size)) 0) (box size :round 0 :chamfer 0))))
+              (materialize "iron"
+                (subtract
+                  (box (+ size 0.01) :round 0 :chamfer 0)
+                  (box (+ (* (- (+ size 0.01) 0.08) [1 1 0]) (* (+ size 0.01) [0 0 2])) :round 0 :chamfer 0)
+                  (box (+ (* (- (+ size 0.01) 0.08) [1 0 1]) (* (+ size 0.01) [0 2 0])) :round 0 :chamfer 0)
+                  (box (+ (* (- (+ size 0.01) 0.08) [0 1 1]) (* (+ size 0.01) [2 0 0])) :round 0 :chamfer 0)))))
+          (proxy (translate (* size [0 0.5 0]) (box size :round 0 :chamfer 0))))
     )seal";
     std::vector<Form> forms = Read(expected, "expected");
     REQUIRE(forms.size() == 1);

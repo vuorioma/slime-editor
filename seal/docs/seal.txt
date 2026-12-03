@@ -252,19 +252,9 @@ takes one or the other.
     `:chamfer` float, >= 0, default 0: bevels the edges flat at 45 degrees, cutting this far into
       each face, inside the size
 
-`(box-frame :size :thickness)`
-    The twelve edges of a box `size` big, as bars `thickness` thick, inside the box.
-    `:size` vec3, > 0, default [1 1 1]: the box's width, height and depth
-    `:thickness` float, > 0, default 0.05: the bars' thickness, at most half the smallest size
-
 `(ellipsoid :radii)`
     An ellipsoid with radius `x`, `y`, `z` of `radii` along each axis.
     `:radii` vec3, > 0, default [0.5 0.5 0.5]: the radius along X, Y and Z
-
-`(superellipsoid :size :n)`
-    A box whose faces swell into one another without edges: a cushion, a pebble, a bar of soap.
-    `:size` vec3, > 0, default [1 1 1]: its width, height and depth
-    `:n` float, > 0, default 4: how boxy: 2 is an ellipsoid, 4 a soap bar, higher boxier
 
 `(capsule :r :height)`
     A ball of radius `r` swept up and down, `height` tall caps included. from/to: the caps' centers.
@@ -334,14 +324,6 @@ takes one or the other.
     `:r` float, > 0, default 0.5: from the center to the middle of the tube
     `:thickness` float, > 0, default 0.1: the tube's thickness
     `:aperture` float, > 0, default 180: how much of the ring is there, in degrees, at most 360
-    `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
-      given: turned by the shortest turn
-
-`(link :r :length :thickness)`
-    A chain link standing in XY: a ring pulled apart along Y.
-    `:r` float, > 0, default 0.2: from the middle of each round end to the middle of the bar
-    `:length` float, >= 0, default 0.3: of the straight sides, along Y
-    `:thickness` float, > 0, default 0.06: the bar's thickness
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
 
@@ -448,33 +430,10 @@ Profiles
     `:axis` vec2 direction, constant, default [1 0]: the direction its own axis points, +X unless
       given
 
-`(plus :size :thickness)`
-    A plus sign: two bars crossing at the origin, along X and along Y.
-    `:size` float, > 0, default 1: each bar's length, end to end
-    `:thickness` float, > 0, default 0.3: each bar's thickness
-
-`(rhombus :size)`
-    A diamond, its corners on the axes.
-    `:size` vec2, > 0, default [1 1]: its width and height, corner to corner
-
 `(squircle :size :n)`
     A rectangle with soft, continuously curving sides: a cushion, a tile, a screen.
     `:size` vec2, > 0, default [1 1]: its width and height
     `:n` float, > 0, default 4: how square: 2 is an ellipse, 4 a squircle, higher squarer
-
-`(heart :size)`
-    A heart, its point at the origin, its lobes above, rising to 1.1 `size`.
-    `:size` float, > 0, default 1: from the point to the dip between the lobes
-    `:axis` vec2 direction, constant, default [0 1]: the direction its own axis points, +Y unless
-      given
-
-`(moon :r :cut :offset)`
-    A crescent: a circle with another bitten out of its +X side, its horns toward +X.
-    `:r` float, > 0, default 0.5: the radius of the circle at the origin
-    `:cut` float, > 0, default 0.4: the radius of the circle taken from it
-    `:offset` float, > 0, default 0.2: how far along +X the cut's center is
-    `:axis` vec2 direction, constant, default [1 0]: the direction its own axis points, +X unless
-      given
 
 `(lens :width :height)`
     Pointed at both ends, where two circles meet: a leaf, a seed, an eye.
@@ -632,13 +591,6 @@ Shapes or profiles, but not both at once. The smooth ones take `:k`, the size of
 `(chamfer-subtract :size a b ...)`
     Combines. A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole.
     `:size` float, > 0, default 0.05: how wide the flat is, in meters
-    then shapes or profiles
-
-`(stepped-union :size :steps a b ...)`
-    Combines. A union, its joints filled with a run of small steps: a stepped moulding, a ziggurat's
-      corner.
-    `:size` float, > 0, default 0.1: how far the steps reach, in meters
-    `:steps` int, > 0, default 4: how many steps
     then shapes or profiles
 
 `(xor a b ...)`
@@ -940,18 +892,24 @@ A crate
 
     ; crate.seal
     (defshape crate [(size [1 1 1])]
-      "A wooden crate standing on the floor, with dark bands across its planks and iron at the edges."
-      (translate :offset (vec3 0 (* 0.5 (y size)) 0)
-        (materialize :material "wood"
-          (paint :material "dark-wood"
-            (for [i (range -2 3)]
-              (translate :offset (vec3 0 (* 0.2 i (y size)) 0) (box :size (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)))))
-            (box :size size)))
-        (materialize :material "iron"
-          (box-frame :size (+ size 0.01) :thickness 0.04))))
+      "A wooden crate standing on the floor, with dark bands across its planks and iron at its edges."
+      (let [lift (* size [0 0.5 0])                    ; from the crate's middle up onto the floor
+            band (+ (* size [1 0 1]) [0.1 0.006 0.1])  ; a dark band 6 mm thick, 5 cm proud of each side
+            iron (+ size 0.01)                         ; the iron edges sit just outside the wood
+            gap (- iron 0.08)]                         ; and are 4 cm wide
+        (translate :offset lift
+          (materialize :material "wood"
+            (paint :material "dark-wood"
+              (for [i (range -2 3)] (translate :offset (* size [0 0.2 0] i) (box :size band)))
+              (box :size size)))
+          (materialize :material "iron"
+            (subtract (box :size iron)
+                      (box :size (+ (* gap [1 1 0]) (* iron [0 0 2])))
+                      (box :size (+ (* gap [1 0 1]) (* iron [0 2 0])))
+                      (box :size (+ (* gap [0 1 1]) (* iron [2 0 0]))))))))
 
     (defproxy crate [size]
-      (translate :offset (vec3 0 (* 0.5 (y size)) 0) (box :size size)))
+      (translate :offset (* size [0 0.5 0]) (box :size size)))
 
 A rigged desk lamp
 

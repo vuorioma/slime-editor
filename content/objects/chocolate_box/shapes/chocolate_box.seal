@@ -1,6 +1,13 @@
 ; chocolate_box.seal
 ; A heart-shaped box of chocolates 26 cm across, open, its lid lying beside it at +X, both lying on Y = 0.
 
+(defprofile heart [(size 1)]
+  "A heart, its point at the origin, 1.1 size tall: a square on its corner and a circle on each upper side."
+  (let [a (* 0.705 size)  d (* 0.70711 a)]
+    (union (translate :offset (vec2 0 d) (rotate :deg 45 (rectangle :size (vec2 a a))))
+           (translate :offset (vec2 (* -0.5 d) (* 1.5 d)) (circle :r (* 0.5 a)))
+           (translate :offset (vec2 (* 0.5 d) (* 1.5 d)) (circle :r (* 0.5 a))))))
+
 (defshape heart-slab [(size 0.22) (thickness 0.05)]
   "A heart `size` tall lying flat, `thickness` thick, its point toward -Z, centered on the origin in XZ, standing on
    Y = 0."

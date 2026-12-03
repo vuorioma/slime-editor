@@ -1,6 +1,11 @@
 ; game_controller.seal
 ; A game controller 16 cm wide along X lying on Y = 0, its buttons up, its triggers toward -Z.
 
+(defprofile plus [(size 1) (thickness 0.3)]
+  "A plus sign: two bars size long and thickness thick, crossing at the origin."
+  (rectangle :size (vec2 size thickness))
+  (rectangle :size (vec2 thickness size)))
+
 (defshape game-controller []
   "A body blended from a central slab and two grips curving back, a direction pad on the left, four colored face
    buttons on the right, two thumbsticks between, and shoulder buttons."

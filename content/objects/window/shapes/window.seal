@@ -2,6 +2,14 @@
 ; A sash window 1 m wide along X and 1.5 m tall in a stone surround, its glass toward +Z, its sill 0.9 m up, standing
 ; on a section of wall on Y = 0.
 
+(defshape box-frame [(size [1 1 1]) (thickness 0.05)]
+  "The twelve edges of a box size big, as bars thickness thick, inside the box."
+  (let [in (- size (* 2 thickness))  long (* 2 size)]
+    (subtract (box :size size)
+              (box :size (vec3 (x in) (y in) (z long)))
+              (box :size (vec3 (x in) (y long) (z in)))
+              (box :size (vec3 (x long) (y in) (z in))))))
+
 (defshape window []
   "A section of plastered wall with an opening, a stone sill and lintel, a painted frame with two sashes of six panes
    each, and a flower box under it."

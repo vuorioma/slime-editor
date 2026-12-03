@@ -1,6 +1,11 @@
 ; first_aid_kit.seal
 ; A first aid case 30 cm wide along X, 10 cm deep and 22 cm tall, its lid toward +Z, standing on Y = 0.
 
+(defprofile plus [(size 1) (thickness 0.3)]
+  "A plus sign: two bars size long and thickness thick, crossing at the origin."
+  (rectangle :size (vec2 size thickness))
+  (rectangle :size (vec2 thickness size)))
+
 (defshape first-aid-kit []
   "A rounded green case, a white cross on its front, a seam round its middle, a carrying handle and two latches."
   (paint :material "dark"

@@ -2,6 +2,10 @@
 ; A pair of bypass pruning shears 21 cm long lying on Y = 0 along X, their blades at +X, slightly open. Drawn in the
 ; XY plane and laid down.
 
+(defprofile moon [(r 0.5) (cut 0.4) (offset 0.2)]
+  "A crescent: a circle of radius r with one of radius cut bitten out, offset along +X."
+  (subtract (circle :r r) (translate :offset (vec2 offset 0) (circle :r cut))))
+
 (defshape pruning-shears []
   "A curved steel cutting blade and a hooked anvil jaw crossing at a pivot bolt, two red grips curving apart behind
    it, and a coiled spring between them."

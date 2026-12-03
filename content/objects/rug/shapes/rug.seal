@@ -1,6 +1,11 @@
 ; rug.seal
 ; A rug 2 m long along X and 1.4 m wide lying on Y = 0, fringed at both ends.
 
+(defprofile rhombus [(size [1 1])]
+  "A diamond, its corners on the axes, size across."
+  (let [w (* 0.5 (x size))  h (* 0.5 (y size))]
+    (polygon :corners [[w 0] [0 h] [(- w) 0] [0 (- h)]])))
+
 (defshape rug []
   "A low pile rug: a red field inside a cream border and a dark blue band, a diamond medallion at its center, and
    tassels along its two short ends."

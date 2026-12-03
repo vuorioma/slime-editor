@@ -145,19 +145,8 @@ std::vector<NodeSpec> MakeNodes() {
     add(Primitive("box", {Arg("size", ArgType::Vec3, Limit::Positive, "[1 1 1]", "width, height and depth")}, "(box size)",
                   "A box `size` big."))
         .options = {kRound, kChamfer};
-    add(Primitive("box-frame",
-                  {Arg("size", ArgType::Vec3, Limit::Positive, "[1 1 1]", "the box's width, height and depth"),
-                   Arg("thickness", ArgType::Float, Limit::Positive, "0.05",
-                       "the bars' thickness, at most half the smallest size")},
-                  "(box-frame size thickness)", "The twelve edges of a box `size` big, as bars `thickness` thick, inside the box."));
     add(Primitive("ellipsoid", {Arg("radii", ArgType::Vec3, Limit::Positive, "[0.5 0.5 0.5]", "the radius along X, Y and Z")}, "(ellipsoid radii)",
                   "An ellipsoid with radius `x`, `y`, `z` of `radii` along each axis."));
-    add(Primitive("superellipsoid",
-                  {Arg("size", ArgType::Vec3, Limit::Positive, "[1 1 1]", "its width, height and depth"),
-                   Arg("n", ArgType::Float, Limit::Positive, "4",
-                       "how boxy: 2 is an ellipsoid, 4 a soap bar, higher boxier")},
-                  "(superellipsoid size n)",
-                  "A box whose faces swell into one another without edges: a cushion, a pebble, a bar of soap."));
     {
         NodeSpec& n = add(Primitive("capsule",
                                     {Arg("r", ArgType::Float, Limit::Positive, "0.25", "the radius"),
@@ -215,12 +204,6 @@ std::vector<NodeSpec> MakeNodes() {
                        "how much of the ring is there, in degrees, at most 360")},
                   "(capped-torus r thickness aperture)",
                   "Part of a ring lying flat in XZ, centered on +Z, its ends round: a handle, a hook, a horseshoe."));
-    add(Primitive("link",
-                  {Arg("r", ArgType::Float, Limit::Positive, "0.2",
-                       "from the middle of each round end to the middle of the bar"),
-                   Arg("length", ArgType::Float, Limit::NonNegative, "0.3", "of the straight sides, along Y"),
-                   Arg("thickness", ArgType::Float, Limit::Positive, "0.06", "the bar's thickness")},
-                  "(link r length thickness)", "A chain link standing in XY: a ring pulled apart along Y."));
     add(Primitive("tube",
                   {Arg("r", ArgType::Float, Limit::Positive, "0.5", "from the axis to the middle of the wall"),
                    Arg("thickness", ArgType::Float, Limit::Positive, "0.05", "the wall's thickness"),
@@ -291,24 +274,11 @@ std::vector<NodeSpec> MakeNodes() {
                 "(stairs step count)",
                 "A flight of steps rising toward +X from the origin, solid underneath down to y = 0 and back to its top "
                 "step. Extrude it for a staircase."));
-    add(Profile("plus",
-                {Arg("size", ArgType::Float, Limit::Positive, "1", "each bar's length, end to end"),
-                 Arg("thickness", ArgType::Float, Limit::Positive, "0.3", "each bar's thickness")},
-                "(plus size thickness)", "A plus sign: two bars crossing at the origin, along X and along Y."));
-    add(Profile("rhombus", {Arg("size", ArgType::Vec2, Limit::Positive, "[1 1]", "its width and height, corner to corner")},
-                "(rhombus size)", "A diamond, its corners on the axes."));
     add(Profile("squircle",
                 {Arg("size", ArgType::Vec2, Limit::Positive, "[1 1]", "its width and height"),
                  Arg("n", ArgType::Float, Limit::Positive, "4",
                      "how square: 2 is an ellipse, 4 a squircle, higher squarer")},
                 "(squircle size n)", "A rectangle with soft, continuously curving sides: a cushion, a tile, a screen."));
-    add(Profile("heart", {Arg("size", ArgType::Float, Limit::Positive, "1", "from the point to the dip between the lobes")},
-                "(heart size)", "A heart, its point at the origin, its lobes above, rising to 1.1 `size`."));
-    add(Profile("moon",
-                {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius of the circle at the origin"),
-                 Arg("cut", ArgType::Float, Limit::Positive, "0.4", "the radius of the circle taken from it"),
-                 Arg("offset", ArgType::Float, Limit::Positive, "0.2", "how far along +X the cut's center is")},
-                "(moon r cut offset)", "A crescent: a circle with another bitten out of its +X side, its horns toward +X."));
     add(Profile("lens",
                 {Arg("width", ArgType::Float, Limit::Positive, "0.4", "across, along X"),
                  Arg("height", ArgType::Float, Limit::Positive, "1", "tip to tip, along Y")},
@@ -486,11 +456,6 @@ std::vector<NodeSpec> MakeNodes() {
                   "Inside all, the edges cut flat at 45 degrees: a bevelled block."));
     add(Operation("chamfer-subtract", {chamfer}, Children::Geometry, 1, "(chamfer-subtract size a b ...)",
                   "A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole."));
-    add(Operation("stepped-union",
-                  {Arg("size", ArgType::Float, Limit::Positive, "0.1", "how far the steps reach, in meters"),
-                   Arg("steps", ArgType::Int, Limit::Positive, "4", "how many steps")},
-                  Children::Geometry, 1, "(stepped-union size steps a b ...)",
-                  "A union, its joints filled with a run of small steps: a stepped moulding, a ziggurat's corner."));
     add(Operation("xor", {}, Children::Geometry, 1, "(xor a b ...)", "Inside one but not both: where two overlap is empty."));
     {
         NodeSpec& n = add(Operation("morph", {Arg("t", ArgType::Float, Limit::Any, "0.5", "how far from `a` to `b`, 0 to 1")},
@@ -645,7 +610,7 @@ std::vector<NodeSpec> MakeNodes() {
                 if (n.name == name) n.kind = k;
     };
     kind(Kind::Combines, {"union", "smooth-union", "intersect", "smooth-intersect", "subtract", "smooth-subtract", "chamfer-union",
-                          "chamfer-intersect", "chamfer-subtract", "stepped-union", "xor", "morph", "split", "join"});
+                          "chamfer-intersect", "chamfer-subtract", "xor", "morph", "split", "join"});
     for (NodeSpec& n : nodes)
         if (n.name == "translate" || n.name == "rotate" || n.name == "scale") n.curves = true;
     kind(Kind::MovesSpace, {"translate", "rotate", "scale", "mirror", "repeat", "scatter", "repeat-polar", "repeat-along", "elongate", "taper",
@@ -661,15 +626,15 @@ std::vector<NodeSpec> MakeNodes() {
                 if (n.name == name) n.axis = Constant("axis", type, Limit::Any, native, doc);
     };
     axis({"cylinder", "capsule", "cone", "round-cone", "tube", "helix", "torus", "capped-torus", "bowl", "hex-prism", "pyramid",
-          "link", "revolve"},
+          "revolve"},
          ArgType::Direction3, "[0 1 0]", "the direction its axis points, Y unless given: turned by the shortest turn");
     axis({"extrude", "loft"}, ArgType::Direction3, "[0 0 1]", "the direction it is pushed along, Z unless given");
     axis({"bend"}, ArgType::Direction3, "[1 0 0]", "the direction it bends along, X unless given");
     axis({"repeat-polar", "twist", "taper"}, ArgType::Direction3, "[0 1 0]",
          "the axis it works about, Y unless given; its shapes are turned onto Y by the shortest turn, and back");
-    axis({"lens", "egg", "pie", "heart", "trapezoid", "star"}, ArgType::Direction2, "[0 1]",
+    axis({"lens", "egg", "pie", "trapezoid", "star"}, ArgType::Direction2, "[0 1]",
          "the direction its own axis points, +Y unless given");
-    axis({"moon", "stairs"}, ArgType::Direction2, "[1 0]", "the direction its own axis points, +X unless given");
+    axis({"stairs"}, ArgType::Direction2, "[1 0]", "the direction its own axis points, +X unless given");
     return nodes;
 }
 

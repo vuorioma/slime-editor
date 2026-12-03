@@ -1,6 +1,13 @@
 ; monstera.seal
 ; A monstera plant 1.1 m tall in a white pot, its big split leaves spreading 90 cm across, standing on Y = 0.
 
+(defprofile heart [(size 1)]
+  "A heart, its point at the origin, 1.1 size tall: a square on its corner and a circle on each upper side."
+  (let [a (* 0.705 size)  d (* 0.70711 a)]
+    (union (translate :offset (vec2 0 d) (rotate :deg 45 (rectangle :size (vec2 a a))))
+           (translate :offset (vec2 (* -0.5 d) (* 1.5 d)) (circle :r (* 0.5 a)))
+           (translate :offset (vec2 (* 0.5 d) (* 1.5 d)) (circle :r (* 0.5 a))))))
+
 (defshape monstera-leaf [(around 0) (lean 60) (height 0.85)]
   "One leaf on its stalk: rising from the pot `height` up, `around` degrees about Y, leaning `lean` degrees out, its
    heart-shaped blade cut with slits from the edge."

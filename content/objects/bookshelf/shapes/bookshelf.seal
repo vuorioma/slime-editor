@@ -1,0 +1,50 @@
+; bookshelf.seal: bookshelf.slang in SEAL, with the books of its seed 1 written out; bookshelf_2.seal has seed 2's.
+; The Slang shape draws the books from a hash of its seed, which SEAL cannot compute: the rows here were computed
+; with that hash once. The frame and each shelf's row of books are parts of their own, so a ray near one row
+; evaluates only that row.
+
+(defshape shelf-frame []
+  "The back panel, the sides and five shelves, 0.49 m apart, from 0.02 to 1.98 m."
+  (materialize "wood"
+    (translate [-0.15 1 0] (box [0.05 2 1.6]))
+    (mirror [0 0 1] (translate [0 1 0.78] (box [0.35 2 0.04] :round 0.005)))
+    (translate [0 1 0] (repeat [0 0.49 0] [1 5 1] (box [0.35 0.04 1.52] :round 0.005)))))
+
+(defshape book [shelf-top z width height]
+  "A book standing on the shelf whose top is at shelf-top, its spine from z to z + width along the shelf."
+  (translate (vec3 0.02 (+ shelf-top (* 0.5 height)) (+ z (* 0.5 width)))
+    (box (vec3 0.22 height width) :round 0.004)))
+
+(defshape bookshelf []
+  "A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
+   of its footprint; the back panel is on -X, so it stands against a wall facing +X."
+  (split
+    (shelf-frame)
+    ; shelf 0
+    ((materialize "book-green" (book 0.04 -0.668761432 0.0502302945 0.363209426))
+     (materialize "book-white" (book 0.04 -0.613531113 0.0404563174 0.300459534))
+     (materialize "book-white" (book 0.04 -0.568074822 0.0452250466 0.353599608))
+     (materialize "book-tan" (book 0.04 -0.217849776 0.0599277057 0.364162236))
+     (materialize "book-green" (book 0.04 -0.152922064 0.0582250506 0.27579245))
+     (materialize "book-red" (book 0.04 -0.0896970108 0.0486058481 0.304007977)))
+    ; shelf 1
+    ((materialize "book-red" (book 0.53 -0.736536682 0.0773034915 0.269609183))
+     (materialize "book-white" (book 0.53 -0.654233217 0.0567394309 0.351796567))
+     (materialize "book-purple" (book 0.53 -0.592493773 0.0534818769 0.312628835))
+     (materialize "book-purple" (book 0.53 -0.234011889 0.0789471641 0.244630292))
+     (materialize "book-blue" (book 0.53 -0.150064722 0.0651964843 0.339569032))
+     (materialize "book-tan" (book 0.53 -0.0798682347 0.0645248219 0.32350263)))
+    ; shelf 2
+    ((materialize "book-blue" (book 1.02 -0.681427956 0.0728969127 0.326871276))
+     (materialize "book-tan" (book 1.02 -0.603531063 0.0633970201 0.370028675))
+     (materialize "book-purple" (book 1.02 -0.535134017 0.0520003252 0.258638889))
+     (materialize "book-white" (book 1.02 -0.178133696 0.0753632784 0.305783898))
+     (materialize "book-green" (book 1.02 -0.0977704152 0.075420782 0.315180659))
+     (materialize "book-green" (book 1.02 -0.0173496325 0.0778104812 0.35477677)))
+    ; shelf 3
+    ((materialize "book-blue" (book 1.51 -0.603975475 0.0606723167 0.323654562))
+     (materialize "book-purple" (book 1.51 -0.538303137 0.0774392933 0.335177809))
+     (materialize "book-white" (book 1.51 -0.455863833 0.040768601 0.264322221))
+     (materialize "book-red" (book 1.51 -0.110095233 0.0407915972 0.362195641))
+     (materialize "book-white" (book 1.51 -0.0643036366 0.0436573662 0.335791022))
+     (materialize "book-purple" (book 1.51 -0.0156462695 0.0599441044 0.29619801)))))

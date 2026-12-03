@@ -1,0 +1,5 @@
+; ball.seal: a sphere, as Primitives::Sphere is, for the statue and the balls on the tables.
+
+(defshape ball [(radius 0.5)]
+  "A ball of radius radius. Origin at its center."
+  (sphere radius))

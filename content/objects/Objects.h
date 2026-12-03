@@ -55,6 +55,8 @@ Object DiningTable(Scene& scene);
 
 // A wooden dining chair, seat at 0.49 m. Origin on the floor under the seat; the backrest is on +Z.
 Object Chair(Scene& scene);
+// The same chair, its shape written in SEAL (chair.seal), for comparing the two.
+Object ChairSeal(Scene& scene);
 
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'

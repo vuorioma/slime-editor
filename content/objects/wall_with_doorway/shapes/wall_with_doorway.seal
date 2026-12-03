@@ -1,0 +1,15 @@
+; wall_with_doorway.seal: wall_with_doorway.slang in SEAL.
+
+(defshape wall-with-doorway [(length 6.0) (height 3.25) (thickness 0.3) (door-width 1.2) (door-height 2.2) (arched false)]
+  "A wall along Z with a doorway through its middle, arched (topped by a half cylinder) or square. Origin on the
+   floor at the center of the wall."
+  (materialize "brick"
+    (subtract
+      (translate (vec3 0 (* 0.5 height) 0) (box (vec3 thickness height length)))
+      ; The cutter is a little thicker than the wall, so it cuts cleanly through both faces.
+      (let [depth (+ thickness 0.1)
+            straight (- door-height (* 0.5 door-width))]
+        (if arched
+          ((translate (vec3 0 (- (* 0.5 straight) 0.01) 0) (box (vec3 depth straight door-width)))
+           (translate (vec3 0 straight 0) (rotate [0 0 1] 90 (cylinder (* 0.5 door-width) depth))))
+          (translate (vec3 0 (- (* 0.5 door-height) 0.01) 0) (box (vec3 depth door-height door-width))))))))

@@ -1,0 +1,5 @@
+; block.seal: a box, as Primitives::Box is, for the hall's floor, walls, beams, platforms and pedestal.
+
+(defshape block [(size [1 1 1]) (rounding 0.0)]
+  "A box size big, its edges rounded by rounding inside the size. Origin at its center."
+  (box size :round rounding))

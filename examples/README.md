@@ -5,6 +5,8 @@ Programs built on the engine. Each folder has a `main.cpp` that builds a `Scene`
 
 - `hello`: a few shapes, materials and a lamp, with an update function that orbits the camera.
 - `hall`: the reference scene built in `Hall.cpp`.
+- `hall2`: the same hall with every shape written in SEAL: the library's objects from their `.seal` files, the
+  hall's boxes and balls from `shapes/`.
 - `courtyard`: a castle courtyard in the sun, built in `Courtyard.cpp`.
 - `wall`: a 200 m curtain wall with six towers, built in `Wall.cpp` to load the engine with Objects: a column of 32 rigged knights marching along its walkway, among 44 lit torches, sentries, banners, weapon racks, barrels and crates, some 220 Objects in all. The torches crackle and the knights' steps sound at their feet.
 - `wall2`: the wall example's curtain wall with its column of 32 knights standing still, each playing a clip of the walking knight's rig picked at random (all but the run), and another when it ends.

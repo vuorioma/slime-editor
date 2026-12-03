@@ -12,6 +12,7 @@ const std::vector<LibraryEntry>& Library() {
         {"table", Table, 0, 3, 0.4f},
         {"dining_table", DiningTable, 0, 3.5f, 0.4f},
         {"chair", Chair, 0, 2.5f, 0.5f},
+        {"chair_seal", ChairSeal, 0, 2.5f, 0.5f},
         {"bookshelf", [](Scene& scene) { return Bookshelf(scene, 1); }, 0, 4, 1},
         {"fluted_column", [](Scene& scene) { return FlutedColumn(scene, 0.3f, 3); }, 0, 5, 1.5f},
         {"wall_with_doorway", [](Scene& scene) { return WallWithDoorway(scene, 6, 3.25f, 0.3f, 1.2f, 2.2f); }, 0, 7, 1.6f},

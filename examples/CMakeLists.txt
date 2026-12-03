@@ -1,6 +1,7 @@
 # One line per example; each folder holds a main.cpp. See README.md.
 add_example(hello)
 add_example(hall)
+add_example(hall2 hall)
 add_example(courtyard)
 add_example(wall courtyard)
 add_example(wall2 courtyard)

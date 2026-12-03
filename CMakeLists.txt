@@ -260,6 +260,8 @@ FetchContent_MakeAvailable(jolt)
 # --- Engine core (no D3D12; shared by the engine and the tests) ------------------
 # core/: math, scenes, shapes and the scene module's generation, collision. content/: predefined materials and shapes.
 file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h content/*.cpp content/*.h)
+# content/_objects holds objects kept out of the library: not built.
+list(FILTER CORE_SOURCES EXCLUDE REGEX "/content/_objects/")
 add_library(engine_core STATIC ${CORE_SOURCES})
 target_include_directories(engine_core PUBLIC src content slang)
 target_compile_options(engine_core PUBLIC /W4 /permissive- /utf-8 /Zc:__cplusplus)
@@ -352,6 +354,7 @@ endfunction()
 # precompile: every example's shaders, one program at a time (each compiles on every core and holds a GPU device).
 set_property(GLOBAL APPEND PROPERTY JOB_POOLS gpu=1)
 file(GLOB_RECURSE SHAPE_FILES CONFIGURE_DEPENDS examples/*.slang content/*.slang examples/*.seal content/*.seal)
+list(FILTER SHAPE_FILES EXCLUDE REGEX "/content/_objects/")
 add_custom_target(precompile)
 
 # packages: every example's package. A package ships the MSVC runtime's DLLs, as the engine links it dynamically.

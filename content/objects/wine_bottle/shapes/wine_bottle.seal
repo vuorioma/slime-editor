@@ -1,0 +1,12 @@
+; wine_bottle.seal
+; A wine bottle 31 cm tall to its cork and 7.6 cm across, standing on Y = 0.
+
+(defshape wine-bottle []
+  "Dark green glass, a paper label round its middle and a cork in its neck."
+  (paint "label"
+    (translate [0 0.11 0] (cylinder 0.05 0.09))
+    (materialize "glass"
+      (revolve 0
+        (polygon [0 0.01] [0.02 0] [0.037 0] [0.038 0.006] [0.038 0.2] [0.034 0.23] [0.016 0.27] [0.014 0.296]
+                 [0.0165 0.3] [0.0165 0.306] [0 0.306]))))
+  (materialize "cork" (translate [0 0.306 0] (cylinder 0.0125 0.01 :round 0.002))))

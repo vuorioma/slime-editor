@@ -64,6 +64,36 @@ Object CelestialSanctuary(Scene& scene);
 // rows along X about 6 m long, 1.2 m apart in Z, standing on the floor at their center.
 Object Specimens(Scene& scene);
 
+// A ceramic coffee mug 9 cm across and 10 cm tall, coffee in it, its handle on +X, standing on the floor.
+Object Mug(Scene& scene);
+
+// A porcelain dinner plate 26 cm across with a blue band round its rim, lying on the floor.
+Object Plate(Scene& scene);
+
+// A steel stock pot 24 cm across and 19 cm tall with its lid on, a loop handle on each side along X,
+// standing on the floor.
+Object CookingPot(Scene& scene);
+
+// A cast-iron frying pan 28 cm across, its wooden handle along +X (52 cm long in all), resting on the floor.
+Object FryingPan(Scene& scene);
+
+// A red enamel kettle 21 cm across and 20 cm tall, its spout on +X, standing on the floor.
+Object Kettle(Scene& scene);
+
+// A green glass wine bottle 31 cm tall with a paper label and a cork, standing on the floor.
+Object WineBottle(Scene& scene);
+
+// A clear wine glass 20 cm tall, standing on the floor.
+Object WineGlass(Scene& scene);
+
+// A wooden cutting board 40 x 25 x 2 cm, long along X, a juice groove round its top and a hole at +X, lying on
+// the floor.
+Object CuttingBoard(Scene& scene);
+
+// A knife, a fork and a spoon lying on the floor side by side along Z, 5 cm apart, each about 20 cm long
+// along X, handles toward -X.
+Object Cutlery(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

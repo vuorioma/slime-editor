@@ -1,0 +1,36 @@
+; cutlery.seal
+; A knife, a fork and a spoon lying flat on Y = 0 side by side along Z, 5 cm apart, each about 20 cm long along X,
+; their handles toward -X.
+
+(defshape knife []
+  "A table knife: a steel blade 12 cm long, its edge on +X, and a dark handle with two rivets, the handle toward -Z."
+  (materialize "steel"
+    ; The blade's outline in XZ, 2 mm thick.
+    (translate [0 0.002 0] (rotate [1 0 0] 90 (extrude 0.002 (polygon [-0.008 0] [0.011 0] [0.011 0.08] [0.006 0.11] [-0.008 0.128]))))
+    (translate [0.0015 0.004 -0.004] (box [0.018 0.006 0.012] :round 0.002)))
+  (materialize "handle" (translate [0.0015 0.006 -0.055] (box [0.018 0.012 0.09] :round 0.005)))
+  (materialize "steel"
+    (translate [0.0015 0.012 -0.055] (repeat [0 0 0.05] [1 1 2] (cylinder 0.0025 0.002)))))
+
+(defshape fork []
+  "A table fork: four tines on a broad head at +Z, a flat handle widening toward -Z."
+  (materialize "steel"
+    (translate [0 0.002 0.075] (repeat [0.0055 0 0] [4 1 1] (box [0.0022 0.003 0.04] :round 0.001)))
+    (translate [0 0.002 0.05] (box [0.024 0.003 0.015] :round 0.0012))
+    (translate [0 0.002 0.03] (rotate [1 0 0] 90 (extrude 0.003 (trapezoid 0.008 0.024 0.03))))
+    (translate [0 0.003 -0.04] (rotate [1 0 0] 90 (extrude 0.004 (trapezoid 0.02 0.008 0.11))))))
+
+(defshape spoon []
+  "A table spoon: an oval bowl at +Z, opening up, and a handle widening toward -Z."
+  (materialize "steel"
+    (translate [0 0.009 0.055]
+      (intersect (onion 0.0015 (ellipsoid [0.021 0.008 0.032])) (half-space [0 1 0])))
+    (translate [0 0.008 0.0] (rotate [1 0 0] 90 (extrude 0.003 (trapezoid 0.012 0.007 0.05))))
+    (translate [0 0.008 -0.06] (rotate [1 0 0] 90 (extrude 0.004 (trapezoid 0.022 0.012 0.07))))))
+
+(defshape cutlery []
+  "The three modeled along Z, turned to lie along X: the knife at Z = 0.05, the fork at 0 and the spoon at -0.05."
+  (rotate [0 1 0] 90
+    (translate [-0.05 0 0] (knife))
+    (fork)
+    (translate [0.05 0 0] (spoon))))

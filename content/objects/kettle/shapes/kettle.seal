@@ -1,0 +1,16 @@
+; kettle.seal
+; An enamel kettle 21 cm across and 20 cm tall, standing on Y = 0, its spout on +X.
+
+(defshape kettle []
+  "A squat round body on a flat base, a tapering spout, a lid with a knob, and a black handle arching over the top
+   from front to back along X."
+  (materialize "enamel"
+    (intersect
+      (translate [0 0.08 0] (ellipsoid [0.105 0.085 0.105]))
+      (translate [0 0.08 0] (box [0.3 0.16 0.3])))
+    (cone 0.022 0.009 :from [0.07 0.06 0] :to [0.16 0.15 0])
+    (translate [0 0.157 0] (cylinder 0.045 0.012 :round 0.004)))
+  (materialize "black"
+    (translate [0 0.172 0] (sphere 0.012))
+    ; The handle: half a ring standing in XY over the lid, its ends in the body.
+    (translate [0 0.13 0] (rotate [1 0 0] -90 (capped-torus 0.07 0.014 180)))))

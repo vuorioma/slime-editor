@@ -95,16 +95,24 @@ std::vector<std::string> ArgRow(const ArgSpec& a, bool repeats) {
 }
 
 // What a built-in takes: its arguments, in the order the output writes them, then what it works on.
+// The options told once in the shared arguments, not in each built-in's table.
+bool Shared(const ArgSpec& o) { return o.name == "round" || o.name == "chamfer"; }
+
 DocArgs ArgTable(const NodeSpec& n, std::string caption = "") {
     DocArgs t;
     t.caption = std::move(caption);
     t.rows = {{"Argument", "Type", "Limits", "Default", "Meaning"}};
     for (size_t i = 0; i < n.args.size(); ++i) t.rows.push_back(ArgRow(n.args[i], n.variadic && i + 1 == n.args.size()));
-    for (const ArgSpec& o : n.options) t.rows.push_back(ArgRow(o, false));
-    if (n.axis) t.rows.push_back(ArgRow(*n.axis, false));
+    std::vector<std::string> also;
+    for (const ArgSpec& o : n.options) {
+        if (Shared(o)) also.push_back("`:" + o.name + "`");
+        else t.rows.push_back(ArgRow(o, false));
+    }
+    if (n.axis) also.insert(also.begin(), std::format("`:axis` `{}`", n.axis->defaultSource));
     if (n.up) t.rows.push_back(ArgRow(*n.up, false));
-    if (n.align) t.rows.push_back(ArgRow(*n.align, false));
-    if (n.fromTo) t.rows.push_back({"`:from`, `:to`", "vec3", "", "none", "the two ends, in place of the height"});
+    if (n.align) also.push_back("`:align`");
+    if (n.fromTo) also.push_back("`:from` and `:to`");
+    t.also = Join(also, ", ");
     if (n.children != Children::None) {
         std::string what = ChildrenName(n.children);
         if (n.maxChildren == 2) what = "two shapes";
@@ -179,6 +187,46 @@ DocBlock NodeTable(const std::function<bool(const NodeSpec&)>& belongs) {
         table.args.push_back(std::move(args));
     }
     return table;
+}
+
+// The arguments that mean the same on many built-ins, and which take them.
+std::vector<std::vector<std::string>> SharedTable() {
+    auto on = [](const std::function<bool(const NodeSpec&)>& takes) {
+        std::vector<std::string> names;
+        for (const NodeSpec& n : Nodes())
+            if (!n.internal && takes(n) && std::find(names.begin(), names.end(), "`" + n.name + "`") == names.end())
+                names.push_back("`" + n.name + "`");
+        return Join(names, " ");
+    };
+    auto option = [](const char* name) {
+        return [name](const NodeSpec& n) {
+            return std::any_of(n.options.begin(), n.options.end(), [&](const ArgSpec& o) { return o.name == name; });
+        };
+    };
+    return {
+        {"Argument", "Type", "Meaning", "Taken by"},
+        {"`:axis`", "vec3 direction, constant; vec2 on a profile",
+         "Turns the node's own axis, its default, onto this direction by the shortest turn: `(cylinder :axis [1 0 0])` "
+         "lies along X, `(lens :axis [1 0])` points along X. An operation works about it instead: `(repeat-polar :axis "
+         "[0 0 1] ...)` copies about Z. Not with `:from` and `:to`.",
+         on([](const NodeSpec& n) { return n.axis.has_value(); })},
+        {"`:align`", "vec3, -1 to 1 on each axis; vec2 on a profile; default [0 0 0]",
+         "Places the node by a point of its box instead of its middle, from the box's low side (-1) to its high side "
+         "(1): `(box :size [1 2 1] :align [0 -1 0])` stands on the floor, `(rectangle :size [2 1] :align [-1 -1])` has "
+         "its lower left corner at the origin. The box is the node's exact extent but for `pie`, `star`, "
+         "`regular-polygon`, `capped-torus`, `bowl` and a `fill` or `stroke` of a curved outline, whose boxes may be "
+         "larger. Not with `:from` and `:to`.",
+         on([](const NodeSpec& n) { return n.align.has_value(); })},
+        {"`:round`", "float, >= 0, default 0",
+         "Rounds the edges with that radius, inside the size, at most half the smallest size.", on(option("round"))},
+        {"`:chamfer`", "float, >= 0, default 0",
+         "Bevels the edges flat at 45 degrees instead, cutting that far into each face, within the same limit: a crate, "
+         "an armour plate, a pillar's base. An edge takes `:round` or `:chamfer`, not both.",
+         on(option("chamfer"))},
+        {"`:from`, `:to`", "vec3",
+         "The two ends, in place of the height: `(capsule :r 0.05 :from a :to b)`. Not with `:axis` or `:align`.",
+         on([](const NodeSpec& n) { return n.fromTo; })},
+    };
 }
 
 std::vector<std::vector<std::string>> MathTable() {
@@ -333,31 +381,29 @@ void Shapes(Builder& d) {
         R"(**A shape stands on the floor at its origin**, facing +Z.)",
         R"(**Primitives are centered on the origin and stand upright**, along Y: a cylinder is a post, a torus lies flat
         like a ring on a table.)",
-        R"(**`:axis` turns a node's own axis**, where it has one: `(cylinder :axis [1 0 0])` lies along X,
-        `(extrude :axis [0 1 0] profile)` pushes the profile up from the floor, `(repeat-polar :axis [0 0 1] ...)`
-        copies about Z, `(lens :axis [1 0])` points along X. The turn is the shortest one from the node's own axis, its
-        default. A constant, and not with `:from` and `:to`, which place a node themselves.)",
-        R"(**`:align` places a node by its box** instead of its middle, on the primitives, the profiles and the solids
-        made of profiles: each component, -1 to 1, picks a point from the box's low side to its high side, 0 its
-        middle. `(box :size [1 2 1] :align [0 -1 0])` stands on the floor; `(rectangle :size [2 1] :align [-1 -1])` has
-        its lower left corner at the origin. The box is the node's after `:axis` turns it. It is the node's exact
-        extent but for `pie`, `star`, `regular-polygon`, `capped-torus`, `bowl` and a `fill` or `stroke` of a curved
-        outline, whose boxes may be larger. Not with `:from` and `:to`.)",
         R"(**Profiles** are 2D, drawn in the XY plane as if on the shape's front.)",
+        R"(**2D in a 3D place lies in the XY plane.** A vec2 where a position, an offset or a direction in 3D goes is
+        `[x y 0]`: `(translate :offset [1 2] shape)`, `(mirror :normal [1 0] shape)`, `:align [0 -1]`. A 2D curve that a
+        shape is made along lies in the XY plane at Z = 0, as a profile does. A size or a scale has no plane: it takes
+        what its table says.)",
         R"(**Angles are degrees**, and turn by the right-hand rule: `(rotate :axis [0 1 0] :deg 90 ...)` turns +Z to +X. Only the
         math functions take radians.)",
     });
 
+    d.Heading(3, "Shared arguments");
+    d.Paragraph(R"(Arguments that mean the same on many built-ins are told here once; each built-in's table names those it
+        takes under *also*, with its own default where it has one.)");
+    d.Table(SharedTable());
+    d.Paragraph(R"(`:align` takes the box of the finished node: a `revolve`'s after its `:offset` moves the profile out, a
+        `loft`'s round all its profiles wherever `:at` puts them, any node's after `:axis` turns it. So
+        `(revolve :offset 0.3 :align [0 -1 0] (circle :r 0.02))` is a ring lying on the floor, and
+        `(loft :axis [0 1 0] :align [0 -1 0] ...)` stands on the floor whatever its profiles' sizes.)");
+
     d.Heading(2, "Primitives");
     d.Paragraph(R"(Arguments have the same names wherever they mean the same: `:r` a radius, `:height`, `:size`,
-        `:thickness`. So `cone` and `round-cone` both take `:bottom :top :height`. Those with `:from` and `:to` can
-        instead be placed between two points, which replace the height: `(capsule :r 0.05 :from a :to b)`.)");
+        `:thickness`. So `cone` and `round-cone` both take `:bottom :top :height`.)");
     d.Paragraph(R"(**Limits.** Sizes are never negative, and greater than 0 unless the table says otherwise. A constant
         outside the limits is an error; a run-time value is not checked, so keep it within them.)");
-    d.Paragraph(R"(**Rounding** (`:round`, default 0) rounds the edges with that radius, inside the size, at most half the
-        smallest size. **Chamfering** (`:chamfer`, default 0) bevels them flat at 45 degrees instead, cutting that far
-        into each face, within the same limit: a crate, an armour plate, a pillar's base. An edge takes one or the
-        other.)");
     d.Add(NodeTable([](const NodeSpec& n) { return n.category == Category::Primitive; }));
 
     d.Heading(3, "Profiles");
@@ -387,18 +433,9 @@ void Shapes(Builder& d) {
     d.Heading(3, "Profiles and shapes");
     d.Paragraph(R"(Shapes or profiles, but not both at once. The smooth ones take `:k`, the size of the blend.)");
     d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::ProfilesAndShapes); }));
-    d.Paragraph(R"(`mirror`, `repeat` and `repeat-polar` cost the same as one copy, because they fold space: each point is
-        moved into one region of space and the shape is evaluated there. So **each copy must stay inside its own region
-        of space**, or it is cut where it crosses into the next. For copies that overlap, differ or blend, use
-        `for`.)");
 
     d.Heading(3, "Shapes");
     d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Shapes); }));
-    d.Paragraph(R"(**Split** marks how a shape breaks into parts, which the engine culls one by one: a ray near the shape
-        evaluates only the parts it comes near. Nested splits make a hierarchy. Split where pieces meet with a plain
-        union, into parts that overlap little; anything that blends, cuts or paints across two pieces goes in one part.
-        A `split` directly under an operation that takes one thing, a union or another `split` makes parts; anywhere
-        else it is a plain union.)");
 
     d.Heading(3, "Curves");
     d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Curves); }));
@@ -425,15 +462,32 @@ void Shapes(Builder& d) {
 (revolve :offset 0.3 (circle :r 0.02))                     ; a ring of radius 0.3, 0.04 thick
 )seal");
 
+    d.Heading(2, "Structural rules");
+    d.Paragraph(R"(Three rules depend on where a node sits in the tree, not on its arguments. Breaking the first two is
+        not an error, so the compiler warns where it can see it; breaking the third is.)");
+    d.Paragraph(R"(**Folded copies stay in their own region.** `mirror`, `repeat`, `repeat-polar` and `repeat-along`
+        cost the same as one copy, because they fold space: each point is moved into one region of space, a cell, a
+        wedge, a stretch of curve or a side of the mirror, and the shape is evaluated there. A copy that reaches out of
+        its region is cut where it crosses into the next. For copies that overlap, differ or blend, use `for`, which
+        makes each copy a shape of its own. The compiler warns when a constant copy of a `repeat` or `repeat-polar`
+        reaches out of its cell or wedge.)");
+    d.Paragraph(R"(**A split makes parts only near the top.** `split` marks how a shape breaks into parts, which the engine
+        culls one by one: a ray near the shape evaluates only the parts it comes near. Nested splits make a hierarchy.
+        A split makes parts when nothing but unions, other splits and operations that take one thing (all but `skin`)
+        stand between it and the shape; anywhere else, under a blend, a subtract or a paint, it is a plain union, and
+        the compiler warns. Split where pieces meet with a plain union, into parts that overlap little; anything that
+        blends, cuts or paints across two pieces goes in one part.)");
+    d.Paragraph(R"(**Nothing that moves space goes around `on-bone`**: not `translate`, `rotate`, `scale`, `mirror`,
+        `repeat` or the others, nor a helper called from inside one; it is an error. Those that combine, change the
+        surface or paint, `split` and `materialize` among them, may enclose it; any operation may go inside it. A rigged
+        shape is not scaled as a whole.)");
+
     d.Heading(2, "Bones");
     d.Paragraph(R"(A bone parameter is a joint of the object's rig. `(on-bone :b b s...)` makes its shapes follow that joint,
         rigidly. Model them where they are in the rest pose, in the main shape's coordinates: `(rest b)` is where the
         joint is.)");
     d.CodeBlock("(on-bone :b head (translate :offset (+ (rest head) [0 0.1 0]) (sphere :r 0.12)))");
-    d.Paragraph(R"(No operation that moves space goes around `on-bone`: not `translate`, `rotate`, `scale`, `mirror`,
-        `repeat` or the others, nor a helper called from inside one. Those that combine, change the surface or paint,
-        `split` and `materialize` among them, may enclose it; any operation may go inside it. A rigged shape is not
-        scaled as a whole.)");
+    d.Paragraph("Where `on-bone` may go is the third of the structural rules above.");
 }
 
 void Examples(Builder& d) {

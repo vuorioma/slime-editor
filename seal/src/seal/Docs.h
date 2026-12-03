@@ -16,6 +16,7 @@ namespace seal {
 struct DocArgs {
     std::string caption;                          // empty, or which form it is for: "On a profile"
     std::vector<std::vector<std::string>> rows;
+    std::string also;                             // the shared arguments it takes as well, or empty
 };
 
 struct DocBlock {

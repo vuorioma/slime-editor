@@ -170,6 +170,7 @@ std::string ArgsText(const std::vector<DocArgs>& tables) {
             if (fallback.size() > 1 && fallback.front() == '`' && fallback.back() == '`') fallback = fallback.substr(1, fallback.size() - 2);
             line(std::format("{} {}{}, default {}: {}", row[0], row[1], row[2].empty() ? "" : ", " + row[2], fallback, row[4]));
         }
+        if (!t.also.empty()) line("also " + t.also);
     }
     return out;
 }
@@ -260,6 +261,7 @@ td:first-child { white-space: nowrap; }
 .args tr:last-child td { border-bottom: none; }
 .args th { font-weight: 600; font-size: 0.92em; }
 .args td:nth-child(2) { color: var(--accent); }
+.args p.also { margin: 0.2rem 0.6rem 0.1rem; font-size: 0.85em; color: var(--muted); }
 .args caption { caption-side: top; text-align: left; color: var(--muted); font-weight: 600; padding: 0.3rem 0.6rem 0.1rem; }
 nav { border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem 1rem; margin: 1.5rem 0; }
 nav ul { margin: 0; padding-left: 1.2rem; } nav li { margin: 0.1rem 0; }
@@ -349,7 +351,9 @@ std::string RenderHtml(const std::vector<DocBlock>& doc) {
                         if (!t.caption.empty()) body += "<caption>" + HtmlInline(t.caption) + "</caption>";
                         body += "<thead>" + HtmlRow(t.rows[0], "th") + "</thead><tbody>";
                         for (size_t k = 1; k < t.rows.size(); ++k) body += HtmlRow(t.rows[k], "td");
-                        body += "</tbody></table></div>";
+                        body += "</tbody></table>";
+                        if (!t.also.empty()) body += "<p class=\"also\">Also " + HtmlInline(t.also) + "</p>";
+                        body += "</div>";
                     }
                     body += "</section>\n";
                 }

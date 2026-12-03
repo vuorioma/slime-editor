@@ -10,7 +10,7 @@
 (defshape specimens []
   "The specimens in rows along X, each on its plinth: the curves and the newest primitives furthest back (Z = -1.8), the primitives behind
    the middle (Z = -0.6), the profiles made solid
-   in the middle (Z = 0.6), the operations and modifiers at the front (Z = 1.8), the newest modifiers in front of them (Z = 3)."
+   in the middle (Z = 0.6), the operations and modifiers at the front (Z = 1.8), the newest modifiers in front of them (Z = 3), the newest primitives in front of all (Z = 4.2)."
   (union
     ; The curves and the newest primitives, furthest back.
     (translate [0 0 -1.8]
@@ -51,7 +51,14 @@
         (materialize "shell" (translate [0 0.38 0] (revolve 0 (egg 0.15 0.09)))))
       (translate [2.5 0 0] (plinth)
         (materialize "cheese" (translate [0 0.24 0] (rotate [1 0 0] -90 (extrude 0.12 (pie 0.3 60)))))))
-    ; The newest modifiers, in front of everything.
+    ; The newest primitives, in front of everything.
+    (translate [0 0 4.2]
+      (translate [-2.5 0 0] (plinth)
+        (materialize "steel"
+          (translate [0 0.45 0]
+            (wire 0.012 [0.08 -0.2 0] [0.08 0.15 0] [-0.08 0.15 0] [-0.08 -0.15 0] [0.04 -0.15 0] [0.04 0.1 0] [-0.04 0.1 0]
+                  [-0.04 -0.08 0])))))
+    ; The newest modifiers, in front of them.
     (translate [0 0 3.0]
       (translate [-2.5 0 0] (plinth)
         (materialize "stone" (translate [0 0.2 0] (shear [0.3 0] (translate [0 0.3 0] (box [0.2 0.6 0.2] :round 0.01))))))

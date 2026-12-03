@@ -554,6 +554,13 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "bowl") return leaf(std::format("sdfBowl<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), s));
     if (h == "helix")
         return leaf(std::format("sdfHelix<{}>({}, {}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), g.Half(*a.args[3]), s));
+    if (h == "wire") {
+        // A capsule per segment: their round ends make the bends.
+        std::vector<std::string> segments;
+        for (size_t i = 1; i + 1 < a.args.size(); ++i)
+            segments.push_back(leaf(std::format("sdfCapsule<{}>({}, {}, {}, {}, {})", R, p, arg(i), arg(i + 1), arg(0), s)));
+        return Fold("opUnion", segments, R, "");
+    }
     if (h == "beam") return leaf(std::format("sdfBeam<{}>({}, {}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), option("round"), s));
     if (h == "curve") return leaf(std::format("sdfCurve<{}>({}, {}, {}, {}, {}, {}, {})", R, p, arg(0), arg(1), arg(2), arg(3), arg(4), s));
     if (h == "half-space") return leaf(std::format("sdfPlane<{}>({}, {}, {}, {})", R, p, arg(0), option("offset"), s));
@@ -769,6 +776,12 @@ std::string Code::Box(const Form& node) {
         return box(std::format("Aabb(float3(-{0}), float3({0}, min({1} + {2}, {0}), {0}))", r, arg(1), g.Half(*a.args[2])));
     }
     if (h == "helix") return centered(std::format("float3({0} + {2}, {1}, {0} + {2})", arg(0), g.Half(*a.args[2]), g.Half(*a.args[3])));
+    if (h == "wire") {
+        std::string acc = box(std::format("Aabb.around({}, {}, {})", arg(1), arg(2), arg(0)));
+        for (size_t i = 2; i + 1 < a.args.size(); ++i)
+            acc = box(std::format("{}.join(Aabb.around({}, {}, {}))", acc, arg(i), arg(i + 1), arg(0)));
+        return acc;
+    }
     if (h == "beam") return box(std::format("Aabb.around({}, {}, length({}))", arg(0), arg(1), g.Half(*a.args[2])));
     // The curve stays within the triangle of its three points.
     if (h == "curve")

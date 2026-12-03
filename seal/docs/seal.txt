@@ -321,6 +321,12 @@ smallest size.
     `section` vec2, > 0: across, level, and the other way, in the plane of the beam and the vertical
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
 
+`(wire r points...)`
+    A round wire through the points in order, straight between them and rounded at every bend: a
+      cable, a bent pipe, a coat hanger, a paper clip.
+    `r` float, > 0: the wire's radius
+    `points...` vec3: the points it runs through, in order
+
 `(curve a control b r end)`
     A tube along a smooth curve from `a` to `b`, bending toward `control` (a quadratic Bezier
       curve), its radius going from `r` to `end`: a handle, a stem, a horn, a cable, a tail. Close

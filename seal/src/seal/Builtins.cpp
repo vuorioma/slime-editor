@@ -218,6 +218,16 @@ std::vector<NodeSpec> MakeNodes() {
                   "A box from `a` to `b`, `section` its cross section: a leg, a rafter, a brace, a plank at an angle; "
                   "`:round` rounds its edges. Upright, `section` is along X and Z."))
         .options = {kRound};
+    {
+        NodeSpec& n = add(Primitive("wire",
+                                    {Arg("r", ArgType::Float, Limit::Positive, "the wire's radius"),
+                                     Arg("points", ArgType::Vec3, Limit::Any, "the points it runs through, in order")},
+                                    "(wire r points...)",
+                                    "A round wire through the points in order, straight between them and rounded at every "
+                                    "bend: a cable, a bent pipe, a coat hanger, a paper clip."));
+        n.variadic = true;
+        n.minVariadic = 2;
+    }
     add(Primitive("curve",
                   {Arg("a", ArgType::Vec3, Limit::Any, "where it starts"),
                    Arg("control", ArgType::Vec3, Limit::Any, "the point it bends toward"),

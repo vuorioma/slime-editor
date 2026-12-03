@@ -1,5 +1,10 @@
 #include "seal/Builtins.h"
 
+#include "seal/Math.h"
+#include "seal/Printer.h"
+
+#include <format>
+
 namespace seal {
 
 bool NodeSpec::MakesProfile(bool childrenAreProfiles) const {
@@ -11,6 +16,54 @@ bool NodeSpec::MakesProfile(bool childrenAreProfiles) const {
         case Category::Modifier: return childrenAreProfiles;
     }
     return false;
+}
+
+const char* ArgTypeName(ArgType type) {
+    switch (type) {
+        case ArgType::Float: return "float";
+        case ArgType::Int: return "int";
+        case ArgType::Vec2: return "vec2";
+        case ArgType::Vec3: return "vec3";
+        case ArgType::FloatOrVec2: return "float or vec2";
+        case ArgType::FloatOrVec3: return "float or vec3";
+        case ArgType::Direction2: return "vec2 direction";
+        case ArgType::Direction3: return "vec3 direction";
+        case ArgType::Counts3: return "vec3 of whole numbers";
+        case ArgType::String: return "string";
+        case ArgType::Bone: return "bone";
+    }
+    return "";
+}
+
+const char* LimitName(Limit limit) {
+    switch (limit) {
+        case Limit::Any: return "";
+        case Limit::Positive: return "> 0";
+        case Limit::NonNegative: return ">= 0";
+    }
+    return "";
+}
+
+const char* ChildrenName(Children children) {
+    switch (children) {
+        case Children::None: return "none";
+        case Children::Shapes: return "shapes";
+        case Children::Profiles: return "profiles";
+        case Children::Geometry: return "shapes or profiles";
+        case Children::OneProfile: return "one profile";
+    }
+    return "";
+}
+
+const char* CategoryName(Category category) {
+    switch (category) {
+        case Category::Primitive: return "primitive";
+        case Category::Profile: return "profile";
+        case Category::Solid: return "solid";
+        case Category::Operation: return "operation";
+        case Category::Modifier: return "modifier";
+    }
+    return "";
 }
 
 namespace {
@@ -278,6 +331,50 @@ std::vector<const NodeSpec*> FindNodes(std::string_view name) {
     for (const NodeSpec& n : Nodes())
         if (n.name == name) found.push_back(&n);
     return found;
+}
+
+namespace {
+
+std::string Json(const std::string& text) {
+    std::string out = "\"";
+    for (char c : text) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            default: out += c;
+        }
+    }
+    return out + "\"";
+}
+
+std::string Json(const ArgSpec& a) {
+    std::string out = std::format("{{\"name\": {}, \"type\": {}, \"limit\": {}, \"constant\": {}, \"doc\": {}", Json(a.name),
+                                  Json(ArgTypeName(a.type)), Json(LimitName(a.limit)), a.constant ? "true" : "false", Json(a.doc));
+    if (a.defaultValue) out += std::format(", \"default\": {}", Json(PrintNumber(*a.defaultValue)));
+    return out + "}";
+}
+
+template <typename T, typename F>
+std::string JsonList(const std::vector<T>& items, F each) {
+    std::string out = "[";
+    for (size_t i = 0; i < items.size(); ++i) out += (i ? ", " : "") + each(items[i]);
+    return out + "]";
+}
+
+}  // namespace
+
+std::string RegistryJson() {
+    std::string nodes = JsonList(Nodes(), [](const NodeSpec& n) {
+        return std::format("{{\"name\": {}, \"category\": {}, \"usage\": {}, \"doc\": {}, \"args\": {}, \"options\": {}, "
+                           "\"variadic\": {}, \"fromTo\": {}, \"children\": {}, \"minChildren\": {}, \"maxChildren\": {}}}",
+                           Json(n.name), Json(CategoryName(n.category)), Json(n.usage), Json(n.doc),
+                           JsonList(n.args, [](const ArgSpec& a) { return Json(a); }),
+                           JsonList(n.options, [](const ArgSpec& a) { return Json(a); }), n.variadic ? "true" : "false",
+                           n.fromTo ? "true" : "false", Json(ChildrenName(n.children)), n.minChildren, n.maxChildren);
+    });
+    std::string math = JsonList(MathFunctionNames(), [](const std::string& name) { return Json(name); });
+    return std::format("{{\"nodes\": {}, \"math\": {}}}\n", nodes, math);
 }
 
 }  // namespace seal

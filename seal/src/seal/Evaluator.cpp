@@ -602,23 +602,6 @@ private:
 
     // --- Built-in nodes
 
-    const char* ArgTypeName(ArgType type) const {
-        switch (type) {
-            case ArgType::Float: return "float";
-            case ArgType::Int: return "int";
-            case ArgType::Vec2: return "vec2";
-            case ArgType::Vec3: return "vec3";
-            case ArgType::FloatOrVec2: return "float or vec2";
-            case ArgType::FloatOrVec3: return "float or vec3";
-            case ArgType::Direction2: return "vec2";
-            case ArgType::Direction3: return "vec3";
-            case ArgType::Counts3: return "vec3";
-            case ArgType::String: return "string";
-            case ArgType::Bone: return "bone";
-        }
-        return "";
-    }
-
     bool Accepts(ArgType type, Type value) const {
         switch (type) {
             case ArgType::Float: return value == Type::Float || value == Type::Int;

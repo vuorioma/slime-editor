@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEAL output</title>
+<style>
+:root { --bg: #fdfcf9; --fg: #1f2328; --muted: #59636e; --line: #d8dee4; --code: #f0eee8; --accent: #0b6e4f; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15171a; --fg: #e6e6e3; --muted: #9aa1a8; --line: #30363d; --code: #22262b; --accent: #5cc8a1; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+       font: 16px/1.6 -apple-system, "Segoe UI", system-ui, sans-serif; }
+main { max-width: 64rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+h1, h2, h3 { line-height: 1.25; margin: 2rem 0 0.75rem; }
+h1 { font-size: 2rem; } h2 { font-size: 1.45rem; border-bottom: 1px solid var(--line); padding-bottom: 0.3rem; }
+h3 { font-size: 1.15rem; }
+a { color: var(--accent); }
+code { font: 0.88em/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; background: var(--code);
+       padding: 0.1em 0.3em; border-radius: 4px; }
+pre { background: var(--code); padding: 0.9rem 1rem; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; display: block; overflow-x: auto; }
+th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+td:first-child { white-space: nowrap; }
+nav { border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem 1rem; margin: 1.5rem 0; }
+nav ul { margin: 0; padding-left: 1.2rem; } nav li { margin: 0.1rem 0; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="seal-output">SEAL output</h1>
+<p>Evaluating a SEAL file (<code>SEAL.md</code>) gives its <strong>output</strong>: the main shape as a plain tree of built-in nodes. The engine reads only the output, so any program can make shapes by writing it directly, with no SEAL source at all. It is still S-expressions, in one canonical form:</p>
+<ul><li><strong>One form per shape:</strong> <code>(shape name (params ...) body (proxy body)?)</code>. <code>body</code> is a single node. A parameter is <code>(name default)</code>, or a bare name for a bone.</li><li><strong>Only built-in nodes.</strong> Every <code>def</code>, <code>let</code>, <code>for</code>, helper call and <code>import</code> is gone: names are replaced by their values, loops by their copies, calls by their bodies. A union is always written <code>(union ...)</code>, never as a bare list. <code>split</code> stays, as written.</li><li><strong>Every optional argument written out</strong>, with its default where the source left it out. Required arguments stay positional; the shapes come last.</li><li><strong>Constants are folded to numbers.</strong> Only what depends on a run-time parameter stays an expression, naming the parameter: <code>(* 0.5 (y size))</code>. An <code>if</code> stays only if its condition is run time.</li></ul>
+<p>The engine works out everything else from the tree: each part&#x27;s bounds, as the parameters and bones change, and which subtrees a point can skip.</p>
+<p>The crate of <code>SEAL.md</code>, evaluated:</p>
+<pre><code>(shape &quot;crate&quot;
+  (params (size [1 1 1]))
+  (translate (vec3 0 (* 0.5 (y size)) 0)
+    (union
+      (materialize &quot;wood&quot;
+        (paint &quot;dark-wood&quot;
+          (union
+            (translate (vec3 0 (* -0.4 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
+            (translate (vec3 0 (* -0.2 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
+            (translate [0 0 0] (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
+            (translate (vec3 0 (* 0.2 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
+            (translate (vec3 0 (* 0.4 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0)))
+          (box size :round 0)))
+      (materialize &quot;iron&quot;
+        (box-frame (+ size 0.01) 0.04))))
+  (proxy
+    (translate (vec3 0 (* 0.5 (y size)) 0)
+      (box size :round 0))))</code></pre>
+<p>The <code>for</code> became five boxes, <code>(* 0.2 i (y size))</code> was folded for each <code>i</code>, and the default <code>:round 0</code> was written out. Output follows the same limits as source; a program that writes it directly gets the same errors when the engine reads it.</p>
+</main>
+</body>
+</html>

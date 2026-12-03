@@ -1,3 +1,6 @@
+<!-- The source of SEAL.md: gen_docs.py replaces each seal:nodes marker with the table of those built-ins, from
+     the evaluator's registry (seal --nodes-json), and writes SEAL.md, SEAL.txt and SEAL.html. Edit this file. -->
+
 # SEAL: Slime Engine Authoring Language
 
 SEAL describes shapes as signed distance fields, written as S-expressions: a tree of primitives, operations and
@@ -141,39 +144,17 @@ limits is an error; a run-time value is clamped.
 **Rounding** (`:round`, default 0) rounds the edges with that radius, inside the size, at most half the smallest
 size.
 
-| Form | Shape |
-|------|-------|
-| `(sphere r)` | a ball of radius `r` |
-| `(box size)` | a box `size` big (vec3: width, height, depth); `:round` |
-| `(box-frame size thickness)` | the twelve edges of a box `size` big, as bars `thickness` thick, inside the box |
-| `(ellipsoid radii)` | an ellipsoid with radius `x`, `y`, `z` of `radii` along each axis |
-| `(capsule r height)` | a ball of radius `r` swept up and down, `height` tall caps included (at least `2 * r`). *from/to*: the caps' centers |
-| `(cylinder r height)` | radius `r`, `height` tall; `:round` rounds its rims. *from/to* |
-| `(cone bottom top height)` | radius `bottom` at the bottom and `top` at the top; one radius may be 0. *from/to* |
-| `(round-cone bottom top height)` | a ball of radius `bottom` and one of radius `top`, their centers `height` apart, joined by a cone. *from/to*: the balls' centers |
-| `(torus r thickness)` | a ring lying flat in XZ, `r` from the center to the middle of the tube, the tube `thickness` thick |
-| `(hex-prism width height)` | a hexagonal prism, `width` across from side to side, corners on ±X |
-| `(pyramid base height)` | a square base `base` wide, the apex `height` above it |
-| `(half-space normal)` | everything on the side of a plane through the origin that `normal` points away from; `:offset` moves the plane along `normal`. Infinite: use it to cut or paint |
+<!-- seal:nodes primitive -->
 
 ### Profiles
 
 2D shapes in the XY plane, centered on the origin. Points and sizes are vec2.
 
-| Form | Arguments |
-|------|-----------|
-| `(circle r)` | |
-| `(rectangle size)` | `:round` |
-| `(segment a b)` | a line from `a` to `b` |
-| `(triangle a b c)` | corners |
-| `(polygon corners...)` | corners, in order |
-| `(trapezoid bottom top height)` | `bottom`, `top` widths |
-| `(arc r thickness aperture)` | a stroke `thickness` thick, `aperture` degrees long, centered on +Y |
+<!-- seal:nodes profile -->
 
-```lisp
-(extrude depth profile)         ; pushed along Z, depth thick, centered on Z = 0
-(revolve offset profile)        ; spun about Y
-```
+Make them 3D:
+
+<!-- seal:nodes solid -->
 
 **Revolve** reads the profile at `(d - offset, y)` for a point `d` from the Y axis at height `y`. A solid (a column, a
 vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0, offset the ring's radius.
@@ -183,22 +164,16 @@ vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0, o
 (revolve 0.3 (circle 0.02))                 ; a ring of radius 0.3, 0.04 thick
 ```
 
-Operations, `round` and `onion` take profiles as well as shapes, but not both at once. `translate` (vec2),
-`rotate` (degrees only, in the XY plane), `scale` and `mirror` (vec2 normals) move profiles. Other modifiers take shapes
-only.
+Operations, `round` and `onion` take profiles as well as shapes, but not both at once. These modifiers have a form for
+profiles, in their plane; the others take shapes only.
+
+<!-- seal:nodes modifier-profile -->
 
 ## Operations
 
 The smooth ones take `k` first, the size of the blend.
 
-| Form | Meaning |
-|------|---------|
-| `(a b ...)` or `(union a b ...)` | inside any |
-| `(smooth-union k a b ...)` | union, the joints blended, and their materials with them |
-| `(intersect a b ...)`, `(smooth-intersect k a b ...)` | inside all |
-| `(subtract a b ...)`, `(smooth-subtract k a b ...)` | `a` without the rest; the cut keeps `a`'s material |
-| `(paint material region shape)` | `shape`, its surface painted `material` inside `region` |
-| `(split a b ...)` | a union, each argument a part of its own |
+<!-- seal:nodes operation -->
 
 **Split** marks how a shape breaks into parts, which the engine culls one by one: a ray near the shape evaluates only
 the parts it comes near. Nested splits make a hierarchy. Split where pieces meet with a plain union, into parts that
@@ -209,21 +184,7 @@ modifier, a union or another `split` makes parts; anywhere else it is a plain un
 
 Each takes one or more shapes after its arguments. Those that move space act about the origin.
 
-| Form | Meaning |
-|------|---------|
-| `(materialize "steel" ...)` | painted with the material named `"steel"`. The innermost wins, and every shape in the main shape must be inside one |
-| `(translate v ...)` | moved by `v` |
-| `(rotate axis deg ...)` | turned by `deg` degrees about the direction `axis`. Nested ones apply innermost first |
-| `(scale k ...)` | scaled by `k`, a float, or a vec3 to scale each axis on its own: `(scale [1 0.5 1] s)` squashes `s` to half its height. An uneven scale makes the march slower, the more the farther apart its factors |
-| `(mirror normal... ...)` | the shapes and their mirror image across the plane through the origin facing each `normal`: `(mirror [1 0 0] [0 0 1] s)` makes four copies. Model them on the side the normals point to |
-| `(repeat spacing counts ...)` | copies on a grid, `spacing` (vec3, meters) apart, `counts` (vec3 of whole numbers) copies along each axis, centered on the origin. A count of 1 is not repeated |
-| `(repeat-polar count ...)` | `count` copies turned evenly about Y. **Model the first copy on +X** |
-| `(elongate length ...)` | pulled apart by `length` (vec3) along each axis, the cross section at the origin filling the gap |
-| `(twist deg-per-meter ...)`, `(bend deg-per-meter ...)` | twisted about Y, bent along X |
-| `(round r ...)` | inflated by `r` |
-| `(onion thickness ...)` | hollowed into a shell `thickness` thick, centered on the surface |
-| `(displace amplitude frequency ...)`, `(noise amplitude frequency octaves ...)` | waves or fractal noise on the surface |
-| `(on-bone b ...)` | follows bone `b`: see **Bones** |
+<!-- seal:nodes modifier -->
 
 `mirror`, `repeat` and `repeat-polar` cost the same as one copy, because they fold space: each point is moved into one
 region of space and the shape is evaluated there. So **each copy must stay inside its own region of space**, or it is cut where it crosses

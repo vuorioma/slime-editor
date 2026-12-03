@@ -66,10 +66,21 @@ struct NodeSpec {
     bool MakesProfile(bool childrenAreProfiles) const;
 };
 
+// Names, as errors and the docs write them: "float or vec3", "> 0", "shapes", "modifier".
+const char* ArgTypeName(ArgType type);
+const char* LimitName(Limit limit);
+const char* ChildrenName(Children children);
+const char* CategoryName(Category category);
+
 // Every built-in, in the order the docs list them. A name can have two: a modifier's form for shapes and its form
 // for profiles (translate, rotate, scale, mirror).
 const std::vector<NodeSpec>& Nodes();
 // The built-ins of a name: none, one, or the shape form and then the profile form.
 std::vector<const NodeSpec*> FindNodes(std::string_view name);
+
+// The built-ins and the math functions' names as JSON, for the docs (seal/docs/gen_docs.py):
+// {"nodes": [{"name", "category", "usage", "doc", "args": [{"name", "type", "limit", "constant", "doc"}],
+//   "options": [{... "default"}], "variadic", "fromTo", "children", "minChildren", "maxChildren"}], "math": [names]}
+std::string RegistryJson();
 
 }  // namespace seal

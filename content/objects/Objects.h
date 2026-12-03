@@ -495,6 +495,36 @@ Object IroningBoard(Scene& scene);
 // A rolling clothes rail 1.2 m long along X and 1.6 m tall with five shirts hanging on it, on the floor.
 Object ClothesRack(Scene& scene);
 
+// A wedge of watermelon 30 cm across its rind, lying flat on the floor, its point toward -Z.
+Object WatermelonSlice(Scene& scene);
+
+// A lemon 9 cm long along X, lying on the floor.
+Object Lemon(Scene& scene);
+
+// A strawberry 4.5 cm long lying on its side on the floor, its point toward +X.
+Object Strawberry(Scene& scene);
+
+// A bunch of purple grapes 17 cm long lying on its side on the floor, its stem toward -X.
+Object Grapes(Scene& scene);
+
+// A pineapple 32 cm tall to the tips of its crown, standing on the floor.
+Object Pineapple(Scene& scene);
+
+// An orange 8 cm across with a leaf at its stem, resting on the floor.
+Object Orange(Scene& scene);
+
+// A pepperoni pizza 32 cm across with one slice taken, lying on the floor.
+Object Pizza(Scene& scene);
+
+// A donut 10 cm across with pink icing and sprinkles, resting on the floor.
+Object Donut(Scene& scene);
+
+// A cupcake 10 cm tall in a pleated paper case, a swirl of frosting and a cherry on top, on the floor.
+Object Cupcake(Scene& scene);
+
+// An ice cream cone of two scoops, 20 cm tall, standing in a little wire holder on the floor.
+Object IceCreamCone(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

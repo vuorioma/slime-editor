@@ -1,0 +1,18 @@
+; donut.seal
+; A frosted donut 10 cm across with sprinkles, resting on Y = 0.
+
+(defshape donut []
+  "A golden ring of dough, pink icing over its top with wavy edges, and sprinkles of many colors on the icing."
+  (translate [0 0.017 0]
+    (materialize "dough" (torus 0.032 0.034))
+    (materialize "icing"
+      (intersect
+        (torus 0.032 0.037)
+        (half-space [0 -1 0] :offset (- 0.0))
+        (displace 0.002 90 (half-space [0 -1 0] :offset 0.004))))
+    (materialize "icing"
+     (intersect
+      (union
+        (materialize "red" (translate [0 0.017 0] (scatter [0.014 0 0.014] [7 1 7] [0.003 0.0 0.003] 90 (capsule 0.0012 0.006))))
+        (materialize "blue" (translate [0.007 0.017 0.007] (scatter [0.014 0 0.014] [7 1 7] [0.003 0.0 0.003] 90 :seed 5 (capsule 0.0012 0.006)))))
+      (onion 0.004 (torus 0.032 0.038))))))

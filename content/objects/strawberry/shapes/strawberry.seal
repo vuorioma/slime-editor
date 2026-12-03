@@ -1,0 +1,14 @@
+; strawberry.seal
+; A strawberry 4.5 cm long, lying on its side on Y = 0, its point toward +X.
+
+(defshape strawberry []
+  "A red berry, broad at the top and pointed at the tip, pale seeds dotted in rings over it, under a green calyx and
+   stem; modeled pointing down, then laid on its side."
+  (translate [0 0.017 0]
+    (rotate [0 0 1] 90
+      (paint "seed"
+        (repeat [0 0.008 0] [1 4 1] (repeat-polar 9 (translate [0.016 0 0] (sphere 0.0018))))
+        (materialize "berry" (translate [0 0.012 0] (rotate [1 0 0] 180 (revolve 0 (egg 0.018 0.006))))))
+      (materialize "leaf"
+        (translate [0 0.03 0] (rotate [1 0 0] 90 (extrude 0.002 (round 0.0015 (star 0.016 0.005 6)))))
+        (cylinder 0.0015 :from [0 0.03 0] :to [0.0 0.042 0])))))

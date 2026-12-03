@@ -144,6 +144,8 @@ private:
     std::vector<Segment> Segments(const Form& curve);
     // The CurveHit of q against the segments, visited in order: its variable.
     std::string Hit(const std::vector<Segment>& segments, const std::string& q);
+    // A pass over the segments to the point at a length along them, in a CurveAt.
+    std::string At(const std::vector<Segment>& segments, const std::string& length);
     // The box that holds the segments.
     std::string SegmentsBox(const std::vector<Segment>& segments);
     // The segments of a fill or a stroke's curves; a fill's each closed by a straight line back to its start.
@@ -726,6 +728,18 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         return v;
     }
 
+    // Copies along a curve: the nearest copy's place found from the sample's nearest point, then the copy's frame.
+    if (h == "repeat-along") {
+        std::string q = Name("q");
+        Line(std::format("float3 {} = {};", q, p));
+        std::vector<Segment> segments = Segments(*a.children[0]);
+        std::string hit = Hit(segments, q);
+        std::string at = At(segments, std::format("nearestCopy({}, float({}), {})", hit, arg(0), Closed(*a.children[0]) ? "true" : "false"));
+        std::string f = Name("f");
+        Line(std::format("Frame {} = onCurve({}, {}, {});", f, q, at, arg(1)));
+        return leaf(std::format("{}.apply({})", f, Shape(*a.children[1], f + ".p", value, slot)));
+    }
+
     // The operations that take one thing.
     if (!spec.single) g.Fail(node, std::format("no Slang for `{}`", h));
     const Form& child = *a.children[0];
@@ -1042,6 +1056,19 @@ std::vector<Code::Segment> Code::Segments(const Form& curve) {
     return out;
 }
 
+std::string Code::At(const std::vector<Segment>& segments, const std::string& length) {
+    std::string c = Name("at");
+    Line(std::format("CurveAt {} = CurveAt.at({});", c, length));
+    for (const Segment& s : segments) {
+        switch (s.kind) {
+            case Segment::Kind::Line: Line(std::format("{0} = no_diff(curveLineAt({0}, {1}, {2}));", c, s.a, s.b)); break;
+            case Segment::Kind::Quadratic: Line(std::format("{0} = no_diff(curveQuadraticAt({0}, {1}, {2}, {3}));", c, s.a, s.control, s.b)); break;
+            case Segment::Kind::Arc: Line(std::format("{0} = no_diff(curveArcAt({0}, {1}, {2}, {3}, {4}));", c, s.a, s.r, s.from, s.to)); break;
+        }
+    }
+    return c;
+}
+
 std::string Code::Hit(const std::vector<Segment>& segments, const std::string& q) {
     std::string h = Name("h");
     Line(std::format("CurveHit {} = CurveHit.start();", h));
@@ -1235,6 +1262,11 @@ std::string Code::Box(const Form& node) {
     if (h == "stepped-union") return box(std::format("{}.grown(float3({}))", join(children()), arg(0)));
     if (h == "xor" || h == "morph") return join(children());
     if (h == "paint") return Box(*a.children[1]);
+    // Every copy along the curve stays within the copy's reach from its origin.
+    if (h == "repeat-along") {
+        std::string b = Box(*a.children[1]);
+        return box(std::format("{}.grown(float3(length(max(abs({}.lo), abs({}.hi)))))", SegmentsBox(Segments(*a.children[0])), b, b));
+    }
 
     // The operations that take one thing.
     const Form& child = *a.children[0];

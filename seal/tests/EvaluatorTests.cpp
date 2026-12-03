@@ -153,6 +153,12 @@ TEST_CASE("sweep moves its profiles along a curve") {
     CHECK(ErrorOf("(defshape test [] (sweep :at [0 1] (circle)))").kind == ErrorKind::Argument);
 }
 
+TEST_CASE("repeat-along copies along a curve") {
+    CHECK(Body("(defshape test [] (repeat-along (sphere)))") == "(repeat-along (polyline false 0 [0 0 -0.5] [0 0 0.5]) 8 [0 1 0] (sphere 0.5))");
+    CHECK(ErrorOf("(defshape test [(n 3)] (repeat-along :count n (sphere)))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defshape test [b] (repeat-along (on-bone :b b (sphere))))").kind == ErrorKind::Argument);
+}
+
 TEST_CASE("counts are whole numbers") {
     CHECK(Body("(defshape test [] (extrude (stairs :count 3)))") == "(extrude 1 :round 0 :chamfer 0 (stairs [0.25 0.2] 3))");
     CHECK(ErrorOf("(defshape test [] (extrude (stairs :count 2.5)))").kind == ErrorKind::Type);

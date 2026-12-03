@@ -734,6 +734,19 @@ Shapes
       shapes are turned onto Y by the shortest turn, and back
     then shapes
 
+`(repeat-along :curve :count :up ...)`
+    Moves space. Copies spaced evenly along a curve by its length, each turned to it, from end to
+      end of an open curve and all round a closed one: fence posts, rivets, teeth, balusters, beads
+      on a string. Model one copy at the origin, facing +Z, its Y up. Costs one copy, like `repeat`,
+      so each copy must stay within its own stretch of curve. Along a quadratic segment, the copies
+      are spaced by its own parameter, close to evenly while its control point sits near the middle.
+    `:curve` curve, default (polyline :points [[0 0 -0.5] [0 0 0.5]]): the curve the copies are
+      spaced along; a 2D one lies in the XY plane
+    `:count` int, > 0, constant, default 8: how many copies
+    `:up` vec3 direction, constant, default [0 1 0]: the direction each copy's Y keeps as near as it
+      can
+    then shapes
+
 `(elongate :length ...)`
     Moves space. Pulled apart along each axis, the cross section at the origin filling the gap.
     `:length` vec3, >= 0, default [0 0 0]: how far along each axis

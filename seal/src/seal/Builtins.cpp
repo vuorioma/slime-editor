@@ -578,6 +578,17 @@ std::vector<NodeSpec> MakeNodes() {
                  "image of itself across its middle: model the half toward +Z, within half a copy's turn of +X: a "
                  "rosette, a wheel's spokes, a turret's crenellations."))
         .options = {Constant("mirror", ArgType::Bool, Limit::Any, "false", "whether each copy is mirrored across its middle")};
+    add(SingleOperation("repeat-along",
+                        {Arg("curve", ArgType::Curve, Limit::Any, "(polyline :points [[0 0 -0.5] [0 0 0.5]])",
+                             "the curve the copies are spaced along; a 2D one lies in the XY plane"),
+                         Constant("count", ArgType::Int, Limit::Positive, "8", "how many copies"),
+                         Constant("up", ArgType::Direction3, Limit::Any, "[0 1 0]", "the direction each copy's Y keeps as near as it can")},
+                        Children::Shapes, "(repeat-along curve count up ...)",
+                        "Copies spaced evenly along a curve by its length, each turned to it, from end to end of an open "
+                        "curve and all round a closed one: fence posts, rivets, teeth, balusters, beads on a string. Model "
+                        "one copy at the origin, facing +Z, its Y up. Costs one copy, like `repeat`, so each copy must stay "
+                        "within its own stretch of curve. Along a quadratic segment, the copies are spaced by its own "
+                        "parameter, close to evenly while its control point sits near the middle."));
     add(SingleOperation("elongate", {Arg("length", ArgType::Vec3, Limit::NonNegative, "[0 0 0]", "how far along each axis")}, Children::Shapes,
                  "(elongate length ...)", "Pulled apart along each axis, the cross section at the origin filling the gap."));
     add(SingleOperation("taper",
@@ -637,7 +648,7 @@ std::vector<NodeSpec> MakeNodes() {
                           "chamfer-intersect", "chamfer-subtract", "stepped-union", "xor", "morph", "split", "join"});
     for (NodeSpec& n : nodes)
         if (n.name == "translate" || n.name == "rotate" || n.name == "scale") n.curves = true;
-    kind(Kind::MovesSpace, {"translate", "rotate", "scale", "mirror", "repeat", "scatter", "repeat-polar", "elongate", "taper",
+    kind(Kind::MovesSpace, {"translate", "rotate", "scale", "mirror", "repeat", "scatter", "repeat-polar", "repeat-along", "elongate", "taper",
                             "shear", "twist", "bend"});
     kind(Kind::ChangesSurface, {"inflate", "shrink", "skin", "displace", "noise"});
     kind(Kind::Paints, {"materialize", "paint"});

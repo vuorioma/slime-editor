@@ -256,3 +256,23 @@ TEST_CASE("a sweep moves its profile along a curve, framed by :up and scaled alo
     CHECK(at({-1, 0, 0.1f}) == doctest::Approx(0).epsilon(1e-3));
     CHECK(at({-1.2f, 0, 0}) == doctest::Approx(0).epsilon(1e-3));
 }
+
+TEST_CASE("repeat-along spaces copies evenly along a curve, each turned to it") {
+    // Three copies from end to end of a line along Z, and four round a circle in XY, each a ball off its origin.
+    std::filesystem::path folder = Folder("along");
+    std::ofstream(folder / "along.seal") << R"((defshape along []
+        (repeat-along :curve (polyline :points [[0 0 -1] [0 0 1]]) :count 3 (translate :offset [0 0.2 0] (sphere :r 0.05)))
+        (translate :offset [5 0 0]
+          (repeat-along :curve (arc-curve :r 1 :from-deg 0 :to-deg 360) :count 4 :up [0 0 1]
+            (translate :offset [0 0 0.2] (sphere :r 0.05))))))";
+    GpuShapes gpu({Object("Along", Shape::Load((folder / "along.seal").string()), std::vector<uint32_t>{0})});
+    for (float z : {-1.0f, 0.0f, 1.0f}) CHECK(gpu.Eval(0, {0, 0.2f, z}).distance == doctest::Approx(-0.05f).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {0, 0.2f, 0.4f}).distance == doctest::Approx(0.35f).epsilon(1e-4));
+    // Round the circle each copy faces along it, counterclockwise: the ball 0.2 ahead of its place.
+    auto at = [&](float3 p) { return gpu.Eval(0, p + float3{5, 0, 0}).distance; };
+    for (float3 p : {float3{1, 0.2f, 0}, float3{-0.2f, 1, 0}, float3{-1, -0.2f, 0}, float3{0.2f, -1, 0}}) {
+        CAPTURE(p.x);
+        CAPTURE(p.y);
+        CHECK(at(p) == doctest::Approx(-0.05f).epsilon(1e-4));
+    }
+}

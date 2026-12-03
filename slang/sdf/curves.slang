@@ -9,6 +9,7 @@
 
 import sdf.core;
 import sdf.primitives;
+import sdf.modifiers;
 
 public struct CurveHit {
     public float3 nearest;     // the nearest point found so far
@@ -231,4 +232,91 @@ public Sweep swept(float3 p, no_diff CurveHit h, no_diff float3 up, no_diff floa
     bool atEnd = !closed && (h.along <= 1e-6 * h.length || h.along >= h.length * (1.0 - 1e-6));
     result.w = detach(atEnd ? abs(dot(d, t)) : -1e30);
     return result;
+}
+
+// What a pass over a curve's segments finds at a length along it: the point there and the curve's direction. Start
+// with CurveAt.at(length) and visit the segments in order, as for CurveHit; a length past the end gives the end.
+// Along a quadratic the point is placed by the curve's own parameter: close to evenly by length while its control
+// point sits near the middle.
+public struct CurveAt {
+    public float3 point;
+    public float3 tangent;
+    float target;
+    float length;  // of the segments visited before the one the length falls in
+    bool found;
+
+    public static CurveAt at(float target) {
+        CurveAt c;
+        c.point = float3(0.0);
+        c.tangent = float3(0.0, 0.0, 1.0);
+        c.target = target;
+        c.length = 0.0;
+        c.found = false;
+        return c;
+    }
+
+    // Where in a segment this long the length falls, 0 to 1; the segment is then passed.
+    [mutating]
+    float enter(float segment) {
+        float t = saturate((target - length) / max(segment, 1e-9));
+        found = target <= length + segment;
+        length += segment;
+        return t;
+    }
+}
+
+public CurveAt curveLineAt(CurveAt at, float3 a, float3 b) {
+    CurveAt c = at;
+    if (c.found) return c;
+    float t = c.enter(length(b - a));
+    c.point = lerp(a, b, t);
+    c.tangent = normalize(b - a + float3(1e-12, 0.0, 0.0));
+    return c;
+}
+
+public CurveAt curveQuadraticAt(CurveAt at, float3 a, float3 control, float3 b) {
+    CurveAt c = at;
+    if (c.found) return c;
+    float t = c.enter(quadraticLength(a, control, b, 1.0));
+    float3 u = control - a;
+    float3 v = a - 2.0 * control + b;
+    c.point = a + (2.0 * u + v * t) * t;
+    c.tangent = normalize(u + v * t + float3(1e-12, 0.0, 0.0));
+    return c;
+}
+
+public CurveAt curveArcAt(CurveAt at, float3 center, float r, float fromDeg, float toDeg) {
+    CurveAt c = at;
+    if (c.found) return c;
+    float from = radians(fromDeg), sweep = radians(toDeg) - from;
+    float t = c.enter(r * abs(sweep));
+    float angle = from + sweep * t;
+    float turn = sweep >= 0.0 ? 1.0 : -1.0;
+    c.point = float3(center.xy + r * float2(cos(angle), sin(angle)), center.z);
+    c.tangent = turn * float3(-sin(angle), cos(angle), 0.0);
+    return c;
+}
+
+// Where along a curve the copy nearest the sample is, for count copies spaced evenly along it by length: from end to
+// end along an open curve, and all round a closed one.
+public float nearestCopy(CurveHit h, float count, bool closed) {
+    float step = h.length / max(closed ? count : count - 1.0, 1.0);
+    float k = round(h.along / max(step, 1e-9));
+    k = closed ? k - count * floor(k / count) : clamp(k, 0.0, count - 1.0);
+    return k * step;
+}
+
+// The frame of a part placed on a curve at c, its +Z along the curve and its Y as near up as the curve allows: model
+// it at the origin, facing +Z.
+[Differentiable]
+public Frame onCurve(float3 p, no_diff CurveAt c, no_diff float3 up) {
+    float3 t = c.tangent;
+    float3 x = cross(up, t);
+    if (dot(x, x) < 1e-8) x = cross(abs(t.x) < 0.9 ? float3(1, 0, 0) : float3(0, 1, 0), t);
+    x = normalize(x);
+    float3 y = cross(t, x);
+    float3 d = p - c.point;
+    // Its columns are the part's axes in the outer frame.
+    float3x3 turn = float3x3(x.x, y.x, t.x, x.y, y.y, t.y, x.z, y.z, t.z);
+    return Frame(float3(dot(d, x), dot(d, y), dot(d, t)), turn, 1.0);
 }

@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
     }
 
     ShapeParams bowlParams = {{"radius", kRadius}, {"margin", kMargin}};
-    Object bowl("Bowl", {Shape::Load(ContentPath("examples/kinematic/shapes/bowl.slang")), bowlParams}, {glaze});
+    Object bowl("Bowl", {Shape::Load(ContentPath("examples/kinematic/shapes/basin.slang")), bowlParams}, {glaze});
     bowl.colliders = BowlColliders();
     scene.Add(bowl);
 

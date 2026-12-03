@@ -61,7 +61,7 @@
 (def stairs-bottom (- front (* steps tread)))
 (def last-step-width (+ 6.0 (* 0.3 steps)))
 
-(defshape stairs []
+(defshape front-steps []
   "Outside, seven steps, each running back under the ones above it and fanning out, 6.3 m wide at the top; inside, a
    landing and seven steps down."
   (translate (vec3 0 (* 0.5 threshold) (+ front 1)) (box [7.6 1.2 2]))
@@ -97,4 +97,4 @@
     (translate (vec3 (+ (* 0.5 last-step-width) 0.6) 0 (+ stairs-bottom 0.5))
       (materialize "urn-stone" (translate [0 0.3 0] (box [1 0.6 1] :round 0.04)))
       (translate [0 0.6 0] (scale 0.8 (urn-of "urn-stone" "bush" "flowers")))))
-  (materialize "stone" (stairs)))
+  (materialize "stone" (front-steps)))

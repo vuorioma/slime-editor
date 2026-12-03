@@ -3,14 +3,14 @@
 
 (defshape gas-cylinder []
   "A tall cylinder with a domed top and a foot ring, a brass valve, and a protective cap of three uprights round it."
-  (materialize "paint"
-    (translate [0 0.04 0] (tube 0.105 0.01 0.08))
-    (translate [0 0.55 0] (cylinder 0.11 0.9 :round 0.08))
-    (translate [0 0.98 0] (scale [1 0.6 1] (sphere 0.11))))
-  (materialize "brass"
-    (translate [0 1.07 0] (cylinder 0.025 0.06 :round 0.006))
-    (cylinder 0.012 :from [0 1.07 0] :to [0.06 1.07 0])
-    (translate [0 1.11 0] (cylinder 0.03 0.012 :round 0.004)))
-  (materialize "steel"
-    (repeat-polar 3 (beam [0.05 1.02 0] [0.06 1.15 0] [0.012 0.03]))
-    (translate [0 1.15 0] (torus 0.06 0.012))))
+  (materialize :material "paint"
+    (translate :offset [0 0.04 0] (tube :r 0.105 :thickness 0.01 :height 0.08))
+    (translate :offset [0 0.55 0] (cylinder :r 0.11 :height 0.9 :round 0.08))
+    (translate :offset [0 0.98 0] (scale :factor [1 0.6 1] (sphere :r 0.11))))
+  (materialize :material "brass"
+    (translate :offset [0 1.07 0] (cylinder :r 0.025 :height 0.06 :round 0.006))
+    (cylinder :r 0.012 :from [0 1.07 0] :to [0.06 1.07 0])
+    (translate :offset [0 1.11 0] (cylinder :r 0.03 :height 0.012 :round 0.004)))
+  (materialize :material "steel"
+    (repeat-polar :count 3 (beam :from [0.05 1.02 0] :to [0.06 1.15 0] :section [0.012 0.03]))
+    (translate :offset [0 1.15 0] (torus :r 0.06 :thickness 0.012))))

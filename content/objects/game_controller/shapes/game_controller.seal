@@ -4,17 +4,17 @@
 (defshape game-controller []
   "A body blended from a central slab and two grips curving back, a direction pad on the left, four colored face
    buttons on the right, two thumbsticks between, and shoulder buttons."
-  (materialize "body"
-    (translate [0 0.02 0]
-      (smooth-union 0.015
-        (rotate [1 0 0] 90 (extrude 0.025 (squircle [0.11 0.06] 4)))
-        (mirror [1 0 0] (capsule 0.022 :from [0.04 0 0] :to [0.06 -0.005 0.05])))))
-  (materialize "pad"
-    (translate [-0.045 0.034 -0.005] (rotate [1 0 0] 90 (extrude 0.006 (plus 0.028 0.008))))
-    (mirror [1 0 0] (translate [0.022 0.034 0.022] (cylinder 0.009 0.012)))
-    (mirror [1 0 0] (translate [0.022 0.042 0.022] (cylinder 0.011 0.004 :round 0.0015)))
-    (mirror [1 0 0] (translate [0.045 0.024 -0.032] (box [0.03 0.012 0.012] :round 0.004))))
-  (materialize "green" (translate [0.045 0.034 0.007] (cylinder 0.005 0.006 :round 0.0015)))
-  (materialize "red" (translate [0.057 0.034 -0.005] (cylinder 0.005 0.006 :round 0.0015)))
-  (materialize "blue" (translate [0.033 0.034 -0.005] (cylinder 0.005 0.006 :round 0.0015)))
-  (materialize "yellow" (translate [0.045 0.034 -0.017] (cylinder 0.005 0.006 :round 0.0015))))
+  (materialize :material "body"
+    (translate :offset [0 0.02 0]
+      (smooth-union :k 0.015
+        (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.025 (squircle :size [0.11 0.06] :n 4)))
+        (mirror :normal [1 0 0] (capsule :r 0.022 :from [0.04 0 0] :to [0.06 -0.005 0.05])))))
+  (materialize :material "pad"
+    (translate :offset [-0.045 0.034 -0.005] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.006 (plus :size 0.028 :thickness 0.008))))
+    (mirror :normal [1 0 0] (translate :offset [0.022 0.034 0.022] (cylinder :r 0.009 :height 0.012)))
+    (mirror :normal [1 0 0] (translate :offset [0.022 0.042 0.022] (cylinder :r 0.011 :height 0.004 :round 0.0015)))
+    (mirror :normal [1 0 0] (translate :offset [0.045 0.024 -0.032] (box :size [0.03 0.012 0.012] :round 0.004))))
+  (materialize :material "green" (translate :offset [0.045 0.034 0.007] (cylinder :r 0.005 :height 0.006 :round 0.0015)))
+  (materialize :material "red" (translate :offset [0.057 0.034 -0.005] (cylinder :r 0.005 :height 0.006 :round 0.0015)))
+  (materialize :material "blue" (translate :offset [0.033 0.034 -0.005] (cylinder :r 0.005 :height 0.006 :round 0.0015)))
+  (materialize :material "yellow" (translate :offset [0.045 0.034 -0.017] (cylinder :r 0.005 :height 0.006 :round 0.0015))))

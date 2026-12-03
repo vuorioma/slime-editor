@@ -3,17 +3,17 @@
 
 (defshape wheelbarrow []
   "A steel tray flaring toward its rim on two handles, a wheel at the front, and two legs at the back."
-  (materialize "paint"
-    (translate [0.05 0.45 0]
+  (materialize :material "paint"
+    (translate :offset [0.05 0.45 0]
       (subtract
-        (taper 0.55 1.0 0.3 (elongate [0.12 0 0] (cylinder 0.25 0.3 :round 0.04)))
-        (translate [0 0.03 0] (taper 0.52 0.97 0.3 (elongate [0.12 0 0] (cylinder 0.25 0.3 :round 0.04)))))))
-  (materialize "steel"
-    (mirror [0 0 1]
-      (beam [0.55 0.2 0.04] [-0.75 0.48 0.22] [0.03 0.035] :round 0.006)
-      (beam [-0.25 0.0 0.2] [-0.25 0.37 0.2] [0.025 0.025] :round 0.004)
-      (beam [0.55 0.2 0.04] [0.6 0.2 0.04] [0.02 0.02])))
-  (materialize "rubber"
-    (translate [0.6 0.2 0] (rotate [1 0 0] 90 (torus 0.17 0.07))))
-  (materialize "steel" (translate [0.6 0.2 0] (rotate [1 0 0] 90 (cylinder 0.15 0.05))))
-  (materialize "grip" (mirror [0 0 1] (cylinder 0.022 :from [-0.68 0.47 0.21] :to [-0.8 0.49 0.225] :round 0.008))))
+        (taper :bottom 0.55 :top 1.0 :height 0.3 (elongate :length [0.12 0 0] (cylinder :r 0.25 :height 0.3 :round 0.04)))
+        (translate :offset [0 0.03 0] (taper :bottom 0.52 :top 0.97 :height 0.3 (elongate :length [0.12 0 0] (cylinder :r 0.25 :height 0.3 :round 0.04)))))))
+  (materialize :material "steel"
+    (mirror :normal [0 0 1]
+      (beam :from [0.55 0.2 0.04] :to [-0.75 0.48 0.22] :section [0.03 0.035] :round 0.006)
+      (beam :from [-0.25 0.0 0.2] :to [-0.25 0.37 0.2] :section [0.025 0.025] :round 0.004)
+      (beam :from [0.55 0.2 0.04] :to [0.6 0.2 0.04] :section [0.02 0.02])))
+  (materialize :material "rubber"
+    (translate :offset [0.6 0.2 0] (rotate :axis [1 0 0] :deg 90 (torus :r 0.17 :thickness 0.07))))
+  (materialize :material "steel" (translate :offset [0.6 0.2 0] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.15 :height 0.05))))
+  (materialize :material "grip" (mirror :normal [0 0 1] (cylinder :r 0.022 :from [-0.68 0.47 0.21] :to [-0.8 0.49 0.225] :round 0.008))))

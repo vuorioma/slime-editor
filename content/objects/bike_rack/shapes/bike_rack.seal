@@ -4,9 +4,9 @@
 (defshape bike-rack []
   "Three inverted U hoops of steel tube, each 80 cm tall and 70 cm wide along Z, set 80 cm apart, with a base rail
    joining them."
-  (materialize "steel"
-    (repeat [0.8 0 0] [3 1 1]
+  (materialize :material "steel"
+    (repeat :spacing [0.8 0 0] :counts [3 1 1]
       (union
-        (translate [0 0.55 0] (intersect (rotate [0 0 1] 90 (torus 0.3 0.024)) (half-space [0 -1 0])))
-        (mirror [0 0 1] (cylinder 0.024 :from [0 0 0.3] :to [0 0.55 0.3]))))
-    (translate [0 0.012 0] (rotate [0 0 1] 90 (cylinder 0.012 1.7)))))
+        (translate :offset [0 0.55 0] (intersect (rotate :axis [0 0 1] :deg 90 (torus :r 0.3 :thickness 0.024)) (half-space :normal [0 -1 0])))
+        (mirror :normal [0 0 1] (cylinder :r 0.024 :from [0 0 0.3] :to [0 0.55 0.3]))))
+    (translate :offset [0 0.012 0] (rotate :axis [0 0 1] :deg 90 (cylinder :r 0.012 :height 1.7)))))

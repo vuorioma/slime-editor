@@ -4,15 +4,15 @@
 (defshape speaker []
   "A wooden cabinet with a black front baffle, a woofer cone in a rubber surround with a dust cap, a domed tweeter
    above it, and a bass port below."
-  (materialize "wood" (translate [0 0.165 -0.01] (box [0.2 0.33 0.23] :round 0.006)))
-  (materialize "baffle"
+  (materialize :material "wood" (translate :offset [0 0.165 -0.01] (box :size [0.2 0.33 0.23] :round 0.006)))
+  (materialize :material "baffle"
     (subtract
-      (translate [0 0.165 0.11] (box [0.2 0.33 0.02] :round 0.004))
-      (translate [0 0.04 0.12] (rotate [1 0 0] 90 (cylinder 0.018 0.1)))))
-  (translate [0 0.14 0.12]
-    (materialize "cone" (rotate [1 0 0] 90 (bowl 0.07 0.0 0.003)))
-    (materialize "surround" (rotate [1 0 0] 90 (torus 0.072 0.006)))
-    (materialize "cap" (scale [1 1 0.5] (sphere 0.022))))
-  (translate [0 0.27 0.12]
-    (materialize "surround" (rotate [1 0 0] 90 (cylinder 0.028 0.004)))
-    (materialize "cap" (scale [1 1 0.6] (sphere 0.014)))))
+      (translate :offset [0 0.165 0.11] (box :size [0.2 0.33 0.02] :round 0.004))
+      (translate :offset [0 0.04 0.12] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.018 :height 0.1)))))
+  (translate :offset [0 0.14 0.12]
+    (materialize :material "cone" (rotate :axis [1 0 0] :deg 90 (bowl :r 0.07 :cut 0.0 :thickness 0.003)))
+    (materialize :material "surround" (rotate :axis [1 0 0] :deg 90 (torus :r 0.072 :thickness 0.006)))
+    (materialize :material "cap" (scale :factor [1 1 0.5] (sphere :r 0.022))))
+  (translate :offset [0 0.27 0.12]
+    (materialize :material "surround" (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.028 :height 0.004)))
+    (materialize :material "cap" (scale :factor [1 1 0.6] (sphere :r 0.014)))))

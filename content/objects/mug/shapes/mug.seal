@@ -3,11 +3,11 @@
 
 (defshape mug []
   "A ceramic mug, its walls 6 mm thick, a handle looping out from its side, filled to 2.5 cm below the rim."
-  (materialize "ceramic"
+  (materialize :material "ceramic"
     (subtract
-      (translate [0 0.05 0] (cylinder 0.045 0.1 :round 0.006))
-      (translate [0 0.062 0] (cylinder 0.039 0.1 :round 0.004)))
+      (translate :offset [0 0.05 0] (cylinder :r 0.045 :height 0.1 :round 0.006))
+      (translate :offset [0 0.062 0] (cylinder :r 0.039 :height 0.1 :round 0.004)))
     ; The handle: most of a ring standing in XY on +X, its ends in the wall.
-    (translate [0.05 0.052 0]
-      (rotate [0 0 1] 90 (rotate [1 0 0] 90 (capped-torus 0.026 0.012 230)))))
-  (materialize "coffee" (translate [0 0.0435 0] (cylinder 0.0395 0.063))))
+    (translate :offset [0.05 0.052 0]
+      (rotate :axis [0 0 1] :deg 90 (rotate :axis [1 0 0] :deg 90 (capped-torus :r 0.026 :thickness 0.012 :aperture 230)))))
+  (materialize :material "coffee" (translate :offset [0 0.0435 0] (cylinder :r 0.0395 :height 0.063))))

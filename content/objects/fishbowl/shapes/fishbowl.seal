@@ -4,8 +4,8 @@
 
 (defshape fishbowl []
   "A round bowl open at the top, its rim rolled into a lip."
-  (materialize "glass"
+  (materialize :material "glass"
     (intersect
-      (translate [0 0.13 0] (onion 0.004 (sphere 0.13)))
-      (translate [0 0.115 0] (box [0.4 0.23 0.4])))
-    (translate [0 0.23 0] (torus 0.065 0.01))))
+      (translate :offset [0 0.13 0] (onion :thickness 0.004 (sphere :r 0.13)))
+      (translate :offset [0 0.115 0] (box :size [0.4 0.23 0.4])))
+    (translate :offset [0 0.23 0] (torus :r 0.065 :thickness 0.01))))

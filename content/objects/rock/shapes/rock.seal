@@ -3,10 +3,10 @@
 
 (defshape rock []
   "An ellipsoid roughened by fractal noise into a lumpy stone, flattened at the top, with a patch of moss."
-  (paint "moss"
-    (translate [0.1 0.8 0.1] (sphere 0.45))
-    (materialize "stone"
-      (translate [0 0.3 0]
+  (paint :material "moss"
+    (translate :offset [0.1 0.8 0.1] (sphere :r 0.45))
+    (materialize :material "stone"
+      (translate :offset [0 0.3 0]
         (intersect
-          (noise 0.09 2.5 4 (ellipsoid [0.6 0.45 0.5]))
-          (half-space [0 1 0] :offset 0.38))))))
+          (noise :amplitude 0.09 :frequency 2.5 :octaves 4 (ellipsoid :radii [0.6 0.45 0.5]))
+          (half-space :normal [0 1 0] :offset 0.38))))))

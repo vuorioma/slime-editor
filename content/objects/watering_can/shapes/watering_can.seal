@@ -4,13 +4,13 @@
 (defshape watering-can []
   "A painted round body with a filling hole, a long tapering spout ending in a brass rose, a handle arching over the
    top and another down its back."
-  (materialize "paint"
+  (materialize :material "paint"
     (subtract
-      (translate [0 0.1 0] (cylinder 0.09 0.2 :round 0.02))
-      (translate [-0.04 0.2 0] (cylinder 0.03 0.04)))
-    (cone 0.025 0.011 :from [0.06 0.05 0] :to [0.26 0.22 0])
-    (translate [-0.01 0.2 0] (rotate [1 0 0] -90 (capped-torus 0.07 0.014 150)))
-    (translate [-0.09 0.12 0] (rotate [0 0 1] 90 (rotate [1 0 0] 90 (capped-torus 0.05 0.014 160)))))
-  (materialize "brass"
-    (cylinder 0.026 :from [0.255 0.215 0] :to [0.275 0.232 0] :round 0.004)
-    (translate [-0.04 0.2 0] (torus 0.03 0.006))))
+      (translate :offset [0 0.1 0] (cylinder :r 0.09 :height 0.2 :round 0.02))
+      (translate :offset [-0.04 0.2 0] (cylinder :r 0.03 :height 0.04)))
+    (cone :bottom 0.025 :top 0.011 :from [0.06 0.05 0] :to [0.26 0.22 0])
+    (translate :offset [-0.01 0.2 0] (rotate :axis [1 0 0] :deg -90 (capped-torus :r 0.07 :thickness 0.014 :aperture 150)))
+    (translate :offset [-0.09 0.12 0] (rotate :axis [0 0 1] :deg 90 (rotate :axis [1 0 0] :deg 90 (capped-torus :r 0.05 :thickness 0.014 :aperture 160)))))
+  (materialize :material "brass"
+    (cylinder :r 0.026 :from [0.255 0.215 0] :to [0.275 0.232 0] :round 0.004)
+    (translate :offset [-0.04 0.2 0] (torus :r 0.03 :thickness 0.006))))

@@ -3,33 +3,33 @@
 (def tower-roof 24.0)
 (def walkway 15.0)
 
-(defshape tower-body [tunnel-from tunnel-to]
+(defshape tower-body [(tunnel-from -6.0) (tunnel-to 6.0)]
   "The body on its plinth, with its slits and its passage."
   (let [lo (max tunnel-from -6.0)
         hi (min tunnel-to 6.0)]
     (subtract
-      ((translate (vec3 0 (* 0.5 (- tower-roof 0.1)) 0) (box (vec3 12 (- tower-roof 0.1) 14)))
-       (translate [0 0.75 0] (box [12.6 1.5 14.6] :round 0.08)))
+      ((translate :offset (vec3 0 (* 0.5 (- tower-roof 0.1)) 0) (box :size (vec3 12 (- tower-roof 0.1) 14)))
+       (translate :offset [0 0.75 0] (box :size [12.6 1.5 14.6] :round 0.08)))
       ; Slits through the long faces on three levels, and through the short faces above the walls.
-      (mirror [1 0 0] [0 0 1]
-        (for [level [7.0 12.5 20.5]] (translate (vec3 3 level 7) (box [0.24 1.8 1.0])))
-        (translate [6 21.5 4.8] (box [1.0 1.8 0.24])))
+      (mirror :normal [[1 0 0] [0 0 1]]
+        (for [level [7.0 12.5 20.5]] (translate :offset (vec3 3 level 7) (box :size [0.24 1.8 1.0])))
+        (translate :offset [6 21.5 4.8] (box :size [1.0 1.8 0.24])))
       ; The passage: walls up to 17.5 m under a half-round vault.
-      ((translate (vec3 (* 0.5 (+ tunnel-from tunnel-to)) 16.2 0) (box (vec3 (- tunnel-to tunnel-from) 2.6 6)))
-       (cylinder 3 :from (vec3 tunnel-from 17.5 0) :to (vec3 tunnel-to 17.5 0))))
+      ((translate :offset (vec3 (* 0.5 (+ tunnel-from tunnel-to)) 16.2 0) (box :size (vec3 (- tunnel-to tunnel-from) 2.6 6)))
+       (cylinder :r 3 :from (vec3 tunnel-from 17.5 0) :to (vec3 tunnel-to 17.5 0))))
     ; Floored with paving at the walkway's height.
-    (materialize "paving"
-      (translate (vec3 (* 0.5 (+ lo hi)) (- walkway 0.05) 0) (box (vec3 (- hi lo) 0.1 6))))))
+    (materialize :material "paving"
+      (translate :offset (vec3 (* 0.5 (+ lo hi)) (- walkway 0.05) 0) (box :size (vec3 (- hi lo) 0.1 6))))))
 
 (defshape tower-crown []
   "The crown: a corbelled band, the roof's paving, and a parapet with merlons 1.1 m wide every 2.2 m, the corners'
    shared."
-  (translate [0 23.5 0] (box [12.8 1 14.8] :round 0.05))
-  (materialize "paving" (translate [0 23.95 0] (box [11.2 0.1 13.2])))
-  (subtract (translate [0 24.6 0] (box [12.8 1.2 14.8])) (translate [0 24.6 0] (box [11.2 1.4 13.2])))
-  (mirror [1 0 0] [0 0 1]
-    (repeat [2.2 0 0] [5 1 1] (translate [0 25.9 7.0] (box [1.1 1.4 0.8] :round 0.03)))
-    (repeat [0 0 2.2] [1 1 7] (translate [6.0 25.9 0] (box [0.8 1.4 1.1] :round 0.03)))))
+  (translate :offset [0 23.5 0] (box :size [12.8 1 14.8] :round 0.05))
+  (materialize :material "paving" (translate :offset [0 23.95 0] (box :size [11.2 0.1 13.2])))
+  (subtract (translate :offset [0 24.6 0] (box :size [12.8 1.2 14.8])) (translate :offset [0 24.6 0] (box :size [11.2 1.4 13.2])))
+  (mirror :normal [[1 0 0] [0 0 1]]
+    (repeat :spacing [2.2 0 0] :counts [5 1 1] (translate :offset [0 25.9 7.0] (box :size [1.1 1.4 0.8] :round 0.03)))
+    (repeat :spacing [0 0 2.2] :counts [1 1 7] (translate :offset [6.0 25.9 0] (box :size [0.8 1.4 1.1] :round 0.03)))))
 
 (defshape tower [(tunnel-from -6.0) (tunnel-to 6.0)]
   "A square wall tower 12 m along the wall (X) and 14 m across it, its roof at y = 24 behind a crenellated parapet
@@ -37,5 +37,5 @@
    through an arched passage from tunnel-from to tunnel-to along X: through the tower, or into a blind chamber at the
    wall's ends. Origin on the ground at its center. In two parts, each culled by its own box: the body, and the crown
    on it."
-  (materialize "stone"
-    (split (tower-body tunnel-from tunnel-to) (tower-crown))))
+  (materialize :material "stone"
+    (split (tower-body :tunnel-from tunnel-from :tunnel-to tunnel-to) (tower-crown))))

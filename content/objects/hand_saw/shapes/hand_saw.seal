@@ -4,18 +4,18 @@
 (defshape hand-saw []
   "A steel blade narrowing toward its tip, 64 teeth along its edge, and a wooden handle with a grip hole and two
    rivets: modeled in XY, then laid down."
-  (translate [0 0.0125 0]
-    (rotate [1 0 0] 90
-      (materialize "steel"
-        (extrude 0.0012 (polygon [-0.17 -0.06] [0.22 -0.06] [0.22 -0.03] [-0.17 0.06]))
-        (translate [0.025 -0.06 0]
-          (repeat [0.006 0 0] [64 1 1] (extrude 0.0012 (triangle [-0.003 0] [0.003 0] [0 -0.005])))))
-      (materialize "wood"
-        (translate [-0.21 0 0]
-          (extrude 0.025
+  (translate :offset [0 0.0125 0]
+    (rotate :axis [1 0 0] :deg 90
+      (materialize :material "steel"
+        (extrude :depth 0.0012 (polygon :corners [[-0.17 -0.06] [0.22 -0.06] [0.22 -0.03] [-0.17 0.06]]))
+        (translate :offset [0.025 -0.06 0]
+          (repeat :spacing [0.006 0 0] :counts [64 1 1] (extrude :depth 0.0012 (triangle :a [-0.003 0] :b [0.003 0] :c [0 -0.005])))))
+      (materialize :material "wood"
+        (translate :offset [-0.21 0 0]
+          (extrude :depth 0.025
             (subtract
-              (rectangle [0.1 0.13] :round 0.02)
-              (translate [0.005 0] (rectangle [0.055 0.06] :round 0.015))))))
-      (materialize "brass"
-        (translate [-0.165 0.035 0] (rotate [1 0 0] 90 (cylinder 0.005 0.03)))
-        (translate [-0.165 -0.035 0] (rotate [1 0 0] 90 (cylinder 0.005 0.03)))))))
+              (rectangle :size [0.1 0.13] :round 0.02)
+              (translate :offset [0.005 0] (rectangle :size [0.055 0.06] :round 0.015))))))
+      (materialize :material "brass"
+        (translate :offset [-0.165 0.035 0] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.005 :height 0.03)))
+        (translate :offset [-0.165 -0.035 0] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.005 :height 0.03)))))))

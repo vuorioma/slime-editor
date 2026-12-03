@@ -4,15 +4,15 @@
 (defshape camera []
   "A body with a hand grip on its right, a raised viewfinder hump, a lens barrel with focus rings and front glass, a
    shutter button and a mode dial, and a strap lug each side."
-  (materialize "body"
-    (translate [0 0.045 0] (extrude 0.04 (squircle [0.13 0.09] 6)))
-    (translate [-0.05 0.045 0.01] (scale [0.6 1 1] (extrude 0.06 (squircle [0.04 0.085] 4))))
-    (translate [0.015 0.095 0] (box [0.04 0.025 0.04] :round 0.006))
-    (mirror [1 0 0] (translate [0.066 0.08 0] (rotate [0 0 1] 90 (torus 0.006 0.0015)))))
-  (materialize "lens"
-    (translate [0.01 0.045 0.02] (rotate [1 0 0] 90 (cylinder 0.03 :from [0 0 0] :to [0 0.07 0] :round 0.003)))
-    (translate [-0.045 0.1 0.0] (cylinder 0.006 0.008 :round 0.002))
-    (translate [0.045 0.095 0.0] (cylinder 0.01 0.008 :round 0.002)))
-  (materialize "ring"
-    (translate [0.01 0.045 0.04] (repeat [0 0 0.025] [1 1 2] (rotate [1 0 0] 90 (cylinder 0.032 0.012)))))
-  (materialize "glass" (translate [0.01 0.045 0.091] (scale [1 1 0.25] (sphere 0.024)))))
+  (materialize :material "body"
+    (translate :offset [0 0.045 0] (extrude :depth 0.04 (squircle :size [0.13 0.09] :n 6)))
+    (translate :offset [-0.05 0.045 0.01] (scale :factor [0.6 1 1] (extrude :depth 0.06 (squircle :size [0.04 0.085] :n 4))))
+    (translate :offset [0.015 0.095 0] (box :size [0.04 0.025 0.04] :round 0.006))
+    (mirror :normal [1 0 0] (translate :offset [0.066 0.08 0] (rotate :axis [0 0 1] :deg 90 (torus :r 0.006 :thickness 0.0015)))))
+  (materialize :material "lens"
+    (translate :offset [0.01 0.045 0.02] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.03 :from [0 0 0] :to [0 0.07 0] :round 0.003)))
+    (translate :offset [-0.045 0.1 0.0] (cylinder :r 0.006 :height 0.008 :round 0.002))
+    (translate :offset [0.045 0.095 0.0] (cylinder :r 0.01 :height 0.008 :round 0.002)))
+  (materialize :material "ring"
+    (translate :offset [0.01 0.045 0.04] (repeat :spacing [0 0 0.025] :counts [1 1 2] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.032 :height 0.012)))))
+  (materialize :material "glass" (translate :offset [0.01 0.045 0.091] (scale :factor [1 1 0.25] (sphere :r 0.024)))))

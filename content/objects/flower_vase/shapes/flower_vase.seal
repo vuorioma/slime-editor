@@ -1,28 +1,28 @@
 ; flower_vase.seal
 ; A glazed vase of five flowers, 52 cm tall to the highest bloom, standing on Y = 0.
 
-(defshape flower [stem-end tilt]
+(defshape flower [(stem-end [0.0 0.5 0]) (tilt 0)]
   "A flower at `stem-end` facing up and tilted `tilt` degrees about Z: five pink petals round a yellow center."
-  (translate stem-end
-    (rotate [0 0 1] tilt
-      (materialize "petal"
-        (repeat-polar 5 (translate [0.028 0 0] (rotate [0 0 1] 12 (scale [1 0.25 0.6] (sphere 0.026))))))
-      (materialize "center" (translate [0 0.006 0] (sphere 0.011))))))
+  (translate :offset stem-end
+    (rotate :axis [0 0 1] :deg tilt
+      (materialize :material "petal"
+        (repeat-polar :count 5 (translate :offset [0.028 0 0] (rotate :axis [0 0 1] :deg 12 (scale :factor [1 0.25 0.6] (sphere :r 0.026))))))
+      (materialize :material "center" (translate :offset [0 0.006 0] (sphere :r 0.011))))))
 
 (defshape flower-vase []
   "A round-bellied vase narrowing to a flared neck, five curved green stems rising from it, a flower on each."
-  (materialize "glaze"
+  (materialize :material "glaze"
     (subtract
-      (revolve 0 (polygon [0 0] [0.05 0] [0.075 0.06] [0.07 0.14] [0.035 0.2] [0.032 0.23] [0.045 0.25] [0 0.25]))
-      (translate [0 0.16 0] (cylinder 0.03 0.2))))
-  (materialize "stem"
-    (curve [0 0.18 0] [0.0 0.35 0] [0.0 0.5 0] 0.004 0.003)
-    (curve [0.01 0.18 0] [0.06 0.33 0] [0.14 0.42 0.03] 0.004 0.003)
-    (curve [-0.01 0.18 0] [-0.05 0.32 0.02] [-0.13 0.4 0.05] 0.004 0.003)
-    (curve [0 0.18 0.01] [0.02 0.32 0.07] [0.05 0.45 0.12] 0.004 0.003)
-    (curve [0 0.18 -0.01] [-0.02 0.33 -0.06] [-0.04 0.46 -0.13] 0.004 0.003))
-  (flower [0.0 0.5 0] 0)
-  (flower [0.14 0.42 0.03] -35)
-  (flower [-0.13 0.4 0.05] 35)
-  (rotate [0 1 0] -70 (flower [0.13 0.45 0.0] -30))
-  (rotate [0 1 0] 110 (flower [0.13 0.46 0.0] -30)))
+      (revolve :offset 0 (polygon :corners [[0 0] [0.05 0] [0.075 0.06] [0.07 0.14] [0.035 0.2] [0.032 0.23] [0.045 0.25] [0 0.25]]))
+      (translate :offset [0 0.16 0] (cylinder :r 0.03 :height 0.2))))
+  (materialize :material "stem"
+    (curve :from [0 0.18 0] :control [0.0 0.35 0] :to [0.0 0.5 0] :r 0.004 :end 0.003)
+    (curve :from [0.01 0.18 0] :control [0.06 0.33 0] :to [0.14 0.42 0.03] :r 0.004 :end 0.003)
+    (curve :from [-0.01 0.18 0] :control [-0.05 0.32 0.02] :to [-0.13 0.4 0.05] :r 0.004 :end 0.003)
+    (curve :from [0 0.18 0.01] :control [0.02 0.32 0.07] :to [0.05 0.45 0.12] :r 0.004 :end 0.003)
+    (curve :from [0 0.18 -0.01] :control [-0.02 0.33 -0.06] :to [-0.04 0.46 -0.13] :r 0.004 :end 0.003))
+  (flower :stem-end [0.0 0.5 0] :tilt 0)
+  (flower :stem-end [0.14 0.42 0.03] :tilt -35)
+  (flower :stem-end [-0.13 0.4 0.05] :tilt 35)
+  (rotate :axis [0 1 0] :deg -70 (flower :stem-end [0.13 0.45 0.0] :tilt -30))
+  (rotate :axis [0 1 0] :deg 110 (flower :stem-end [0.13 0.46 0.0] :tilt -30)))

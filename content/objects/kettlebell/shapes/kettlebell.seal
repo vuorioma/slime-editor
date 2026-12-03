@@ -3,8 +3,8 @@
 
 (defshape kettlebell []
   "A heavy ball with a flattened base, a thick arched handle over its top, and a colored band with its weight."
-  (paint "band" (translate [0 0.11 0] (box [0.3 0.03 0.3]))
-    (materialize "iron"
-      (intersect (translate [0 0.1 0] (sphere 0.11)) (half-space [0 -1 0] :offset -0.008))
-      (translate [0 0.2 0] (rotate [1 0 0] 90 (intersect (torus 0.07 0.017) (translate [0 0 -0.01] (half-space [0 0 1])))))
-      (mirror [1 0 0] (cylinder 0.017 :from [0.07 0.19 0] :to [0.06 0.15 0])))))
+  (paint :material "band" (translate :offset [0 0.11 0] (box :size [0.3 0.03 0.3]))
+    (materialize :material "iron"
+      (intersect (translate :offset [0 0.1 0] (sphere :r 0.11)) (half-space :normal [0 -1 0] :offset -0.008))
+      (translate :offset [0 0.2 0] (rotate :axis [1 0 0] :deg 90 (intersect (torus :r 0.07 :thickness 0.017) (translate :offset [0 0 -0.01] (half-space :normal [0 0 1])))))
+      (mirror :normal [1 0 0] (cylinder :r 0.017 :from [0.07 0.19 0] :to [0.06 0.15 0])))))

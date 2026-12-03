@@ -1,26 +1,26 @@
 ; pencil_cup.seal
 ; A pencil cup 8 cm across and 10 cm tall, holding four pencils leaning out to 19 cm, standing on Y = 0.
 
-(defshape pencil [tilt around]
+(defshape pencil [(tilt 8) (around 0)]
   "A yellow hexagonal pencil 17 cm long with a sharpened point and a pink eraser, standing in the cup and leaning
    `tilt` degrees toward `around` degrees about Y."
-  (rotate [0 1 0] around
-    (rotate [0 0 1] (- tilt)
-      (materialize "pencil" (translate [0 0.075 0] (hex-prism 0.0075 0.13)))
-      (materialize "wood" (translate [0 0.15 0] (cone 0.0075 0.002 0.02)))
-      (materialize "lead" (translate [0 0.162 0] (cone 0.002 0.0 0.006)))
-      (materialize "ferrule" (translate [0 0.005 0] (cylinder 0.0078 0.01)))
-      (materialize "eraser" (translate [0 -0.005 0] (cylinder 0.0072 0.012 :round 0.002))))))
+  (rotate :axis [0 1 0] :deg around
+    (rotate :axis [0 0 1] :deg (- tilt)
+      (materialize :material "pencil" (translate :offset [0 0.075 0] (hex-prism :width 0.0075 :height 0.13)))
+      (materialize :material "wood" (translate :offset [0 0.15 0] (cone :bottom 0.0075 :top 0.002 :height 0.02)))
+      (materialize :material "lead" (translate :offset [0 0.162 0] (cone :bottom 0.002 :top 0.0 :height 0.006)))
+      (materialize :material "ferrule" (translate :offset [0 0.005 0] (cylinder :r 0.0078 :height 0.01)))
+      (materialize :material "eraser" (translate :offset [0 -0.005 0] (cylinder :r 0.0072 :height 0.012 :round 0.002))))))
 
 (defshape pencil-cup []
   "A cup of perforated steel, open at the top, and four pencils leaning in it."
-  (materialize "cup"
-    (translate [0 0.003 0] (cylinder 0.04 0.006))
+  (materialize :material "cup"
+    (translate :offset [0 0.003 0] (cylinder :r 0.04 :height 0.006))
     (subtract
-      (translate [0 0.05 0] (tube 0.039 0.002 0.1))
-      (repeat-polar 24 (translate [0.04 0.05 0] (repeat [0 0.012 0] [1 6 1] (sphere 0.0035))))))
-  (translate [0.008 0.02 0]
-    (pencil 8 0)
-    (pencil 12 100)
-    (pencil 6 200)
-    (pencil 14 290)))
+      (translate :offset [0 0.05 0] (tube :r 0.039 :thickness 0.002 :height 0.1))
+      (repeat-polar :count 24 (translate :offset [0.04 0.05 0] (repeat :spacing [0 0.012 0] :counts [1 6 1] (sphere :r 0.0035))))))
+  (translate :offset [0.008 0.02 0]
+    (pencil :tilt 8 :around 0)
+    (pencil :tilt 12 :around 100)
+    (pencil :tilt 6 :around 200)
+    (pencil :tilt 14 :around 290)))

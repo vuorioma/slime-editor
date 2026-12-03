@@ -3,7 +3,7 @@
 
 (defshape tomato []
   "A round, slightly flattened red fruit, a green five-pointed calyx and a short stem on top."
-  (materialize "tomato" (translate [0 0.037 0] (ellipsoid [0.045 0.037 0.045])))
-  (materialize "leaf"
-    (translate [0 0.0725 0] (rotate [1 0 0] 90 (extrude 0.003 (round 0.002 (star 0.024 0.007 5)))))
-    (translate [0 0.078 0] (cylinder 0.0035 0.012 :round 0.001))))
+  (materialize :material "tomato" (translate :offset [0 0.037 0] (ellipsoid :radii [0.045 0.037 0.045])))
+  (materialize :material "leaf"
+    (translate :offset [0 0.0725 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.003 (round :r 0.002 (star :r 0.024 :inner 0.007 :points 5)))))
+    (translate :offset [0 0.078 0] (cylinder :r 0.0035 :height 0.012 :round 0.001))))

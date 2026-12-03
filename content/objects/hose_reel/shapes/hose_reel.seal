@@ -4,22 +4,22 @@
 (defshape hose-reel []
   "A green plastic drum between two spoked wheels, coils of hose wound on it with a length trailing to a nozzle, on
    an A-frame stand with a crank handle."
-  (translate [0 0.3 0]
-    (materialize "plastic"
-      (rotate [0 0 1] 90 (cylinder 0.06 0.3))
-      (mirror [1 0 0]
-        (translate [0.16 0 0]
-          (rotate [0 0 1] 90
+  (translate :offset [0 0.3 0]
+    (materialize :material "plastic"
+      (rotate :axis [0 0 1] :deg 90 (cylinder :r 0.06 :height 0.3))
+      (mirror :normal [1 0 0]
+        (translate :offset [0.16 0 0]
+          (rotate :axis [0 0 1] :deg 90
             (union
-              (torus 0.18 0.012)
-              (repeat-polar 6 (cylinder 0.008 :from [0.03 0 0] :to [0.17 0 0]))
-              (cylinder 0.03 0.02))))))
-    (materialize "hose" (rotate [0 0 1] 90 (repeat [0 0.026 0] [1 11 1] (torus 0.13 0.013))))
-    (materialize "steel"
-      (rotate [0 0 1] 90 (cylinder 0.01 0.45))
-      (translate [-0.225 0 0] (cylinder 0.008 :from [0 0 0] :to [0 0.1 0]))
-      (cylinder 0.006 :from [-0.225 0.1 0] :to [-0.28 0.1 0])))
-  (materialize "plastic"
-    (mirror [1 0 0] (mirror [0 0 1] (beam [0.19 0.3 0] [0.19 0.0 0.18] [0.03 0.02] :round 0.005))))
-  (materialize "hose" (curve [0.02 0.17 0.13] [0.1 0.0 0.4] [0.4 0.013 0.5] 0.013 0.013))
-  (materialize "nozzle" (cylinder 0.016 :from [0.4 0.016 0.5] :to [0.5 0.016 0.52] :round 0.004)))
+              (torus :r 0.18 :thickness 0.012)
+              (repeat-polar :count 6 (cylinder :r 0.008 :from [0.03 0 0] :to [0.17 0 0]))
+              (cylinder :r 0.03 :height 0.02))))))
+    (materialize :material "hose" (rotate :axis [0 0 1] :deg 90 (repeat :spacing [0 0.026 0] :counts [1 11 1] (torus :r 0.13 :thickness 0.013))))
+    (materialize :material "steel"
+      (rotate :axis [0 0 1] :deg 90 (cylinder :r 0.01 :height 0.45))
+      (translate :offset [-0.225 0 0] (cylinder :r 0.008 :from [0 0 0] :to [0 0.1 0]))
+      (cylinder :r 0.006 :from [-0.225 0.1 0] :to [-0.28 0.1 0])))
+  (materialize :material "plastic"
+    (mirror :normal [1 0 0] (mirror :normal [0 0 1] (beam :from [0.19 0.3 0] :to [0.19 0.0 0.18] :section [0.03 0.02] :round 0.005))))
+  (materialize :material "hose" (curve :from [0.02 0.17 0.13] :control [0.1 0.0 0.4] :to [0.4 0.013 0.5] :r 0.013 :end 0.013))
+  (materialize :material "nozzle" (cylinder :r 0.016 :from [0.4 0.016 0.5] :to [0.5 0.016 0.52] :round 0.004)))

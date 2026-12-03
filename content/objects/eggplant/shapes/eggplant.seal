@@ -3,8 +3,8 @@
 
 (defshape eggplant []
   "A glossy purple body, broad at the bottom and narrowing upward, under a green calyx and stem."
-  (materialize "skin"
-    (translate [0 0.065 0] (elongate [0 0.04 0] (revolve 0 (egg 0.045 0.025)))))
-  (materialize "leaf"
-    (translate [0 0.142 0] (rotate [1 0 0] 90 (extrude 0.004 (round 0.002 (star 0.03 0.013 5)))))
-    (translate [0 0.16 0] (cylinder 0.006 0.04 :round 0.002))))
+  (materialize :material "skin"
+    (translate :offset [0 0.065 0] (elongate :length [0 0.04 0] (revolve :offset 0 (egg :r 0.045 :top 0.025)))))
+  (materialize :material "leaf"
+    (translate :offset [0 0.142 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.004 (round :r 0.002 (star :r 0.03 :inner 0.013 :points 5)))))
+    (translate :offset [0 0.16 0] (cylinder :r 0.006 :height 0.04 :round 0.002))))

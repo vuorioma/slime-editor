@@ -3,11 +3,11 @@
 
 (defshape sofa []
   "An upholstered base and back, two padded arms, three seat cushions and three back cushions, on short dark legs."
-  (materialize "fabric"
-    (translate [0 0.24 0] (box [1.9 0.2 0.85] :round 0.03))
-    (translate [0 0.6 -0.36] (box [1.9 0.52 0.16] :round 0.04))
-    (mirror [1 0 0] (translate [1.0 0.38 0] (box [0.2 0.48 0.9] :round 0.07)))
-    (translate [0 0.41 0.05] (repeat [0.62 0 0] [3 1 1] (box [0.6 0.14 0.72] :round 0.05)))
-    (translate [0 0.66 -0.22] (repeat [0.62 0 0] [3 1 1] (rotate [1 0 0] -10 (box [0.6 0.42 0.16] :round 0.07)))))
-  (materialize "wood"
-    (mirror [1 0 0] [0 0 1] (translate [1.0 0.035 0.38] (cone 0.025 0.018 0.07)))))
+  (materialize :material "fabric"
+    (translate :offset [0 0.24 0] (box :size [1.9 0.2 0.85] :round 0.03))
+    (translate :offset [0 0.6 -0.36] (box :size [1.9 0.52 0.16] :round 0.04))
+    (mirror :normal [1 0 0] (translate :offset [1.0 0.38 0] (box :size [0.2 0.48 0.9] :round 0.07)))
+    (translate :offset [0 0.41 0.05] (repeat :spacing [0.62 0 0] :counts [3 1 1] (box :size [0.6 0.14 0.72] :round 0.05)))
+    (translate :offset [0 0.66 -0.22] (repeat :spacing [0.62 0 0] :counts [3 1 1] (rotate :axis [1 0 0] :deg -10 (box :size [0.6 0.42 0.16] :round 0.07)))))
+  (materialize :material "wood"
+    (mirror :normal [[1 0 0] [0 0 1]] (translate :offset [1.0 0.035 0.38] (cone :bottom 0.025 :top 0.018 :height 0.07)))))

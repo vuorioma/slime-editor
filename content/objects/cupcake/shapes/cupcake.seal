@@ -3,14 +3,14 @@
 
 (defshape cupcake []
   "A pleated paper case flaring up, a domed cake top, a swirl of frosting twisting up to a point, and a cherry."
-  (materialize "paper"
+  (materialize :material "paper"
     (subtract
-      (translate [0 0.0175 0] (cone 0.025 0.032 0.035))
-      (repeat-polar 20 (translate [0.032 0.0175 0] (cylinder 0.002 0.05)))))
-  (materialize "cake" (translate [0 0.035 0] (scale [1 0.5 1] (sphere 0.032))))
-  (materialize "frosting"
-    (translate [0 0.06 0]
-      (twist 700 (taper 1.0 0.15 0.05 (rotate [1 0 0] 90 (extrude 0.05 (round 0.003 (star 0.028 0.02 8))))))))
-  (materialize "cherry"
-    (translate [0 0.09 0] (sphere 0.008))
-    (curve [0 0.096 0] [0.002 0.105 0] [0.01 0.11 0] 0.0008 0.0008)))
+      (translate :offset [0 0.0175 0] (cone :bottom 0.025 :top 0.032 :height 0.035))
+      (repeat-polar :count 20 (translate :offset [0.032 0.0175 0] (cylinder :r 0.002 :height 0.05)))))
+  (materialize :material "cake" (translate :offset [0 0.035 0] (scale :factor [1 0.5 1] (sphere :r 0.032))))
+  (materialize :material "frosting"
+    (translate :offset [0 0.06 0]
+      (twist :deg-per-meter 700 (taper :bottom 1.0 :top 0.15 :height 0.05 (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.05 (round :r 0.003 (star :r 0.028 :inner 0.02 :points 8))))))))
+  (materialize :material "cherry"
+    (translate :offset [0 0.09 0] (sphere :r 0.008))
+    (curve :from [0 0.096 0] :control [0.002 0.105 0] :to [0.01 0.11 0] :r 0.0008 :end 0.0008)))

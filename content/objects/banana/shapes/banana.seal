@@ -3,13 +3,13 @@
 
 (defshape banana []
   "A five-sided body tapering to both ends, bent along its length, a dark stem at one end and a dark tip at the other."
-  (translate [0 0.02 0]
-    (rotate [1 0 0] 90
-      (bend 300
-        (materialize "peel"
+  (translate :offset [0 0.02 0]
+    (rotate :axis [1 0 0] :deg 90
+      (bend :deg-per-meter 300
+        (materialize :material "peel"
           (intersect
-            (rotate [0 1 0] 90 (extrude 0.2 (round 0.004 (regular-polygon 0.014 5))))
-            (ellipsoid [0.1 0.022 0.022])))
-        (materialize "stem"
-          (cylinder 0.004 :from [0.09 0 0] :to [0.115 0 0] :round 0.001)
-          (translate [-0.098 0 0] (sphere 0.004)))))))
+            (rotate :axis [0 1 0] :deg 90 (extrude :depth 0.2 (round :r 0.004 (regular-polygon :r 0.014 :sides 5))))
+            (ellipsoid :radii [0.1 0.022 0.022])))
+        (materialize :material "stem"
+          (cylinder :r 0.004 :from [0.09 0 0] :to [0.115 0 0] :round 0.001)
+          (translate :offset [-0.098 0 0] (sphere :r 0.004)))))))

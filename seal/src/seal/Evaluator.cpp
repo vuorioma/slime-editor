@@ -613,39 +613,34 @@ private:
     Value Helper(const ShapeDef& def, const Form& form, const Scope& callerScope) {
         if (std::find(m_calls.begin(), m_calls.end(), def.name) != m_calls.end())
             Throw(ErrorKind::Definition, form, std::format("`{}` calls itself", def.name));
-        std::vector<Value> positional;
+        // A helper's parameters all have defaults; a call names the ones it sets.
+        for (const Param& p : def.params)
+            if (!p.defaultValue)
+                Throw(ErrorKind::Definition, form,
+                      std::format("{}'s parameter `{}` needs a default: ({} value)", def.name, p.name, p.name));
         std::map<std::string, std::pair<Value, const Form*>, std::less<>> keywords;
         for (size_t i = 1; i < form.items.size(); ++i) {
             const Form& f = form.items[i];
-            if (f.IsKeyword()) {
-                if (i + 1 >= form.items.size()) Throw(ErrorKind::Argument, form, std::format(":{} without a value", f.text));
-                if (keywords.contains(f.text)) Throw(ErrorKind::Argument, form, std::format(":{} given twice", f.text));
-                keywords.emplace(f.text, std::make_pair(Single(Evaluate(form.items[i + 1], callerScope), form.items[i + 1]), &f));
-                ++i;
-                continue;
+            if (!f.IsKeyword()) {
+                Throw(ErrorKind::Argument, f,
+                      def.params.empty() ? std::format("{} takes no arguments", def.name)
+                                         : std::format("arguments are named: ({} :{} ...)", def.name, def.params[0].name));
             }
-            positional.push_back(Single(Evaluate(f, callerScope), f));
+            if (i + 1 >= form.items.size()) Throw(ErrorKind::Argument, form, std::format(":{} without a value", f.text));
+            if (keywords.contains(f.text)) Throw(ErrorKind::Argument, form, std::format(":{} given twice", f.text));
+            keywords.emplace(f.text, std::make_pair(Single(Evaluate(form.items[i + 1], callerScope), form.items[i + 1]), &f));
+            ++i;
         }
-        Scope scope;
-        size_t next = 0;
-        std::vector<std::string> optional;
-        for (const Param& p : def.params) {
-            if (p.defaultValue) {
-                optional.push_back(p.name);
-                continue;
-            }
-            if (next >= positional.size()) Throw(ErrorKind::Argument, form, std::format("missing `{}`", p.name));
-            scope.names[p.name] = positional[next++];
-        }
-        if (next < positional.size())
-            Throw(ErrorKind::Argument, form, std::format("{} takes {} arguments by position, got {}", def.name, next, positional.size()));
         for (const auto& [name, value] : keywords)
-            if (std::find(optional.begin(), optional.end(), name) == optional.end())
+            if (std::none_of(def.params.begin(), def.params.end(), [&](const Param& p) { return p.name == name; })) {
+                std::string known;
+                for (const Param& p : def.params) known += (known.empty() ? " :" : ", :") + p.name;
                 Throw(ErrorKind::Argument, form,
-                      std::format("unknown :{}{}", name, optional.empty() ? std::format("; {} takes no keywords", def.name) : ""));
+                      std::format("unknown :{}; {} takes{}", name, def.name, known.empty() ? " no arguments" : known));
+            }
+        Scope scope;
         m_calls.push_back(def.name);
         for (const Param& p : def.params) {
-            if (!p.defaultValue) continue;
             auto given = keywords.find(p.name);
             scope.names[p.name] = given != keywords.end() ? given->second.first : Single(Evaluate(*p.defaultValue, scope), *p.defaultValue);
         }
@@ -753,23 +748,42 @@ private:
             Throw(ErrorKind::Limit, form, "`from` and `to` must differ");
     }
 
+    // An argument's default, read from its source and checked like a given value.
+    Value Default(const ArgSpec& arg, const Location& at) {
+        Form f = Read(arg.defaultSource, at.file).at(0);
+        f.at = at;
+        Scope empty;
+        return Argument(arg, Single(Evaluate(f, empty), f), f);
+    }
+
+    // A variadic argument's points: a list of them, [[0 0] [1 0]], or one point on its own, [1 0 0].
+    std::vector<std::pair<Value, const Form*>> Points(const Form& valueForm, const Scope& scope) {
+        std::vector<std::pair<Value, const Form*>> points;
+        bool list = valueForm.IsVector() && !valueForm.items.empty() &&
+                    std::none_of(valueForm.items.begin(), valueForm.items.end(), [](const Form& f) { return f.IsNumber(); });
+        if (!list) {
+            points.push_back({Single(Evaluate(valueForm, scope), valueForm), &valueForm});
+            return points;
+        }
+        for (const Form& item : valueForm.items) points.push_back({Single(Evaluate(item, scope), item), &item});
+        return points;
+    }
+
     Value Node(const Form& form, const Scope& scope) {
         const std::string& name = form.Head();
         std::vector<const NodeSpec*> specs = FindNodes(name);
         // The copies of a for are separate shapes for a node that takes any number of them; for one that takes a
         // fixed number (paint's region, extrude's profile), they are one, their union.
         bool spreads = specs[0]->maxChildren == 0;
-        // Arguments by position, then by keyword, then shapes.
-        std::vector<std::pair<Value, const Form*>> positional;
-        std::vector<std::pair<const Form*, std::pair<Value, const Form*>>> keywords;
+        // Arguments by keyword, then shapes. The values stay forms until the spec is known.
+        std::vector<std::pair<const Form*, const Form*>> keywords;
         std::vector<Value> children;
         for (size_t i = 1; i < form.items.size(); ++i) {
             const Form& f = form.items[i];
             if (f.IsKeyword()) {
                 if (i + 1 >= form.items.size()) Throw(ErrorKind::Argument, form, std::format(":{} without a value", f.text));
                 if (!children.empty()) Throw(ErrorKind::Argument, form, std::format(":{} after the shapes: keywords go before them", f.text));
-                const Form& valueForm = form.items[i + 1];
-                keywords.push_back({&f, {Single(Evaluate(valueForm, scope), valueForm), &valueForm}});
+                keywords.push_back({&f, &form.items[i + 1]});
                 ++i;
                 continue;
             }
@@ -779,10 +793,10 @@ private:
                 else children.push_back(Single(std::move(v), f));
                 continue;
             }
-            if (!children.empty()) Throw(ErrorKind::Argument, f, std::format("a {} after the shapes: arguments go before them", TypeName(v.type)));
-            if (!keywords.empty())
-                Throw(ErrorKind::Argument, f, std::format("an argument after :{}: arguments by position go first", keywords.back().first->text));
-            positional.push_back({std::move(v), &f});
+            if (specs[0]->args.empty() && specs[0]->options.empty())
+                Throw(ErrorKind::Argument, f, std::format("{} takes no arguments, got a {}", name, TypeName(v.type)));
+            const std::string& first = specs[0]->args.empty() ? specs[0]->options[0].name : specs[0]->args[0].name;
+            Throw(ErrorKind::Argument, f, std::format("arguments are named: ({} :{} ...)", name, first));
         }
 
         bool profiles = !children.empty() && children[0].type == Type::Profile;
@@ -812,56 +826,69 @@ private:
             Throw(ErrorKind::Argument, form,
                   spec->maxChildren == 1 ? std::format("{} takes one profile", name) : std::format("{} takes {} shapes", name, spec->maxChildren));
 
-        // Keywords: the options, and :from and :to for the primitives placed between two points.
+        // The keywords: the arguments, the options, and :from and :to for the primitives placed between two points.
         std::map<std::string, Value, std::less<>> named;
-        std::vector<Form> options;
-        bool hasFrom = false, hasTo = false;
-        for (auto& [keyword, given] : keywords) {
+        std::vector<std::pair<Value, const Form*>> points;  // the variadic argument's
+        bool hasFrom = false, hasTo = false, hasPoints = false;
+        for (auto& [keyword, valueForm] : keywords) {
             const std::string& key = keyword->text;
-            if (named.contains(key)) Throw(ErrorKind::Argument, form, std::format(":{} given twice", key));
+            if (named.contains(key) || (hasPoints && key == spec->args.back().name))
+                Throw(ErrorKind::Argument, form, std::format(":{} given twice", key));
             if (spec->fromTo && (key == "from" || key == "to")) {
                 ArgSpec point;
                 point.name = key;
                 point.type = ArgType::Vec3;
-                named[key] = Argument(point, given.first, *given.second);
+                named[key] = Argument(point, Single(Evaluate(*valueForm, scope), *valueForm), *valueForm);
                 (key == "from" ? hasFrom : hasTo) = true;
                 continue;
             }
-            auto option = std::find_if(spec->options.begin(), spec->options.end(), [&](const ArgSpec& o) { return o.name == key; });
-            if (option == spec->options.end()) {
+            if (spec->variadic && key == spec->args.back().name) {
+                points = Points(*valueForm, scope);
+                hasPoints = true;
+                continue;
+            }
+            auto match = [&](const ArgSpec& a) { return a.name == key; };
+            const ArgSpec* found = nullptr;
+            if (auto a = std::find_if(spec->args.begin(), spec->args.end(), match); a != spec->args.end()) found = &*a;
+            if (auto o = std::find_if(spec->options.begin(), spec->options.end(), match); o != spec->options.end()) found = &*o;
+            if (!found) {
                 std::string known;
+                for (const ArgSpec& a : spec->args) known += (known.empty() ? " :" : ", :") + a.name;
                 for (const ArgSpec& o : spec->options) known += (known.empty() ? " :" : ", :") + o.name;
                 if (spec->fromTo) known += known.empty() ? " :from, :to" : ", :from, :to";
                 Throw(ErrorKind::Argument, form,
                       std::format("unknown :{}; {} takes{}", key, name, known.empty() ? " no keywords" : known));
             }
-            named[key] = Argument(*option, given.first, *given.second);
+            named[key] = Argument(*found, Single(Evaluate(*valueForm, scope), *valueForm), *valueForm);
         }
         if (hasFrom != hasTo) Throw(ErrorKind::Argument, form, ":from and :to go together");
+        if (hasFrom && named.contains(spec->args.back().name))
+            Throw(ErrorKind::Argument, form, std::format(":from and :to replace :{}", spec->args.back().name));
 
-        // Arguments by position; with :from and :to, the height is left out.
-        size_t expected = spec->args.size() - (hasFrom ? 1 : 0);
-        if (spec->variadic) {
-            size_t least = spec->args.size() - 1 + spec->minVariadic;
-            if (positional.size() < least)
-                Throw(ErrorKind::Argument, form,
-                      positional.size() < spec->args.size() - 1 ? std::format("missing `{}`", spec->args[positional.size()].name)
-                                                                 : std::format("{} takes at least {} {}", name, spec->minVariadic,
-                                                                               spec->args.back().name));
-        } else if (positional.size() < expected) {
-            Throw(ErrorKind::Argument, form, std::format("missing `{}`", spec->args[positional.size()].name));
-        } else if (positional.size() > expected) {
-            Throw(ErrorKind::Argument, form,
-                  expected == 0 ? std::format("{} takes no arguments before its shapes", name)
-                                : std::format("{} takes {} arguments{}, got {}", name, expected,
-                                              hasFrom ? " with :from and :to" : "", positional.size()));
-        }
+        // A bone left out: no bone, so the shapes stay put.
+        if (spec->name == "on-bone" && !named.contains("b")) return Union(children, form);
+
+        // The output: the arguments by position, given or by default; with :from and :to, the height is left out.
         std::vector<Form> items = {Form::Symbol(name, form.at)};
-        for (size_t i = 0; i < positional.size(); ++i) {
-            const ArgSpec& arg = spec->args[std::min(i, spec->args.size() - 1)];
-            Value v = Argument(arg, positional[i].first, *positional[i].second);
-            if (!spec->variadic || i < spec->args.size() - 1) named[arg.name] = v;
-            items.push_back(v.ToForm());
+        size_t count = spec->args.size() - (hasFrom ? 1 : 0);
+        for (size_t i = 0; i < count; ++i) {
+            const ArgSpec& arg = spec->args[i];
+            if (spec->variadic && i + 1 == spec->args.size()) {
+                if (!hasPoints) {
+                    Form list = Read(arg.defaultSource, form.at.file).at(0);
+                    for (Form& item : list.items) item.at = form.at;
+                    Scope empty;
+                    points = Points(list, empty);
+                    for (auto& point : points) point.second = &form;  // the default's forms die with list
+                }
+                if (points.size() < spec->minVariadic)
+                    Throw(ErrorKind::Argument, form, std::format("{} takes at least {} {}", name, spec->minVariadic, arg.name));
+                for (auto& [v, f] : points) items.push_back(Argument(arg, v, *f).ToForm());
+                continue;
+            }
+            auto it = named.find(arg.name);
+            if (it == named.end()) it = named.emplace(arg.name, Default(arg, form.at)).first;
+            items.push_back(it->second.ToForm());
         }
         CrossCheck(*spec, named, form);
 
@@ -869,7 +896,7 @@ private:
         for (const ArgSpec& o : spec->options) {
             items.push_back(Form::Keyword(o.name, form.at));
             auto it = named.find(o.name);
-            items.push_back(it != named.end() ? it->second.ToForm() : Value::Scalar(Type::Float, *o.defaultValue, form.at).ToForm());
+            items.push_back(it != named.end() ? it->second.ToForm() : Default(o, form.at).ToForm());
         }
         if (hasFrom) {
             items.push_back(Form::Keyword("from", form.at));

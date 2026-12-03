@@ -4,14 +4,14 @@
 (defshape baseball-bat []
   "A turned bat swelling from a thin taped handle with a knob to a thick rounded barrel, and a white ball with red
    stitching."
-  (materialize "wood"
-    (translate [0 0.033 0]
-      (rotate [0 0 1] -90
-        (revolve 0 (polygon [0 -0.42] [0.022 -0.42] [0.024 -0.41] [0.013 -0.4] [0.012 -0.2] [0.02 -0.05] [0.033 0.15]
-                            [0.033 0.4] [0.025 0.42] [0 0.422])))))
-  (materialize "tape" (translate [-0.32 0.033 0] (rotate [0 0 1] 90 (cylinder 0.0135 0.15))))
-  (translate [0.2 0.037 0.12]
-    (materialize "ball" (sphere 0.037))
-    (materialize "stitch"
-      (rotate [1 0 0] 30 (torus 0.0365 0.0015))
-      (rotate [0 0 1] 60 (torus 0.0365 0.0015)))))
+  (materialize :material "wood"
+    (translate :offset [0 0.033 0]
+      (rotate :axis [0 0 1] :deg -90
+        (revolve :offset 0 (polygon :corners [[0 -0.42] [0.022 -0.42] [0.024 -0.41] [0.013 -0.4] [0.012 -0.2] [0.02 -0.05] [0.033 0.15]
+                            [0.033 0.4] [0.025 0.42] [0 0.422]])))))
+  (materialize :material "tape" (translate :offset [-0.32 0.033 0] (rotate :axis [0 0 1] :deg 90 (cylinder :r 0.0135 :height 0.15))))
+  (translate :offset [0.2 0.037 0.12]
+    (materialize :material "ball" (sphere :r 0.037))
+    (materialize :material "stitch"
+      (rotate :axis [1 0 0] :deg 30 (torus :r 0.0365 :thickness 0.0015))
+      (rotate :axis [0 0 1] :deg 60 (torus :r 0.0365 :thickness 0.0015)))))

@@ -1,22 +1,22 @@
 ; radish.seal
 ; A bunch of three radishes lying on Y = 0, their roots toward -X and their leaves toward +X, tied with string.
 
-(defshape one-radish [around]
+(defshape one-radish [(around 0)]
   "One radish lying along X, turned `around` degrees about Y: a round red root narrowing to a white tail, and three
    green leaves on stalks."
-  (rotate [0 1 0] around
-    (translate [0 0.016 0]
-      (paint "white" (translate [-0.04 0 0] (box [0.04 0.04 0.04]))
-        (materialize "red" (rotate [0 0 1] 90 (smooth-union 0.006 (sphere 0.016) (cone 0.006 0.0005 :from [0 0.01 0] :to [0 0.06 0])))))
-      (materialize "leaf"
-        (curve [0.015 0 0] [0.06 0.02 0.0] [0.12 0.02 0.01] 0.002 0.002)
-        (translate [0.14 0.02 0.01] (rotate [1 0 0] 90 (rotate [0 0 1] -90 (extrude 0.0015 (lens 0.03 0.06)))))
-        (curve [0.015 0 0] [0.06 0.0 0.02] [0.11 0.01 0.04] 0.002 0.002)
-        (translate [0.13 0.01 0.045] (rotate [1 0 0] 90 (rotate [0 0 1] -100 (extrude 0.0015 (lens 0.026 0.05)))))))))
+  (rotate :axis [0 1 0] :deg around
+    (translate :offset [0 0.016 0]
+      (paint :material "white" (translate :offset [-0.04 0 0] (box :size [0.04 0.04 0.04]))
+        (materialize :material "red" (rotate :axis [0 0 1] :deg 90 (smooth-union :k 0.006 (sphere :r 0.016) (cone :bottom 0.006 :top 0.0005 :from [0 0.01 0] :to [0 0.06 0])))))
+      (materialize :material "leaf"
+        (curve :from [0.015 0 0] :control [0.06 0.02 0.0] :to [0.12 0.02 0.01] :r 0.002 :end 0.002)
+        (translate :offset [0.14 0.02 0.01] (rotate :axis [1 0 0] :deg 90 (rotate :axis [0 0 1] :deg -90 (extrude :depth 0.0015 (lens :width 0.03 :height 0.06)))))
+        (curve :from [0.015 0 0] :control [0.06 0.0 0.02] :to [0.11 0.01 0.04] :r 0.002 :end 0.002)
+        (translate :offset [0.13 0.01 0.045] (rotate :axis [1 0 0] :deg 90 (rotate :axis [0 0 1] :deg -100 (extrude :depth 0.0015 (lens :width 0.026 :height 0.05)))))))))
 
 (defshape radish []
   "Three radishes fanned out a little, and a string tied round their stalks."
-  (one-radish 0)
-  (translate [0 0 0.035] (one-radish 12))
-  (translate [0 0 -0.035] (one-radish -12))
-  (materialize "string" (translate [0.04 0.018 0] (rotate [0 0 1] 90 (torus 0.04 0.003)))))
+  (one-radish :around 0)
+  (translate :offset [0 0 0.035] (one-radish :around 12))
+  (translate :offset [0 0 -0.035] (one-radish :around -12))
+  (materialize :material "string" (translate :offset [0.04 0.018 0] (rotate :axis [0 0 1] :deg 90 (torus :r 0.04 :thickness 0.003)))))

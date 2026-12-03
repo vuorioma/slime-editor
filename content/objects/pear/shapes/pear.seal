@@ -3,10 +3,10 @@
 
 (defshape pear []
   "A round bottom narrowing to a neck, a curved brown stem and one leaf."
-  (materialize "pear"
-    (smooth-union 0.02
-      (translate [0 0.04 0] (revolve 0 (egg 0.04 0.02)))
-      (translate [0 0.09 0] (sphere 0.022))))
-  (materialize "stem" (capsule 0.0025 :from [0 0.105 0] :to [0.006 0.135 0]))
-  (materialize "leaf"
-    (translate [0.018 0.125 0] (rotate [0 0 1] -55 (extrude 0.0015 (lens 0.016 0.04))))))
+  (materialize :material "pear"
+    (smooth-union :k 0.02
+      (translate :offset [0 0.04 0] (revolve :offset 0 (egg :r 0.04 :top 0.02)))
+      (translate :offset [0 0.09 0] (sphere :r 0.022))))
+  (materialize :material "stem" (capsule :r 0.0025 :from [0 0.105 0] :to [0.006 0.135 0]))
+  (materialize :material "leaf"
+    (translate :offset [0.018 0.125 0] (rotate :axis [0 0 1] :deg -55 (extrude :depth 0.0015 (lens :width 0.016 :height 0.04))))))

@@ -4,14 +4,14 @@
 (defshape pizza []
   "A thin base with a puffed crust round its rim, tomato sauce, melted cheese and slices of pepperoni scattered over
    it, a slice of 60 degrees cut out toward +Z."
-  (materialize "crust"
+  (materialize :material "crust"
    (subtract
     (union
-      (materialize "crust"
-        (translate [0 0.005 0] (cylinder 0.16 0.01))
-        (translate [0 0.012 0] (noise 0.002 30 1 (torus 0.152 0.024))))
-      (materialize "sauce" (translate [0 0.011 0] (cylinder 0.145 0.003)))
-      (materialize "cheese" (translate [0 0.0135 0] (noise 0.0015 25 1 (cylinder 0.14 0.003))))
-      (materialize "pepperoni"
-        (translate [0 0.016 0] (scatter [0.06 0 0.06] [5 1 5] [0.01 0 0.01] 0 (cylinder 0.017 0.003 :round 0.001)))))
-    (rotate [1 0 0] -90 (extrude 0.2 (pie 0.3 60))))))
+      (materialize :material "crust"
+        (translate :offset [0 0.005 0] (cylinder :r 0.16 :height 0.01))
+        (translate :offset [0 0.012 0] (noise :amplitude 0.002 :frequency 30 :octaves 1 (torus :r 0.152 :thickness 0.024))))
+      (materialize :material "sauce" (translate :offset [0 0.011 0] (cylinder :r 0.145 :height 0.003)))
+      (materialize :material "cheese" (translate :offset [0 0.0135 0] (noise :amplitude 0.0015 :frequency 25 :octaves 1 (cylinder :r 0.14 :height 0.003))))
+      (materialize :material "pepperoni"
+        (translate :offset [0 0.016 0] (scatter :spacing [0.06 0 0.06] :counts [5 1 5] :jitter [0.01 0 0.01] :turn 0 (cylinder :r 0.017 :height 0.003 :round 0.001)))))
+    (rotate :axis [1 0 0] :deg -90 (extrude :depth 0.2 (pie :r 0.3 :aperture 60))))))

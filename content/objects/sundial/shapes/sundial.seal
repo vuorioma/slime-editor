@@ -3,13 +3,13 @@
 
 (defshape sundial []
   "A stone column on a stepped base, a round bronze dial with hour marks and a ring, and a triangular gnomon."
-  (materialize "stone"
-    (translate [0 0.05 0] (box [0.4 0.1 0.4] :round 0.01))
-    (translate [0 0.13 0] (box [0.32 0.06 0.32] :round 0.01))
-    (translate [0 0.53 0] (taper 1.0 0.8 0.74 (hex-prism 0.2 0.74)))
-    (translate [0 0.92 0] (cylinder 0.19 0.04 :round 0.008)))
-  (materialize "bronze"
-    (translate [0 0.945 0] (cylinder 0.17 0.01 :round 0.003))
-    (translate [0 0.952 0] (torus 0.15 0.006))
-    (translate [0 0.952 0] (repeat-polar 12 (translate [0.13 0 0] (box [0.03 0.006 0.006]))))
-    (translate [0 0.95 0] (rotate [0 1 0] -90 (extrude 0.008 (triangle [-0.14 0] [0.12 0] [-0.12 0.12]))))))
+  (materialize :material "stone"
+    (translate :offset [0 0.05 0] (box :size [0.4 0.1 0.4] :round 0.01))
+    (translate :offset [0 0.13 0] (box :size [0.32 0.06 0.32] :round 0.01))
+    (translate :offset [0 0.53 0] (taper :bottom 1.0 :top 0.8 :height 0.74 (hex-prism :width 0.2 :height 0.74)))
+    (translate :offset [0 0.92 0] (cylinder :r 0.19 :height 0.04 :round 0.008)))
+  (materialize :material "bronze"
+    (translate :offset [0 0.945 0] (cylinder :r 0.17 :height 0.01 :round 0.003))
+    (translate :offset [0 0.952 0] (torus :r 0.15 :thickness 0.006))
+    (translate :offset [0 0.952 0] (repeat-polar :count 12 (translate :offset [0.13 0 0] (box :size [0.03 0.006 0.006]))))
+    (translate :offset [0 0.95 0] (rotate :axis [0 1 0] :deg -90 (extrude :depth 0.008 (triangle :a [-0.14 0] :b [0.12 0] :c [-0.12 0.12]))))))

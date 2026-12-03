@@ -4,19 +4,19 @@
 (defshape avocado-half []
   "Half an avocado lying cut side up: the egg-shaped fruit cut lengthwise, its dark rough skin, pale green flesh
    shading to yellow near the stone. Its long axis along X."
-  (paint "flesh"
-    (half-space [0 -1 0] :offset 0.005)
-    (paint "pale"
-      (intersect (translate [0.01 0 0] (scale [1.1 1 1] (sphere 0.028))) (half-space [0 -1 0] :offset 0.003))
-      (materialize "skin"
+  (paint :material "flesh"
+    (half-space :normal [0 -1 0] :offset 0.005)
+    (paint :material "pale"
+      (intersect (translate :offset [0.01 0 0] (scale :factor [1.1 1 1] (sphere :r 0.028))) (half-space :normal [0 -1 0] :offset 0.003))
+      (materialize :material "skin"
         (intersect
-          (noise 0.0007 80 1 (rotate [0 0 1] -90 (revolve 0 (egg 0.035 0.02))))
-          (half-space [0 1 0]))))))
+          (noise :amplitude 0.0007 :frequency 80 :octaves 1 (rotate :axis [0 0 1] :deg -90 (revolve :offset 0 (egg :r 0.035 :top 0.02))))
+          (half-space :normal [0 1 0]))))))
 
 (defshape avocado []
   "The half with the stone, cut side up, its skin resting on the floor; and the other half beside it at +Z, resting
    on its cut face, skin side up. A half spans 3.5 cm below its cut face."
-  (translate [0 0.035 0]
+  (translate :offset [0 0.035 0]
     (avocado-half)
-    (materialize "stone" (translate [0.012 0.0 0] (scale [1.1 1 1] (sphere 0.02)))))
-  (translate [0 0.0 0.08] (rotate [1 0 0] 180 (avocado-half))))
+    (materialize :material "stone" (translate :offset [0.012 0.0 0] (scale :factor [1.1 1 1] (sphere :r 0.02)))))
+  (translate :offset [0 0.0 0.08] (rotate :axis [1 0 0] :deg 180 (avocado-half))))

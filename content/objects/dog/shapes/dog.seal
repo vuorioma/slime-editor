@@ -4,16 +4,16 @@
 (defshape dog []
   "A stylized standing dog: a long body, four legs, a raised head with a snout and floppy ears, a wagging-up tail, a
    black nose and eyes, and a red collar."
-  (materialize "fur"
-    (smooth-union 0.03
-      (translate [0 0.24 0] (scale [1.6 1 0.9] (sphere 0.09)))
-      (mirror [1 0 0] [0 0 1] (capsule 0.025 :from [0.11 0.22 0.05] :to [0.12 0.02 0.055]))
-      (capsule 0.045 :from [0.12 0.27 0] :to [0.18 0.36 0])
-      (translate [0.2 0.38 0] (sphere 0.06))
-      (translate [0.26 0.36 0] (scale [1.2 0.8 0.8] (sphere 0.035))))
-    (curve [-0.13 0.27 0] [-0.2 0.3 0] [-0.22 0.4 0] 0.018 0.008))
-  (materialize "ear" (mirror [0 0 1] (translate [0.19 0.37 0.06] (rotate [1 0 0] -20 (scale [0.6 1.3 0.3] (sphere 0.04))))))
-  (materialize "nose"
-    (translate [0.295 0.365 0] (sphere 0.012))
-    (mirror [0 0 1] (translate [0.245 0.4 0.03] (sphere 0.008))))
-  (materialize "collar" (translate [0.15 0.32 0] (rotate [0 0 1] 55 (torus 0.048 0.012)))))
+  (materialize :material "fur"
+    (smooth-union :k 0.03
+      (translate :offset [0 0.24 0] (scale :factor [1.6 1 0.9] (sphere :r 0.09)))
+      (mirror :normal [[1 0 0] [0 0 1]] (capsule :r 0.025 :from [0.11 0.22 0.05] :to [0.12 0.02 0.055]))
+      (capsule :r 0.045 :from [0.12 0.27 0] :to [0.18 0.36 0])
+      (translate :offset [0.2 0.38 0] (sphere :r 0.06))
+      (translate :offset [0.26 0.36 0] (scale :factor [1.2 0.8 0.8] (sphere :r 0.035))))
+    (curve :from [-0.13 0.27 0] :control [-0.2 0.3 0] :to [-0.22 0.4 0] :r 0.018 :end 0.008))
+  (materialize :material "ear" (mirror :normal [0 0 1] (translate :offset [0.19 0.37 0.06] (rotate :axis [1 0 0] :deg -20 (scale :factor [0.6 1.3 0.3] (sphere :r 0.04))))))
+  (materialize :material "nose"
+    (translate :offset [0.295 0.365 0] (sphere :r 0.012))
+    (mirror :normal [0 0 1] (translate :offset [0.245 0.4 0.03] (sphere :r 0.008))))
+  (materialize :material "collar" (translate :offset [0.15 0.32 0] (rotate :axis [0 0 1] :deg 55 (torus :r 0.048 :thickness 0.012)))))

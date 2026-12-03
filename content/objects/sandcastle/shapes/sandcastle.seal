@@ -1,23 +1,23 @@
 ; sandcastle.seal
 ; A sandcastle 60 cm across and 40 cm tall on a mound, four corner towers and a keep, a flag on top, on Y = 0.
 
-(defshape tower [height]
+(defshape tower [(height 0.18)]
   "A round tower `height` tall, standing on Y = 0, crenellated round its top."
   (subtract
-    (translate (vec3 0 (* 0.5 height) 0) (taper 1.0 0.85 height (cylinder 0.06 height)))
-    (translate (vec3 0 height 0) (repeat-polar 6 (translate [0.06 0 0] (box [0.04 0.03 0.025]))))))
+    (translate :offset (vec3 0 (* 0.5 height) 0) (taper :bottom 1.0 :top 0.85 :height height (cylinder :r 0.06 :height height)))
+    (translate :offset (vec3 0 height 0) (repeat-polar :count 6 (translate :offset [0.06 0 0] (box :size [0.04 0.03 0.025]))))))
 
 (defshape sandcastle []
   "A low mound, four towers at the corners joined by walls, a taller keep in the middle with a flag, and a moat
    ring of water round the mound."
-  (materialize "sand"
-    (noise 0.003 30 1
+  (materialize :material "sand"
+    (noise :amplitude 0.003 :frequency 30 :octaves 1
       (union
-        (scale [1 0.2 1] (sphere 0.35))
-        (mirror [1 0 0] [0 0 1] (translate [0.17 0.03 0.17] (tower 0.18)))
-        (mirror [1 0 0] (translate [0.17 0.1 0] (box [0.04 0.12 0.34])))
-        (mirror [0 0 1] (translate [0 0.1 0.17] (box [0.34 0.12 0.04])))
-        (translate [0 0.03 0] (scale 1.4 (tower 0.22))))))
-  (materialize "water" (translate [0 0.003 0] (tube 0.4 0.08 0.006)))
-  (materialize "stick" (cylinder 0.003 :from [0 0.33 0] :to [0 0.45 0]))
-  (materialize "flag" (translate [0.03 0.43 0] (extrude 0.002 (triangle [-0.03 -0.02] [-0.03 0.02] [0.03 0.0])))))
+        (scale :factor [1 0.2 1] (sphere :r 0.35))
+        (mirror :normal [[1 0 0] [0 0 1]] (translate :offset [0.17 0.03 0.17] (tower :height 0.18)))
+        (mirror :normal [1 0 0] (translate :offset [0.17 0.1 0] (box :size [0.04 0.12 0.34])))
+        (mirror :normal [0 0 1] (translate :offset [0 0.1 0.17] (box :size [0.34 0.12 0.04])))
+        (translate :offset [0 0.03 0] (scale :factor 1.4 (tower :height 0.22))))))
+  (materialize :material "water" (translate :offset [0 0.003 0] (tube :r 0.4 :thickness 0.08 :height 0.006)))
+  (materialize :material "stick" (cylinder :r 0.003 :from [0 0.33 0] :to [0 0.45 0]))
+  (materialize :material "flag" (translate :offset [0.03 0.43 0] (extrude :depth 0.002 (triangle :a [-0.03 -0.02] :b [-0.03 0.02] :c [0.03 0.0])))))

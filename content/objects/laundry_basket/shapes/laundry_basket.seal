@@ -3,17 +3,17 @@
 
 (defshape laundry-basket []
   "A basket flaring toward its rim, its wall woven of twisted strands, two handles, and a domed lid."
-  (materialize "wicker"
-    (translate [0 0.25 0]
-      (taper 0.85 1.0 0.5
+  (materialize :material "wicker"
+    (translate :offset [0 0.25 0]
+      (taper :bottom 0.85 :top 1.0 :height 0.5
         (union
-          (tube 0.21 0.018 0.5)
-          (twist 120 (repeat-polar 36 (translate [0.222 0 0] (cylinder 0.006 0.5)))))))
-    (translate [0 0.006 0] (cylinder 0.18 0.012))
-    (translate [0 0.5 0] (torus 0.215 0.03))
-    (mirror [1 0 0] (translate [0.215 0.43 0] (rotate [0 0 1] 90 (rotate [1 0 0] 90 (capped-torus 0.04 0.012 220))))))
-  (materialize "wicker"
-    (translate [0.02 0.52 0.01]
-      (rotate [0 0 1] 4
-        (translate [0 -0.21 0] (intersect (sphere 0.3) (half-space [0 -1 0] :offset -0.215)))
-        (translate [0 0.1 0] (sphere 0.02))))))
+          (tube :r 0.21 :thickness 0.018 :height 0.5)
+          (twist :deg-per-meter 120 (repeat-polar :count 36 (translate :offset [0.222 0 0] (cylinder :r 0.006 :height 0.5)))))))
+    (translate :offset [0 0.006 0] (cylinder :r 0.18 :height 0.012))
+    (translate :offset [0 0.5 0] (torus :r 0.215 :thickness 0.03))
+    (mirror :normal [1 0 0] (translate :offset [0.215 0.43 0] (rotate :axis [0 0 1] :deg 90 (rotate :axis [1 0 0] :deg 90 (capped-torus :r 0.04 :thickness 0.012 :aperture 220))))))
+  (materialize :material "wicker"
+    (translate :offset [0.02 0.52 0.01]
+      (rotate :axis [0 0 1] :deg 4
+        (translate :offset [0 -0.21 0] (intersect (sphere :r 0.3) (half-space :normal [0 -1 0] :offset -0.215)))
+        (translate :offset [0 0.1 0] (sphere :r 0.02))))))

@@ -63,28 +63,27 @@ const char* CategoryName(Category category) {
 
 namespace {
 
-ArgSpec Arg(std::string name, ArgType type, Limit limit, std::string doc) {
+ArgSpec Arg(std::string name, ArgType type, Limit limit, std::string defaultSource, std::string doc) {
     ArgSpec a;
     a.name = std::move(name);
     a.type = type;
     a.limit = limit;
+    a.defaultSource = std::move(defaultSource);
     a.doc = std::move(doc);
     return a;
 }
 
-ArgSpec Constant(std::string name, ArgType type, Limit limit, std::string doc) {
-    ArgSpec a = Arg(std::move(name), type, limit, std::move(doc));
+ArgSpec Constant(std::string name, ArgType type, Limit limit, std::string defaultSource, std::string doc) {
+    ArgSpec a = Arg(std::move(name), type, limit, std::move(defaultSource), std::move(doc));
     a.constant = true;
     return a;
 }
 
-ArgSpec Option(std::string name, Limit limit, double defaultValue, std::string doc) {
-    ArgSpec a = Arg(std::move(name), ArgType::Float, limit, std::move(doc));
-    a.defaultValue = defaultValue;
-    return a;
+ArgSpec Option(std::string name, Limit limit, std::string defaultSource, std::string doc) {
+    return Arg(std::move(name), ArgType::Float, limit, std::move(defaultSource), std::move(doc));
 }
 
-const ArgSpec kRound = Option("round", Limit::NonNegative, 0.0, "rounds the edges with this radius, inside the size");
+const ArgSpec kRound = Option("round", Limit::NonNegative, "0", "rounds the edges with this radius, inside the size");
 
 NodeSpec Primitive(std::string name, std::vector<ArgSpec> args, std::string usage, std::string doc) {
     NodeSpec n;
@@ -122,106 +121,118 @@ std::vector<NodeSpec> MakeNodes() {
     auto add = [&](NodeSpec n) -> NodeSpec& { return nodes.emplace_back(std::move(n)); };
 
     // --- Primitives
-    add(Primitive("sphere", {Arg("r", ArgType::Float, Limit::Positive, "the radius")}, "(sphere r)", "A ball of radius `r`."));
-    add(Primitive("box", {Arg("size", ArgType::Vec3, Limit::Positive, "width, height and depth")}, "(box size)",
+    add(Primitive("sphere", {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius")}, "(sphere r)", "A ball of radius `r`."));
+    add(Primitive("box", {Arg("size", ArgType::Vec3, Limit::Positive, "[1 1 1]", "width, height and depth")}, "(box size)",
                   "A box `size` big."))
         .options = {kRound};
     add(Primitive("box-frame",
-                  {Arg("size", ArgType::Vec3, Limit::Positive, "the box's width, height and depth"),
-                   Arg("thickness", ArgType::Float, Limit::Positive, "the bars' thickness, at most half the smallest size")},
+                  {Arg("size", ArgType::Vec3, Limit::Positive, "[1 1 1]", "the box's width, height and depth"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "0.05",
+                       "the bars' thickness, at most half the smallest size")},
                   "(box-frame size thickness)", "The twelve edges of a box `size` big, as bars `thickness` thick, inside the box."));
-    add(Primitive("ellipsoid", {Arg("radii", ArgType::Vec3, Limit::Positive, "the radius along X, Y and Z")}, "(ellipsoid radii)",
+    add(Primitive("ellipsoid", {Arg("radii", ArgType::Vec3, Limit::Positive, "[0.5 0.5 0.5]", "the radius along X, Y and Z")}, "(ellipsoid radii)",
                   "An ellipsoid with radius `x`, `y`, `z` of `radii` along each axis."));
+    add(Primitive("superellipsoid",
+                  {Arg("size", ArgType::Vec3, Limit::Positive, "[1 1 1]", "its width, height and depth"),
+                   Arg("n", ArgType::Float, Limit::Positive, "4",
+                       "how boxy: 2 is an ellipsoid, 4 a soap bar, higher boxier")},
+                  "(superellipsoid size n)",
+                  "A box whose faces swell into one another without edges: a cushion, a pebble, a bar of soap."));
     {
         NodeSpec& n = add(Primitive("capsule",
-                                    {Arg("r", ArgType::Float, Limit::Positive, "the radius"),
-                                     Arg("height", ArgType::Float, Limit::Positive, "end to end, caps included: at least 2 * r")},
+                                    {Arg("r", ArgType::Float, Limit::Positive, "0.25", "the radius"),
+                                     Arg("height", ArgType::Float, Limit::Positive, "1",
+                                         "end to end, caps included: at least 2 * r")},
                                     "(capsule r height)",
                                     "A ball of radius `r` swept up and down, `height` tall caps included. *from/to*: the caps' centers."));
         n.fromTo = true;
     }
     {
         NodeSpec& n = add(Primitive("cylinder",
-                                    {Arg("r", ArgType::Float, Limit::Positive, "the radius"),
-                                     Arg("height", ArgType::Float, Limit::Positive, "bottom to top")},
+                                    {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius"),
+                                     Arg("height", ArgType::Float, Limit::Positive, "1", "bottom to top")},
                                     "(cylinder r height)", "Radius `r`, `height` tall; `:round` rounds its rims. *from/to*."));
         n.options = {kRound};
         n.fromTo = true;
     }
     {
         NodeSpec& n = add(Primitive("cone",
-                                    {Arg("bottom", ArgType::Float, Limit::NonNegative, "the radius at the bottom"),
-                                     Arg("top", ArgType::Float, Limit::NonNegative, "the radius at the top"),
-                                     Arg("height", ArgType::Float, Limit::Positive, "bottom to top")},
+                                    {Arg("bottom", ArgType::Float, Limit::NonNegative, "0.5", "the radius at the bottom"),
+                                     Arg("top", ArgType::Float, Limit::NonNegative, "0", "the radius at the top"),
+                                     Arg("height", ArgType::Float, Limit::Positive, "1", "bottom to top")},
                                     "(cone bottom top height)",
                                     "Radius `bottom` at the bottom and `top` at the top; one radius may be 0. *from/to*."));
         n.fromTo = true;
     }
     {
         NodeSpec& n = add(Primitive("round-cone",
-                                    {Arg("bottom", ArgType::Float, Limit::NonNegative, "the bottom ball's radius"),
-                                     Arg("top", ArgType::Float, Limit::NonNegative, "the top ball's radius"),
-                                     Arg("height", ArgType::Float, Limit::NonNegative, "between the balls' centers")},
+                                    {Arg("bottom", ArgType::Float, Limit::NonNegative, "0.3", "the bottom ball's radius"),
+                                     Arg("top", ArgType::Float, Limit::NonNegative, "0.1", "the top ball's radius"),
+                                     Arg("height", ArgType::Float, Limit::NonNegative, "0.6", "between the balls' centers")},
                                     "(round-cone bottom top height)",
                                     "A ball of radius `bottom` and one of radius `top`, their centers `height` apart, joined by a "
                                     "cone. *from/to*: the balls' centers."));
         n.fromTo = true;
     }
     add(Primitive("torus",
-                  {Arg("r", ArgType::Float, Limit::NonNegative, "from the center to the middle of the tube"),
-                   Arg("thickness", ArgType::Float, Limit::Positive, "the tube's thickness")},
+                  {Arg("r", ArgType::Float, Limit::NonNegative, "0.5", "from the center to the middle of the tube"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "0.1", "the tube's thickness")},
                   "(torus r thickness)", "A ring lying flat in XZ."));
     add(Primitive("hex-prism",
-                  {Arg("width", ArgType::Float, Limit::Positive, "across, from side to side"),
-                   Arg("height", ArgType::Float, Limit::Positive, "bottom to top")},
+                  {Arg("width", ArgType::Float, Limit::Positive, "1", "across, from side to side"),
+                   Arg("height", ArgType::Float, Limit::Positive, "0.5", "bottom to top")},
                   "(hex-prism width height)", "A hexagonal prism, corners on ±X."));
     add(Primitive("pyramid",
-                  {Arg("base", ArgType::Float, Limit::Positive, "the square base's width"),
-                   Arg("height", ArgType::Float, Limit::Positive, "from the base to the apex")},
+                  {Arg("base", ArgType::Float, Limit::Positive, "1", "the square base's width"),
+                   Arg("height", ArgType::Float, Limit::Positive, "1", "from the base to the apex")},
                   "(pyramid base height)", "A square base `base` wide, the apex `height` above it."));
-    add(Primitive("octahedron", {Arg("r", ArgType::Float, Limit::Positive, "from the center to each corner")}, "(octahedron r)",
+    add(Primitive("octahedron", {Arg("r", ArgType::Float, Limit::Positive, "0.5", "from the center to each corner")}, "(octahedron r)",
                   "Eight triangles, a corner on each axis: a cut gem, two pyramids base to base."));
     add(Primitive("capped-torus",
-                  {Arg("r", ArgType::Float, Limit::Positive, "from the center to the middle of the tube"),
-                   Arg("thickness", ArgType::Float, Limit::Positive, "the tube's thickness"),
-                   Arg("aperture", ArgType::Float, Limit::Positive, "how much of the ring is there, in degrees, at most 360")},
+                  {Arg("r", ArgType::Float, Limit::Positive, "0.5", "from the center to the middle of the tube"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "0.1", "the tube's thickness"),
+                   Arg("aperture", ArgType::Float, Limit::Positive, "180",
+                       "how much of the ring is there, in degrees, at most 360")},
                   "(capped-torus r thickness aperture)",
                   "Part of a ring lying flat in XZ, centered on +Z, its ends round: a handle, a hook, a horseshoe."));
     add(Primitive("link",
-                  {Arg("r", ArgType::Float, Limit::Positive, "from the middle of each round end to the middle of the bar"),
-                   Arg("length", ArgType::Float, Limit::NonNegative, "of the straight sides, along Y"),
-                   Arg("thickness", ArgType::Float, Limit::Positive, "the bar's thickness")},
+                  {Arg("r", ArgType::Float, Limit::Positive, "0.2",
+                       "from the middle of each round end to the middle of the bar"),
+                   Arg("length", ArgType::Float, Limit::NonNegative, "0.3", "of the straight sides, along Y"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "0.06", "the bar's thickness")},
                   "(link r length thickness)", "A chain link standing in XY: a ring pulled apart along Y."));
     add(Primitive("tube",
-                  {Arg("r", ArgType::Float, Limit::Positive, "from the axis to the middle of the wall"),
-                   Arg("thickness", ArgType::Float, Limit::Positive, "the wall's thickness"),
-                   Arg("height", ArgType::Float, Limit::Positive, "bottom to top")},
+                  {Arg("r", ArgType::Float, Limit::Positive, "0.5", "from the axis to the middle of the wall"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "0.05", "the wall's thickness"),
+                   Arg("height", ArgType::Float, Limit::Positive, "1", "bottom to top")},
                   "(tube r thickness height)", "A pipe along Y, open at both ends: a ring, a sleeve, a can without its lids."));
     add(Primitive("bowl",
-                  {Arg("r", ArgType::Float, Limit::Positive, "the sphere's radius, to the middle of the wall"),
-                   Arg("cut", ArgType::Float, Limit::Any, "the rim's height above the sphere's center, from -r to r"),
-                   Arg("thickness", ArgType::Float, Limit::Positive, "the wall's thickness")},
+                  {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the sphere's radius, to the middle of the wall"),
+                   Arg("cut", ArgType::Float, Limit::Any, "0", "the rim's height above the sphere's center, from -r to r"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "0.04", "the wall's thickness")},
                   "(bowl r cut thickness)",
                   "A hollow sphere cut level at `cut`, the part below kept: a bowl, a cup, a dome upside down. Its origin is "
                   "the sphere's center, its bottom at -`r`."));
     add(Primitive("helix",
-                  {Arg("r", ArgType::Float, Limit::Positive, "from the axis to the middle of the bar"),
-                   Arg("pitch", ArgType::Float, Limit::Positive, "how far it rises per turn"),
-                   Arg("height", ArgType::Float, Limit::Positive, "bottom to top, the ends cut flat"),
-                   Arg("thickness", ArgType::Float, Limit::Positive, "the bar's thickness, less than the pitch")},
+                  {Arg("r", ArgType::Float, Limit::Positive, "0.3", "from the axis to the middle of the bar"),
+                   Arg("pitch", ArgType::Float, Limit::Positive, "0.1", "how far it rises per turn"),
+                   Arg("height", ArgType::Float, Limit::Positive, "1", "bottom to top, the ends cut flat"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "0.03", "the bar's thickness, less than the pitch")},
                   "(helix r pitch height thickness)", "A coil spring along Y. Close to exact while `pitch` is small next to `r`."));
     add(Primitive("beam",
-                  {Arg("a", ArgType::Vec3, Limit::Any, "one end's middle"), Arg("b", ArgType::Vec3, Limit::Any, "the other end's middle"),
-                   Arg("section", ArgType::Vec2, Limit::Positive,
+                  {Arg("from", ArgType::Vec3, Limit::Any, "[0 0 0]", "one end's middle"),
+                   Arg("to", ArgType::Vec3, Limit::Any, "[0 1 0]", "the other end's middle"),
+                   Arg("section", ArgType::Vec2, Limit::Positive, "[0.1 0.1]",
                        "across, level, and the other way, in the plane of the beam and the vertical")},
-                  "(beam a b section)",
-                  "A box from `a` to `b`, `section` its cross section: a leg, a rafter, a brace, a plank at an angle; "
+                  "(beam from to section)",
+                  "A box from `from` to `to`, `section` its cross section: a leg, a rafter, a brace, a plank at an angle; "
                   "`:round` rounds its edges. Upright, `section` is along X and Z."))
         .options = {kRound};
     {
         NodeSpec& n = add(Primitive("wire",
-                                    {Arg("r", ArgType::Float, Limit::Positive, "the wire's radius"),
-                                     Arg("points", ArgType::Vec3, Limit::Any, "the points it runs through, in order")},
+                                    {Arg("r", ArgType::Float, Limit::Positive, "0.02", "the wire's radius"),
+                                     Arg("points", ArgType::Vec3, Limit::Any, "[[0 0 0] [0 1 0]]",
+                                         "the points it runs through, in order")},
                                     "(wire r points...)",
                                     "A round wire through the points in order, straight between them and rounded at every "
                                     "bend: a cable, a bent pipe, a coat hanger, a paper clip."));
@@ -229,107 +240,110 @@ std::vector<NodeSpec> MakeNodes() {
         n.minVariadic = 2;
     }
     add(Primitive("curve",
-                  {Arg("a", ArgType::Vec3, Limit::Any, "where it starts"),
-                   Arg("control", ArgType::Vec3, Limit::Any, "the point it bends toward"),
-                   Arg("b", ArgType::Vec3, Limit::Any, "where it ends"),
-                   Arg("r", ArgType::Float, Limit::NonNegative, "the radius at `a`"),
-                   Arg("end", ArgType::Float, Limit::NonNegative, "the radius at `b`")},
-                  "(curve a control b r end)",
-                  "A tube along a smooth curve from `a` to `b`, bending toward `control` (a quadratic Bezier curve), its "
+                  {Arg("from", ArgType::Vec3, Limit::Any, "[0 0 0]", "where it starts"),
+                   Arg("control", ArgType::Vec3, Limit::Any, "[0.5 0.5 0]", "the point it bends toward"),
+                   Arg("to", ArgType::Vec3, Limit::Any, "[1 0 0]", "where it ends"),
+                   Arg("r", ArgType::Float, Limit::NonNegative, "0.05", "the radius at `from`"),
+                   Arg("end", ArgType::Float, Limit::NonNegative, "0.05", "the radius at `to`")},
+                  "(curve from control to r end)",
+                  "A tube along a smooth curve from `from` to `to`, bending toward `control` (a quadratic Bezier curve), its "
                   "radius going from `r` to `end`: a handle, a stem, a horn, a cable, a tail. Close to exact while the "
                   "radius changes gently."));
-    add(Primitive("half-space", {Arg("normal", ArgType::Direction3, Limit::Any, "the plane's normal")}, "(half-space normal)",
+    add(Primitive("half-space", {Arg("normal", ArgType::Direction3, Limit::Any, "[0 1 0]", "the plane's normal")}, "(half-space normal)",
                   "Everything on the side of a plane through the origin that `normal` points away from; `:offset` moves the "
                   "plane along `normal`. Infinite: use it to cut or paint."))
-        .options = {Option("offset", Limit::Any, 0.0, "moves the plane this far along the normal")};
+        .options = {Option("offset", Limit::Any, "0", "moves the plane this far along the normal")};
 
     // --- Profiles
-    add(Profile("circle", {Arg("r", ArgType::Float, Limit::Positive, "the radius")}, "(circle r)", "A circle."));
-    add(Profile("rectangle", {Arg("size", ArgType::Vec2, Limit::Positive, "width and height")}, "(rectangle size)",
+    add(Profile("circle", {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius")}, "(circle r)", "A circle."));
+    add(Profile("rectangle", {Arg("size", ArgType::Vec2, Limit::Positive, "[1 1]", "width and height")}, "(rectangle size)",
                 "A rectangle; `:round` rounds its corners."))
         .options = {kRound};
     add(Profile("segment",
-                {Arg("a", ArgType::Vec2, Limit::Any, "one end"), Arg("b", ArgType::Vec2, Limit::Any, "the other end")},
-                "(segment a b)", "A line from `a` to `b`: round it for a thickness."));
+                {Arg("from", ArgType::Vec2, Limit::Any, "[0 0]",
+                     "one end"), Arg("to", ArgType::Vec2, Limit::Any, "[1 0]", "the other end")},
+                "(segment from to)", "A line from `from` to `to`: round it for a thickness."));
     add(Profile("triangle",
-                {Arg("a", ArgType::Vec2, Limit::Any, "a corner"), Arg("b", ArgType::Vec2, Limit::Any, "a corner"),
-                 Arg("c", ArgType::Vec2, Limit::Any, "a corner")},
+                {Arg("a", ArgType::Vec2, Limit::Any, "[-0.5 0]",
+                     "a corner"), Arg("b", ArgType::Vec2, Limit::Any, "[0.5 0]", "a corner"),
+                 Arg("c", ArgType::Vec2, Limit::Any, "[0 1]", "a corner")},
                 "(triangle a b c)", "A triangle through three corners."));
     {
-        NodeSpec& n = add(Profile("polygon", {Constant("corners", ArgType::Vec2, Limit::Any, "the corners, in order")},
+        NodeSpec& n = add(Profile("polygon", {Constant("corners", ArgType::Vec2, Limit::Any, "[[-0.5 0] [0.5 0] [0 1]]", "the corners, in order")},
                                   "(polygon corners...)", "A closed polygon through its corners, in order; it may be concave."));
         n.variadic = true;
         n.minVariadic = 3;
     }
     add(Profile("trapezoid",
-                {Arg("bottom", ArgType::Float, Limit::NonNegative, "the width at the bottom"),
-                 Arg("top", ArgType::Float, Limit::NonNegative, "the width at the top"),
-                 Arg("height", ArgType::Float, Limit::Positive, "bottom to top")},
+                {Arg("bottom", ArgType::Float, Limit::NonNegative, "1", "the width at the bottom"),
+                 Arg("top", ArgType::Float, Limit::NonNegative, "0.5", "the width at the top"),
+                 Arg("height", ArgType::Float, Limit::Positive, "1", "bottom to top")},
                 "(trapezoid bottom top height)", "A trapezoid symmetric about Y."));
     add(Profile("regular-polygon",
-                {Arg("r", ArgType::Float, Limit::Positive, "from the center to each corner"),
-                 Constant("sides", ArgType::Int, Limit::Positive, "how many sides, at least 3")},
+                {Arg("r", ArgType::Float, Limit::Positive, "0.5", "from the center to each corner"),
+                 Constant("sides", ArgType::Int, Limit::Positive, "6", "how many sides, at least 3")},
                 "(regular-polygon r sides)", "A regular polygon, a corner on +Y: 5 a pentagon, 6 a hexagon, 8 an octagon."));
-    add(Profile("ellipse", {Arg("radii", ArgType::Vec2, Limit::Positive, "the radius along X and along Y")}, "(ellipse radii)",
+    add(Profile("ellipse", {Arg("radii", ArgType::Vec2, Limit::Positive, "[0.5 0.3]", "the radius along X and along Y")}, "(ellipse radii)",
                 "An ellipse."));
     add(Profile("star",
-                {Arg("r", ArgType::Float, Limit::Positive, "from the center to each tip"),
-                 Arg("inner", ArgType::Float, Limit::Positive, "from the center to each corner between two tips"),
-                 Constant("points", ArgType::Int, Limit::Positive, "how many tips, at least 2")},
+                {Arg("r", ArgType::Float, Limit::Positive, "0.5", "from the center to each tip"),
+                 Arg("inner", ArgType::Float, Limit::Positive, "0.2", "from the center to each corner between two tips"),
+                 Constant("points", ArgType::Int, Limit::Positive, "5", "how many tips, at least 2")},
                 "(star r inner points)", "A star, a tip on +Y."));
     add(Profile("stairs",
-                {Arg("step", ArgType::Vec2, Limit::Positive, "each step's depth along X and height"),
-                 Arg("count", ArgType::Float, Limit::Positive, "how many steps")},
+                {Arg("step", ArgType::Vec2, Limit::Positive, "[0.25 0.2]", "each step's depth along X and height"),
+                 Arg("count", ArgType::Float, Limit::Positive, "4", "how many steps")},
                 "(stairs step count)",
                 "A flight of steps rising toward +X from the origin, solid underneath down to y = 0 and back to its top "
                 "step. Extrude it for a staircase."));
     add(Profile("plus",
-                {Arg("size", ArgType::Float, Limit::Positive, "each bar's length, end to end"),
-                 Arg("thickness", ArgType::Float, Limit::Positive, "each bar's thickness")},
+                {Arg("size", ArgType::Float, Limit::Positive, "1", "each bar's length, end to end"),
+                 Arg("thickness", ArgType::Float, Limit::Positive, "0.3", "each bar's thickness")},
                 "(plus size thickness)", "A plus sign: two bars crossing at the origin, along X and along Y."));
-    add(Profile("rhombus", {Arg("size", ArgType::Vec2, Limit::Positive, "its width and height, corner to corner")},
+    add(Profile("rhombus", {Arg("size", ArgType::Vec2, Limit::Positive, "[1 1]", "its width and height, corner to corner")},
                 "(rhombus size)", "A diamond, its corners on the axes."));
     add(Profile("squircle",
-                {Arg("size", ArgType::Vec2, Limit::Positive, "its width and height"),
-                 Arg("n", ArgType::Float, Limit::Positive, "how square: 2 is an ellipse, 4 a squircle, higher squarer")},
+                {Arg("size", ArgType::Vec2, Limit::Positive, "[1 1]", "its width and height"),
+                 Arg("n", ArgType::Float, Limit::Positive, "4",
+                     "how square: 2 is an ellipse, 4 a squircle, higher squarer")},
                 "(squircle size n)", "A rectangle with soft, continuously curving sides: a cushion, a tile, a screen."));
-    add(Profile("heart", {Arg("size", ArgType::Float, Limit::Positive, "from the point to the dip between the lobes")},
+    add(Profile("heart", {Arg("size", ArgType::Float, Limit::Positive, "1", "from the point to the dip between the lobes")},
                 "(heart size)", "A heart, its point at the origin, its lobes above, rising to 1.1 `size`."));
     add(Profile("moon",
-                {Arg("r", ArgType::Float, Limit::Positive, "the radius of the circle at the origin"),
-                 Arg("cut", ArgType::Float, Limit::Positive, "the radius of the circle taken from it"),
-                 Arg("offset", ArgType::Float, Limit::Positive, "how far along +X the cut's center is")},
+                {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius of the circle at the origin"),
+                 Arg("cut", ArgType::Float, Limit::Positive, "0.4", "the radius of the circle taken from it"),
+                 Arg("offset", ArgType::Float, Limit::Positive, "0.2", "how far along +X the cut's center is")},
                 "(moon r cut offset)", "A crescent: a circle with another bitten out of its +X side, its horns toward +X."));
     add(Profile("lens",
-                {Arg("width", ArgType::Float, Limit::Positive, "across, along X"),
-                 Arg("height", ArgType::Float, Limit::Positive, "tip to tip, along Y")},
+                {Arg("width", ArgType::Float, Limit::Positive, "0.4", "across, along X"),
+                 Arg("height", ArgType::Float, Limit::Positive, "1", "tip to tip, along Y")},
                 "(lens width height)", "Pointed at both ends, where two circles meet: a leaf, a seed, an eye."));
     add(Profile("egg",
-                {Arg("r", ArgType::Float, Limit::Positive, "the round bottom's radius"),
-                 Arg("top", ArgType::Float, Limit::Positive, "the top's radius, less than `r`")},
+                {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the round bottom's radius"),
+                 Arg("top", ArgType::Float, Limit::Positive, "0.25", "the top's radius, less than `r`")},
                 "(egg r top)",
                 "An egg standing up: a circle of radius `r` at the origin, narrowing to a round top `top` in radius, "
                 "1.73 (`r` - `top`) + `top` above the origin. Revolve it for an egg, a pear, a gourd."));
     add(Profile("pie",
-                {Arg("r", ArgType::Float, Limit::Positive, "the radius"),
-                 Arg("aperture", ArgType::Float, Limit::Positive, "the slice's angle, in degrees, at most 360")},
+                {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius"),
+                 Arg("aperture", ArgType::Float, Limit::Positive, "90", "the slice's angle, in degrees, at most 360")},
                 "(pie r aperture)", "A slice of a circle, centered on +Y, its point at the origin."));
     add(Profile("arc",
-                {Arg("r", ArgType::Float, Limit::Positive, "the radius, to the middle of the stroke"),
-                 Arg("thickness", ArgType::Float, Limit::Positive, "the stroke's thickness"),
-                 Arg("aperture", ArgType::Float, Limit::Positive, "the arc's length in degrees, at most 360")},
+                {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius, to the middle of the stroke"),
+                 Arg("thickness", ArgType::Float, Limit::Positive, "0.05", "the stroke's thickness"),
+                 Arg("aperture", ArgType::Float, Limit::Positive, "180", "the arc's length in degrees, at most 360")},
                 "(arc r thickness aperture)", "A stroke along part of a circle, centered on +Y."));
 
     // --- Solids from profiles
     {
-        NodeSpec& n = add(Primitive("extrude", {Arg("depth", ArgType::Float, Limit::Positive, "the thickness along Z")},
+        NodeSpec& n = add(Primitive("extrude", {Arg("depth", ArgType::Float, Limit::Positive, "1", "the thickness along Z")},
                                     "(extrude depth profile)", "A profile pushed along Z, `depth` thick, centered on Z = 0."));
         n.category = Category::Solid;
         n.children = Children::OneProfile;
         n.minChildren = n.maxChildren = 1;
     }
     {
-        NodeSpec& n = add(Primitive("revolve", {Arg("offset", ArgType::Float, Limit::Any, "subtracted from the distance to the axis")},
+        NodeSpec& n = add(Primitive("revolve", {Arg("offset", ArgType::Float, Limit::Any, "0", "subtracted from the distance to the axis")},
                                     "(revolve offset profile)",
                                     "A profile spun about Y: a point `d` from the axis at height `y` reads the profile at "
                                     "`(d - offset, y)`."));
@@ -339,7 +353,7 @@ std::vector<NodeSpec> MakeNodes() {
     }
 
     // --- Operations
-    const ArgSpec k = Arg("k", ArgType::Float, Limit::Positive, "the size of the blend, in meters");
+    const ArgSpec k = Arg("k", ArgType::Float, Limit::Positive, "0.05", "the size of the blend, in meters");
     add(Operation("union", {}, Children::Geometry, 1, "(union a b ...)", "Inside any. A plain list of shapes is a union too."));
     add(Operation("smooth-union", {k}, Children::Geometry, 1, "(smooth-union k a b ...)",
                   "A union, the joints blended, and their materials with them."));
@@ -347,7 +361,7 @@ std::vector<NodeSpec> MakeNodes() {
     add(Operation("smooth-intersect", {k}, Children::Geometry, 1, "(smooth-intersect k a b ...)", "Inside all, the edges blended."));
     add(Operation("subtract", {}, Children::Geometry, 1, "(subtract a b ...)", "`a` without the rest; the cut keeps `a`'s material."));
     add(Operation("smooth-subtract", {k}, Children::Geometry, 1, "(smooth-subtract k a b ...)", "A subtract, the cut's edges blended."));
-    const ArgSpec chamfer = Arg("size", ArgType::Float, Limit::Positive, "how wide the flat is, in meters");
+    const ArgSpec chamfer = Arg("size", ArgType::Float, Limit::Positive, "0.05", "how wide the flat is, in meters");
     add(Operation("chamfer-union", {chamfer}, Children::Geometry, 1, "(chamfer-union size a b ...)",
                   "A union, its joints filled with a flat at 45 degrees: a weld, a fillet in wood."));
     add(Operation("chamfer-intersect", {chamfer}, Children::Geometry, 1, "(chamfer-intersect size a b ...)",
@@ -355,19 +369,19 @@ std::vector<NodeSpec> MakeNodes() {
     add(Operation("chamfer-subtract", {chamfer}, Children::Geometry, 1, "(chamfer-subtract size a b ...)",
                   "A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole."));
     add(Operation("stepped-union",
-                  {Arg("size", ArgType::Float, Limit::Positive, "how far the steps reach, in meters"),
-                   Arg("steps", ArgType::Float, Limit::Positive, "how many steps")},
+                  {Arg("size", ArgType::Float, Limit::Positive, "0.1", "how far the steps reach, in meters"),
+                   Arg("steps", ArgType::Float, Limit::Positive, "4", "how many steps")},
                   Children::Geometry, 1, "(stepped-union size steps a b ...)",
                   "A union, its joints filled with a run of small steps: a stepped moulding, a ziggurat's corner."));
     add(Operation("xor", {}, Children::Geometry, 1, "(xor a b ...)", "Inside one but not both: where two overlap is empty."));
     {
-        NodeSpec& n = add(Operation("morph", {Arg("t", ArgType::Float, Limit::Any, "how far from `a` to `b`, 0 to 1")},
+        NodeSpec& n = add(Operation("morph", {Arg("t", ArgType::Float, Limit::Any, "0.5", "how far from `a` to `b`, 0 to 1")},
                                     Children::Geometry, 2, "(morph t a b)",
                                     "Partway from one shape to another, painted as `a` until halfway and as `b` after."));
         n.maxChildren = 2;
     }
     {
-        NodeSpec& n = add(Operation("paint", {Arg("material", ArgType::String, Limit::Any, "the material's name")}, Children::Shapes,
+        NodeSpec& n = add(Operation("paint", {Arg("material", ArgType::String, Limit::Any, "\"default\"", "the material's name")}, Children::Shapes,
                                     2, "(paint material region shape)", "`shape`, its surface painted `material` inside `region`."));
         n.maxChildren = 2;
     }
@@ -376,89 +390,95 @@ std::vector<NodeSpec> MakeNodes() {
                   "Directly under a modifier, a union or another split it makes parts; anywhere else it is a plain union."));
 
     // --- Modifiers
-    add(Modifier("materialize", {Arg("material", ArgType::String, Limit::Any, "the material's name")}, Children::Shapes,
+    add(Modifier("materialize", {Arg("material", ArgType::String, Limit::Any, "\"default\"", "the material's name")}, Children::Shapes,
                  "(materialize material ...)",
                  "Painted with the named material; the innermost wins. A shape inside none is painted with the fallback "
                  "material, slot 0, which every object has and which `\"default\"` names."));
-    add(Modifier("translate", {Arg("v", ArgType::Vec3, Limit::Any, "the offset")}, Children::Shapes, "(translate v ...)",
-                 "Moved by `v`."));
-    add(Modifier("translate", {Arg("v", ArgType::Vec2, Limit::Any, "the offset")}, Children::Profiles, "(translate v profile...)",
-                 "A profile moved by `v`."));
+    add(Modifier("translate", {Arg("offset", ArgType::Vec3, Limit::Any, "[0 0 0]", "the offset")}, Children::Shapes, "(translate offset ...)",
+                 "Moved by `offset`."));
+    add(Modifier("translate", {Arg("offset", ArgType::Vec2, Limit::Any, "[0 0]", "the offset")}, Children::Profiles, "(translate offset profile...)",
+                 "A profile moved by `offset`."));
     add(Modifier("rotate",
-                 {Arg("axis", ArgType::Direction3, Limit::Any, "the direction to turn about"),
-                  Arg("deg", ArgType::Float, Limit::Any, "the angle, by the right-hand rule")},
+                 {Arg("axis", ArgType::Direction3, Limit::Any, "[0 1 0]", "the direction to turn about"),
+                  Arg("deg", ArgType::Float, Limit::Any, "0", "the angle, by the right-hand rule")},
                  Children::Shapes, "(rotate axis deg ...)", "Turned by `deg` degrees about `axis`. Nested ones apply innermost first."));
-    add(Modifier("rotate", {Arg("deg", ArgType::Float, Limit::Any, "the angle, counterclockwise")}, Children::Profiles,
+    add(Modifier("rotate", {Arg("deg", ArgType::Float, Limit::Any, "0", "the angle, counterclockwise")}, Children::Profiles,
                  "(rotate deg profile...)", "A profile turned in the XY plane."));
-    add(Modifier("scale", {Arg("k", ArgType::FloatOrVec3, Limit::Positive, "the factor, or one per axis")}, Children::Shapes,
-                 "(scale k ...)",
-                 "Scaled by `k`, a float, or a vec3 to scale each axis on its own. An uneven scale makes the march slower, the "
+    add(Modifier("scale", {Arg("factor", ArgType::FloatOrVec3, Limit::Positive, "1", "the factor, or one per axis")}, Children::Shapes,
+                 "(scale factor ...)",
+                 "Scaled by `factor`, a float, or a vec3 to scale each axis on its own. An uneven scale makes the march slower, the "
                  "more the farther apart its factors."));
-    add(Modifier("scale", {Arg("k", ArgType::FloatOrVec2, Limit::Positive, "the factor, or one per axis")}, Children::Profiles,
-                 "(scale k profile...)", "A profile scaled."));
+    add(Modifier("scale", {Arg("factor", ArgType::FloatOrVec2, Limit::Positive, "1", "the factor, or one per axis")}, Children::Profiles,
+                 "(scale factor profile...)", "A profile scaled."));
     {
-        NodeSpec& n = add(Modifier("mirror", {Arg("normal", ArgType::Direction3, Limit::Any, "a mirror plane's normal")},
+        NodeSpec& n = add(Modifier("mirror", {Arg("normal", ArgType::Direction3, Limit::Any, "[1 0 0]", "a mirror plane's normal")},
                                    Children::Shapes, "(mirror normal... ...)",
                                    "The shapes and their mirror image across the plane through the origin facing each normal. "
                                    "Model them on the side the normals point to."));
         n.variadic = true;
     }
     {
-        NodeSpec& n = add(Modifier("mirror", {Arg("normal", ArgType::Direction2, Limit::Any, "a mirror line's normal")},
+        NodeSpec& n = add(Modifier("mirror", {Arg("normal", ArgType::Direction2, Limit::Any, "[1 0]", "a mirror line's normal")},
                                    Children::Profiles, "(mirror normal... profile...)", "A profile and its mirror images."));
         n.variadic = true;
     }
     add(Modifier("repeat",
-                 {Arg("spacing", ArgType::Vec3, Limit::NonNegative, "the distance between copies along each axis"),
-                  Constant("counts", ArgType::Counts3, Limit::Positive, "how many copies along each axis")},
+                 {Arg("spacing", ArgType::Vec3, Limit::NonNegative, "[1 1 1]",
+                      "the distance between copies along each axis"),
+                  Constant("counts", ArgType::Counts3, Limit::Positive, "[1 1 1]", "how many copies along each axis")},
                  Children::Shapes, "(repeat spacing counts ...)",
                  "Copies on a grid, centered on the origin. A count of 1 is not repeated. Each copy must stay inside its own "
                  "cell."));
     {
         NodeSpec& n = add(Modifier("scatter",
-                                   {Arg("spacing", ArgType::Vec3, Limit::NonNegative, "the distance between cells along each axis"),
-                                    Constant("counts", ArgType::Counts3, Limit::Positive, "how many copies along each axis"),
-                                    Arg("jitter", ArgType::Vec3, Limit::NonNegative, "how far each copy may move along each axis"),
-                                    Arg("turn", ArgType::Float, Limit::NonNegative, "how far each copy may turn about Y, in degrees")},
+                                   {Arg("spacing", ArgType::Vec3, Limit::NonNegative, "[1 1 1]",
+                                        "the distance between cells along each axis"),
+                                    Constant("counts", ArgType::Counts3, Limit::Positive, "[1 1 1]",
+                                        "how many copies along each axis"),
+                                    Arg("jitter", ArgType::Vec3, Limit::NonNegative, "[0 0 0]",
+                                        "how far each copy may move along each axis"),
+                                    Arg("turn", ArgType::Float, Limit::NonNegative, "0",
+                                        "how far each copy may turn about Y, in degrees")},
                                    Children::Shapes, "(scatter spacing counts jitter turn ...)",
                                    "Copies on a grid like `repeat`'s, each moved and turned a little, differently, by a hash "
                                    "of its place: a field of cabbages, cobblestones, a shelf of uneven books. Each copy, moved "
                                    "and turned, must stay inside its own cell; `:seed` picks another arrangement."));
-        n.options = {Option("seed", Limit::NonNegative, 0.0, "a whole number: another seed, another arrangement")};
+        n.options = {Option("seed", Limit::NonNegative, "0", "a whole number: another seed, another arrangement")};
     }
-    add(Modifier("repeat-polar", {Constant("count", ArgType::Int, Limit::Positive, "how many copies")}, Children::Shapes,
+    add(Modifier("repeat-polar", {Constant("count", ArgType::Int, Limit::Positive, "6", "how many copies")}, Children::Shapes,
                  "(repeat-polar count ...)", "Copies turned evenly about Y. Model the first copy on +X."));
-    add(Modifier("elongate", {Arg("length", ArgType::Vec3, Limit::NonNegative, "how far along each axis")}, Children::Shapes,
+    add(Modifier("elongate", {Arg("length", ArgType::Vec3, Limit::NonNegative, "[0 0 0]", "how far along each axis")}, Children::Shapes,
                  "(elongate length ...)", "Pulled apart along each axis, the cross section at the origin filling the gap."));
     add(Modifier("taper",
-                 {Arg("bottom", ArgType::Float, Limit::Positive, "the scale across X and Z at the bottom"),
-                  Arg("top", ArgType::Float, Limit::Positive, "the scale across at the top"),
-                  Arg("height", ArgType::Float, Limit::Positive, "from the bottom, y = -height / 2, to the top, +height / 2")},
+                 {Arg("bottom", ArgType::Float, Limit::Positive, "1", "the scale across X and Z at the bottom"),
+                  Arg("top", ArgType::Float, Limit::Positive, "1", "the scale across at the top"),
+                  Arg("height", ArgType::Float, Limit::Positive, "1",
+                      "from the bottom, y = -height / 2, to the top, +height / 2")},
                  Children::Shapes, "(taper bottom top height ...)",
                  "Scaled across X and Z by `bottom` at the bottom and `top` at the top, linearly in between, and beyond each "
                  "end as at that end: a box tapers to a plinth, a cylinder to a cone, a vase narrows to its neck."));
-    add(Modifier("shear", {Arg("slope", ArgType::Vec2, Limit::Any, "how far it slants along X and along Z per meter up")},
+    add(Modifier("shear", {Arg("slope", ArgType::Vec2, Limit::Any, "[0 0]", "how far it slants along X and along Z per meter up")},
                  Children::Shapes, "(shear slope ...)",
                  "Slanted: each point moved along X and Z by `slope` times its height, the bottom staying put at y = 0: a "
                  "leaning tower, a parallelogram, italic letters."));
-    add(Modifier("twist", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "the turn per meter along Y")}, Children::Shapes,
+    add(Modifier("twist", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "0", "the turn per meter along Y")}, Children::Shapes,
                  "(twist deg-per-meter ...)", "Twisted about Y."));
-    add(Modifier("bend", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "the turn per meter along X")}, Children::Shapes,
+    add(Modifier("bend", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "0", "the turn per meter along X")}, Children::Shapes,
                  "(bend deg-per-meter ...)", "Bent along X, in the XY plane."));
-    add(Modifier("round", {Arg("r", ArgType::Float, Limit::NonNegative, "how far")}, Children::Geometry, "(round r ...)",
+    add(Modifier("round", {Arg("r", ArgType::Float, Limit::NonNegative, "0", "how far")}, Children::Geometry, "(round r ...)",
                  "Inflated by `r`."));
-    add(Modifier("onion", {Arg("thickness", ArgType::Float, Limit::Positive, "the shell's thickness")}, Children::Geometry,
+    add(Modifier("onion", {Arg("thickness", ArgType::Float, Limit::Positive, "0.05", "the shell's thickness")}, Children::Geometry,
                  "(onion thickness ...)", "Hollowed into a shell, centered on the surface."));
     add(Modifier("displace",
-                 {Arg("amplitude", ArgType::Float, Limit::Any, "how far in and out"),
-                  Arg("frequency", ArgType::Float, Limit::Positive, "waves per meter")},
+                 {Arg("amplitude", ArgType::Float, Limit::Any, "0.01", "how far in and out"),
+                  Arg("frequency", ArgType::Float, Limit::Positive, "10", "waves per meter")},
                  Children::Shapes, "(displace amplitude frequency ...)", "Sine waves on the surface."));
     add(Modifier("noise",
-                 {Arg("amplitude", ArgType::Float, Limit::Any, "how far in and out"),
-                  Arg("frequency", ArgType::Float, Limit::Positive, "noise cells per meter"),
-                  Constant("octaves", ArgType::Int, Limit::Positive, "how many layers, each twice as fine")},
+                 {Arg("amplitude", ArgType::Float, Limit::Any, "0.01", "how far in and out"),
+                  Arg("frequency", ArgType::Float, Limit::Positive, "10", "noise cells per meter"),
+                  Constant("octaves", ArgType::Int, Limit::Positive, "2", "how many layers, each twice as fine")},
                  Children::Shapes, "(noise amplitude frequency octaves ...)", "Fractal noise on the surface."));
-    add(Modifier("on-bone", {Arg("b", ArgType::Bone, Limit::Any, "a bone parameter")}, Children::Shapes, "(on-bone b ...)",
+    add(Modifier("on-bone", {Arg("b", ArgType::Bone, Limit::Any, "", "a bone parameter")}, Children::Shapes, "(on-bone b ...)",
                  "Follows bone `b`, rigidly. Model at rest, in the main shape's coordinates. Nothing that moves space goes "
                  "around it."));
     return nodes;

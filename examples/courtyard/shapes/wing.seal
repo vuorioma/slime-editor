@@ -1,10 +1,10 @@
 ; wing.seal: a wing of the castle.
 
-(defshape cylinder-along-z [radius depth]
+(defshape cylinder-along-z [(radius 0.8660254) (depth 1)]
   "A cylinder of radius along Z, depth long, centered on the origin."
-  (rotate [1 0 0] 90 (cylinder radius depth)))
+  (rotate :axis [1 0 0] :deg 90 (cylinder :r radius :height depth)))
 
-(defshape pointed-arch [width spring-height depth]
+(defshape pointed-arch [(width 3) (spring-height 2.6) (depth 3)]
   "Width wide along X, straight sides up to spring-height, then two arcs of radius width meeting in a point
    width * sqrt(3) / 2 higher, and depth thick along Z. Origin at the middle of its bottom edge. Each arc is
    centered on the opposite side's springing point. The point reaches down into the straight part: parts that only
@@ -12,18 +12,18 @@
   (let [rise (* width 0.8660254)
         point-bottom (max 0.0 (- spring-height rise))
         point-height (- (+ spring-height rise) point-bottom)]
-    (translate (vec3 0 (* 0.5 spring-height) 0) (box (vec3 width spring-height depth)))
+    (translate :offset (vec3 0 (* 0.5 spring-height) 0) (box :size (vec3 width spring-height depth)))
     (intersect
-      (translate (vec3 (* 0.5 width) spring-height 0) (cylinder-along-z width depth))
-      (translate (vec3 (* -0.5 width) spring-height 0) (cylinder-along-z width depth))
-      (translate (vec3 0 (+ point-bottom (* 0.5 point-height)) 0) (box (vec3 width point-height depth))))))
-(defshape prism [width height length]
+      (translate :offset (vec3 (* 0.5 width) spring-height 0) (cylinder-along-z :radius width :depth depth))
+      (translate :offset (vec3 (* -0.5 width) spring-height 0) (cylinder-along-z :radius width :depth depth))
+      (translate :offset (vec3 0 (+ point-bottom (* 0.5 point-height)) 0) (box :size (vec3 width point-height depth))))))
+(defshape prism [(width 1) (height 5) (length 48.0)]
   "Width across its base along X, height to the ridge, and length along Z, the ridge's direction. Origin at the
    center of its bounding box. The two sloping sides are one plane through the ridge, mirrored across X."
   (let [normal (normalize (vec3 height (* 0.5 width) 0))]
     (intersect
-      (box (vec3 width height length))
-      (mirror [1 0 0] (half-space normal :offset (* (y normal) height 0.5))))))
+      (box :size (vec3 width height length))
+      (mirror :normal [1 0 0] (half-space :normal normal :offset (* (y normal) height 0.5))))))
 
 (defconst gallery false)  ; whether the upper floor has a corridor behind the windows, which are open into it
 
@@ -43,44 +43,44 @@
 (def gallery-depth 2.4)
 (def sill 6.9)
 
-(defshape bays [s]
+(defshape bays [(s (sphere :r 0.1))]
   "Eight bays 5 m apart across the courtyard face, 2.5 m off the middle, so none is half hidden: s modeled in one bay's
    own frame, where the bay is at x = 0, in each."
-  (mirror [1 0 0] (translate [10 0 0] (repeat [5 0 0] [4 1 1] s))))
+  (mirror :normal [1 0 0] (translate :offset [10 0 0] (repeat :spacing [5 0 0] :counts [4 1 1] s))))
 
-(defshape wing-cuts [window-depth]
+(defshape wing-cuts [(window-depth 1)]
   "What is carved out of the body: the rooms, the arcade and the windows. The arches reach 2.6 + 2.6 = 5.2 m; the
    windows (2.45 m tall) sit a little below the middle of the upper floor."
-  (translate (vec3 0 (* 0.5 room-ceiling) 0) (box (vec3 (* 2 rooms-end) room-ceiling (- wing-depth (* 2 wing-wall)))))
+  (translate :offset (vec3 0 (* 0.5 room-ceiling) 0) (box :size (vec3 (* 2 rooms-end) room-ceiling (- wing-depth (* 2 wing-wall)))))
   (bays
-    ((translate (vec3 0 0 wing-face) (pointed-arch 3 2.6 3))
-     (translate (vec3 0 sill wing-face) (pointed-arch 1.1 1.5 window-depth)))))
+    :s ((translate :offset (vec3 0 0 wing-face) (pointed-arch :width 3 :spring-height 2.6 :depth 3))
+     (translate :offset (vec3 0 sill wing-face) (pointed-arch :width 1.1 :spring-height 1.5 :depth window-depth)))))
 
-(defshape wing-walls [cuts]
+(defshape wing-walls [(cuts (sphere :r 0.1))]
   "The walls up to the eaves, cuts carved out of them, and the partitions, each with a pointed doorway through it."
-  (materialize "stone"
+  (materialize :material "stone"
     (subtract
-      (translate (vec3 0 (* 0.5 (- eaves 0.5)) 0) (box (vec3 wing-length (+ eaves 0.5) wing-depth)))
+      (translate :offset (vec3 0 (* 0.5 (- eaves 0.5)) 0) (box :size (vec3 wing-length (+ eaves 0.5) wing-depth)))
       cuts)
-    (mirror [1 0 0]
+    (mirror :normal [1 0 0]
       (subtract
-        (translate (vec3 partition (* 0.5 room-ceiling) 0) (box (vec3 0.6 room-ceiling (- wing-depth (* 2 wing-wall)))))
-        (translate (vec3 partition 0 0) (rotate [0 1 0] 90 (pointed-arch 1.6 2 1)))))))
+        (translate :offset (vec3 partition (* 0.5 room-ceiling) 0) (box :size (vec3 0.6 room-ceiling (- wing-depth (* 2 wing-wall)))))
+        (translate :offset (vec3 partition 0 0) (rotate :axis [0 1 0] :deg 90 (pointed-arch :width 1.6 :spring-height 2 :depth 1)))))))
 
 (defshape wing-top []
   "Above the eaves: the cornice, the roof, the chimneys and four gabled dormers on the courtyard side of the roof,
    each with a small pointed window."
-  (materialize "stone" (translate (vec3 0 (- eaves 0.2) 0) (box (vec3 wing-length 0.45 (+ wing-depth 0.6)))))
-  (materialize "roof" (translate (vec3 0 (+ eaves 2.5) 0) (rotate [0 1 0] 90 (prism (+ wing-depth 1) 5 wing-length))))
-  (mirror [1 0 0]
-    (materialize "stone" (translate (vec3 12 (+ eaves 3.5) 1.5) (box [1 3.5 1.2])))
+  (materialize :material "stone" (translate :offset (vec3 0 (- eaves 0.2) 0) (box :size (vec3 wing-length 0.45 (+ wing-depth 0.6)))))
+  (materialize :material "roof" (translate :offset (vec3 0 (+ eaves 2.5) 0) (rotate :axis [0 1 0] :deg 90 (prism :width (+ wing-depth 1) :height 5 :length wing-length))))
+  (mirror :normal [1 0 0]
+    (materialize :material "stone" (translate :offset (vec3 12 (+ eaves 3.5) 1.5) (box :size [1 3.5 1.2])))
     ; Two dormers each side, at 7.5 and 17.5 m: each point takes the nearer.
-    (translate [12.5 0 0]
-      (repeat [10 0 0] [2 1 1]
-        (materialize "stone"
-          (subtract (translate [0 13.9 -2.2] (box [1.6 1.8 2.4])) (translate [0 13.2 -3.4] (pointed-arch 0.8 0.7 0.6))))
-        (materialize "glass" (translate [0 13.2 -3.25] (pointed-arch 0.8 0.7 0.05)))
-        (materialize "roof" (translate [0 15.2 -2.2] (prism 1.9 0.8 2.6)))))))
+    (translate :offset [12.5 0 0]
+      (repeat :spacing [10 0 0] :counts [2 1 1]
+        (materialize :material "stone"
+          (subtract (translate :offset [0 13.9 -2.2] (box :size [1.6 1.8 2.4])) (translate :offset [0 13.2 -3.4] (pointed-arch :width 0.8 :spring-height 0.7 :depth 0.6))))
+        (materialize :material "glass" (translate :offset [0 13.2 -3.25] (pointed-arch :width 0.8 :spring-height 0.7 :depth 0.05)))
+        (materialize :material "roof" (translate :offset [0 15.2 -2.2] (prism :width 1.9 :height 0.8 :length 2.6)))))))
 
 (defshape wing []
   "A wing of the castle, 48 m long (corner tower center to corner tower center), modeled along X with its courtyard
@@ -94,9 +94,9 @@
   (split
     (if gallery
       (wing-walls
-        ((wing-cuts (+ (* 2 wing-wall) 1))
-         (translate (vec3 0 (* 0.5 (+ gallery-top gallery-floor)) (+ wing-face wing-wall (* 0.5 gallery-depth)))
-           (box (vec3 (* 2 rooms-end) (- gallery-top gallery-floor) gallery-depth)))))
-      ((wing-walls (wing-cuts 0.8))
-       (materialize "glass" (bays (translate (vec3 0 sill (+ wing-face 0.35)) (pointed-arch 1.1 1.5 0.1))))))
+        :cuts ((wing-cuts :window-depth (+ (* 2 wing-wall) 1))
+         (translate :offset (vec3 0 (* 0.5 (+ gallery-top gallery-floor)) (+ wing-face wing-wall (* 0.5 gallery-depth)))
+           (box :size (vec3 (* 2 rooms-end) (- gallery-top gallery-floor) gallery-depth)))))
+      ((wing-walls :cuts (wing-cuts :window-depth 0.8))
+       (materialize :material "glass" (bays :s (translate :offset (vec3 0 sill (+ wing-face 0.35)) (pointed-arch :width 1.1 :spring-height 1.5 :depth 0.1))))))
     (wing-top)))

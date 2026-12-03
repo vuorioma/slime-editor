@@ -4,15 +4,15 @@
 (defshape kick-scooter []
   "A low deck with grip, a rear wheel under a fender brake, a stem rising from the front wheel's fork, and a T bar
    with grips."
-  (materialize "deck"
-    (translate [-0.02 0.1 0] (box [0.55 0.03 0.12] :round 0.012))
-    (translate [-0.35 0.13 0] (scale [1 0.5 1] (sphere 0.06))))
-  (materialize "grip" (translate [-0.02 0.116 0] (box [0.48 0.003 0.1] :round 0.001)))
-  (materialize "wheel"
-    (mirror [1 0 0] (translate [0.33 0.06 0] (rotate [1 0 0] 90 (cylinder 0.06 0.03 :round 0.012)))))
-  (materialize "steel"
-    (beam [0.25 0.1 0] [0.33 0.12 0] [0.05 0.03])
-    (cylinder 0.018 :from [0.33 0.06 0] :to [0.3 0.85 0] :round 0.004)
-    (mirror [0 0 1] (beam [0.33 0.06 0.025] [0.33 0.2 0.025] [0.015 0.01]))
-    (cylinder 0.014 :from [0.3 0.85 -0.22] :to [0.3 0.85 0.22]))
-  (materialize "grip" (mirror [0 0 1] (cylinder 0.02 :from [0.3 0.85 0.12] :to [0.3 0.85 0.24] :round 0.008))))
+  (materialize :material "deck"
+    (translate :offset [-0.02 0.1 0] (box :size [0.55 0.03 0.12] :round 0.012))
+    (translate :offset [-0.35 0.13 0] (scale :factor [1 0.5 1] (sphere :r 0.06))))
+  (materialize :material "grip" (translate :offset [-0.02 0.116 0] (box :size [0.48 0.003 0.1] :round 0.001)))
+  (materialize :material "wheel"
+    (mirror :normal [1 0 0] (translate :offset [0.33 0.06 0] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.06 :height 0.03 :round 0.012)))))
+  (materialize :material "steel"
+    (beam :from [0.25 0.1 0] :to [0.33 0.12 0] :section [0.05 0.03])
+    (cylinder :r 0.018 :from [0.33 0.06 0] :to [0.3 0.85 0] :round 0.004)
+    (mirror :normal [0 0 1] (beam :from [0.33 0.06 0.025] :to [0.33 0.2 0.025] :section [0.015 0.01]))
+    (cylinder :r 0.014 :from [0.3 0.85 -0.22] :to [0.3 0.85 0.22]))
+  (materialize :material "grip" (mirror :normal [0 0 1] (cylinder :r 0.02 :from [0.3 0.85 0.12] :to [0.3 0.85 0.24] :round 0.008))))

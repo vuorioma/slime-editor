@@ -3,11 +3,11 @@
 
 (defshape wrench []
   "One steel outline 6 mm thick: a handle between an open jaw and a ring with a hexagonal hole."
-  (materialize "steel"
-    (translate [0 0.003 0]
-      (rotate [1 0 0] 90
-        (extrude 0.006
+  (materialize :material "steel"
+    (translate :offset [0 0.003 0]
+      (rotate :axis [1 0 0] :deg 90
+        (extrude :depth 0.006
           (union
-            (rectangle [0.15 0.016] :round 0.004)
-            (translate [0.085 0] (subtract (circle 0.02) (translate [0.014 0] (rectangle [0.032 0.016]))))
-            (translate [-0.085 0] (subtract (circle 0.018) (regular-polygon 0.011 6)))))))))
+            (rectangle :size [0.15 0.016] :round 0.004)
+            (translate :offset [0.085 0] (subtract (circle :r 0.02) (translate :offset [0.014 0] (rectangle :size [0.032 0.016]))))
+            (translate :offset [-0.085 0] (subtract (circle :r 0.018) (regular-polygon :r 0.011 :sides 6)))))))))

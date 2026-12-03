@@ -5,14 +5,14 @@
 (defshape staircase []
   "Solid steps with nosings, a stringer under each side, balusters up the open side and a sloping handrail with a
    newel post at its foot."
-  (materialize "wood"
-    (translate [0 0 1.5] (rotate [0 1 0] 90 (extrude 1.0 (stairs [0.25 0.2] 12))))
-    (mirror [1 0 0] (beam [0.52 0.05 1.5] [0.52 2.45 -1.5] [0.04 0.22] :round 0.01)))
-  (materialize "rail"
-    (translate [0.5 0.55 1.45] (box [0.1 1.1 0.1] :round 0.01))
-    (translate [0.5 1.12 1.45] (sphere 0.06))
-    (beam [0.5 1.05 1.4] [0.5 3.45 -1.6] [0.06 0.05] :round 0.02)
+  (materialize :material "wood"
+    (translate :offset [0 0 1.5] (rotate :axis [0 1 0] :deg 90 (extrude :depth 1.0 (stairs :step [0.25 0.2] :count 12))))
+    (mirror :normal [1 0 0] (beam :from [0.52 0.05 1.5] :to [0.52 2.45 -1.5] :section [0.04 0.22] :round 0.01)))
+  (materialize :material "rail"
+    (translate :offset [0.5 0.55 1.45] (box :size [0.1 1.1 0.1] :round 0.01))
+    (translate :offset [0.5 1.12 1.45] (sphere :r 0.06))
+    (beam :from [0.5 1.05 1.4] :to [0.5 3.45 -1.6] :section [0.06 0.05] :round 0.02)
     (for [i (range 12)]
       (let [z (- 1.375 (* i 0.25))
             y (* (+ i 1) 0.2)]
-        (cylinder 0.018 :from (vec3 0.5 y z) :to (vec3 0.5 (+ y 0.85) z))))))
+        (cylinder :r 0.018 :from (vec3 0.5 y z) :to (vec3 0.5 (+ y 0.85) z))))))

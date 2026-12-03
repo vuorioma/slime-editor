@@ -9,29 +9,29 @@
 
 (defshape wall-body []
   "The body, its section narrowing from the foot to the top, on a plinth, under the walkway's paving."
-  (translate (vec3 0 (* 0.5 (- wall-top 0.1)) 0)
-    (rotate [0 1 0] -90 (extrude (* 2 half-length) (trapezoid (* 2 wall-foot) (* 2 crest) (- wall-top 0.1)))))
-  (translate [0 0.6 0] (box (vec3 (* 2 half-length) 1.2 (+ (* 2 wall-foot) 0.6)) :round 0.08))
-  (materialize "paving" (translate (vec3 0 (- wall-top 0.05) 0) (box (vec3 (* 2 half-length) 0.1 (* 2 walk))))))
+  (translate :offset (vec3 0 (* 0.5 (- wall-top 0.1)) 0)
+    (rotate :axis [0 1 0] :deg -90 (extrude :depth (* 2 half-length) (trapezoid :bottom (* 2 wall-foot) :top (* 2 crest) :height (- wall-top 0.1)))))
+  (translate :offset [0 0.6 0] (box :size (vec3 (* 2 half-length) 1.2 (+ (* 2 wall-foot) 0.6)) :round 0.08))
+  (materialize :material "paving" (translate :offset (vec3 0 (- wall-top 0.05) 0) (box :size (vec3 (* 2 half-length) 0.1 (* 2 walk))))))
 
 (defshape outer-parapet []
   "The outer parapet: a breastwork to the crenels, merlons 1.2 m wide every 2 m with a slit through each, and a
    moulding on corbels along the outer face below it."
   (let [z (* -0.5 (+ walk crest))
         depth (- crest walk)]
-    (translate (vec3 0 (* 0.5 (+ (- wall-top 0.1) crenel)) z) (box (vec3 (* 2 half-length) (+ (- crenel wall-top) 0.1) depth)))
-    (repeat [2 0 0] [13 1 1]
+    (translate :offset (vec3 0 (* 0.5 (+ (- wall-top 0.1) crenel)) z) (box :size (vec3 (* 2 half-length) (+ (- crenel wall-top) 0.1) depth)))
+    (repeat :spacing [2 0 0] :counts [13 1 1]
       (subtract
-        (translate (vec3 0 (+ crenel 0.7) z) (box (vec3 1.2 1.4 depth) :round 0.03))
-        (translate (vec3 0 (+ crenel 0.6) z) (box (vec3 0.1 0.9 (+ depth 0.2))))))
-    (translate (vec3 0 14.75 (- (+ crest 0.15))) (box (vec3 (* 2 half-length) 0.3 0.4) :round 0.02))
-    (repeat [1 0 0] [29 1 1] (translate (vec3 0 14.3 (- (+ crest 0.12))) (box [0.3 0.6 0.3] :round 0.02)))))
+        (translate :offset (vec3 0 (+ crenel 0.7) z) (box :size (vec3 1.2 1.4 depth) :round 0.03))
+        (translate :offset (vec3 0 (+ crenel 0.6) z) (box :size (vec3 0.1 0.9 (+ depth 0.2))))))
+    (translate :offset (vec3 0 14.75 (- (+ crest 0.15))) (box :size (vec3 (* 2 half-length) 0.3 0.4) :round 0.02))
+    (repeat :spacing [1 0 0] :counts [29 1 1] (translate :offset (vec3 0 14.3 (- (+ crest 0.12))) (box :size [0.3 0.6 0.3] :round 0.02)))))
 
 (defshape inner-parapet []
   "The inner parapet: waist high, under a coping stone."
   (let [z (* 0.5 (+ walk crest))]
-    (translate (vec3 0 15.45 z) (box (vec3 (* 2 half-length) 1.1 (- crest walk)) :round 0.03))
-    (translate (vec3 0 16.0 z) (box (vec3 (* 2 half-length) 0.16 (+ (- crest walk) 0.16)) :round 0.03))))
+    (translate :offset (vec3 0 15.45 z) (box :size (vec3 (* 2 half-length) 1.1 (- crest walk)) :round 0.03))
+    (translate :offset (vec3 0 16.0 z) (box :size (vec3 (* 2 half-length) 0.16 (+ (- crest walk) 0.16)) :round 0.03))))
 
 (defshape wall-segment []
   "A 28.4 m stretch of curtain wall along X, between two towers (its ends go 0.2 m into them): a battered stone body
@@ -39,5 +39,5 @@
    slits along the outer side (-Z) over a row of corbels, and a low coped parapet along the inner side (+Z). Origin on
    the ground under the middle of the walkway. In three parts, each culled by its own box: the body with the walkway,
    the outer parapet, the inner parapet."
-  (materialize "stone"
+  (materialize :material "stone"
     (split (wall-body) (outer-parapet) (inner-parapet))))

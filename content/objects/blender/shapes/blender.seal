@@ -4,16 +4,16 @@
 (defshape blender []
   "A heavy base with three buttons, a clear jug narrowing to its foot with a handle and a blade inside, a black lid,
    and a strawberry smoothie filling it halfway."
-  (materialize "body"
-    (translate [0 0.06 0] (taper 1.0 0.85 0.12 (box [0.2 0.12 0.2] :round 0.025)))
-    (translate [0 0.13 0] (cylinder 0.07 0.02 :round 0.006)))
-  (materialize "dark"
-    (translate [0 0.06 0.088] (repeat [0.04 0 0] [3 1 1] (rotate [1 0 0] 90 (cylinder 0.01 0.012 :round 0.003))))
-    (translate [0 0.395 0] (cylinder 0.078 0.03 :round 0.008)))
-  (materialize "glass"
+  (materialize :material "body"
+    (translate :offset [0 0.06 0] (taper :bottom 1.0 :top 0.85 :height 0.12 (box :size [0.2 0.12 0.2] :round 0.025)))
+    (translate :offset [0 0.13 0] (cylinder :r 0.07 :height 0.02 :round 0.006)))
+  (materialize :material "dark"
+    (translate :offset [0 0.06 0.088] (repeat :spacing [0.04 0 0] :counts [3 1 1] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.01 :height 0.012 :round 0.003))))
+    (translate :offset [0 0.395 0] (cylinder :r 0.078 :height 0.03 :round 0.008)))
+  (materialize :material "glass"
     (subtract
-      (translate [0 0.26 0] (cone 0.06 0.08 0.25))
-      (translate [0 0.27 0] (cone 0.055 0.075 0.25))))
-  (materialize "glass" (translate [0.1 0.27 0] (rotate [1 0 0] 90 (rotate [0 1 0] 90 (capped-torus 0.05 0.016 180)))))
-  (materialize "smoothie" (translate [0 0.21 0] (cone 0.055 0.066 0.12)))
-  (materialize "steel" (translate [0 0.16 0] (repeat-polar 4 (beam [0 0 0] [0.04 0.01 0] [0.012 0.003])))))
+      (translate :offset [0 0.26 0] (cone :bottom 0.06 :top 0.08 :height 0.25))
+      (translate :offset [0 0.27 0] (cone :bottom 0.055 :top 0.075 :height 0.25))))
+  (materialize :material "glass" (translate :offset [0.1 0.27 0] (rotate :axis [1 0 0] :deg 90 (rotate :axis [0 1 0] :deg 90 (capped-torus :r 0.05 :thickness 0.016 :aperture 180)))))
+  (materialize :material "smoothie" (translate :offset [0 0.21 0] (cone :bottom 0.055 :top 0.066 :height 0.12)))
+  (materialize :material "steel" (translate :offset [0 0.16 0] (repeat-polar :count 4 (beam :from [0 0 0] :to [0.04 0.01 0] :section [0.012 0.003])))))

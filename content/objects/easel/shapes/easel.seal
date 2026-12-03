@@ -4,16 +4,16 @@
 (defshape easel []
   "Two front legs leaning together at the top and a back leg propping them, a ledge holding a painted canvas, and a
    clamp over its top edge."
-  (materialize "wood"
-    (mirror [1 0 0] (beam [0.32 0 0.1] [0.04 1.75 0] [0.04 0.025] :round 0.005))
-    (beam [0 1.6 -0.02] [0 0 -0.6] [0.04 0.025] :round 0.005)
-    (translate [0 0.72 0.06] (box [0.62 0.03 0.07] :round 0.006))
-    (translate [0 1.33 0.05] (box [0.12 0.04 0.06] :round 0.006))
-    (beam [0 1.2 0.0] [0 1.7 0.0] [0.04 0.02]))
-  (translate [0 1.03 0.08]
-    (rotate [1 0 0] -4
-      (materialize "linen" (box [0.6 0.6 0.025] :round 0.004))
-      (paint "sky"
-        (translate [0 0.12 0.02] (box [0.62 0.36 0.02]))
-        (paint "sun" (translate [0.16 0.16 0.02] (sphere 0.06))
-          (materialize "hills" (translate [0 0 0.0127] (box [0.58 0.58 0.001]))))))))
+  (materialize :material "wood"
+    (mirror :normal [1 0 0] (beam :from [0.32 0 0.1] :to [0.04 1.75 0] :section [0.04 0.025] :round 0.005))
+    (beam :from [0 1.6 -0.02] :to [0 0 -0.6] :section [0.04 0.025] :round 0.005)
+    (translate :offset [0 0.72 0.06] (box :size [0.62 0.03 0.07] :round 0.006))
+    (translate :offset [0 1.33 0.05] (box :size [0.12 0.04 0.06] :round 0.006))
+    (beam :from [0 1.2 0.0] :to [0 1.7 0.0] :section [0.04 0.02]))
+  (translate :offset [0 1.03 0.08]
+    (rotate :axis [1 0 0] :deg -4
+      (materialize :material "linen" (box :size [0.6 0.6 0.025] :round 0.004))
+      (paint :material "sky"
+        (translate :offset [0 0.12 0.02] (box :size [0.62 0.36 0.02]))
+        (paint :material "sun" (translate :offset [0.16 0.16 0.02] (sphere :r 0.06))
+          (materialize :material "hills" (translate :offset [0 0 0.0127] (box :size [0.58 0.58 0.001]))))))))

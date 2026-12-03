@@ -4,17 +4,17 @@
 (defshape hot-air-balloon []
   "A wicker basket, a glowing burner on a frame, cables up to the envelope's mouth, and the envelope: a teardrop
    striped in twelve gores of red and yellow."
-  (materialize "wicker" (translate [0 0.55 0] (box [1.3 1.1 1.3] :round 0.08)))
-  (materialize "leather" (translate [0 1.1 0] (scale [1.3 1 1.3] (torus 0.5 0.12))))
-  (materialize "steel"
-    (mirror [1 0 0] [0 0 1] (cylinder 0.02 :from [0.6 1.1 0.6] :to [0.35 2.7 0.35]))
-    (translate [0 2.7 0] (cylinder 0.35 0.3 :round 0.05))
-    (repeat-polar 8 (cylinder 0.012 :from [0.4 2.85 0] :to [1.9 5.1 0])))
-  (materialize "flame" (translate [0 3.1 0] (scale [1 2.2 1] (revolve 0 (egg 0.16 0.04)))))
-  (paint "yellow"
-    (repeat-polar 12 (rotate [0 1 0] 15 (translate [5 13 0] (box [12 20 0.9]))))
-    (materialize "red"
-      (translate [0 5.1 0]
-        (smooth-union 1.0
-          (translate [0 10 0] (rotate [1 0 0] 180 (revolve 0 (egg 7.5 2.0))))
-          (cone 1.9 4.0 2.0))))))
+  (materialize :material "wicker" (translate :offset [0 0.55 0] (box :size [1.3 1.1 1.3] :round 0.08)))
+  (materialize :material "leather" (translate :offset [0 1.1 0] (scale :factor [1.3 1 1.3] (torus :r 0.5 :thickness 0.12))))
+  (materialize :material "steel"
+    (mirror :normal [[1 0 0] [0 0 1]] (cylinder :r 0.02 :from [0.6 1.1 0.6] :to [0.35 2.7 0.35]))
+    (translate :offset [0 2.7 0] (cylinder :r 0.35 :height 0.3 :round 0.05))
+    (repeat-polar :count 8 (cylinder :r 0.012 :from [0.4 2.85 0] :to [1.9 5.1 0])))
+  (materialize :material "flame" (translate :offset [0 3.1 0] (scale :factor [1 2.2 1] (revolve :offset 0 (egg :r 0.16 :top 0.04)))))
+  (paint :material "yellow"
+    (repeat-polar :count 12 (rotate :axis [0 1 0] :deg 15 (translate :offset [5 13 0] (box :size [12 20 0.9]))))
+    (materialize :material "red"
+      (translate :offset [0 5.1 0]
+        (smooth-union :k 1.0
+          (translate :offset [0 10 0] (rotate :axis [1 0 0] :deg 180 (revolve :offset 0 (egg :r 7.5 :top 2.0))))
+          (cone :bottom 1.9 :top 4.0 :height 2.0))))))

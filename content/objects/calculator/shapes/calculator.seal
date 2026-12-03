@@ -4,9 +4,9 @@
 (defshape calculator []
   "A grey body wedged slightly higher at the back, a green display, a solar strip, and five rows of four keys, the
    equals key orange."
-  (materialize "body" (rotate [0 1 0] 90 (rotate [0 0 1] 0 (extrude 0.1 (polygon [-0.08 0] [0.08 0] [0.08 0.012] [-0.08 0.02])))))
-  (materialize "display" (translate [0 0.0205 -0.056] (rotate [1 0 0] 3 (box [0.075 0.002 0.028]))))
-  (materialize "solar" (translate [0.02 0.021 -0.074] (rotate [1 0 0] 3 (box [0.035 0.002 0.008]))))
-  (materialize "key"
-    (translate [0 0.016 0.015] (rotate [1 0 0] 3 (repeat [0.02 0 0.019] [4 5 1] (box [0.015 0.004 0.013] :round 0.0015)))))
-  (materialize "orange" (translate [0.03 0.015 0.053] (rotate [1 0 0] 3 (box [0.015 0.005 0.013] :round 0.0015)))))
+  (materialize :material "body" (rotate :axis [0 1 0] :deg 90 (rotate :axis [0 0 1] :deg 0 (extrude :depth 0.1 (polygon :corners [[-0.08 0] [0.08 0] [0.08 0.012] [-0.08 0.02]])))))
+  (materialize :material "display" (translate :offset [0 0.0205 -0.056] (rotate :axis [1 0 0] :deg 3 (box :size [0.075 0.002 0.028]))))
+  (materialize :material "solar" (translate :offset [0.02 0.021 -0.074] (rotate :axis [1 0 0] :deg 3 (box :size [0.035 0.002 0.008]))))
+  (materialize :material "key"
+    (translate :offset [0 0.016 0.015] (rotate :axis [1 0 0] :deg 3 (repeat :spacing [0.02 0 0.019] :counts [4 5 1] (box :size [0.015 0.004 0.013] :round 0.0015)))))
+  (materialize :material "orange" (translate :offset [0.03 0.015 0.053] (rotate :axis [1 0 0] :deg 3 (box :size [0.015 0.005 0.013] :round 0.0015)))))

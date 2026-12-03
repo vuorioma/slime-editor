@@ -3,12 +3,12 @@
 
 (defshape carrot []
   "A tapering orange root with faint rings, and a tuft of five green stalks."
-  (materialize "carrot"
-    (noise 0.0008 60 2
+  (materialize :material "carrot"
+    (noise :amplitude 0.0008 :frequency 60 :octaves 2
       (union
-        (cone 0.018 0.003 :from [0.07 0.018 0] :to [-0.11 0.01 0])
-        (translate [0.07 0.018 0] (sphere 0.018)))))
-  (materialize "leaf"
+        (cone :bottom 0.018 :top 0.003 :from [0.07 0.018 0] :to [-0.11 0.01 0])
+        (translate :offset [0.07 0.018 0] (sphere :r 0.018)))))
+  (materialize :material "leaf"
     (for [i (range 5)]
       (let [spread (- (* i 0.018) 0.036)]
-        (capsule 0.0025 :from [0.085 0.022 0] :to (vec3 0.2 (+ 0.035 (* 0.3 (abs spread))) spread))))))
+        (capsule :r 0.0025 :from [0.085 0.022 0] :to (vec3 0.2 (+ 0.035 (* 0.3 (abs spread))) spread))))))

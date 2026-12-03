@@ -4,12 +4,12 @@
 (defshape teapot []
   "A squat round body on a foot ring, a curving spout, a looped handle, and a lid with a knob, a blue band round its
    middle."
-  (paint "glaze"
-    (translate [0 0.07 0] (cylinder 0.1 0.02))
-    (materialize "porcelain"
-      (intersect (translate [0 0.07 0] (ellipsoid [0.095 0.075 0.095])) (half-space [0 -1 0] :offset -0.004))
-      (translate [0 0.006 0] (cylinder 0.06 0.012 :round 0.003))
-      (curve [0.07 0.05 0] [0.14 0.07 0] [0.16 0.13 0] 0.025 0.01)
-      (translate [-0.1 0.08 0] (rotate [0 0 1] -90 (rotate [1 0 0] 90 (capped-torus 0.045 0.014 230))))
-      (translate [0 0.14 0] (scale [1 0.4 1] (sphere 0.055)))
-      (translate [0 0.165 0] (sphere 0.012)))))
+  (paint :material "glaze"
+    (translate :offset [0 0.07 0] (cylinder :r 0.1 :height 0.02))
+    (materialize :material "porcelain"
+      (intersect (translate :offset [0 0.07 0] (ellipsoid :radii [0.095 0.075 0.095])) (half-space :normal [0 -1 0] :offset -0.004))
+      (translate :offset [0 0.006 0] (cylinder :r 0.06 :height 0.012 :round 0.003))
+      (curve :from [0.07 0.05 0] :control [0.14 0.07 0] :to [0.16 0.13 0] :r 0.025 :end 0.01)
+      (translate :offset [-0.1 0.08 0] (rotate :axis [0 0 1] :deg -90 (rotate :axis [1 0 0] :deg 90 (capped-torus :r 0.045 :thickness 0.014 :aperture 230))))
+      (translate :offset [0 0.14 0] (scale :factor [1 0.4 1] (sphere :r 0.055)))
+      (translate :offset [0 0.165 0] (sphere :r 0.012)))))

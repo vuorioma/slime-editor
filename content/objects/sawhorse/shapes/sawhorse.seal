@@ -3,12 +3,12 @@
 
 (defshape trestle []
   "One sawhorse: a top beam on two pairs of splayed legs, braced at each end."
-  (translate [0 0.72 0] (box [1.0 0.08 0.1] :round 0.006))
-  (mirror [1 0 0] [0 0 1] (beam [0.38 0.7 0.03] [0.44 0.0 0.24] [0.05 0.05] :round 0.005))
-  (mirror [1 0 0] (translate [0.41 0.3 0] (box [0.05 0.1 0.36] :round 0.004))))
+  (translate :offset [0 0.72 0] (box :size [1.0 0.08 0.1] :round 0.006))
+  (mirror :normal [[1 0 0] [0 0 1]] (beam :from [0.38 0.7 0.03] :to [0.44 0.0 0.24] :section [0.05 0.05] :round 0.005))
+  (mirror :normal [1 0 0] (translate :offset [0.41 0.3 0] (box :size [0.05 0.1 0.36] :round 0.004))))
 
 (defshape sawhorse []
   "Two sawhorses and a plank resting across them."
-  (materialize "wood"
-    (mirror [0 0 1] (translate [0 0 0.4] (trestle))))
-  (materialize "plank" (translate [0.1 0.785 0] (rotate [0 1 0] 8 (box [0.3 0.05 1.6] :round 0.005)))))
+  (materialize :material "wood"
+    (mirror :normal [0 0 1] (translate :offset [0 0 0.4] (trestle))))
+  (materialize :material "plank" (translate :offset [0.1 0.785 0] (rotate :axis [0 1 0] :deg 8 (box :size [0.3 0.05 1.6] :round 0.005)))))

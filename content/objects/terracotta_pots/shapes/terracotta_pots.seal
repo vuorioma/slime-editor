@@ -2,24 +2,24 @@
 ; A cluster of terracotta flower pots on Y = 0: a stack of three empty pots leaning, one pot on its side, and one
 ; with soil and a seedling.
 
-(defshape terracotta-pot [r]
+(defshape terracotta-pot [(r 0.2)]
   "One empty flower pot standing on Y = 0, `r` meters across its rim and as tall: a tapering wall and a thick rolled
    rim band, hollow."
   (subtract
     (union
-      (revolve 0 (polygon [0 0] (vec2 (* r 0.33) 0) (vec2 (* r 0.42) (* r 0.8)) (vec2 0 (* r 0.8))))
-      (translate (vec3 0 (* r 0.84) 0) (cylinder (* r 0.5) (* r 0.16) :round (* r 0.02))))
-    (revolve 0 (polygon [0 0.006] (vec2 (- (* r 0.33) 0.008) 0.006) (vec2 (- (* r 0.46) 0.008) (* r 0.95)) (vec2 0 (* r 0.95))))))
+      (revolve :offset 0 (polygon :corners [[0 0] (vec2 (* r 0.33) 0) (vec2 (* r 0.42) (* r 0.8)) (vec2 0 (* r 0.8))]))
+      (translate :offset (vec3 0 (* r 0.84) 0) (cylinder :r (* r 0.5) :height (* r 0.16) :round (* r 0.02))))
+    (revolve :offset 0 (polygon :corners [[0 0.006] (vec2 (- (* r 0.33) 0.008) 0.006) (vec2 (- (* r 0.46) 0.008) (* r 0.95)) (vec2 0 (* r 0.95))]))))
 
 (defshape terracotta-pots []
   "Three pots stacked inside each other, one lying on its side, and one planted with a seedling."
-  (materialize "clay"
-    (terracotta-pot 0.2)
-    (translate [0 0.04 0] (terracotta-pot 0.2))
-    (translate [0 0.08 0] (terracotta-pot 0.2))
-    (translate [0.28 0.07 0.05] (rotate [1 0 0] 90 (rotate [0 0 1] 0 (translate [0 -0.07 0] (terracotta-pot 0.14)))))
-    (translate [-0.24 0 0.1] (terracotta-pot 0.16)))
-  (materialize "soil" (translate [-0.24 0.12 0.1] (noise 0.002 50 1 (cylinder 0.065 0.01))))
-  (materialize "leaf"
-    (cylinder 0.002 :from [-0.24 0.12 0.1] :to [-0.24 0.18 0.1])
-    (translate [-0.24 0.18 0.1] (mirror [1 0 0] (translate [0.015 0 0] (rotate [0 0 1] -60 (rotate [1 0 0] 90 (extrude 0.001 (lens 0.015 0.03)))))))))
+  (materialize :material "clay"
+    (terracotta-pot :r 0.2)
+    (translate :offset [0 0.04 0] (terracotta-pot :r 0.2))
+    (translate :offset [0 0.08 0] (terracotta-pot :r 0.2))
+    (translate :offset [0.28 0.07 0.05] (rotate :axis [1 0 0] :deg 90 (rotate :axis [0 0 1] :deg 0 (translate :offset [0 -0.07 0] (terracotta-pot :r 0.14)))))
+    (translate :offset [-0.24 0 0.1] (terracotta-pot :r 0.16)))
+  (materialize :material "soil" (translate :offset [-0.24 0.12 0.1] (noise :amplitude 0.002 :frequency 50 :octaves 1 (cylinder :r 0.065 :height 0.01))))
+  (materialize :material "leaf"
+    (cylinder :r 0.002 :from [-0.24 0.12 0.1] :to [-0.24 0.18 0.1])
+    (translate :offset [-0.24 0.18 0.1] (mirror :normal [1 0 0] (translate :offset [0.015 0 0] (rotate :axis [0 0 1] :deg -60 (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.001 (lens :width 0.015 :height 0.03)))))))))

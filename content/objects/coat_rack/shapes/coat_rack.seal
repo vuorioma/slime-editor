@@ -4,20 +4,20 @@
 (defshape coat-rack []
   "A turned pole on four curving feet, a ring halfway up, eight curled hooks at the top under a knob, a hat on one hook
    and a scarf on another."
-  (materialize "wood"
-    (cylinder 0.022 :from [0 0.1 0] :to [0 1.78 0] :round 0.01)
-    (translate [0 1.8 0] (sphere 0.035))
-    (repeat-polar 4 (curve [0.0 0.22 0] [0.18 0.15 0] [0.3 0.02 0] 0.016 0.014))
-    (translate [0 0.6 0] (torus 0.16 0.016))
-    (repeat-polar 4 (cylinder 0.008 :from [0.02 0.6 0] :to [0.16 0.6 0]))
-    (repeat-polar 8 (wire 0.008 [0.0 1.6 0] [0.14 1.68 0] [0.18 1.62 0] [0.15 1.56 0]))
-    (rotate [0 1 0] 22.5 (repeat-polar 4 (wire 0.007 [0.0 1.45 0] [0.1 1.5 0] [0.13 1.46 0]))))
-  (materialize "felt"
-    (translate [0.17 1.64 0.0]
-      (rotate [0 0 1] -20
-        (cylinder 0.12 0.012 :round 0.004)
-        (translate [0 0.06 0] (cylinder 0.075 0.11 :round 0.02)))))
-  (materialize "scarf"
-    (rotate [0 1 0] -90
-      (translate [0.16 1.6 0] (noise 0.004 25 1 (box [0.05 0.03 0.2] :round 0.012)))
-      (mirror [0 0 1] (translate [0.17 1.3 0.05] (noise 0.004 25 1 (box [0.02 0.6 0.07] :round 0.008)))))))
+  (materialize :material "wood"
+    (cylinder :r 0.022 :from [0 0.1 0] :to [0 1.78 0] :round 0.01)
+    (translate :offset [0 1.8 0] (sphere :r 0.035))
+    (repeat-polar :count 4 (curve :from [0.0 0.22 0] :control [0.18 0.15 0] :to [0.3 0.02 0] :r 0.016 :end 0.014))
+    (translate :offset [0 0.6 0] (torus :r 0.16 :thickness 0.016))
+    (repeat-polar :count 4 (cylinder :r 0.008 :from [0.02 0.6 0] :to [0.16 0.6 0]))
+    (repeat-polar :count 8 (wire :r 0.008 :points [[0.0 1.6 0] [0.14 1.68 0] [0.18 1.62 0] [0.15 1.56 0]]))
+    (rotate :axis [0 1 0] :deg 22.5 (repeat-polar :count 4 (wire :r 0.007 :points [[0.0 1.45 0] [0.1 1.5 0] [0.13 1.46 0]]))))
+  (materialize :material "felt"
+    (translate :offset [0.17 1.64 0.0]
+      (rotate :axis [0 0 1] :deg -20
+        (cylinder :r 0.12 :height 0.012 :round 0.004)
+        (translate :offset [0 0.06 0] (cylinder :r 0.075 :height 0.11 :round 0.02)))))
+  (materialize :material "scarf"
+    (rotate :axis [0 1 0] :deg -90
+      (translate :offset [0.16 1.6 0] (noise :amplitude 0.004 :frequency 25 :octaves 1 (box :size [0.05 0.03 0.2] :round 0.012)))
+      (mirror :normal [0 0 1] (translate :offset [0.17 1.3 0.05] (noise :amplitude 0.004 :frequency 25 :octaves 1 (box :size [0.02 0.6 0.07] :round 0.008)))))))

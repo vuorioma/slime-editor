@@ -3,19 +3,19 @@
 
 (defshape scarecrow []
   "A post and crossbar, a sack head with a straw hat, a patched shirt over the crossbar, and straw at its cuffs."
-  (materialize "wood"
-    (beam [0 0 0] [0 1.75 0] [0.06 0.06] :round 0.006)
-    (beam [-0.7 1.4 0] [0.7 1.4 0] [0.05 0.05] :round 0.006))
-  (materialize "sack" (translate [0 1.68 0] (noise 0.008 10 2 (scale [1 1.15 1] (sphere 0.13)))))
-  (materialize "dark"
-    (mirror [1 0 0] (translate [0.045 1.71 0.12] (sphere 0.018)))
-    (translate [0 1.63 0.125] (box [0.08 0.012 0.01])))
-  (materialize "straw"
-    (translate [0 1.8 0] (cylinder 0.26 0.015 :round 0.006))
-    (translate [0 1.86 0] (cone 0.14 0.1 0.12))
-    (mirror [1 0 0] (translate [0.62 1.4 0] (rotate [0 0 1] 90 (cone 0.07 0.02 0.1)))))
-  (materialize "shirt"
-    (noise 0.01 8 2
+  (materialize :material "wood"
+    (beam :from [0 0 0] :to [0 1.75 0] :section [0.06 0.06] :round 0.006)
+    (beam :from [-0.7 1.4 0] :to [0.7 1.4 0] :section [0.05 0.05] :round 0.006))
+  (materialize :material "sack" (translate :offset [0 1.68 0] (noise :amplitude 0.008 :frequency 10 :octaves 2 (scale :factor [1 1.15 1] (sphere :r 0.13)))))
+  (materialize :material "dark"
+    (mirror :normal [1 0 0] (translate :offset [0.045 1.71 0.12] (sphere :r 0.018)))
+    (translate :offset [0 1.63 0.125] (box :size [0.08 0.012 0.01])))
+  (materialize :material "straw"
+    (translate :offset [0 1.8 0] (cylinder :r 0.26 :height 0.015 :round 0.006))
+    (translate :offset [0 1.86 0] (cone :bottom 0.14 :top 0.1 :height 0.12))
+    (mirror :normal [1 0 0] (translate :offset [0.62 1.4 0] (rotate :axis [0 0 1] :deg 90 (cone :bottom 0.07 :top 0.02 :height 0.1)))))
+  (materialize :material "shirt"
+    (noise :amplitude 0.01 :frequency 8 :octaves 2
       (union
-        (translate [0 1.2 0] (taper 1.15 0.9 0.5 (box [0.34 0.5 0.18] :round 0.06)))
-        (cylinder 0.08 :from [-0.56 1.4 0] :to [0.56 1.4 0] :round 0.03)))))
+        (translate :offset [0 1.2 0] (taper :bottom 1.15 :top 0.9 :height 0.5 (box :size [0.34 0.5 0.18] :round 0.06)))
+        (cylinder :r 0.08 :from [-0.56 1.4 0] :to [0.56 1.4 0] :round 0.03)))))

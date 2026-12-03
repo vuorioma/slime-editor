@@ -4,11 +4,11 @@
 (defshape box-grater []
   "A tapering steel box, open at the bottom, rows of grating holes punched in its faces, a black handle over its
    top."
-  (materialize "steel"
+  (materialize :material "steel"
     (subtract
-      (translate [0 0.1 0] (taper 1.0 0.8 0.2 (onion 0.0008 (box [0.1 0.2 0.08]))))
-      (translate [0 0.1 0.0] (repeat [0.016 0.016 0] [5 10 1] (box [0.008 0.004 0.2])))
-      (translate [0 0.1 0.0] (repeat [0 0.02 0.018] [1 8 4] (box [0.2 0.008 0.008]))))
-    (translate [0 0.2 0] (box [0.074 0.002 0.06])))
-  (materialize "handle"
-    (translate [0 0.2 0] (rotate [1 0 0] 0 (intersect (extrude 0.02 (onion 0.006 (ellipse [0.04 0.025]))) (half-space [0 -1 0]))))))
+      (translate :offset [0 0.1 0] (taper :bottom 1.0 :top 0.8 :height 0.2 (onion :thickness 0.0008 (box :size [0.1 0.2 0.08]))))
+      (translate :offset [0 0.1 0.0] (repeat :spacing [0.016 0.016 0] :counts [5 10 1] (box :size [0.008 0.004 0.2])))
+      (translate :offset [0 0.1 0.0] (repeat :spacing [0 0.02 0.018] :counts [1 8 4] (box :size [0.2 0.008 0.008]))))
+    (translate :offset [0 0.2 0] (box :size [0.074 0.002 0.06])))
+  (materialize :material "handle"
+    (translate :offset [0 0.2 0] (rotate :axis [1 0 0] :deg 0 (intersect (extrude :depth 0.02 (onion :thickness 0.006 (ellipse :radii [0.04 0.025]))) (half-space :normal [0 -1 0]))))))

@@ -3,9 +3,9 @@
 
 (defshape pumpkin []
   "Ten ribs from five ellipsoids crossing at the middle, each turned 36 degrees from the last, and a twisted stem."
-  (materialize "pumpkin"
-    (translate [0 0.1 0]
+  (materialize :material "pumpkin"
+    (translate :offset [0 0.1 0]
       (for [i (range 5)]
-        (rotate [0 1 0] (* i 36) (ellipsoid [0.15 0.1 0.065])))))
-  (materialize "stem"
-    (translate [0 0.215 0] (twist 400 (hex-prism 0.026 0.07)))))
+        (rotate :axis [0 1 0] :deg (* i 36) (ellipsoid :radii [0.15 0.1 0.065])))))
+  (materialize :material "stem"
+    (translate :offset [0 0.215 0] (twist :deg-per-meter 400 (hex-prism :width 0.026 :height 0.07)))))

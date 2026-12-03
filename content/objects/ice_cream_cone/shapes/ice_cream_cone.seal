@@ -4,14 +4,14 @@
 (defshape ice-cream-cone []
   "A waffle cone, its criss-cross pattern pressed into it, a scoop of strawberry and a scoop of vanilla, and a wire
    holder keeping it upright."
-  (materialize "wire"
-    (translate [0 0.002 0] (torus 0.03 0.004))
-    (repeat-polar 3 (wire 0.002 [0.03 0.002 0] [0.026 0.06 0]))
-    (translate [0 0.06 0] (torus 0.026 0.004)))
-  (materialize "waffle"
+  (materialize :material "wire"
+    (translate :offset [0 0.002 0] (torus :r 0.03 :thickness 0.004))
+    (repeat-polar :count 3 (wire :r 0.002 :points [[0.03 0.002 0] [0.026 0.06 0]]))
+    (translate :offset [0 0.06 0] (torus :r 0.026 :thickness 0.004)))
+  (materialize :material "waffle"
     (subtract
-      (translate [0 0.06 0] (cone 0.0 0.035 0.12))
-      (translate [0 0.06 0] (twist 300 (repeat-polar 10 (translate [0.022 0 0] (box [0.004 0.2 0.004])))))
-      (translate [0 0.06 0] (twist -300 (repeat-polar 10 (translate [0.022 0 0] (box [0.004 0.2 0.004])))))))
-  (materialize "strawberry" (translate [0 0.13 0] (noise 0.002 40 2 (sphere 0.037))))
-  (materialize "vanilla" (translate [0.004 0.18 0] (noise 0.002 40 2 (sphere 0.032)))))
+      (translate :offset [0 0.06 0] (cone :bottom 0.0 :top 0.035 :height 0.12))
+      (translate :offset [0 0.06 0] (twist :deg-per-meter 300 (repeat-polar :count 10 (translate :offset [0.022 0 0] (box :size [0.004 0.2 0.004])))))
+      (translate :offset [0 0.06 0] (twist :deg-per-meter -300 (repeat-polar :count 10 (translate :offset [0.022 0 0] (box :size [0.004 0.2 0.004])))))))
+  (materialize :material "strawberry" (translate :offset [0 0.13 0] (noise :amplitude 0.002 :frequency 40 :octaves 2 (sphere :r 0.037))))
+  (materialize :material "vanilla" (translate :offset [0.004 0.18 0] (noise :amplitude 0.002 :frequency 40 :octaves 2 (sphere :r 0.032)))))

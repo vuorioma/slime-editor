@@ -4,13 +4,13 @@
 (defshape scissors []
   "Two long pointed steel blades crossing at a pivot screw, slightly open, and two colored finger loops, one round
    and one oval."
-  (translate [0 0.004 0]
-    (rotate [1 0 0] 90
-      (materialize "steel"
-        (extrude 0.002 (rotate -7 (translate [0.055 0] (rotate 90 (lens 0.02 0.11)))))
-        (translate [0 0 0.002] (extrude 0.002 (rotate 7 (translate [0.055 0] (rotate 90 (lens 0.02 0.11))))))
-        (translate [0 0 0.001] (cylinder 0.004 :from [0 0 -0.003] :to [0 0 0.005])))
-      (materialize "grip"
-        (extrude 0.006 (translate [-0.05 -0.018] (rotate 10 (onion 0.005 (ellipse [0.028 0.016])))))
-        (extrude 0.006 (translate [-0.045 0.02] (onion 0.005 (circle 0.016))))
-        (extrude 0.006 (round 0.005 (union (segment [-0.025 -0.012] [0 -0.002]) (segment [-0.03 0.012] [0 0.002]))))))))
+  (translate :offset [0 0.004 0]
+    (rotate :axis [1 0 0] :deg 90
+      (materialize :material "steel"
+        (extrude :depth 0.002 (rotate :deg -7 (translate :offset [0.055 0] (rotate :deg 90 (lens :width 0.02 :height 0.11)))))
+        (translate :offset [0 0 0.002] (extrude :depth 0.002 (rotate :deg 7 (translate :offset [0.055 0] (rotate :deg 90 (lens :width 0.02 :height 0.11))))))
+        (translate :offset [0 0 0.001] (cylinder :r 0.004 :from [0 0 -0.003] :to [0 0 0.005])))
+      (materialize :material "grip"
+        (extrude :depth 0.006 (translate :offset [-0.05 -0.018] (rotate :deg 10 (onion :thickness 0.005 (ellipse :radii [0.028 0.016])))))
+        (extrude :depth 0.006 (translate :offset [-0.045 0.02] (onion :thickness 0.005 (circle :r 0.016))))
+        (extrude :depth 0.006 (round :r 0.005 (union (segment :from [-0.025 -0.012] :to [0 -0.002]) (segment :from [-0.03 0.012] :to [0 0.002]))))))))

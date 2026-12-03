@@ -4,12 +4,12 @@
 (defshape tape-dispenser []
   "A curving black body like a snail shell, a roll of clear tape on its hub, the tape running over a toothed cutter
    at the nose."
-  (materialize "body"
-    (translate [0 0 0]
+  (materialize :material "body"
+    (translate :offset [0 0 0]
       (intersect
-        (translate [-0.01 0.035 0] (rotate [1 0 0] 90 (extrude 0.05 (union (circle 0.045) (translate [0.04 -0.02] (rectangle [0.08 0.03]))))))
-        (half-space [0 -1 0]))))
-  (materialize "tape"
-    (translate [-0.01 0.05 0] (rotate [1 0 0] 90 (subtract (cylinder 0.035 0.02) (cylinder 0.019 0.03))))
-    (translate [0.06 0.044 0] (rotate [0 0 1] -12 (box [0.07 0.0008 0.019]))))
-  (materialize "steel" (translate [0.095 0.036 0] (repeat [0 0 0.003] [1 1 7] (rotate [0 0 1] 45 (box [0.003 0.003 0.0008]))))))
+        (translate :offset [-0.01 0.035 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.05 (union (circle :r 0.045) (translate :offset [0.04 -0.02] (rectangle :size [0.08 0.03]))))))
+        (half-space :normal [0 -1 0]))))
+  (materialize :material "tape"
+    (translate :offset [-0.01 0.05 0] (rotate :axis [1 0 0] :deg 90 (subtract (cylinder :r 0.035 :height 0.02) (cylinder :r 0.019 :height 0.03))))
+    (translate :offset [0.06 0.044 0] (rotate :axis [0 0 1] :deg -12 (box :size [0.07 0.0008 0.019]))))
+  (materialize :material "steel" (translate :offset [0.095 0.036 0] (repeat :spacing [0 0 0.003] :counts [1 1 7] (rotate :axis [0 0 1] :deg 45 (box :size [0.003 0.003 0.0008]))))))

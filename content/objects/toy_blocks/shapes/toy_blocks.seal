@@ -1,14 +1,14 @@
 ; toy_blocks.seal
 ; A pile of wooden toy blocks, 6 cm cubes in six colors: a row of four, two on them and one on top, standing on Y = 0.
 
-(defshape block [i]
+(defshape block [(i 6)]
   "Block `i`: a cube 6 cm across painted one of six colors, a raised letter on its front face."
-  (materialize (pick (mod i 6) "red" "yellow" "blue" "green" "orange" "violet")
-    (box [0.06 0.06 0.06] :round 0.006))
-  (materialize "white" (translate [0 0 0.031] (extrude 0.003 (round 0.002 (pick (mod i 4) (star 0.02 0.009 5) (heart 0.02) (moon 0.02 0.017 0.01) (plus 0.032 0.01)))))))
+  (materialize :material (pick (mod i 6) "red" "yellow" "blue" "green" "orange" "violet")
+    (box :size [0.06 0.06 0.06] :round 0.006))
+  (materialize :material "white" (translate :offset [0 0 0.031] (extrude :depth 0.003 (round :r 0.002 (pick (mod i 4) (star :r 0.02 :inner 0.009 :points 5) (heart :size 0.02) (moon :r 0.02 :cut 0.017 :offset 0.01) (plus :size 0.032 :thickness 0.01)))))))
 
 (defshape toy-blocks []
   "Four blocks in a row, two stacked on them across the gaps, and one on top, each turned a little."
-  (for [i (range 4)] (translate (vec3 (- (* i 0.065) 0.0975) 0.03 0) (rotate [0 1 0] (* 7 (- i 1.5)) (block i))))
-  (for [i (range 2)] (translate (vec3 (- (* i 0.07) 0.035) 0.09 0) (rotate [0 1 0] (- 10 (* i 18)) (block (+ i 4)))))
-  (translate [0.005 0.15 0] (rotate [0 1 0] 25 (block 2))))
+  (for [i (range 4)] (translate :offset (vec3 (- (* i 0.065) 0.0975) 0.03 0) (rotate :axis [0 1 0] :deg (* 7 (- i 1.5)) (block :i i))))
+  (for [i (range 2)] (translate :offset (vec3 (- (* i 0.07) 0.035) 0.09 0) (rotate :axis [0 1 0] :deg (- 10 (* i 18)) (block :i (+ i 4)))))
+  (translate :offset [0.005 0.15 0] (rotate :axis [0 1 0] :deg 25 (block :i 2))))

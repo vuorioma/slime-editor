@@ -3,16 +3,16 @@
 
 (defshape skateboard []
   "A deck rounded at the ends and bent up into kicktails, grip tape on top, two trucks and four wheels."
-  (translate [0 0.098 0]
-    (bend 35
-      (paint "grip"
-        (translate [0 0.01 0] (box [0.9 0.012 0.3]))
-        (materialize "deck" (elongate [0.3 0 0] (cylinder 0.1 0.012 :round 0.004))))))
-  (mirror [1 0 0]
-    (translate [0.25 0 0]
-      (materialize "metal"
-        (translate [0 0.09 0] (box [0.05 0.03 0.06] :round 0.006))
-        (cylinder 0.006 :from [0 0.03 -0.1] :to [0 0.03 0.1])
-        (beam [0 0.055 -0.05] [0 0.055 0.05] [0.03 0.04] :round 0.006))
-      (materialize "wheel"
-        (mirror [0 0 1] (translate [0 0.027 0.085] (rotate [1 0 0] 90 (cylinder 0.027 0.03 :round 0.008))))))))
+  (translate :offset [0 0.098 0]
+    (bend :deg-per-meter 35
+      (paint :material "grip"
+        (translate :offset [0 0.01 0] (box :size [0.9 0.012 0.3]))
+        (materialize :material "deck" (elongate :length [0.3 0 0] (cylinder :r 0.1 :height 0.012 :round 0.004))))))
+  (mirror :normal [1 0 0]
+    (translate :offset [0.25 0 0]
+      (materialize :material "metal"
+        (translate :offset [0 0.09 0] (box :size [0.05 0.03 0.06] :round 0.006))
+        (cylinder :r 0.006 :from [0 0.03 -0.1] :to [0 0.03 0.1])
+        (beam :from [0 0.055 -0.05] :to [0 0.055 0.05] :section [0.03 0.04] :round 0.006))
+      (materialize :material "wheel"
+        (mirror :normal [0 0 1] (translate :offset [0 0.027 0.085] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.027 :height 0.03 :round 0.008))))))))

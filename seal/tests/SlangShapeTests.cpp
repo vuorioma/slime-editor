@@ -32,9 +32,9 @@ bool Has(const std::string& text, const std::string& part) { return text.find(pa
 
 TEST_CASE("a shape is one struct, its slots named in the order the output names them, after the fallback") {
     SlangShape shape = Generate(R"((defshape two-tone [(size [1 1 1]) (open false)]
-        (materialize "oak" (box size))
-        (materialize "brass" (sphere 0.1))
-        (materialize "oak" (sphere 0.2))))", "two_tone.seal");
+        (materialize :material "oak" (box :size size))
+        (materialize :material "brass" (sphere :r 0.1))
+        (materialize :material "oak" (sphere :r 0.2))))", "two_tone.seal");
     CHECK(shape.type == "SealTwoTone");
     CHECK(shape.materials == std::vector<std::string>{"default", "oak", "brass"});
     CHECK(!shape.fallback);
@@ -48,16 +48,16 @@ TEST_CASE("a shape is one struct, its slots named in the order the output names 
 }
 
 TEST_CASE("a part inside no materialize is painted with the fallback, slot 0") {
-    SlangShape plain = Generate("(defshape plain [] (box [1 1 1]) (materialize \"brass\" (sphere 0.1)))", "plain.seal");
+    SlangShape plain = Generate("(defshape plain [] (box :size [1 1 1]) (materialize :material \"brass\" (sphere :r 0.1)))", "plain.seal");
     CHECK(plain.materials == std::vector<std::string>{"default", "brass"});
     CHECK(plain.fallback);
     CHECK(Has(plain.source, "sdfBox<R>(p, float3(0.5, 0.5, 0.5), 0.0, 0u)"));
     CHECK(Has(plain.source, "sdfSphere<R>(p, 0.1, 1u)"));
     // Named, it is slot 0 too; a paint's region is painted with nothing.
-    SlangShape named = Generate("(defshape named [] (materialize \"default\" (sphere 1)))", "named.seal");
+    SlangShape named = Generate("(defshape named [] (materialize :material \"default\" (sphere :r 1)))", "named.seal");
     CHECK(named.materials == std::vector<std::string>{"default"});
     CHECK(named.fallback);
-    SlangShape region = Generate("(defshape region [] (materialize \"m\" (paint \"n\" (box [1 1 1]) (sphere 1))))", "region.seal");
+    SlangShape region = Generate("(defshape region [] (materialize :material \"m\" (paint :material \"n\" (box :size [1 1 1]) (sphere :r 1))))", "region.seal");
     CHECK(!region.fallback);
 }
 
@@ -76,21 +76,21 @@ TEST_CASE("a split makes parts, and a proxy a shadow shape") {
 }
 
 TEST_CASE("a translate that moves a repeat's copies out of their cells is an error that says to move it outside") {
-    CHECK_THROWS_WITH_AS(Generate(R"((defshape row [] (repeat [0.2 0 0] [5 1 1] (translate [0.3 0 0] (sphere 0.05)))))", "row.seal"),
+    CHECK_THROWS_WITH_AS(Generate(R"((defshape row [] (repeat :spacing [0.2 0 0] :counts [5 1 1] (translate :offset [0.3 0 0] (sphere :r 0.05)))))", "row.seal"),
                          doctest::Contains("put the translate outside the repeat"), Error);
     // Within half a cell, or along an axis not repeated, a copy stays in its cell.
-    CHECK_NOTHROW(Generate(R"((defshape row [] (repeat [0.2 0 0] [5 1 1] (translate [0.05 0.5 0] (sphere 0.05)))))", "row.seal"));
-    CHECK_NOTHROW(Generate(R"((defshape row [] (translate [0.3 0 0] (repeat [0.2 0 0] [5 1 1] (sphere 0.05)))))", "row.seal"));
+    CHECK_NOTHROW(Generate(R"((defshape row [] (repeat :spacing [0.2 0 0] :counts [5 1 1] (translate :offset [0.05 0.5 0] (sphere :r 0.05)))))", "row.seal"));
+    CHECK_NOTHROW(Generate(R"((defshape row [] (translate :offset [0.3 0 0] (repeat :spacing [0.2 0 0] :counts [5 1 1] (sphere :r 0.05)))))", "row.seal"));
     // Through a material and an intersection whose every part is moved; not through one with a part left in place.
-    CHECK_THROWS_WITH_AS(Generate(R"((defshape row [] (repeat [0 0.1 0] [1 3 1]
-        (materialize "oak" (intersect (translate [0 0.6 0] (sphere 0.2)) (translate [0 0.6 0] (box [0.1 0.1 0.1])))))))", "row.seal"),
+    CHECK_THROWS_WITH_AS(Generate(R"((defshape row [] (repeat :spacing [0 0.1 0] :counts [1 3 1]
+        (materialize :material "oak" (intersect (translate :offset [0 0.6 0] (sphere :r 0.2)) (translate :offset [0 0.6 0] (box :size [0.1 0.1 0.1])))))))", "row.seal"),
                          doctest::Contains("put the translate outside the repeat"), Error);
-    CHECK_NOTHROW(Generate(R"((defshape row [] (repeat [0 0.1 0] [1 3 1]
-        (intersect (translate [0 0.6 0] (sphere 0.7)) (box [0.1 0.05 0.1])))))", "row.seal"));
+    CHECK_NOTHROW(Generate(R"((defshape row [] (repeat :spacing [0 0.1 0] :counts [1 3 1]
+        (intersect (translate :offset [0 0.6 0] (sphere :r 0.7)) (box :size [0.1 0.05 0.1])))))", "row.seal"));
 }
 
 TEST_CASE("a variant's struct is named by the defconsts set") {
-    FileReader read = [](const std::string&) { return std::string("(defconst kind 0) (defconst big false) (defshape tree [] (sphere 1))"); };
+    FileReader read = [](const std::string&) { return std::string("(defconst kind 0) (defconst big false) (defshape tree [] (sphere :r 1))"); };
     SlangShape standard = GenerateSlang(Evaluate("tree.seal", read), "tree.seal");
     CHECK(standard.variant.empty());
     CHECK(standard.type == "SealTree");

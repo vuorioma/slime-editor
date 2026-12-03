@@ -527,6 +527,8 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "sphere") return leaf(std::format("sdfSphere<{}>({}, {}, {})", R, p, arg(0), s));
     if (h == "box") return leaf(std::format("sdfBox<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), option("round"), s));
     if (h == "box-frame") return leaf(std::format("sdfBoxFrame<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
+    if (h == "superellipsoid")
+        return leaf(std::format("sdfSuperellipsoid<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), arg(1), s));
     if (h == "ellipsoid") return leaf(std::format("sdfEllipsoid<{}>({}, {}, {})", R, p, arg(0), s));
     if (h == "capsule") {
         if (fromTo) return leaf(std::format("sdfCapsule<{}>({}, {}, {}, {}, {})", R, p, from, to, arg(0), s));
@@ -785,7 +787,7 @@ std::string Code::Box(const Form& node) {
 
     // Primitives
     if (h == "sphere") return centered(std::format("float3({})", arg(0)));
-    if (h == "box" || h == "box-frame") return centered(g.Half(*a.args[0]));
+    if (h == "box" || h == "box-frame" || h == "superellipsoid") return centered(g.Half(*a.args[0]));
     if (h == "ellipsoid") return centered(arg(0));
     if (h == "capsule") return centered(std::format("float3({0}, max({1}, {0}), {0})", arg(0), g.Half(*a.args[1])));
     if (h == "cylinder") return centered(std::format("float3({0}, {1}, {0})", arg(0), g.Half(*a.args[1])));

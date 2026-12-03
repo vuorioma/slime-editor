@@ -2,8 +2,8 @@
 
 (defshape dining-table []
   "A 1.6 x 1.0 m dining table, top surface at 0.78 m. Origin on the floor under its center."
-  (materialize "wood"
-    (translate [0 0.74 0] (box [1.6 0.08 1.0] :round 0.02))
+  (materialize :material "wood"
+    (translate :offset [0 0.74 0] (box :size [1.6 0.08 1.0] :round 0.02))
     ; One leg, mirrored into all four corners.
-    (mirror [1 0 0] [0 0 1]
-      (translate [0.7 0.35 0.4] (cylinder 0.04 0.7)))))
+    (mirror :normal [[1 0 0] [0 0 1]]
+      (translate :offset [0.7 0.35 0.4] (cylinder :r 0.04 :height 0.7)))))

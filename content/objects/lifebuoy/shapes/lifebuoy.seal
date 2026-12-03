@@ -3,10 +3,10 @@
 
 (defshape lifebuoy []
   "A fat ring in red with four white bands, and a rope round its outside held by four straps."
-  (translate [0 0.09 0]
-    (paint "white"
-      (repeat-polar 4 (rotate [0 1 0] 45 (translate [0.3 0 0] (box [0.4 0.3 0.12]))))
-      (materialize "red" (torus 0.28 0.18)))
-    (materialize "rope"
-      (torus 0.38 0.016)
-      (repeat-polar 4 (rotate [0 1 0] 45 (translate [0.28 0 0] (rotate [1 0 0] 90 (rotate [0 1 0] 90 (torus 0.09 0.012)))))))))
+  (translate :offset [0 0.09 0]
+    (paint :material "white"
+      (repeat-polar :count 4 (rotate :axis [0 1 0] :deg 45 (translate :offset [0.3 0 0] (box :size [0.4 0.3 0.12]))))
+      (materialize :material "red" (torus :r 0.28 :thickness 0.18)))
+    (materialize :material "rope"
+      (torus :r 0.38 :thickness 0.016)
+      (repeat-polar :count 4 (rotate :axis [0 1 0] :deg 45 (translate :offset [0.28 0 0] (rotate :axis [1 0 0] :deg 90 (rotate :axis [0 1 0] :deg 90 (torus :r 0.09 :thickness 0.012)))))))))

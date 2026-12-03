@@ -2,4 +2,4 @@
 
 (defshape block [(size [1 1 1]) (rounding 0.0)]
   "A box size big, its edges rounded by rounding inside the size. Origin at its center."
-  (box size :round rounding))
+  (box :size size :round rounding))

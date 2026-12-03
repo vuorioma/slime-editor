@@ -3,11 +3,11 @@
 
 (defshape haystack []
   "A rounded stack of straw roughened by noise, wisps hanging at its foot, and a pitchfork leaning in at its side."
-  (materialize "straw"
-    (noise 0.06 6 3
-      (smooth-union 0.3
-        (translate [0 0.5 0] (cylinder 1.25 1.0 :round 0.3))
-        (translate [0 1.1 0] (scale [1 1.1 1] (sphere 1.15))))))
-  (materialize "wood" (cylinder 0.018 :from [0.6 0.05 1.4] :to [0.75 1.55 0.75]))
-  (materialize "steel"
-    (translate [0.77 1.58 0.74] (rotate [0 1 0] 30 (rotate [1 0 0] -25 (repeat [0.04 0 0] [3 1 1] (cone 0.007 0.001 0.3)))))))
+  (materialize :material "straw"
+    (noise :amplitude 0.06 :frequency 6 :octaves 3
+      (smooth-union :k 0.3
+        (translate :offset [0 0.5 0] (cylinder :r 1.25 :height 1.0 :round 0.3))
+        (translate :offset [0 1.1 0] (scale :factor [1 1.1 1] (sphere :r 1.15))))))
+  (materialize :material "wood" (cylinder :r 0.018 :from [0.6 0.05 1.4] :to [0.75 1.55 0.75]))
+  (materialize :material "steel"
+    (translate :offset [0.77 1.58 0.74] (rotate :axis [0 1 0] :deg 30 (rotate :axis [1 0 0] :deg -25 (repeat :spacing [0.04 0 0] :counts [3 1 1] (cone :bottom 0.007 :top 0.001 :height 0.3)))))))

@@ -4,12 +4,12 @@
 (defshape broccoli []
   "A pale thick stem branching into stalks, each topped by a bumpy dark green floret, the florets crowding into a
    dome."
-  (materialize "stem"
-    (translate [0 0.03 0] (cylinder 0.018 0.06 :round 0.005))
-    (repeat-polar 5 (curve [0 0.05 0] [0.02 0.07 0] [0.04 0.09 0] 0.01 0.007))
-    (cylinder 0.009 :from [0 0.05 0] :to [0 0.1 0]))
-  (materialize "floret"
-    (noise 0.004 60 2
+  (materialize :material "stem"
+    (translate :offset [0 0.03 0] (cylinder :r 0.018 :height 0.06 :round 0.005))
+    (repeat-polar :count 5 (curve :from [0 0.05 0] :control [0.02 0.07 0] :to [0.04 0.09 0] :r 0.01 :end 0.007))
+    (cylinder :r 0.009 :from [0 0.05 0] :to [0 0.1 0]))
+  (materialize :material "floret"
+    (noise :amplitude 0.004 :frequency 60 :octaves 2
       (union
-        (translate [0 0.115 0] (sphere 0.035))
-        (repeat-polar 5 (translate [0.045 0.095 0] (sphere 0.03)))))))
+        (translate :offset [0 0.115 0] (sphere :r 0.035))
+        (repeat-polar :count 5 (translate :offset [0.045 0.095 0] (sphere :r 0.03)))))))

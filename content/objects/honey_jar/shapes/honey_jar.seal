@@ -4,15 +4,15 @@
 (defshape honey-jar []
   "A round glass jar of golden honey, a cloth over its open mouth tied with string, and a honey dipper resting
    against it."
-  (materialize "glass"
+  (materialize :material "glass"
     (subtract
-      (translate [0 0.05 0] (revolve 0 (polygon [0 -0.05] [0.04 -0.05] [0.045 -0.03] [0.045 0.04] [0.033 0.055] [0.033 0.065] [0 0.065])))
-      (translate [0 0.06 0] (cylinder 0.028 0.1))))
-  (materialize "honey" (translate [0 0.045 0] (revolve 0 (polygon [0 -0.043] [0.039 -0.043] [0.0425 -0.03] [0.0425 0.03] [0 0.03]))))
-  (materialize "cloth"
-    (translate [0 0.118 0] (noise 0.002 40 1 (intersect (sphere 0.045) (half-space [0 -1 0] :offset 0.0))))
-    (translate [0 0.11 0] (cone 0.045 0.036 0.02)))
-  (materialize "string" (translate [0 0.11 0] (torus 0.037 0.003)))
-  (materialize "wood"
-    (cylinder 0.004 :from [0.03 0.0 0.05] :to [0.09 0.13 0.06] :round 0.002)
-    (cylinder 0.013 :from [0.031 0.003 0.05] :to [0.04 0.025 0.052] :round 0.004)))
+      (translate :offset [0 0.05 0] (revolve :offset 0 (polygon :corners [[0 -0.05] [0.04 -0.05] [0.045 -0.03] [0.045 0.04] [0.033 0.055] [0.033 0.065] [0 0.065]])))
+      (translate :offset [0 0.06 0] (cylinder :r 0.028 :height 0.1))))
+  (materialize :material "honey" (translate :offset [0 0.045 0] (revolve :offset 0 (polygon :corners [[0 -0.043] [0.039 -0.043] [0.0425 -0.03] [0.0425 0.03] [0 0.03]]))))
+  (materialize :material "cloth"
+    (translate :offset [0 0.118 0] (noise :amplitude 0.002 :frequency 40 :octaves 1 (intersect (sphere :r 0.045) (half-space :normal [0 -1 0] :offset 0.0))))
+    (translate :offset [0 0.11 0] (cone :bottom 0.045 :top 0.036 :height 0.02)))
+  (materialize :material "string" (translate :offset [0 0.11 0] (torus :r 0.037 :thickness 0.003)))
+  (materialize :material "wood"
+    (cylinder :r 0.004 :from [0.03 0.0 0.05] :to [0.09 0.13 0.06] :round 0.002)
+    (cylinder :r 0.013 :from [0.031 0.003 0.05] :to [0.04 0.025 0.052] :round 0.004)))

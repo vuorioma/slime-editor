@@ -4,10 +4,10 @@
 (defshape soccer-ball []
   "A white leather ball with black pentagon patches, one at each of the twelve vertices of an icosahedron, and shallow
    seams."
-  (translate [0 0.11 0]
-    (paint "black"
+  (translate :offset [0 0.11 0]
+    (paint :material "black"
       (for [v [[0 1 1.618] [0 -1 1.618] [0 1 -1.618] [0 -1 -1.618]
                [1 1.618 0] [-1 1.618 0] [1 -1.618 0] [-1 -1.618 0]
                [1.618 0 1] [-1.618 0 1] [1.618 0 -1] [-1.618 0 -1]]]
-        (translate (* 0.11 (normalize v)) (sphere 0.042)))
-      (materialize "white" (sphere 0.11)))))
+        (translate :offset (* 0.11 (normalize v)) (sphere :r 0.042)))
+      (materialize :material "white" (sphere :r 0.11)))))

@@ -3,13 +3,13 @@
 
 (defshape warning-sign []
   "A grey post on a concrete footing, and a yellow diamond with a black border and an exclamation mark."
-  (materialize "concrete" (translate [0 0.05 0] (cylinder 0.12 0.1 :round 0.01)))
-  (materialize "metal"
-    (translate [0 1.05 0] (cylinder 0.03 2.0))
-    (translate [0 1.95 -0.03] (box [0.08 0.25 0.02])))
-  (translate [0 1.95 0]
-    (materialize "black" (extrude 0.012 (rhombus [0.8 0.8])))
-    (materialize "yellow" (translate [0 0 0.004] (extrude 0.012 (rhombus [0.7 0.7]))))
-    (materialize "black"
-      (translate [0 0.045 0.008] (extrude 0.008 (trapezoid 0.035 0.06 0.2)))
-      (translate [0 -0.11 0.008] (rotate [1 0 0] 90 (cylinder 0.03 0.008))))))
+  (materialize :material "concrete" (translate :offset [0 0.05 0] (cylinder :r 0.12 :height 0.1 :round 0.01)))
+  (materialize :material "metal"
+    (translate :offset [0 1.05 0] (cylinder :r 0.03 :height 2.0))
+    (translate :offset [0 1.95 -0.03] (box :size [0.08 0.25 0.02])))
+  (translate :offset [0 1.95 0]
+    (materialize :material "black" (extrude :depth 0.012 (rhombus :size [0.8 0.8])))
+    (materialize :material "yellow" (translate :offset [0 0 0.004] (extrude :depth 0.012 (rhombus :size [0.7 0.7]))))
+    (materialize :material "black"
+      (translate :offset [0 0.045 0.008] (extrude :depth 0.008 (trapezoid :bottom 0.035 :top 0.06 :height 0.2)))
+      (translate :offset [0 -0.11 0.008] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.03 :height 0.008))))))

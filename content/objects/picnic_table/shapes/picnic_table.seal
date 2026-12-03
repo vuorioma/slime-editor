@@ -3,12 +3,12 @@
 
 (defshape picnic-table []
   "A top of five planks and a bench of two planks on each side, carried by two crossed A-frames of legs."
-  (materialize "wood"
-    (translate [0 0.75 0] (repeat [0 0 0.145] [1 1 5] (box [1.8 0.035 0.14] :round 0.006)))
-    (mirror [0 0 1] (translate [0 0.44 0.6] (repeat [0 0 0.12] [1 1 2] (box [1.8 0.035 0.115] :round 0.006))))
-    (mirror [1 0 0]
-      (translate [0.65 0 0]
+  (materialize :material "wood"
+    (translate :offset [0 0.75 0] (repeat :spacing [0 0 0.145] :counts [1 1 5] (box :size [1.8 0.035 0.14] :round 0.006)))
+    (mirror :normal [0 0 1] (translate :offset [0 0.44 0.6] (repeat :spacing [0 0 0.12] :counts [1 1 2] (box :size [1.8 0.035 0.115] :round 0.006))))
+    (mirror :normal [1 0 0]
+      (translate :offset [0.65 0 0]
         ; The legs, from the floor out beyond the benches up to the top.
-        (mirror [0 0 1] (beam [0 0.01 0.62] [0 0.73 0.14] [0.045 0.09] :round 0.006))
-        (translate [0 0.7 0] (box [0.045 0.07 0.75] :round 0.006))
-        (translate [0 0.4 0] (box [0.045 0.07 1.45] :round 0.006))))))
+        (mirror :normal [0 0 1] (beam :from [0 0.01 0.62] :to [0 0.73 0.14] :section [0.045 0.09] :round 0.006))
+        (translate :offset [0 0.7 0] (box :size [0.045 0.07 0.75] :round 0.006))
+        (translate :offset [0 0.4 0] (box :size [0.045 0.07 1.45] :round 0.006))))))

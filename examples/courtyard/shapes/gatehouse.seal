@@ -1,10 +1,10 @@
 ; gatehouse.seal: the gatehouse in the middle of a wing.
 
-(defshape cylinder-along-z [radius depth]
+(defshape cylinder-along-z [(radius 0.8660254) (depth 1)]
   "A cylinder of radius along Z, depth long, centered on the origin."
-  (rotate [1 0 0] 90 (cylinder radius depth)))
+  (rotate :axis [1 0 0] :deg 90 (cylinder :r radius :height depth)))
 
-(defshape pointed-arch [width spring-height depth]
+(defshape pointed-arch [(width 3.6) (spring-height 3.4) (depth 3)]
   "Width wide along X, straight sides up to spring-height, then two arcs of radius width meeting in a point
    width * sqrt(3) / 2 higher, and depth thick along Z. Origin at the middle of its bottom edge. Each arc is
    centered on the opposite side's springing point. The point reaches down into the straight part: parts that only
@@ -12,40 +12,40 @@
   (let [rise (* width 0.8660254)
         point-bottom (max 0.0 (- spring-height rise))
         point-height (- (+ spring-height rise) point-bottom)]
-    (translate (vec3 0 (* 0.5 spring-height) 0) (box (vec3 width spring-height depth)))
+    (translate :offset (vec3 0 (* 0.5 spring-height) 0) (box :size (vec3 width spring-height depth)))
     (intersect
-      (translate (vec3 (* 0.5 width) spring-height 0) (cylinder-along-z width depth))
-      (translate (vec3 (* -0.5 width) spring-height 0) (cylinder-along-z width depth))
-      (translate (vec3 0 (+ point-bottom (* 0.5 point-height)) 0) (box (vec3 width point-height depth))))))
-(defshape prism [width height length]
+      (translate :offset (vec3 (* 0.5 width) spring-height 0) (cylinder-along-z :radius width :depth depth))
+      (translate :offset (vec3 (* -0.5 width) spring-height 0) (cylinder-along-z :radius width :depth depth))
+      (translate :offset (vec3 0 (+ point-bottom (* 0.5 point-height)) 0) (box :size (vec3 width point-height depth))))))
+(defshape prism [(width 10.6) (height 5) (length 4.6)]
   "Width across its base along X, height to the ridge, and length along Z, the ridge's direction. Origin at the
    center of its bounding box. The two sloping sides are one plane through the ridge, mirrored across X."
   (let [normal (normalize (vec3 height (* 0.5 width) 0))]
     (intersect
-      (box (vec3 width height length))
-      (mirror [1 0 0] (half-space normal :offset (* (y normal) height 0.5))))))
-(defshape urn-of [stone leaves petals]
+      (box :size (vec3 width height length))
+      (mirror :normal [1 0 0] (half-space :normal normal :offset (* (y normal) height 0.5))))))
+(defshape urn-of [(stone "urn-stone") (leaves "bush") (petals "flowers")]
   "A stone urn 0.75 m tall with a bush of flowers rising out of it, 1.25 m tall in all. Origin on the floor under its
    center. Its stone is painted with the material named stone, the bush with leaves, the flowers with petals."
-  (materialize stone
-    (translate [0 0.04 0] (cylinder 0.22 0.08 :round 0.01))
-    (translate [0 0.19 0] (cone 0.12 0.07 0.22))
+  (materialize :material stone
+    (translate :offset [0 0.04 0] (cylinder :r 0.22 :height 0.08 :round 0.01))
+    (translate :offset [0 0.19 0] (cone :bottom 0.12 :top 0.07 :height 0.22))
     ; The bowl: an ellipsoid with its top cut off, hollowed out, under a rim.
     (subtract
-      (translate [0 0.55 0] (ellipsoid [0.38 0.34 0.38]))
-      (translate [0 0.95 0] (box [1 0.5 1]))
-      (translate [0 0.8 0] (cylinder 0.27 0.4)))
-    (translate [0 0.7 0] (torus 0.3 0.09)))
-  (materialize leaves
-    (displace 0.025 18
-      (smooth-union 0.15
-        (translate [0 0.85 0] (sphere 0.32))
-        (translate [0.12 1.0 0.08] (sphere 0.22))
-        (translate [-0.1 1.02 -0.1] (sphere 0.2)))))
-  (materialize petals
-    (repeat-polar 9 (translate [0.3 0.9 0] (sphere 0.05)))
-    (repeat-polar 5 (translate [0.16 1.15 0] (sphere 0.05)))
-    (translate [0 1.2 0] (sphere 0.05))))
+      (translate :offset [0 0.55 0] (ellipsoid :radii [0.38 0.34 0.38]))
+      (translate :offset [0 0.95 0] (box :size [1 0.5 1]))
+      (translate :offset [0 0.8 0] (cylinder :r 0.27 :height 0.4)))
+    (translate :offset [0 0.7 0] (torus :r 0.3 :thickness 0.09)))
+  (materialize :material leaves
+    (displace :amplitude 0.025 :frequency 18
+      (smooth-union :k 0.15
+        (translate :offset [0 0.85 0] (sphere :r 0.32))
+        (translate :offset [0.12 1.0 0.08] (sphere :r 0.22))
+        (translate :offset [-0.1 1.02 -0.1] (sphere :r 0.2)))))
+  (materialize :material petals
+    (repeat-polar :count 9 (translate :offset [0.3 0.9 0] (sphere :r 0.05)))
+    (repeat-polar :count 5 (translate :offset [0.16 1.15 0] (sphere :r 0.05)))
+    (translate :offset [0 1.2 0] (sphere :r 0.05))))
 
 (def gate-height 17.0)
 (def front -8.0)
@@ -64,12 +64,12 @@
 (defshape front-steps []
   "Outside, seven steps, each running back under the ones above it and fanning out, 6.3 m wide at the top; inside, a
    landing and seven steps down."
-  (translate (vec3 0 (* 0.5 threshold) (+ front 1)) (box [7.6 1.2 2]))
+  (translate :offset (vec3 0 (* 0.5 threshold) (+ front 1)) (box :size [7.6 1.2 2]))
   (for [i (range 1 8)]
     (let [height (- threshold (* i rise))
           run (* i tread)]
-      (translate (vec3 0 (* 0.5 height) (- front (* 0.5 run))) (box (vec3 (+ 6.0 (* 0.3 i)) height run)))
-      (translate (vec3 0 (* 0.5 height) (+ front 2 (* (- i 0.5) inner-tread))) (box (vec3 7.6 height inner-tread))))))
+      (translate :offset (vec3 0 (* 0.5 height) (- front (* 0.5 run))) (box :size (vec3 (+ 6.0 (* 0.3 i)) height run)))
+      (translate :offset (vec3 0 (* 0.5 height) (+ front 2 (* (- i 0.5) inner-tread))) (box :size (vec3 7.6 height inner-tread))))))
 
 (defshape gatehouse []
   "A gatehouse 10 m wide and 17 m tall, standing 4 m out of its wing's courtyard face (which is at z = -4; the wing's
@@ -78,23 +78,23 @@
    wide, flanked at the bottom by two urns of flowers on plinths. Inside, a hall 7.6 x 3.3 m and 7 m high: a
    landing, then seven steps down to the wing, whose two middle arches open into its rooms. Behind its face the
    gatehouse only rises above the wing's rooms."
-  (materialize "stone"
+  (materialize :material "stone"
     (subtract
       (union
-        (translate (vec3 0 (* 0.5 gate-height) (+ front 2)) (box (vec3 10 gate-height 4)))
-        (translate (vec3 0 (* 0.5 (+ gate-height ceiling)) (+ face 2)) (box (vec3 10 (- gate-height ceiling) 4))))
+        (translate :offset (vec3 0 (* 0.5 gate-height) (+ front 2)) (box :size (vec3 10 gate-height 4)))
+        (translate :offset (vec3 0 (* 0.5 (+ gate-height ceiling)) (+ face 2)) (box :size (vec3 10 (- gate-height ceiling) 4))))
       (union
-        (translate (vec3 0 3.5 (+ front wall 1.65)) (box [7.6 7 3.3]))
-        (translate (vec3 0 0 front) (pointed-arch 3.6 3.4 3))
-        (translate (vec3 0 8 front) (pointed-arch 2.4 3.2 1)))))
-  (materialize "glass" (translate (vec3 0 8 (+ front 0.45)) (pointed-arch 2.4 3.2 0.1)))
-  (materialize "roof" (translate (vec3 0 (+ gate-height 2.5) (+ front 2)) (prism 10.6 5 4.6)))
+        (translate :offset (vec3 0 3.5 (+ front wall 1.65)) (box :size [7.6 7 3.3]))
+        (translate :offset (vec3 0 0 front) (pointed-arch :width 3.6 :spring-height 3.4 :depth 3))
+        (translate :offset (vec3 0 8 front) (pointed-arch :width 2.4 :spring-height 3.2 :depth 1)))))
+  (materialize :material "glass" (translate :offset (vec3 0 8 (+ front 0.45)) (pointed-arch :width 2.4 :spring-height 3.2 :depth 0.1)))
+  (materialize :material "roof" (translate :offset (vec3 0 (+ gate-height 2.5) (+ front 2)) (prism :width 10.6 :height 5 :length 4.6)))
   ; A pinnacle at each front corner, and an urn on a plinth at each side of the bottom step.
-  (mirror [1 0 0]
-    (materialize "stone"
-      (translate (vec3 5 (* 0.5 (+ gate-height 1.5)) front) (box (vec3 0.9 (+ gate-height 1.5) 0.9)))
-      (translate (vec3 5 (+ gate-height 2.75) front) (cone 0.5 0 2.5)))
-    (translate (vec3 (+ (* 0.5 last-step-width) 0.6) 0 (+ stairs-bottom 0.5))
-      (materialize "urn-stone" (translate [0 0.3 0] (box [1 0.6 1] :round 0.04)))
-      (translate [0 0.6 0] (scale 0.8 (urn-of "urn-stone" "bush" "flowers")))))
-  (materialize "stone" (front-steps)))
+  (mirror :normal [1 0 0]
+    (materialize :material "stone"
+      (translate :offset (vec3 5 (* 0.5 (+ gate-height 1.5)) front) (box :size (vec3 0.9 (+ gate-height 1.5) 0.9)))
+      (translate :offset (vec3 5 (+ gate-height 2.75) front) (cone :bottom 0.5 :top 0 :height 2.5)))
+    (translate :offset (vec3 (+ (* 0.5 last-step-width) 0.6) 0 (+ stairs-bottom 0.5))
+      (materialize :material "urn-stone" (translate :offset [0 0.3 0] (box :size [1 0.6 1] :round 0.04)))
+      (translate :offset [0 0.6 0] (scale :factor 0.8 (urn-of :stone "urn-stone" :leaves "bush" :petals "flowers")))))
+  (materialize :material "stone" (front-steps)))

@@ -4,14 +4,14 @@
 (defshape workbench []
   "A thick top of laminated boards, four square legs braced by rails, a lower shelf of planks, a pegboard at the back,
    and a few tools hanging on it."
-  (materialize "wood"
-    (translate [0 0.87 0] (box [1.8 0.06 0.7] :round 0.006))
-    (mirror [1 0 0] [0 0 1] (translate [0.82 0.42 0.28] (box [0.08 0.84 0.08] :round 0.006)))
-    (mirror [0 0 1] (translate [0 0.78 0.28] (box [1.6 0.08 0.04])))
-    (translate [0 0.18 0] (repeat [0 0 0.14] [1 1 4] (box [1.64 0.025 0.12] :round 0.004))))
-  (materialize "board" (translate [0 1.3 -0.33] (box [1.8 0.8 0.02])))
-  (materialize "steel"
-    (translate [-0.6 1.45 -0.3] (rotate [0 0 1] 90 (beam [0 0 0] [0.25 0 0] [0.01 0.02])))
-    (translate [-0.3 1.3 -0.3] (wire 0.006 [0 0.15 0] [0 0 0] [0.04 -0.05 0]))
-    (translate [0.4 1.25 -0.31] (rotate [0 0 1] 20 (box [0.3 0.06 0.004] :round 0.002))))
-  (materialize "red" (translate [0 1.5 -0.31] (box [0.2 0.08 0.02] :round 0.008))))
+  (materialize :material "wood"
+    (translate :offset [0 0.87 0] (box :size [1.8 0.06 0.7] :round 0.006))
+    (mirror :normal [[1 0 0] [0 0 1]] (translate :offset [0.82 0.42 0.28] (box :size [0.08 0.84 0.08] :round 0.006)))
+    (mirror :normal [0 0 1] (translate :offset [0 0.78 0.28] (box :size [1.6 0.08 0.04])))
+    (translate :offset [0 0.18 0] (repeat :spacing [0 0 0.14] :counts [1 1 4] (box :size [1.64 0.025 0.12] :round 0.004))))
+  (materialize :material "board" (translate :offset [0 1.3 -0.33] (box :size [1.8 0.8 0.02])))
+  (materialize :material "steel"
+    (translate :offset [-0.6 1.45 -0.3] (rotate :axis [0 0 1] :deg 90 (beam :from [0 0 0] :to [0.25 0 0] :section [0.01 0.02])))
+    (translate :offset [-0.3 1.3 -0.3] (wire :r 0.006 :points [[0 0.15 0] [0 0 0] [0.04 -0.05 0]]))
+    (translate :offset [0.4 1.25 -0.31] (rotate :axis [0 0 1] :deg 20 (box :size [0.3 0.06 0.004] :round 0.002))))
+  (materialize :material "red" (translate :offset [0 1.5 -0.31] (box :size [0.2 0.08 0.02] :round 0.008))))

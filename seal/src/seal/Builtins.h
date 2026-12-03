@@ -38,7 +38,9 @@ struct ArgSpec {
     ArgType type = ArgType::Float;
     Limit limit = Limit::Any;
     bool constant = false;              // must not depend on a run-time parameter
-    std::optional<double> defaultValue; // keyword arguments: the value when left out
+    // The value when it is left out, as SEAL source: "0.5", "[1 1 1]", "\"default\"", "[[0 0] [1 0]]". Every argument
+    // has one but a bone, whose absence means none.
+    std::string defaultSource;
     std::string doc;
 };
 
@@ -50,9 +52,10 @@ enum class Children { None, Shapes, Profiles, Geometry, OneProfile };
 struct NodeSpec {
     std::string name;
     Category category = Category::Primitive;
-    std::vector<ArgSpec> args;     // positional, in order
-    std::vector<ArgSpec> options;  // by keyword
-    bool variadic = false;         // the last positional argument repeats, at least once
+    // Every argument is written by keyword. The output writes args by position, in order, and options by keyword.
+    std::vector<ArgSpec> args;
+    std::vector<ArgSpec> options;
+    bool variadic = false;         // the last arg takes a point or a list of points, at least minVariadic
     uint32_t minVariadic = 1;
     bool fromTo = false;           // :from and :to may replace the last positional argument (the height)
     Children children = Children::None;

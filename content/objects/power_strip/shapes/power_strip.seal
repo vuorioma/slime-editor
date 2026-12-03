@@ -4,13 +4,13 @@
 (defshape power-strip []
   "A white bar with four round sockets, each with two pin holes, a red rocker switch at one end, and a cable curling
    away from the other."
-  (materialize "plastic"
+  (materialize :material "plastic"
     (subtract
-      (translate [0 0.018 0] (rotate [1 0 0] 90 (extrude 0.055 (squircle [0.3 0.036] 6))))
-      (translate [0.02 0.036 0] (repeat [0.06 0 0] [4 1 1] (cylinder 0.018 0.012)))))
-  (materialize "socket"
-    (translate [0.02 0.03 0]
-      (repeat [0.06 0 0] [4 1 1]
-        (subtract (cylinder 0.018 0.004) (mirror [1 0 0] (translate [0.009 0 0] (cylinder 0.0025 0.02)))))))
-  (materialize "switch" (translate [-0.12 0.037 0] (rotate [0 0 1] 8 (box [0.03 0.008 0.02] :round 0.003))))
-  (materialize "cable" (wire 0.003 [-0.15 0.015 0] [-0.2 0.004 0] [-0.25 0.004 0.06] [-0.3 0.004 0.02] [-0.36 0.004 -0.04])))
+      (translate :offset [0 0.018 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.055 (squircle :size [0.3 0.036] :n 6))))
+      (translate :offset [0.02 0.036 0] (repeat :spacing [0.06 0 0] :counts [4 1 1] (cylinder :r 0.018 :height 0.012)))))
+  (materialize :material "socket"
+    (translate :offset [0.02 0.03 0]
+      (repeat :spacing [0.06 0 0] :counts [4 1 1]
+        (subtract (cylinder :r 0.018 :height 0.004) (mirror :normal [1 0 0] (translate :offset [0.009 0 0] (cylinder :r 0.0025 :height 0.02)))))))
+  (materialize :material "switch" (translate :offset [-0.12 0.037 0] (rotate :axis [0 0 1] :deg 8 (box :size [0.03 0.008 0.02] :round 0.003))))
+  (materialize :material "cable" (wire :r 0.003 :points [[-0.15 0.015 0] [-0.2 0.004 0] [-0.25 0.004 0.06] [-0.3 0.004 0.02] [-0.36 0.004 -0.04]])))

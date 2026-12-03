@@ -3,8 +3,8 @@
 
 (defshape hoe []
   "A wooden handle, a steel neck bending down from its end, and a flat blade 15 cm wide set at right angles to it."
-  (materialize "wood" (cylinder 0.014 :from [-0.75 0.016 0] :to [0.6 0.03 0] :round 0.004))
-  (materialize "steel"
-    (cylinder 0.017 :from [0.58 0.03 0] :to [0.66 0.032 0] :round 0.003)
-    (curve [0.66 0.032 0] [0.72 0.035 0] [0.72 0.09 0] 0.006 0.006)
-    (translate [0.715 0.06 0] (rotate [0 0 1] -10 (box [0.003 0.12 0.15] :round 0.001)))))
+  (materialize :material "wood" (cylinder :r 0.014 :from [-0.75 0.016 0] :to [0.6 0.03 0] :round 0.004))
+  (materialize :material "steel"
+    (cylinder :r 0.017 :from [0.58 0.03 0] :to [0.66 0.032 0] :round 0.003)
+    (curve :from [0.66 0.032 0] :control [0.72 0.035 0] :to [0.72 0.09 0] :r 0.006 :end 0.006)
+    (translate :offset [0.715 0.06 0] (rotate :axis [0 0 1] :deg -10 (box :size [0.003 0.12 0.15] :round 0.001)))))

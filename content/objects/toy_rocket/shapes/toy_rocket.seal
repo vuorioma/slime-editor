@@ -4,13 +4,13 @@
 (defshape toy-rocket []
   "A white body with a red nose cone and a red band, a round porthole with a brass rim, three red fins, and a nozzle
    underneath glowing with a short flame."
-  (materialize "white" (translate [0 0.3 0] (cylinder 0.07 0.34 :round 0.02)))
-  (materialize "red"
-    (translate [0 0.47 0] (revolve 0 (polygon [0 0] [0.07 0] [0.066 0.04] [0.045 0.09] [0.02 0.12] [0 0.13])))
-    (translate [0 0.2 0] (cylinder 0.072 0.03))
-    (repeat-polar 3
-      (translate [0.06 0 0] (rotate [1 0 0] 90 (extrude 0.012 (round 0.004 (polygon [0 0.06] [0.08 0.0] [0.08 0.06] [0 0.22])))))))
-  (materialize "brass" (translate [0 0.36 0.069] (rotate [1 0 0] 90 (torus 0.03 0.008))))
-  (materialize "glass" (translate [0 0.36 0.067] (rotate [1 0 0] 90 (cylinder 0.028 0.01))))
-  (materialize "steel" (translate [0 0.115 0] (cone 0.03 0.045 0.04)))
-  (materialize "flame" (translate [0 0.07 0] (rotate [1 0 0] 180 (scale [1 1.6 1] (revolve 0 (egg 0.025 0.006)))))))
+  (materialize :material "white" (translate :offset [0 0.3 0] (cylinder :r 0.07 :height 0.34 :round 0.02)))
+  (materialize :material "red"
+    (translate :offset [0 0.47 0] (revolve :offset 0 (polygon :corners [[0 0] [0.07 0] [0.066 0.04] [0.045 0.09] [0.02 0.12] [0 0.13]])))
+    (translate :offset [0 0.2 0] (cylinder :r 0.072 :height 0.03))
+    (repeat-polar :count 3
+      (translate :offset [0.06 0 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.012 (round :r 0.004 (polygon :corners [[0 0.06] [0.08 0.0] [0.08 0.06] [0 0.22]])))))))
+  (materialize :material "brass" (translate :offset [0 0.36 0.069] (rotate :axis [1 0 0] :deg 90 (torus :r 0.03 :thickness 0.008))))
+  (materialize :material "glass" (translate :offset [0 0.36 0.067] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.028 :height 0.01))))
+  (materialize :material "steel" (translate :offset [0 0.115 0] (cone :bottom 0.03 :top 0.045 :height 0.04)))
+  (materialize :material "flame" (translate :offset [0 0.07 0] (rotate :axis [1 0 0] :deg 180 (scale :factor [1 1.6 1] (revolve :offset 0 (egg :r 0.025 :top 0.006)))))))

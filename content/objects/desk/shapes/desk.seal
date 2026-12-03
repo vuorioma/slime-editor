@@ -3,15 +3,15 @@
 
 (defshape desk []
   "A top over a pedestal of three drawers on the left and two legs on the right, a modesty panel at the back."
-  (materialize "wood"
-    (translate [0 0.745 0] (box [1.2 0.03 0.6] :round 0.006))
+  (materialize :material "wood"
+    (translate :offset [0 0.745 0] (box :size [1.2 0.03 0.6] :round 0.006))
     ; The pedestal, its three drawer fronts set off by shallow grooves.
-    (translate [-0.38 0.365 0]
+    (translate :offset [-0.38 0.365 0]
       (subtract
-        (box [0.4 0.73 0.55] :round 0.004)
-        (translate [0 0.115 0.275] (repeat [0 0.23 0] [1 3 1] (box [0.36 0.006 0.02])))
-        (translate [0 0.0 0.275] (repeat [0.36 0 0] [2 1 1] (box [0.006 0.7 0.02])))))
-    (mirror [0 0 1] (translate [0.56 0.365 0.26] (box [0.045 0.73 0.045] :round 0.004)))
-    (translate [0.2 0.55 -0.27] (box [0.72 0.35 0.02] :round 0.003)))
-  (materialize "brass"
-    (translate [-0.38 0.365 0.282] (repeat [0 0.23 0] [1 3 1] (box [0.08 0.012 0.015] :round 0.004)))))
+        (box :size [0.4 0.73 0.55] :round 0.004)
+        (translate :offset [0 0.115 0.275] (repeat :spacing [0 0.23 0] :counts [1 3 1] (box :size [0.36 0.006 0.02])))
+        (translate :offset [0 0.0 0.275] (repeat :spacing [0.36 0 0] :counts [2 1 1] (box :size [0.006 0.7 0.02])))))
+    (mirror :normal [0 0 1] (translate :offset [0.56 0.365 0.26] (box :size [0.045 0.73 0.045] :round 0.004)))
+    (translate :offset [0.2 0.55 -0.27] (box :size [0.72 0.35 0.02] :round 0.003)))
+  (materialize :material "brass"
+    (translate :offset [-0.38 0.365 0.282] (repeat :spacing [0 0.23 0] :counts [1 3 1] (box :size [0.08 0.012 0.015] :round 0.004)))))

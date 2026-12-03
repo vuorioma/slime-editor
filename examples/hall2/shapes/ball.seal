@@ -2,4 +2,4 @@
 
 (defshape ball [(radius 0.5)]
   "A ball of radius radius. Origin at its center."
-  (sphere radius))
+  (sphere :r radius))

@@ -508,6 +508,22 @@ public R sdfEllipsoid<R : ISdfValue>(float3 p, float3 radii, uint slot) {
     return Ellipsoid.eval<R>(p, { radii }, slot);
 }
 
+// A superellipsoid halfSize * 2 across: |x / a|^n + |y / b|^n + |z / c|^n = 1. n = 2 is the ellipsoid, 4 a soap
+// bar or a cushion, and higher a box with ever softer edges. Like the squircle, the implicit value over its gradient:
+// exact for a sphere, close near the surface, scaled by the largest coordinate so a high n does not overflow. UV: as
+// the box's, the face's own two axes.
+[Differentiable]
+public R sdfSuperellipsoid<R : ISdfValue>(float3 p, float3 halfSize, float n, uint slot) {
+    float3 q = abs(p) / halfSize + 1e-6;
+    float m = max(q.x, max(q.y, q.z));
+    float3 t = q / m;
+    float s = m * pow(pow(t.x, n) + pow(t.y, n) + pow(t.z, n), 1.0 / n);
+    float3 gradient = pow(q / s, float3(n - 1.0)) / halfSize;
+    float d = (s - 1.0) / length(gradient);
+    float2 uv = q.x >= max(q.y, q.z) ? p.zy : (q.y >= q.z ? p.xz : p.xy);
+    return R.leafUv(d, slot, SurfaceUv.planar(uv));
+}
+
 // The cylinder whose axis runs from a to b, rims rounded by rounding.
 [Differentiable]
 public R sdfCylinder<R : ISdfValue>(float3 p, float3 a, float3 b, float radius, float rounding, uint slot) {

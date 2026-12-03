@@ -28,7 +28,7 @@ std::filesystem::path Folder(const char* name) {
 
 TEST_CASE("a .slang file with a .seal file beside it is the .seal file's, written again when it differs") {
     std::filesystem::path folder = Folder("written");
-    std::ofstream(folder / "plain.seal") << "(defshape plain [] (box [1 1 1]) (materialize \"brass\" (sphere 0.1)))";
+    std::ofstream(folder / "plain.seal") << "(defshape plain [] (box :size [1 1 1]) (materialize :material \"brass\" (sphere :r 0.1)))";
     std::ofstream(folder / "plain.slang") << "// out of date";
     Shape plain = Shape::Load((folder / "plain.slang").string());
     CHECK(plain.Path().ends_with("plain.seal"));
@@ -57,7 +57,7 @@ TEST_CASE("an Object of a SEAL shape takes its materials by name") {
 
 TEST_CASE("a SEAL shape with unpainted parts needs the fallback material") {
     std::filesystem::path folder = Folder("fallback");
-    std::ofstream(folder / "plain.seal") << "(defshape plain [] (box [1 1 1]) (materialize \"brass\" (sphere 0.1)))";
+    std::ofstream(folder / "plain.seal") << "(defshape plain [] (box :size [1 1 1]) (materialize :material \"brass\" (sphere :r 0.1)))";
     Shape plain = Shape::Load((folder / "plain.seal").string());
     CHECK(plain.PaintsFallback());
     Scene scene;
@@ -73,7 +73,7 @@ TEST_CASE("a SEAL shape with unpainted parts needs the fallback material") {
 
 TEST_CASE("an Object's defconsts make a variant of its SEAL shape, compiled on its own") {
     std::filesystem::path folder = Folder("consts");
-    std::ofstream(folder / "post.seal") << "(defconst sides 4) (defshape post [] (repeat-polar sides (translate [0.2 0 0] (sphere 0.05))))";
+    std::ofstream(folder / "post.seal") << "(defconst sides 4) (defshape post [] (repeat-polar :count sides (translate :offset [0.2 0 0] (sphere :r 0.05))))";
     Shape post = Shape::Load((folder / "post.seal").string());
     Scene scene;
     uint32_t stone = scene.AddMaterial({});

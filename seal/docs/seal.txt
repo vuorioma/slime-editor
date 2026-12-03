@@ -7,11 +7,11 @@ operations and modifiers, each painted with a material.
     ; mushroom.seal
     (defshape mushroom []
       "A mushroom, 0.3 m tall, standing on the floor."
-      (materialize "stem"
-        (translate [0 0.1 0] (cylinder 0.03 0.2)))
-      (materialize "cap"
-        (subtract (translate [0 0.18 0] (sphere 0.12))
-                  (half-space [0 1 0] :offset 0.18))))
+      (materialize :material "stem"
+        (translate :offset [0 0.1 0] (cylinder :r 0.03 :height 0.2)))
+      (materialize :material "cap"
+        (subtract (translate :offset [0 0.18 0] (sphere :r 0.12))
+                  (half-space :normal [0 1 0] :offset 0.18))))
 
 PART 1: THE LANGUAGE
 ====================
@@ -21,11 +21,13 @@ Syntax
 
 A file is a list of S-expressions: forms that are both code and data.
 
-- Calls. `(name args...)` calls a built-in or a `defshape`. Its arguments come in a fixed order: the
-  required ones, by position; then the optional ones, by keyword; then the shapes the call works on:
-  `(cylinder 0.1 0.5 :round 0.01)`, `(smooth-union 0.02 a b)`, `(rotate [0 1 0] 90 s)`.
-- Keywords only for what is optional. A required argument is always written in its place, with no
-  keyword. An optional one is written with its keyword, or left out to take its default.
+- Calls. `(name :arg value ... shapes...)` calls a built-in or a `defshape`: its arguments, each by
+  its keyword, in any order; then the shapes the call works on: `(cylinder :r 0.1 :height 0.5 :round
+  0.01)`, `(smooth-union :k 0.02 a b)`, `(rotate :axis [0 1 0] :deg 90 s)`.
+- Every argument is named and has a default. Leave one out and it takes its default: `(sphere)` is a
+  ball of radius 0.5, `(cylinder :height 2)` a cylinder of the default radius, 2 m tall. An argument
+  that takes points takes one, or a list of them: `(mirror :normal [1 0 0] ...)`, `(mirror :normal
+  [[1 0 0] [0 0 1]] ...)`, `(polygon :corners [[0 0] [1 0] [0 1]])`.
 - Values. `3` is an int, `0.5` a float, `[1 2 3]` a vector, `"steel"` a string, `true` a bool. `;`
   starts a comment.
 - Shapes add up. Shapes listed one after another make one shape, their union: a `defshape`'s body,
@@ -41,8 +43,8 @@ Type                    Written                     Holds
 `bool`                  `true`, `false`, `(> a b)`  a condition, for `if`
 `vec2`, `vec3`, `vec4`  `[1 2 3]`, `(vec3 1)`       2 to 4 floats: points, sizes, directions
 `string`                `"steel"`                   a material name
-`shape`                 `(sphere 0.1)`              a 3D solid
-`profile`               `(circle 0.1)`              a 2D outline, made 3D by `extrude` or `revolve`
+`shape`                 `(sphere :r 0.1)`           a 3D solid
+`profile`               `(circle :r 0.1)`           a 2D outline, made 3D by `extrude` or `revolve`
 `bone`                  a parameter                 a joint of the object's rig, given at run time
 
 Values convert as in GLSL: an int becomes a float where one is needed, math between a float and a
@@ -64,15 +66,14 @@ The file's main shape is the `defshape` named like the file: `crate.seal` define
 it has no imports, so a helper another file needs is copied into it. SEAL has no side effects: using
 a `def`, a `let` or a helper call twice is the same as writing its form out twice.
 
-A parameter is a name, or a name and its default in a list: `[center (radius 0.05)]`. Types are
-never declared: a parameter's type comes from its default, or from how it is used (`s` is a shape if
-`onion` takes it).
+A parameter is a name and its default, in a list: `[(center [0 0 0]) (radius 0.05)]`. Types are
+never declared: a parameter's type comes from its default.
 
-A helper is called like a built-in: parameters without a default by position, those with one by
-keyword or left out: `(fan [0 1 0])`, `(fan [0 1 0] :radius 0.08)`.
+A helper is called like a built-in, its arguments by keyword, any left out taking their defaults:
+`(fan)`, `(fan :center [0 1 0])`, `(fan :center [0 1 0] :radius 0.08)`.
 
-- Main shape: its parameters are set by each object at run time. Each needs a default, so the shape
-  can be shown on its own, except a bone.
+- Main shape: its parameters are set by each object at run time. Each has a default, so the shape
+  can be shown on its own, except a bone, which is a name alone.
 - `defproxy`: lists the same names as its `defshape`, in the same order, with no defaults.
 
 Run-time parameters
@@ -119,9 +120,9 @@ Repetition and conditions
 
 `if` picks a number, a vector, a shape or a profile, wherever one goes. On a run-time condition both
 branches are kept, and the condition picks one as the object runs. Inside an operation, the copies
-of `for` become separate arguments: `(smooth-union 0.01 (for [i (range 3)] ...))` blends the three
-copies. `pick` takes any kind of value, strings too, by an index known when the file compiles, such
-as a loop's counter: `(materialize (pick i "red" "green" "blue") ...)`.
+of `for` become separate arguments: `(smooth-union :k 0.01 (for [i (range 3)] ...))` blends the
+three copies. `pick` takes any kind of value, strings too, by an index known when the file compiles,
+such as a loop's counter: `(materialize :material (pick i "red" "green" "blue") ...)`.
 
 Math
 ----
@@ -195,23 +196,24 @@ copy and paint what is under them. Operations combine shapes: add them, cut one 
 them.
 
 - Meters, full sizes. A `size`, `height`, `width`, `length`, `depth` or `thickness` is the whole
-  extent, end to end: `(box [1 2 3])` is 1 m wide, 2 m tall and 3 m deep. Only `r`, `radius` and
-  `radii` are radii.
+  extent, end to end: `(box :size [1 2 3])` is 1 m wide, 2 m tall and 3 m deep. Only `r`, `radius`
+  and `radii` are radii.
 - Axes. Right-handed, Y up. +X is the shape's left, +Y up, +Z forward, the way it faces. The floor
   is Y = 0.
 - A shape stands on the floor at its origin, facing +Z.
 - Primitives are centered on the origin and stand upright, along Y: a cylinder is a post, a torus
   lies flat like a ring on a table.
 - Profiles are 2D, drawn in the XY plane as if on the shape's front.
-- Angles are degrees, and turn by the right-hand rule: `(rotate [0 1 0] 90 ...)` turns +Z to +X.
-  Only the math functions take radians.
+- Angles are degrees, and turn by the right-hand rule: `(rotate :axis [0 1 0] :deg 90 ...)` turns +Z
+  to +X. Only the math functions take radians.
 
 Primitives
 ----------
 
-Positional arguments follow one order: radii, then lengths, then angles. So `cone` and `round-cone`
-both take `bottom top height`. Those with `:from` and `:to` can instead be placed between two
-points, which replace the height: `(capsule 0.05 :from a :to b)`.
+Arguments have the same names wherever they mean the same: `:r` a radius, `:height`, `:size`,
+`:thickness`. So `cone` and `round-cone` both take `:bottom :top :height`. Those with `:from` and
+`:to` can instead be placed between two points, which replace the height: `(capsule :r 0.05 :from a
+:to b)`.
 
 Limits. Sizes are never negative, and greater than 0 unless the table says otherwise. A constant
 outside the limits is an error; a run-time value is clamped.
@@ -219,131 +221,138 @@ outside the limits is an error; a run-time value is clamped.
 Rounding (`:round`, default 0) rounds the edges with that radius, inside the size, at most half the
 smallest size.
 
-`(sphere r)`
+`(sphere :r)`
     A ball of radius `r`.
-    `r` float, > 0: the radius
+    `:r` float, > 0, default 0.5: the radius
 
-`(box size)`
+`(box :size)`
     A box `size` big.
-    `size` vec3, > 0: width, height and depth
+    `:size` vec3, > 0, default [1 1 1]: width, height and depth
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
 
-`(box-frame size thickness)`
+`(box-frame :size :thickness)`
     The twelve edges of a box `size` big, as bars `thickness` thick, inside the box.
-    `size` vec3, > 0: the box's width, height and depth
-    `thickness` float, > 0: the bars' thickness, at most half the smallest size
+    `:size` vec3, > 0, default [1 1 1]: the box's width, height and depth
+    `:thickness` float, > 0, default 0.05: the bars' thickness, at most half the smallest size
 
-`(ellipsoid radii)`
+`(ellipsoid :radii)`
     An ellipsoid with radius `x`, `y`, `z` of `radii` along each axis.
-    `radii` vec3, > 0: the radius along X, Y and Z
+    `:radii` vec3, > 0, default [0.5 0.5 0.5]: the radius along X, Y and Z
 
-`(capsule r height)`
+`(superellipsoid :size :n)`
+    A box whose faces swell into one another without edges: a cushion, a pebble, a bar of soap.
+    `:size` vec3, > 0, default [1 1 1]: its width, height and depth
+    `:n` float, > 0, default 4: how boxy: 2 is an ellipsoid, 4 a soap bar, higher boxier
+
+`(capsule :r :height)`
     A ball of radius `r` swept up and down, `height` tall caps included. from/to: the caps' centers.
-    `r` float, > 0: the radius
-    `height` float, > 0: end to end, caps included: at least 2 * r
+    `:r` float, > 0, default 0.25: the radius
+    `:height` float, > 0, default 1: end to end, caps included: at least 2 * r
     `:from`, `:to` vec3: the two ends, in place of the height
 
-`(cylinder r height)`
+`(cylinder :r :height)`
     Radius `r`, `height` tall; `:round` rounds its rims. from/to.
-    `r` float, > 0: the radius
-    `height` float, > 0: bottom to top
+    `:r` float, > 0, default 0.5: the radius
+    `:height` float, > 0, default 1: bottom to top
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
     `:from`, `:to` vec3: the two ends, in place of the height
 
-`(cone bottom top height)`
+`(cone :bottom :top :height)`
     Radius `bottom` at the bottom and `top` at the top; one radius may be 0. from/to.
-    `bottom` float, >= 0: the radius at the bottom
-    `top` float, >= 0: the radius at the top
-    `height` float, > 0: bottom to top
+    `:bottom` float, >= 0, default 0.5: the radius at the bottom
+    `:top` float, >= 0, default 0: the radius at the top
+    `:height` float, > 0, default 1: bottom to top
     `:from`, `:to` vec3: the two ends, in place of the height
 
-`(round-cone bottom top height)`
+`(round-cone :bottom :top :height)`
     A ball of radius `bottom` and one of radius `top`, their centers `height` apart, joined by a
       cone. from/to: the balls' centers.
-    `bottom` float, >= 0: the bottom ball's radius
-    `top` float, >= 0: the top ball's radius
-    `height` float, >= 0: between the balls' centers
+    `:bottom` float, >= 0, default 0.3: the bottom ball's radius
+    `:top` float, >= 0, default 0.1: the top ball's radius
+    `:height` float, >= 0, default 0.6: between the balls' centers
     `:from`, `:to` vec3: the two ends, in place of the height
 
-`(torus r thickness)`
+`(torus :r :thickness)`
     A ring lying flat in XZ.
-    `r` float, >= 0: from the center to the middle of the tube
-    `thickness` float, > 0: the tube's thickness
+    `:r` float, >= 0, default 0.5: from the center to the middle of the tube
+    `:thickness` float, > 0, default 0.1: the tube's thickness
 
-`(hex-prism width height)`
+`(hex-prism :width :height)`
     A hexagonal prism, corners on ±X.
-    `width` float, > 0: across, from side to side
-    `height` float, > 0: bottom to top
+    `:width` float, > 0, default 1: across, from side to side
+    `:height` float, > 0, default 0.5: bottom to top
 
-`(pyramid base height)`
+`(pyramid :base :height)`
     A square base `base` wide, the apex `height` above it.
-    `base` float, > 0: the square base's width
-    `height` float, > 0: from the base to the apex
+    `:base` float, > 0, default 1: the square base's width
+    `:height` float, > 0, default 1: from the base to the apex
 
-`(octahedron r)`
+`(octahedron :r)`
     Eight triangles, a corner on each axis: a cut gem, two pyramids base to base.
-    `r` float, > 0: from the center to each corner
+    `:r` float, > 0, default 0.5: from the center to each corner
 
-`(capped-torus r thickness aperture)`
+`(capped-torus :r :thickness :aperture)`
     Part of a ring lying flat in XZ, centered on +Z, its ends round: a handle, a hook, a horseshoe.
-    `r` float, > 0: from the center to the middle of the tube
-    `thickness` float, > 0: the tube's thickness
-    `aperture` float, > 0: how much of the ring is there, in degrees, at most 360
+    `:r` float, > 0, default 0.5: from the center to the middle of the tube
+    `:thickness` float, > 0, default 0.1: the tube's thickness
+    `:aperture` float, > 0, default 180: how much of the ring is there, in degrees, at most 360
 
-`(link r length thickness)`
+`(link :r :length :thickness)`
     A chain link standing in XY: a ring pulled apart along Y.
-    `r` float, > 0: from the middle of each round end to the middle of the bar
-    `length` float, >= 0: of the straight sides, along Y
-    `thickness` float, > 0: the bar's thickness
+    `:r` float, > 0, default 0.2: from the middle of each round end to the middle of the bar
+    `:length` float, >= 0, default 0.3: of the straight sides, along Y
+    `:thickness` float, > 0, default 0.06: the bar's thickness
 
-`(tube r thickness height)`
+`(tube :r :thickness :height)`
     A pipe along Y, open at both ends: a ring, a sleeve, a can without its lids.
-    `r` float, > 0: from the axis to the middle of the wall
-    `thickness` float, > 0: the wall's thickness
-    `height` float, > 0: bottom to top
+    `:r` float, > 0, default 0.5: from the axis to the middle of the wall
+    `:thickness` float, > 0, default 0.05: the wall's thickness
+    `:height` float, > 0, default 1: bottom to top
 
-`(bowl r cut thickness)`
+`(bowl :r :cut :thickness)`
     A hollow sphere cut level at `cut`, the part below kept: a bowl, a cup, a dome upside down. Its
       origin is the sphere's center, its bottom at -`r`.
-    `r` float, > 0: the sphere's radius, to the middle of the wall
-    `cut` float: the rim's height above the sphere's center, from -r to r
-    `thickness` float, > 0: the wall's thickness
+    `:r` float, > 0, default 0.5: the sphere's radius, to the middle of the wall
+    `:cut` float, default 0: the rim's height above the sphere's center, from -r to r
+    `:thickness` float, > 0, default 0.04: the wall's thickness
 
-`(helix r pitch height thickness)`
+`(helix :r :pitch :height :thickness)`
     A coil spring along Y. Close to exact while `pitch` is small next to `r`.
-    `r` float, > 0: from the axis to the middle of the bar
-    `pitch` float, > 0: how far it rises per turn
-    `height` float, > 0: bottom to top, the ends cut flat
-    `thickness` float, > 0: the bar's thickness, less than the pitch
+    `:r` float, > 0, default 0.3: from the axis to the middle of the bar
+    `:pitch` float, > 0, default 0.1: how far it rises per turn
+    `:height` float, > 0, default 1: bottom to top, the ends cut flat
+    `:thickness` float, > 0, default 0.03: the bar's thickness, less than the pitch
 
-`(beam a b section)`
-    A box from `a` to `b`, `section` its cross section: a leg, a rafter, a brace, a plank at an
+`(beam :from :to :section)`
+    A box from `from` to `to`, `section` its cross section: a leg, a rafter, a brace, a plank at an
       angle; `:round` rounds its edges. Upright, `section` is along X and Z.
-    `a` vec3: one end's middle
-    `b` vec3: the other end's middle
-    `section` vec2, > 0: across, level, and the other way, in the plane of the beam and the vertical
+    `:from` vec3, default [0 0 0]: one end's middle
+    `:to` vec3, default [0 1 0]: the other end's middle
+    `:section` vec2, > 0, default [0.1 0.1]: across, level, and the other way, in the plane of the
+      beam and the vertical
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
 
-`(wire r points...)`
+`(wire :r :points)`
     A round wire through the points in order, straight between them and rounded at every bend: a
       cable, a bent pipe, a coat hanger, a paper clip.
-    `r` float, > 0: the wire's radius
-    `points...` vec3: the points it runs through, in order
+    `:r` float, > 0, default 0.02: the wire's radius
+    `:points` a vec3, or a list of them [[...] [...]], default [[0 0 0] [0 1 0]]: the points it runs
+      through, in order
 
-`(curve a control b r end)`
-    A tube along a smooth curve from `a` to `b`, bending toward `control` (a quadratic Bezier
+`(curve :from :control :to :r :end)`
+    A tube along a smooth curve from `from` to `to`, bending toward `control` (a quadratic Bezier
       curve), its radius going from `r` to `end`: a handle, a stem, a horn, a cable, a tail. Close
       to exact while the radius changes gently.
-    `a` vec3: where it starts
-    `control` vec3: the point it bends toward
-    `b` vec3: where it ends
-    `r` float, >= 0: the radius at `a`
-    `end` float, >= 0: the radius at `b`
+    `:from` vec3, default [0 0 0]: where it starts
+    `:control` vec3, default [0.5 0.5 0]: the point it bends toward
+    `:to` vec3, default [1 0 0]: where it ends
+    `:r` float, >= 0, default 0.05: the radius at `from`
+    `:end` float, >= 0, default 0.05: the radius at `to`
 
-`(half-space normal)`
+`(half-space :normal)`
     Everything on the side of a plane through the origin that `normal` points away from; `:offset`
       moves the plane along `normal`. Infinite: use it to cut or paint.
-    `normal` vec3 direction: the plane's normal
+    `:normal` vec3 direction, default [0 1 0]: the plane's normal
     `:offset` float, default 0: moves the plane this far along the normal
 
 Profiles
@@ -351,120 +360,121 @@ Profiles
 2D shapes in the XY plane, centered on the origin. Points and sizes are vec2. `extrude` and
 `revolve` make them 3D.
 
-`(circle r)`
+`(circle :r)`
     A circle.
-    `r` float, > 0: the radius
+    `:r` float, > 0, default 0.5: the radius
 
-`(rectangle size)`
+`(rectangle :size)`
     A rectangle; `:round` rounds its corners.
-    `size` vec2, > 0: width and height
+    `:size` vec2, > 0, default [1 1]: width and height
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
 
-`(segment a b)`
-    A line from `a` to `b`: round it for a thickness.
-    `a` vec2: one end
-    `b` vec2: the other end
+`(segment :from :to)`
+    A line from `from` to `to`: round it for a thickness.
+    `:from` vec2, default [0 0]: one end
+    `:to` vec2, default [1 0]: the other end
 
-`(triangle a b c)`
+`(triangle :a :b :c)`
     A triangle through three corners.
-    `a` vec2: a corner
-    `b` vec2: a corner
-    `c` vec2: a corner
+    `:a` vec2, default [-0.5 0]: a corner
+    `:b` vec2, default [0.5 0]: a corner
+    `:c` vec2, default [0 1]: a corner
 
-`(polygon corners...)`
+`(polygon :corners)`
     A closed polygon through its corners, in order; it may be concave.
-    `corners...` vec2, constant: the corners, in order
+    `:corners` a vec2, or a list of them [[...] [...]], constant, default [[-0.5 0] [0.5 0] [0 1]]:
+      the corners, in order
 
-`(trapezoid bottom top height)`
+`(trapezoid :bottom :top :height)`
     A trapezoid symmetric about Y.
-    `bottom` float, >= 0: the width at the bottom
-    `top` float, >= 0: the width at the top
-    `height` float, > 0: bottom to top
+    `:bottom` float, >= 0, default 1: the width at the bottom
+    `:top` float, >= 0, default 0.5: the width at the top
+    `:height` float, > 0, default 1: bottom to top
 
-`(regular-polygon r sides)`
+`(regular-polygon :r :sides)`
     A regular polygon, a corner on +Y: 5 a pentagon, 6 a hexagon, 8 an octagon.
-    `r` float, > 0: from the center to each corner
-    `sides` int, > 0, constant: how many sides, at least 3
+    `:r` float, > 0, default 0.5: from the center to each corner
+    `:sides` int, > 0, constant, default 6: how many sides, at least 3
 
-`(ellipse radii)`
+`(ellipse :radii)`
     An ellipse.
-    `radii` vec2, > 0: the radius along X and along Y
+    `:radii` vec2, > 0, default [0.5 0.3]: the radius along X and along Y
 
-`(star r inner points)`
+`(star :r :inner :points)`
     A star, a tip on +Y.
-    `r` float, > 0: from the center to each tip
-    `inner` float, > 0: from the center to each corner between two tips
-    `points` int, > 0, constant: how many tips, at least 2
+    `:r` float, > 0, default 0.5: from the center to each tip
+    `:inner` float, > 0, default 0.2: from the center to each corner between two tips
+    `:points` int, > 0, constant, default 5: how many tips, at least 2
 
-`(stairs step count)`
+`(stairs :step :count)`
     A flight of steps rising toward +X from the origin, solid underneath down to y = 0 and back to
       its top step. Extrude it for a staircase.
-    `step` vec2, > 0: each step's depth along X and height
-    `count` float, > 0: how many steps
+    `:step` vec2, > 0, default [0.25 0.2]: each step's depth along X and height
+    `:count` float, > 0, default 4: how many steps
 
-`(plus size thickness)`
+`(plus :size :thickness)`
     A plus sign: two bars crossing at the origin, along X and along Y.
-    `size` float, > 0: each bar's length, end to end
-    `thickness` float, > 0: each bar's thickness
+    `:size` float, > 0, default 1: each bar's length, end to end
+    `:thickness` float, > 0, default 0.3: each bar's thickness
 
-`(rhombus size)`
+`(rhombus :size)`
     A diamond, its corners on the axes.
-    `size` vec2, > 0: its width and height, corner to corner
+    `:size` vec2, > 0, default [1 1]: its width and height, corner to corner
 
-`(squircle size n)`
+`(squircle :size :n)`
     A rectangle with soft, continuously curving sides: a cushion, a tile, a screen.
-    `size` vec2, > 0: its width and height
-    `n` float, > 0: how square: 2 is an ellipse, 4 a squircle, higher squarer
+    `:size` vec2, > 0, default [1 1]: its width and height
+    `:n` float, > 0, default 4: how square: 2 is an ellipse, 4 a squircle, higher squarer
 
-`(heart size)`
+`(heart :size)`
     A heart, its point at the origin, its lobes above, rising to 1.1 `size`.
-    `size` float, > 0: from the point to the dip between the lobes
+    `:size` float, > 0, default 1: from the point to the dip between the lobes
 
-`(moon r cut offset)`
+`(moon :r :cut :offset)`
     A crescent: a circle with another bitten out of its +X side, its horns toward +X.
-    `r` float, > 0: the radius of the circle at the origin
-    `cut` float, > 0: the radius of the circle taken from it
-    `offset` float, > 0: how far along +X the cut's center is
+    `:r` float, > 0, default 0.5: the radius of the circle at the origin
+    `:cut` float, > 0, default 0.4: the radius of the circle taken from it
+    `:offset` float, > 0, default 0.2: how far along +X the cut's center is
 
-`(lens width height)`
+`(lens :width :height)`
     Pointed at both ends, where two circles meet: a leaf, a seed, an eye.
-    `width` float, > 0: across, along X
-    `height` float, > 0: tip to tip, along Y
+    `:width` float, > 0, default 0.4: across, along X
+    `:height` float, > 0, default 1: tip to tip, along Y
 
-`(egg r top)`
+`(egg :r :top)`
     An egg standing up: a circle of radius `r` at the origin, narrowing to a round top `top` in
       radius, 1.73 (`r` - `top`) + `top` above the origin. Revolve it for an egg, a pear, a gourd.
-    `r` float, > 0: the round bottom's radius
-    `top` float, > 0: the top's radius, less than `r`
+    `:r` float, > 0, default 0.5: the round bottom's radius
+    `:top` float, > 0, default 0.25: the top's radius, less than `r`
 
-`(pie r aperture)`
+`(pie :r :aperture)`
     A slice of a circle, centered on +Y, its point at the origin.
-    `r` float, > 0: the radius
-    `aperture` float, > 0: the slice's angle, in degrees, at most 360
+    `:r` float, > 0, default 0.5: the radius
+    `:aperture` float, > 0, default 90: the slice's angle, in degrees, at most 360
 
-`(arc r thickness aperture)`
+`(arc :r :thickness :aperture)`
     A stroke along part of a circle, centered on +Y.
-    `r` float, > 0: the radius, to the middle of the stroke
-    `thickness` float, > 0: the stroke's thickness
-    `aperture` float, > 0: the arc's length in degrees, at most 360
+    `:r` float, > 0, default 0.5: the radius, to the middle of the stroke
+    `:thickness` float, > 0, default 0.05: the stroke's thickness
+    `:aperture` float, > 0, default 180: the arc's length in degrees, at most 360
 
-`(extrude depth profile)`
+`(extrude :depth profile)`
     A profile pushed along Z, `depth` thick, centered on Z = 0.
-    `depth` float, > 0: the thickness along Z
+    `:depth` float, > 0, default 1: the thickness along Z
     then one profile
 
-`(revolve offset profile)`
+`(revolve :offset profile)`
     A profile spun about Y: a point `d` from the axis at height `y` reads the profile at `(d -
       offset, y)`.
-    `offset` float: subtracted from the distance to the axis
+    `:offset` float, default 0: subtracted from the distance to the axis
     then one profile
 
 Revolve reads the profile at `(d - offset, y)` for a point `d` from the Y axis at height `y`. A
 solid (a column, a vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0,
 offset the ring's radius.
 
-    (revolve 0 (trapezoid 0.14 0.08 0.34))      ; a solid column, 0.14 wide at the foot and 0.08 at the top
-    (revolve 0.3 (circle 0.02))                 ; a ring of radius 0.3, 0.04 thick
+    (revolve (trapezoid :bottom 0.14 :top 0.08 :height 0.34))  ; a solid column, 0.14 wide at the foot, 0.08 at the top
+    (revolve :offset 0.3 (circle :r 0.02))                     ; a ring of radius 0.3, 0.04 thick
 
 Operations, `round` and `onion` take profiles as well as shapes, but not both at once. `translate`,
 `rotate`, `scale` and `mirror` move profiles too, in their plane (see Modifiers); the other
@@ -479,62 +489,62 @@ The smooth ones take `k` first, the size of the blend.
     Inside any. A plain list of shapes is a union too.
     then shapes or profiles
 
-`(smooth-union k a b ...)`
+`(smooth-union :k a b ...)`
     A union, the joints blended, and their materials with them.
-    `k` float, > 0: the size of the blend, in meters
+    `:k` float, > 0, default 0.05: the size of the blend, in meters
     then shapes or profiles
 
 `(intersect a b ...)`
     Inside all.
     then shapes or profiles
 
-`(smooth-intersect k a b ...)`
+`(smooth-intersect :k a b ...)`
     Inside all, the edges blended.
-    `k` float, > 0: the size of the blend, in meters
+    `:k` float, > 0, default 0.05: the size of the blend, in meters
     then shapes or profiles
 
 `(subtract a b ...)`
     `a` without the rest; the cut keeps `a`'s material.
     then shapes or profiles
 
-`(smooth-subtract k a b ...)`
+`(smooth-subtract :k a b ...)`
     A subtract, the cut's edges blended.
-    `k` float, > 0: the size of the blend, in meters
+    `:k` float, > 0, default 0.05: the size of the blend, in meters
     then shapes or profiles
 
-`(chamfer-union size a b ...)`
+`(chamfer-union :size a b ...)`
     A union, its joints filled with a flat at 45 degrees: a weld, a fillet in wood.
-    `size` float, > 0: how wide the flat is, in meters
+    `:size` float, > 0, default 0.05: how wide the flat is, in meters
     then shapes or profiles
 
-`(chamfer-intersect size a b ...)`
+`(chamfer-intersect :size a b ...)`
     Inside all, the edges cut flat at 45 degrees: a bevelled block.
-    `size` float, > 0: how wide the flat is, in meters
+    `:size` float, > 0, default 0.05: how wide the flat is, in meters
     then shapes or profiles
 
-`(chamfer-subtract size a b ...)`
+`(chamfer-subtract :size a b ...)`
     A subtract, the cut's edges bevelled flat at 45 degrees: a countersunk hole.
-    `size` float, > 0: how wide the flat is, in meters
+    `:size` float, > 0, default 0.05: how wide the flat is, in meters
     then shapes or profiles
 
-`(stepped-union size steps a b ...)`
+`(stepped-union :size :steps a b ...)`
     A union, its joints filled with a run of small steps: a stepped moulding, a ziggurat's corner.
-    `size` float, > 0: how far the steps reach, in meters
-    `steps` float, > 0: how many steps
+    `:size` float, > 0, default 0.1: how far the steps reach, in meters
+    `:steps` float, > 0, default 4: how many steps
     then shapes or profiles
 
 `(xor a b ...)`
     Inside one but not both: where two overlap is empty.
     then shapes or profiles
 
-`(morph t a b)`
+`(morph :t a b)`
     Partway from one shape to another, painted as `a` until halfway and as `b` after.
-    `t` float: how far from `a` to `b`, 0 to 1
+    `:t` float, default 0.5: how far from `a` to `b`, 0 to 1
     then two shapes
 
-`(paint material region shape)`
+`(paint :material region shape)`
     `shape`, its surface painted `material` inside `region`.
-    `material` string: the material's name
+    `:material` string, default "default": the material's name
     then two shapes
 
 `(split a b ...)`
@@ -554,124 +564,126 @@ Modifiers
 
 Each takes one or more shapes after its arguments. Those that move space act about the origin.
 
-`(materialize material ...)`
+`(materialize :material ...)`
     Painted with the named material; the innermost wins. A shape inside none is painted with the
       fallback material, slot 0, which every object has and which `"default"` names.
-    `material` string: the material's name
+    `:material` string, default "default": the material's name
     then shapes
 
-`(translate v ...)`
-`(translate v profile...)`
-    Moved by `v`. On a profile: a profile moved by `v`.
-    `v` vec3: the offset
+`(translate :offset ...)`
+`(translate :offset profile...)`
+    Moved by `offset`. On a profile: a profile moved by `offset`.
+    `:offset` vec3, default [0 0 0]: the offset
     then shapes
-    on a profile: `v` vec2: the offset
+    on a profile: `:offset` vec2, default [0 0]: the offset
 
-`(rotate axis deg ...)`
-`(rotate deg profile...)`
+`(rotate :axis :deg ...)`
+`(rotate :deg profile...)`
     Turned by `deg` degrees about `axis`. Nested ones apply innermost first. On a profile: a profile
       turned in the XY plane.
-    `axis` vec3 direction: the direction to turn about
-    `deg` float: the angle, by the right-hand rule
+    `:axis` vec3 direction, default [0 1 0]: the direction to turn about
+    `:deg` float, default 0: the angle, by the right-hand rule
     then shapes
-    on a profile: `deg` float: the angle, counterclockwise
+    on a profile: `:deg` float, default 0: the angle, counterclockwise
 
-`(scale k ...)`
-`(scale k profile...)`
-    Scaled by `k`, a float, or a vec3 to scale each axis on its own. An uneven scale makes the march
-      slower, the more the farther apart its factors. On a profile: a profile scaled.
-    `k` float or vec3, > 0: the factor, or one per axis
+`(scale :factor ...)`
+`(scale :factor profile...)`
+    Scaled by `factor`, a float, or a vec3 to scale each axis on its own. An uneven scale makes the
+      march slower, the more the farther apart its factors. On a profile: a profile scaled.
+    `:factor` float or vec3, > 0, default 1: the factor, or one per axis
     then shapes
-    on a profile: `k` float or vec2, > 0: the factor, or one per axis
+    on a profile: `:factor` float or vec2, > 0, default 1: the factor, or one per axis
 
-`(mirror normal... ...)`
-`(mirror normal... profile...)`
+`(mirror :normal ...)`
+`(mirror :normal profile...)`
     The shapes and their mirror image across the plane through the origin facing each normal. Model
       them on the side the normals point to. On a profile: a profile and its mirror images.
-    `normal...` vec3 direction: a mirror plane's normal
+    `:normal` a vec3 direction, or a list of them [[...] [...]], default [1 0 0]: a mirror plane's
+      normal
     then shapes
-    on a profile: `normal...` vec2 direction: a mirror line's normal
+    on a profile: `:normal` a vec2 direction, or a list of them [[...] [...]], default [1 0]: a
+      mirror line's normal
 
-`(repeat spacing counts ...)`
+`(repeat :spacing :counts ...)`
     Copies on a grid, centered on the origin. A count of 1 is not repeated. Each copy must stay
       inside its own cell.
-    `spacing` vec3, >= 0: the distance between copies along each axis
-    `counts` vec3 of whole numbers, > 0, constant: how many copies along each axis
+    `:spacing` vec3, >= 0, default [1 1 1]: the distance between copies along each axis
+    `:counts` vec3 of whole numbers, > 0, constant, default [1 1 1]: how many copies along each axis
     then shapes
 
-`(scatter spacing counts jitter turn ...)`
+`(scatter :spacing :counts :jitter :turn ...)`
     Copies on a grid like `repeat`'s, each moved and turned a little, differently, by a hash of its
       place: a field of cabbages, cobblestones, a shelf of uneven books. Each copy, moved and
       turned, must stay inside its own cell; `:seed` picks another arrangement.
-    `spacing` vec3, >= 0: the distance between cells along each axis
-    `counts` vec3 of whole numbers, > 0, constant: how many copies along each axis
-    `jitter` vec3, >= 0: how far each copy may move along each axis
-    `turn` float, >= 0: how far each copy may turn about Y, in degrees
+    `:spacing` vec3, >= 0, default [1 1 1]: the distance between cells along each axis
+    `:counts` vec3 of whole numbers, > 0, constant, default [1 1 1]: how many copies along each axis
+    `:jitter` vec3, >= 0, default [0 0 0]: how far each copy may move along each axis
+    `:turn` float, >= 0, default 0: how far each copy may turn about Y, in degrees
     `:seed` float, >= 0, default 0: a whole number: another seed, another arrangement
     then shapes
 
-`(repeat-polar count ...)`
+`(repeat-polar :count ...)`
     Copies turned evenly about Y. Model the first copy on +X.
-    `count` int, > 0, constant: how many copies
+    `:count` int, > 0, constant, default 6: how many copies
     then shapes
 
-`(elongate length ...)`
+`(elongate :length ...)`
     Pulled apart along each axis, the cross section at the origin filling the gap.
-    `length` vec3, >= 0: how far along each axis
+    `:length` vec3, >= 0, default [0 0 0]: how far along each axis
     then shapes
 
-`(taper bottom top height ...)`
+`(taper :bottom :top :height ...)`
     Scaled across X and Z by `bottom` at the bottom and `top` at the top, linearly in between, and
       beyond each end as at that end: a box tapers to a plinth, a cylinder to a cone, a vase narrows
       to its neck.
-    `bottom` float, > 0: the scale across X and Z at the bottom
-    `top` float, > 0: the scale across at the top
-    `height` float, > 0: from the bottom, y = -height / 2, to the top, +height / 2
+    `:bottom` float, > 0, default 1: the scale across X and Z at the bottom
+    `:top` float, > 0, default 1: the scale across at the top
+    `:height` float, > 0, default 1: from the bottom, y = -height / 2, to the top, +height / 2
     then shapes
 
-`(shear slope ...)`
+`(shear :slope ...)`
     Slanted: each point moved along X and Z by `slope` times its height, the bottom staying put at y
       = 0: a leaning tower, a parallelogram, italic letters.
-    `slope` vec2: how far it slants along X and along Z per meter up
+    `:slope` vec2, default [0 0]: how far it slants along X and along Z per meter up
     then shapes
 
-`(twist deg-per-meter ...)`
+`(twist :deg-per-meter ...)`
     Twisted about Y.
-    `deg-per-meter` float: the turn per meter along Y
+    `:deg-per-meter` float, default 0: the turn per meter along Y
     then shapes
 
-`(bend deg-per-meter ...)`
+`(bend :deg-per-meter ...)`
     Bent along X, in the XY plane.
-    `deg-per-meter` float: the turn per meter along X
+    `:deg-per-meter` float, default 0: the turn per meter along X
     then shapes
 
-`(round r ...)`
+`(round :r ...)`
     Inflated by `r`.
-    `r` float, >= 0: how far
+    `:r` float, >= 0, default 0: how far
     then shapes or profiles
 
-`(onion thickness ...)`
+`(onion :thickness ...)`
     Hollowed into a shell, centered on the surface.
-    `thickness` float, > 0: the shell's thickness
+    `:thickness` float, > 0, default 0.05: the shell's thickness
     then shapes or profiles
 
-`(displace amplitude frequency ...)`
+`(displace :amplitude :frequency ...)`
     Sine waves on the surface.
-    `amplitude` float: how far in and out
-    `frequency` float, > 0: waves per meter
+    `:amplitude` float, default 0.01: how far in and out
+    `:frequency` float, > 0, default 10: waves per meter
     then shapes
 
-`(noise amplitude frequency octaves ...)`
+`(noise :amplitude :frequency :octaves ...)`
     Fractal noise on the surface.
-    `amplitude` float: how far in and out
-    `frequency` float, > 0: noise cells per meter
-    `octaves` int, > 0, constant: how many layers, each twice as fine
+    `:amplitude` float, default 0.01: how far in and out
+    `:frequency` float, > 0, default 10: noise cells per meter
+    `:octaves` int, > 0, constant, default 2: how many layers, each twice as fine
     then shapes
 
-`(on-bone b ...)`
+`(on-bone :b ...)`
     Follows bone `b`, rigidly. Model at rest, in the main shape's coordinates. Nothing that moves
       space goes around it.
-    `b` bone: a bone parameter
+    `:b` bone, default none: a bone parameter
     then shapes
 
 `mirror`, `repeat` and `repeat-polar` cost the same as one copy, because they fold space: each point
@@ -682,11 +694,11 @@ differ or blend, use `for`.
 Bones
 -----
 
-A bone parameter is a joint of the object's rig. `(on-bone b s...)` makes its shapes follow that
+A bone parameter is a joint of the object's rig. `(on-bone :b b s...)` makes its shapes follow that
 joint, rigidly. Model them where they are in the rest pose, in the main shape's coordinates: `(rest
 b)` is where the joint is.
 
-    (on-bone head (translate (+ (rest head) [0 0.1 0]) (sphere 0.12)))
+    (on-bone :b head (translate :offset (+ (rest head) [0 0.1 0]) (sphere :r 0.12)))
 
 Nothing that moves space goes around `on-bone`: not `translate`, `rotate`, `scale`, `mirror`,
 `repeat` or the other modifiers, nor a helper called from inside one. Operations, `split` and
@@ -701,17 +713,17 @@ A crate
     ; crate.seal
     (defshape crate [(size [1 1 1])]
       "A wooden crate standing on the floor, with dark bands across its planks and iron at the edges."
-      (translate (vec3 0 (* 0.5 (y size)) 0)
-        (materialize "wood"
-          (paint "dark-wood"
+      (translate :offset (vec3 0 (* 0.5 (y size)) 0)
+        (materialize :material "wood"
+          (paint :material "dark-wood"
             (for [i (range -2 3)]
-              (translate (vec3 0 (* 0.2 i (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)))))
-            (box size)))
-        (materialize "iron"
-          (box-frame (+ size 0.01) 0.04))))
+              (translate :offset (vec3 0 (* 0.2 i (y size)) 0) (box :size (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)))))
+            (box :size size)))
+        (materialize :material "iron"
+          (box-frame :size (+ size 0.01) :thickness 0.04))))
 
     (defproxy crate [size]
-      (translate (vec3 0 (* 0.5 (y size)) 0) (box size)))
+      (translate :offset (vec3 0 (* 0.5 (y size)) 0) (box :size size)))
 
 A rigged desk lamp
 
@@ -723,40 +735,40 @@ and `head` where the shade hangs.
 
     (defshape base []
       "A turned base, 0.32 m across and 0.05 m tall, standing on the floor."
-      (materialize "cast-iron"
-        (revolve 0 (polygon [0 0] [0.16 0] [0.16 0.015] [0.11 0.04] [0.03 0.05] [0 0.05]))))
+      (materialize :material "cast-iron"
+        (revolve :offset 0 (polygon :corners [[0 0] [0.16 0] [0.16 0.015] [0.11 0.04] [0.03 0.05] [0 0.05]]))))
 
     (defshape switch []
       "A rocker switch facing +Z: a black plate with a red rocker on its face."
-      (materialize "black-plastic"
-        (paint "switch-red" (translate [0 0 0.006] (box [0.02 0.012 0.01]))
-          (extrude 0.012 (rectangle [0.05 0.03] :round 0.006)))))
+      (materialize :material "black-plastic"
+        (paint :material "switch-red" (translate :offset [0 0 0.006] (box :size [0.02 0.012 0.01]))
+          (extrude :depth 0.012 (rectangle :size [0.05 0.03] :round 0.006)))))
 
-    (defshape arm-bar [a b]
+    (defshape arm-bar [(a [0 0 0]) (b [0 0.3 0])]
       "One arm from a to b, in the YZ plane: twin rods and a knuckle at each end."
-      (materialize "aluminium"
-        (smooth-union 0.01
-          (mirror [1 0 0] (capsule 0.006 :from (+ a [0.018 0 0]) :to (+ b [0.018 0 0])))
-          (translate a (sphere 0.02))
-          (translate b (sphere 0.02)))))
+      (materialize :material "aluminium"
+        (smooth-union :k 0.01
+          (mirror :normal [1 0 0] (capsule :r 0.006 :from (+ a [0.018 0 0]) :to (+ b [0.018 0 0])))
+          (translate :offset a (sphere :r 0.02))
+          (translate :offset b (sphere :r 0.02)))))
 
     (defshape shade []
       "A conical shade, its pivot at its middle, open at the bottom, with a cream band and a bulb inside."
-      (materialize "green-enamel"
-        (paint "cream" (translate [0 -0.03 0] (box [0.3 0.012 0.3]))
-          (subtract (onion 0.004 (revolve 0 (trapezoid 0.24 0.08 0.16)))
-                    (half-space [0 1 0] :offset -0.075))))
-      (materialize "bulb" (translate [0 -0.04 0] (sphere 0.035))))
+      (materialize :material "green-enamel"
+        (paint :material "cream" (translate :offset [0 -0.03 0] (box :size [0.3 0.012 0.3]))
+          (subtract (onion :thickness 0.004 (revolve :offset 0 (trapezoid :bottom 0.24 :top 0.08 :height 0.16)))
+                    (half-space :normal [0 1 0] :offset -0.075))))
+      (materialize :material "bulb" (translate :offset [0 -0.04 0] (sphere :r 0.035))))
 
     (defshape desk-lamp [lower-arm upper-arm head]
       "A desk lamp, about 0.7 m tall at rest, its arms bending at the rig's joints."
       (split
         (base)
-        (translate [0 0.03 0.13] (rotate [1 0 0] -60 (switch)))
-        (smooth-union 0.015
-          (on-bone lower-arm (arm-bar (rest lower-arm) (rest upper-arm)))
-          (on-bone upper-arm (arm-bar (rest upper-arm) (rest head))))
-        (on-bone head
-          (translate (rest head) (rotate [1 0 0] 30 (shade))))))
+        (translate :offset [0 0.03 0.13] (rotate :axis [1 0 0] :deg -60 (switch)))
+        (smooth-union :k 0.015
+          (on-bone :b lower-arm (arm-bar :a (rest lower-arm) :b (rest upper-arm)))
+          (on-bone :b upper-arm (arm-bar :a (rest upper-arm) :b (rest head))))
+        (on-bone :b head
+          (translate :offset (rest head) (rotate :axis [1 0 0] :deg 30 (shade))))))
 
 The two arms blend, so they are one part; the base, the switch and the head are three more.

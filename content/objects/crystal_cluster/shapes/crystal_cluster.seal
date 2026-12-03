@@ -1,23 +1,23 @@
 ; crystal_cluster.seal
 ; A cluster of glowing crystals 60 cm across and 55 cm tall growing out of a rock on Y = 0.
 
-(defshape crystal [around lean height]
+(defshape crystal [(around 0) (lean 5) (height 0.45)]
   "One hexagonal crystal with a pointed tip, `height` tall, leaning `lean` degrees out toward `around` degrees."
-  (rotate [0 1 0] around
-    (rotate [0 0 1] (- lean)
-      (translate (vec3 0 (* 0.5 height) 0)
-        (hex-prism (* 0.18 height) height)
-        (translate (vec3 0 (* 0.5 height) 0) (rotate [0 1 0] 30 (pyramid (* 0.18 height) (* 0.12 height))))))))
+  (rotate :axis [0 1 0] :deg around
+    (rotate :axis [0 0 1] :deg (- lean)
+      (translate :offset (vec3 0 (* 0.5 height) 0)
+        (hex-prism :width (* 0.18 height) :height height)
+        (translate :offset (vec3 0 (* 0.5 height) 0) (rotate :axis [0 1 0] :deg 30 (pyramid :base (* 0.18 height) :height (* 0.12 height))))))))
 
 (defshape crystal-cluster []
   "A lumpy rock, and seven violet crystals of different sizes growing out of it at different angles."
-  (materialize "rock" (translate [0 0.06 0] (noise 0.02 6 2 (scale [1 0.5 1] (sphere 0.24)))))
-  (materialize "crystal"
-    (translate [0 0.05 0]
-      (crystal 0 5 0.45)
-      (crystal 40 30 0.32)
-      (crystal 110 35 0.26)
-      (crystal 170 28 0.36)
-      (crystal 230 40 0.22)
-      (crystal 290 32 0.3)
-      (crystal 330 45 0.18))))
+  (materialize :material "rock" (translate :offset [0 0.06 0] (noise :amplitude 0.02 :frequency 6 :octaves 2 (scale :factor [1 0.5 1] (sphere :r 0.24)))))
+  (materialize :material "crystal"
+    (translate :offset [0 0.05 0]
+      (crystal :around 0 :lean 5 :height 0.45)
+      (crystal :around 40 :lean 30 :height 0.32)
+      (crystal :around 110 :lean 35 :height 0.26)
+      (crystal :around 170 :lean 28 :height 0.36)
+      (crystal :around 230 :lean 40 :height 0.22)
+      (crystal :around 290 :lean 32 :height 0.3)
+      (crystal :around 330 :lean 45 :height 0.18))))

@@ -2,31 +2,31 @@
 ; A wooden spice rack 42 cm wide along X, 10 cm deep and 34 cm tall, two shelves of glass jars, its front toward +Z,
 ; standing on Y = 0.
 
-(defshape spice-jar [spice]
+(defshape spice-jar [(spice "paprika")]
   "A glass jar 4.6 cm across and 9 cm tall, full of `spice`, under a black cap, standing on Y = 0."
-  (materialize "glass"
-    (subtract (translate [0 0.04 0] (cylinder 0.023 0.08 :round 0.004)) (translate [0 0.045 0] (cylinder 0.02 0.08))))
-  (materialize spice (translate [0 0.035 0] (cylinder 0.0205 0.06 :round 0.003)))
-  (materialize "cap" (translate [0 0.085 0] (cylinder 0.024 0.014 :round 0.003))))
+  (materialize :material "glass"
+    (subtract (translate :offset [0 0.04 0] (cylinder :r 0.023 :height 0.08 :round 0.004)) (translate :offset [0 0.045 0] (cylinder :r 0.02 :height 0.08))))
+  (materialize :material spice (translate :offset [0 0.035 0] (cylinder :r 0.0205 :height 0.06 :round 0.003)))
+  (materialize :material "cap" (translate :offset [0 0.085 0] (cylinder :r 0.024 :height 0.014 :round 0.003))))
 
 (defshape spice-rack []
   "Two sides and a back, two shelves each with a rail across the front, and five jars of spices on each shelf."
-  (materialize "wood"
-    (mirror [1 0 0] (translate [0.2 0.17 0] (box [0.02 0.34 0.1] :round 0.003)))
-    (translate [0 0.17 -0.045] (box [0.38 0.34 0.01]))
-    (translate [0 0.01 0] (box [0.38 0.02 0.1]))
-    (translate [0 0.18 0] (box [0.38 0.02 0.1]))
-    (translate [0 0.06 0.045] (cylinder 0.005 :from [-0.19 0 0] :to [0.19 0 0]))
-    (translate [0 0.23 0.045] (cylinder 0.005 :from [-0.19 0 0] :to [0.19 0 0])))
-  (translate [0 0.02 0]
-    (translate [-0.14 0 0] (spice-jar "paprika"))
-    (translate [-0.07 0 0] (spice-jar "turmeric"))
-    (spice-jar "pepper")
-    (translate [0.07 0 0] (spice-jar "herbs"))
-    (translate [0.14 0 0] (spice-jar "salt")))
-  (translate [0 0.19 0]
-    (translate [-0.14 0 0] (spice-jar "herbs"))
-    (translate [-0.07 0 0] (spice-jar "salt"))
-    (spice-jar "paprika")
-    (translate [0.07 0 0] (spice-jar "pepper"))
-    (translate [0.14 0 0] (spice-jar "turmeric"))))
+  (materialize :material "wood"
+    (mirror :normal [1 0 0] (translate :offset [0.2 0.17 0] (box :size [0.02 0.34 0.1] :round 0.003)))
+    (translate :offset [0 0.17 -0.045] (box :size [0.38 0.34 0.01]))
+    (translate :offset [0 0.01 0] (box :size [0.38 0.02 0.1]))
+    (translate :offset [0 0.18 0] (box :size [0.38 0.02 0.1]))
+    (translate :offset [0 0.06 0.045] (cylinder :r 0.005 :from [-0.19 0 0] :to [0.19 0 0]))
+    (translate :offset [0 0.23 0.045] (cylinder :r 0.005 :from [-0.19 0 0] :to [0.19 0 0])))
+  (translate :offset [0 0.02 0]
+    (translate :offset [-0.14 0 0] (spice-jar :spice "paprika"))
+    (translate :offset [-0.07 0 0] (spice-jar :spice "turmeric"))
+    (spice-jar :spice "pepper")
+    (translate :offset [0.07 0 0] (spice-jar :spice "herbs"))
+    (translate :offset [0.14 0 0] (spice-jar :spice "salt")))
+  (translate :offset [0 0.19 0]
+    (translate :offset [-0.14 0 0] (spice-jar :spice "herbs"))
+    (translate :offset [-0.07 0 0] (spice-jar :spice "salt"))
+    (spice-jar :spice "paprika")
+    (translate :offset [0.07 0 0] (spice-jar :spice "pepper"))
+    (translate :offset [0.14 0 0] (spice-jar :spice "turmeric"))))

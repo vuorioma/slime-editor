@@ -1,18 +1,18 @@
 ; cabbage.seal
 ; A green cabbage 24 cm across and 20 cm tall, sitting on Y = 0.
 
-(defshape cabbage-leaf [around lean]
+(defshape cabbage-leaf [(around 0) (lean 18)]
   "One outer leaf, a curved shell cupping the head, turned `around` degrees about Y and leaning `lean` degrees out."
-  (rotate [0 1 0] around
-    (translate [0 0.04 0]
-      (rotate [0 0 1] (- lean)
+  (rotate :axis [0 1 0] :deg around
+    (translate :offset [0 0.04 0]
+      (rotate :axis [0 0 1] :deg (- lean)
         (intersect
-          (onion 0.004 (translate [-0.02 0.06 0] (sphere 0.1)))
-          (translate [0.05 0.07 0] (box [0.1 0.16 0.16])))))))
+          (onion :thickness 0.004 (translate :offset [-0.02 0.06 0] (sphere :r 0.1)))
+          (translate :offset [0.05 0.07 0] (box :size [0.1 0.16 0.16])))))))
 
 (defshape cabbage []
   "A tight round head, veined with noise, inside two rings of loose outer leaves."
-  (materialize "heart" (translate [0 0.1 0] (noise 0.006 18 2 (sphere 0.085))))
-  (materialize "leaf"
-    (for [i (range 5)] (cabbage-leaf (* i 72) 18))
-    (for [i (range 5)] (cabbage-leaf (+ 36 (* i 72)) 35))))
+  (materialize :material "heart" (translate :offset [0 0.1 0] (noise :amplitude 0.006 :frequency 18 :octaves 2 (sphere :r 0.085))))
+  (materialize :material "leaf"
+    (for [i (range 5)] (cabbage-leaf :around (* i 72) :lean 18))
+    (for [i (range 5)] (cabbage-leaf :around (+ 36 (* i 72)) :lean 35))))

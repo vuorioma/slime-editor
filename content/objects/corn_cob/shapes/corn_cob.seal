@@ -4,14 +4,14 @@
 (defshape corn-cob []
   "A cob covered in rows of yellow kernels, tapering to its tip at +X, and three green husk leaves peeled back from
    its base; modeled along Y, then laid down."
-  (translate [0 0.025 0]
-    (rotate [0 0 1] -90
-      (materialize "kernel"
-        (taper 1.0 0.7 0.16
+  (translate :offset [0 0.025 0]
+    (rotate :axis [0 0 1] :deg -90
+      (materialize :material "kernel"
+        (taper :bottom 1.0 :top 0.7 :height 0.16
           (union
-            (cylinder 0.02 0.16)
-            (repeat-polar 14 (repeat [0 0.009 0] [1 18 1] (translate [0.021 0 0] (scale [0.6 1 1] (sphere 0.0055))))))))
-      (materialize "husk"
+            (cylinder :r 0.02 :height 0.16)
+            (repeat-polar :count 14 (repeat :spacing [0 0.009 0] :counts [1 18 1] (translate :offset [0.021 0 0] (scale :factor [0.6 1 1] (sphere :r 0.0055))))))))
+      (materialize :material "husk"
         (for [i (range 3)]
-          (rotate [0 1 0] (* i 120)
-            (curve [0.02 -0.08 0] [0.05 -0.12 0] [0.03 -0.2 0] 0.012 0.003)))))))
+          (rotate :axis [0 1 0] :deg (* i 120)
+            (curve :from [0.02 -0.08 0] :control [0.05 -0.12 0] :to [0.03 -0.2 0] :r 0.012 :end 0.003)))))))

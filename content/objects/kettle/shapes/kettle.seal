@@ -4,13 +4,13 @@
 (defshape kettle []
   "A squat round body on a flat base, a tapering spout, a lid with a knob, and a black handle arching over the top
    from front to back along X."
-  (materialize "enamel"
+  (materialize :material "enamel"
     (intersect
-      (translate [0 0.08 0] (ellipsoid [0.105 0.085 0.105]))
-      (translate [0 0.08 0] (box [0.3 0.16 0.3])))
-    (cone 0.022 0.009 :from [0.07 0.06 0] :to [0.16 0.15 0])
-    (translate [0 0.157 0] (cylinder 0.045 0.012 :round 0.004)))
-  (materialize "black"
-    (translate [0 0.172 0] (sphere 0.012))
+      (translate :offset [0 0.08 0] (ellipsoid :radii [0.105 0.085 0.105]))
+      (translate :offset [0 0.08 0] (box :size [0.3 0.16 0.3])))
+    (cone :bottom 0.022 :top 0.009 :from [0.07 0.06 0] :to [0.16 0.15 0])
+    (translate :offset [0 0.157 0] (cylinder :r 0.045 :height 0.012 :round 0.004)))
+  (materialize :material "black"
+    (translate :offset [0 0.172 0] (sphere :r 0.012))
     ; The handle: half a ring standing in XY over the lid, its ends in the body.
-    (translate [0 0.13 0] (rotate [1 0 0] -90 (capped-torus 0.07 0.014 180)))))
+    (translate :offset [0 0.13 0] (rotate :axis [1 0 0] :deg -90 (capped-torus :r 0.07 :thickness 0.014 :aperture 180)))))

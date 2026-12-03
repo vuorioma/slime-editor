@@ -3,10 +3,10 @@
 
 (defshape stacking-rings []
   "A rocking base, a tapering post with a ball on top, and six rings stacked on it, each smaller and a different color."
-  (materialize "white"
-    (translate [0 0.015 0] (scale [1 0.5 1] (sphere 0.07)))
-    (translate [0 0.11 0] (cone 0.018 0.012 0.2))
-    (translate [0 0.23 0] (sphere 0.022)))
+  (materialize :material "white"
+    (translate :offset [0 0.015 0] (scale :factor [1 0.5 1] (sphere :r 0.07)))
+    (translate :offset [0 0.11 0] (cone :bottom 0.018 :top 0.012 :height 0.2))
+    (translate :offset [0 0.23 0] (sphere :r 0.022)))
   (for [i (range 6)]
-    (materialize (pick i "red" "orange" "yellow" "green" "blue" "violet")
-      (translate (vec3 0 (+ 0.04 (* i 0.028)) 0) (scale [1 0.8 1] (torus (- 0.05 (* i 0.005)) (- 0.034 (* i 0.002))))))))
+    (materialize :material (pick i "red" "orange" "yellow" "green" "blue" "violet")
+      (translate :offset (vec3 0 (+ 0.04 (* i 0.028)) 0) (scale :factor [1 0.8 1] (torus :r (- 0.05 (* i 0.005)) :thickness (- 0.034 (* i 0.002))))))))

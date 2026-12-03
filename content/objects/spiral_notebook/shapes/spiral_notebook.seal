@@ -4,14 +4,14 @@
 (defshape spiral-notebook []
   "A stiff colored cover over a block of pages, a wire coil through punched holes along one edge, an elastic band,
    and a pencil lying on top."
-  (materialize "cover"
-    (translate [0 0.001 0] (box [0.21 0.002 0.15] :round 0.0008))
-    (translate [0 0.013 0] (box [0.21 0.002 0.15] :round 0.0008)))
-  (materialize "paper" (translate [0 0.007 0.002] (box [0.205 0.01 0.144])))
-  (materialize "wire" (translate [0 0.007 -0.072] (repeat [0.008 0 0] [25 1 1] (rotate [0 0 1] 90 (rotate [1 0 0] 0 (torus 0.007 0.0008))))))
-  (materialize "band" (translate [0.09 0.014 0] (box [0.008 0.0012 0.15])))
-  (translate [0.0 0.018 0.02]
-    (rotate [0 1 0] 15
-      (materialize "pencil" (rotate [0 0 1] 90 (hex-prism 0.0035 0.15)))
-      (materialize "wood" (rotate [0 0 1] -90 (translate [0 0.075 0] (cone 0.0035 0.0 0.018))))
-      (materialize "eraser" (rotate [0 0 1] 90 (translate [0 0.08 0] (cylinder 0.0035 0.012)))))))
+  (materialize :material "cover"
+    (translate :offset [0 0.001 0] (box :size [0.21 0.002 0.15] :round 0.0008))
+    (translate :offset [0 0.013 0] (box :size [0.21 0.002 0.15] :round 0.0008)))
+  (materialize :material "paper" (translate :offset [0 0.007 0.002] (box :size [0.205 0.01 0.144])))
+  (materialize :material "wire" (translate :offset [0 0.007 -0.072] (repeat :spacing [0.008 0 0] :counts [25 1 1] (rotate :axis [0 0 1] :deg 90 (rotate :axis [1 0 0] :deg 0 (torus :r 0.007 :thickness 0.0008))))))
+  (materialize :material "band" (translate :offset [0.09 0.014 0] (box :size [0.008 0.0012 0.15])))
+  (translate :offset [0.0 0.018 0.02]
+    (rotate :axis [0 1 0] :deg 15
+      (materialize :material "pencil" (rotate :axis [0 0 1] :deg 90 (hex-prism :width 0.0035 :height 0.15)))
+      (materialize :material "wood" (rotate :axis [0 0 1] :deg -90 (translate :offset [0 0.075 0] (cone :bottom 0.0035 :top 0.0 :height 0.018))))
+      (materialize :material "eraser" (rotate :axis [0 0 1] :deg 90 (translate :offset [0 0.08 0] (cylinder :r 0.0035 :height 0.012)))))))

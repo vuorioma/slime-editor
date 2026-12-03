@@ -3,10 +3,10 @@
 
 (defshape starfish []
   "Five tapering arms from a raised middle, rounded on top and bumpy, rows of little tubercles along each arm."
-  (translate [0 0.012 0]
-    (materialize "body"
-      (noise 0.0015 70 1
-        (smooth-union 0.02
-          (rotate [1 0 0] 90 (extrude 0.018 (round 0.01 (star 0.1 0.035 5))))
-          (scale [1 0.4 1] (sphere 0.04)))))
-    (materialize "bump" (repeat-polar 5 (rotate [0 1 0] 90 (repeat [0.022 0 0] [3 1 1] (translate [0.0 0.012 0] (sphere 0.005))))))))
+  (translate :offset [0 0.012 0]
+    (materialize :material "body"
+      (noise :amplitude 0.0015 :frequency 70 :octaves 1
+        (smooth-union :k 0.02
+          (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.018 (round :r 0.01 (star :r 0.1 :inner 0.035 :points 5))))
+          (scale :factor [1 0.4 1] (sphere :r 0.04)))))
+    (materialize :material "bump" (repeat-polar :count 5 (rotate :axis [0 1 0] :deg 90 (repeat :spacing [0.022 0 0] :counts [3 1 1] (translate :offset [0.0 0.012 0] (sphere :r 0.005))))))))

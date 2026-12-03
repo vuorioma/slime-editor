@@ -3,18 +3,18 @@
 
 (defshape desk-lamp []
   "A round weighted base, two arms with springs at their elbows, and a conical shade over a glowing bulb."
-  (materialize "paint"
-    (translate [0 0.012 0] (cylinder 0.08 0.024 :round 0.006))
-    (beam [0 0.02 0] [-0.06 0.26 0] [0.016 0.016] :round 0.004)
-    (beam [-0.06 0.26 0] [0.17 0.4 0] [0.014 0.014] :round 0.004)
+  (materialize :material "paint"
+    (translate :offset [0 0.012 0] (cylinder :r 0.08 :height 0.024 :round 0.006))
+    (beam :from [0 0.02 0] :to [-0.06 0.26 0] :section [0.016 0.016] :round 0.004)
+    (beam :from [-0.06 0.26 0] :to [0.17 0.4 0] :section [0.014 0.014] :round 0.004)
     ; The shade, turned to point down and out from the end of the upper arm.
-    (translate [0.2 0.38 0]
-      (rotate [0 0 1] -40
+    (translate :offset [0.2 0.38 0]
+      (rotate :axis [0 0 1] :deg -40
         (subtract
-          (translate [0 -0.04 0] (cone 0.075 0.03 0.12))
-          (translate [0 -0.05 0] (cone 0.07 0.024 0.12))))))
-  (materialize "steel"
-    (translate [0 0.03 0] (cylinder 0.015 0.02))
-    (translate [-0.06 0.26 0] (rotate [1 0 0] 90 (cylinder 0.018 0.04))))
-  (materialize "steel" (translate [-0.03 0.15 0.022] (rotate [0 0 1] -14 (helix 0.007 0.006 0.14 0.002))))
-  (materialize "bulb" (translate [0.2 0.38 0] (rotate [0 0 1] -40 (translate [0 -0.07 0] (sphere 0.025))))))
+          (translate :offset [0 -0.04 0] (cone :bottom 0.075 :top 0.03 :height 0.12))
+          (translate :offset [0 -0.05 0] (cone :bottom 0.07 :top 0.024 :height 0.12))))))
+  (materialize :material "steel"
+    (translate :offset [0 0.03 0] (cylinder :r 0.015 :height 0.02))
+    (translate :offset [-0.06 0.26 0] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.018 :height 0.04))))
+  (materialize :material "steel" (translate :offset [-0.03 0.15 0.022] (rotate :axis [0 0 1] :deg -14 (helix :r 0.007 :pitch 0.006 :height 0.14 :thickness 0.002))))
+  (materialize :material "bulb" (translate :offset [0.2 0.38 0] (rotate :axis [0 0 1] :deg -40 (translate :offset [0 -0.07 0] (sphere :r 0.025))))))

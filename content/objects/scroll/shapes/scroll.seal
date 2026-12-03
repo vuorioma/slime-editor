@@ -4,15 +4,15 @@
 (defshape scroll []
   "A rolled parchment on two wooden rods with turned knobs, a sheet unrolled flat from it with lines of writing, and a
    red wax seal."
-  (materialize "parchment"
-    (cylinder 0.025 :from [-0.15 0.025 0] :to [0.15 0.025 0])
-    (translate [0 0.002 0.14] (box [0.28 0.003 0.26]))
-    (cylinder 0.012 :from [-0.15 0.012 0.27] :to [0.15 0.012 0.27]))
-  (materialize "ink" (translate [-0.01 0.0037 0.13] (repeat [0 0 0.025] [1 1 8] (box [0.22 0.0005 0.008]))))
-  (materialize "wood"
-    (mirror [1 0 0]
-      (cylinder 0.008 :from [0.15 0.025 0] :to [0.18 0.025 0])
-      (translate [0.185 0.025 0] (sphere 0.012))
-      (cylinder 0.006 :from [0.15 0.012 0.27] :to [0.17 0.012 0.27])
-      (translate [0.175 0.012 0.27] (sphere 0.009))))
-  (materialize "wax" (translate [0.05 0.04 0.02] (rotate [1 0 0] -40 (cylinder 0.014 0.006 :round 0.003)))))
+  (materialize :material "parchment"
+    (cylinder :r 0.025 :from [-0.15 0.025 0] :to [0.15 0.025 0])
+    (translate :offset [0 0.002 0.14] (box :size [0.28 0.003 0.26]))
+    (cylinder :r 0.012 :from [-0.15 0.012 0.27] :to [0.15 0.012 0.27]))
+  (materialize :material "ink" (translate :offset [-0.01 0.0037 0.13] (repeat :spacing [0 0 0.025] :counts [1 1 8] (box :size [0.22 0.0005 0.008]))))
+  (materialize :material "wood"
+    (mirror :normal [1 0 0]
+      (cylinder :r 0.008 :from [0.15 0.025 0] :to [0.18 0.025 0])
+      (translate :offset [0.185 0.025 0] (sphere :r 0.012))
+      (cylinder :r 0.006 :from [0.15 0.012 0.27] :to [0.17 0.012 0.27])
+      (translate :offset [0.175 0.012 0.27] (sphere :r 0.009))))
+  (materialize :material "wax" (translate :offset [0.05 0.04 0.02] (rotate :axis [1 0 0] :deg -40 (cylinder :r 0.014 :height 0.006 :round 0.003)))))

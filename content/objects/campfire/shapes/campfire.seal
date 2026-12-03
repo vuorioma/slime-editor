@@ -3,13 +3,13 @@
 
 (defshape campfire []
   "Twelve rough stones in a ring, logs leaning into a cone over a bed of glowing embers, and three tongues of flame."
-  (materialize "stone"
-    (repeat-polar 12 (translate [0.45 0.05 0] (noise 0.02 12 2 (ellipsoid [0.09 0.07 0.1])))))
-  (materialize "wood"
-    (repeat-polar 6 (cylinder 0.035 :from [0.26 0.03 0] :to [0.02 0.42 0] :round 0.01))
-    (cylinder 0.04 :from [-0.3 0.04 -0.08] :to [0.3 0.04 0.1] :round 0.01))
-  (materialize "ember" (translate [0 0.02 0] (noise 0.015 15 2 (ellipsoid [0.25 0.04 0.25]))))
-  (materialize "flame"
-    (translate [0 0.15 0] (scale [1 2.2 1] (revolve 0 (egg 0.09 0.02))))
-    (translate [0.08 0.1 0.04] (rotate [0 0 1] -12 (scale [1 2.0 1] (revolve 0 (egg 0.06 0.015)))))
-    (translate [-0.07 0.1 -0.05] (rotate [1 0 0] 10 (scale [1 1.8 1] (revolve 0 (egg 0.055 0.012)))))))
+  (materialize :material "stone"
+    (repeat-polar :count 12 (translate :offset [0.45 0.05 0] (noise :amplitude 0.02 :frequency 12 :octaves 2 (ellipsoid :radii [0.09 0.07 0.1])))))
+  (materialize :material "wood"
+    (repeat-polar :count 6 (cylinder :r 0.035 :from [0.26 0.03 0] :to [0.02 0.42 0] :round 0.01))
+    (cylinder :r 0.04 :from [-0.3 0.04 -0.08] :to [0.3 0.04 0.1] :round 0.01))
+  (materialize :material "ember" (translate :offset [0 0.02 0] (noise :amplitude 0.015 :frequency 15 :octaves 2 (ellipsoid :radii [0.25 0.04 0.25]))))
+  (materialize :material "flame"
+    (translate :offset [0 0.15 0] (scale :factor [1 2.2 1] (revolve :offset 0 (egg :r 0.09 :top 0.02))))
+    (translate :offset [0.08 0.1 0.04] (rotate :axis [0 0 1] :deg -12 (scale :factor [1 2.0 1] (revolve :offset 0 (egg :r 0.06 :top 0.015)))))
+    (translate :offset [-0.07 0.1 -0.05] (rotate :axis [1 0 0] :deg 10 (scale :factor [1 1.8 1] (revolve :offset 0 (egg :r 0.055 :top 0.012)))))))

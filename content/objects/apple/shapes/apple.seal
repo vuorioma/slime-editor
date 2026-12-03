@@ -3,12 +3,12 @@
 
 (defshape apple []
   "A round fruit dimpled at the top and bottom, a brown stem and a leaf."
-  (materialize "apple"
-    (translate [0 0.04 0]
-      (smooth-subtract 0.015
-        (ellipsoid [0.042 0.04 0.042])
-        (translate [0 0.044 0] (sphere 0.014))
-        (translate [0 -0.045 0] (sphere 0.012)))))
-  (materialize "stem" (capsule 0.0022 :from [0 0.07 0] :to [0.004 0.095 0]))
-  (materialize "leaf"
-    (translate [-0.014 0.09 0] (rotate [0 0 1] 60 (extrude 0.0015 (lens 0.016 0.042))))))
+  (materialize :material "apple"
+    (translate :offset [0 0.04 0]
+      (smooth-subtract :k 0.015
+        (ellipsoid :radii [0.042 0.04 0.042])
+        (translate :offset [0 0.044 0] (sphere :r 0.014))
+        (translate :offset [0 -0.045 0] (sphere :r 0.012)))))
+  (materialize :material "stem" (capsule :r 0.0022 :from [0 0.07 0] :to [0.004 0.095 0]))
+  (materialize :material "leaf"
+    (translate :offset [-0.014 0.09 0] (rotate :axis [0 0 1] :deg 60 (extrude :depth 0.0015 (lens :width 0.016 :height 0.042))))))

@@ -4,15 +4,15 @@
 (defshape garden-gnome []
   "A round body in a blue coat with a belt, a face with a big nose, a long white beard, a tall red pointed hat bent
    at its tip, arms, and black boots."
-  (materialize "boot" (mirror [1 0 0] (translate [0.035 0.025 0.02] (scale [1 0.8 1.4] (sphere 0.03)))))
-  (materialize "coat" (translate [0 0.12 0] (taper 1.0 0.75 0.16 (cylinder 0.07 0.16 :round 0.04))))
-  (materialize "belt" (translate [0 0.11 0] (tube 0.07 0.012 0.018)))
-  (materialize "skin"
-    (translate [0 0.24 0] (sphere 0.055))
-    (translate [0 0.24 0.055] (sphere 0.02))
-    (mirror [1 0 0] (translate [0.07 0.16 0.03] (sphere 0.02))))
-  (materialize "coat" (mirror [1 0 0] (curve [0.05 0.2 0] [0.08 0.18 0] [0.07 0.16 0.03] 0.022 0.02)))
-  (materialize "beard" (translate [0 0.19 0.035] (scale [1 1.5 0.7] (intersect (sphere 0.05) (half-space [0 0 -1])))))
-  (materialize "hat"
-    (translate [0 0.27 0] (cone 0.06 0.012 0.14))
-    (curve [0 0.34 0] [0.0 0.39 0.0] [0.04 0.4 -0.03] 0.012 0.004)))
+  (materialize :material "boot" (mirror :normal [1 0 0] (translate :offset [0.035 0.025 0.02] (scale :factor [1 0.8 1.4] (sphere :r 0.03)))))
+  (materialize :material "coat" (translate :offset [0 0.12 0] (taper :bottom 1.0 :top 0.75 :height 0.16 (cylinder :r 0.07 :height 0.16 :round 0.04))))
+  (materialize :material "belt" (translate :offset [0 0.11 0] (tube :r 0.07 :thickness 0.012 :height 0.018)))
+  (materialize :material "skin"
+    (translate :offset [0 0.24 0] (sphere :r 0.055))
+    (translate :offset [0 0.24 0.055] (sphere :r 0.02))
+    (mirror :normal [1 0 0] (translate :offset [0.07 0.16 0.03] (sphere :r 0.02))))
+  (materialize :material "coat" (mirror :normal [1 0 0] (curve :from [0.05 0.2 0] :control [0.08 0.18 0] :to [0.07 0.16 0.03] :r 0.022 :end 0.02)))
+  (materialize :material "beard" (translate :offset [0 0.19 0.035] (scale :factor [1 1.5 0.7] (intersect (sphere :r 0.05) (half-space :normal [0 0 -1])))))
+  (materialize :material "hat"
+    (translate :offset [0 0.27 0] (cone :bottom 0.06 :top 0.012 :height 0.14))
+    (curve :from [0 0.34 0] :control [0.0 0.39 0.0] :to [0.04 0.4 -0.03] :r 0.012 :end 0.004)))

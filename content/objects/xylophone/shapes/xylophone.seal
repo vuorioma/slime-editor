@@ -3,15 +3,15 @@
 
 (defshape xylophone []
   "A wooden frame of two rails, eight colored bars resting across them, each shorter than the last, and two mallets."
-  (materialize "frame"
-    (mirror [0 0 1] (beam [-0.23 0.015 0.08] [0.23 0.015 0.05] [0.025 0.03] :round 0.005)))
+  (materialize :material "frame"
+    (mirror :normal [0 0 1] (beam :from [-0.23 0.015 0.08] :to [0.23 0.015 0.05] :section [0.025 0.03] :round 0.005)))
   ; The bars, counting from -X, each 1.7 cm shorter than the last.
   (for [i (range 8)]
-    (materialize (pick i "red" "orange" "yellow" "green" "teal" "blue" "violet" "red")
-      (translate (vec3 (- (* i 0.058) 0.2) 0.04 0) (box (vec3 0.045 0.012 (- 0.24 (* i 0.017))) :round 0.004))))
-  (materialize "frame"
-    (rotate [0 1 0] 20 (cylinder 0.005 :from [-0.15 0.055 -0.02] :to [0.12 0.05 -0.03]))
-    (rotate [0 1 0] -10 (cylinder 0.005 :from [-0.1 0.055 0.03] :to [0.18 0.05 0.05])))
-  (materialize "red"
-    (rotate [0 1 0] 20 (translate [-0.15 0.058 -0.02] (sphere 0.012)))
-    (rotate [0 1 0] -10 (translate [-0.1 0.058 0.03] (sphere 0.012)))))
+    (materialize :material (pick i "red" "orange" "yellow" "green" "teal" "blue" "violet" "red")
+      (translate :offset (vec3 (- (* i 0.058) 0.2) 0.04 0) (box :size (vec3 0.045 0.012 (- 0.24 (* i 0.017))) :round 0.004))))
+  (materialize :material "frame"
+    (rotate :axis [0 1 0] :deg 20 (cylinder :r 0.005 :from [-0.15 0.055 -0.02] :to [0.12 0.05 -0.03]))
+    (rotate :axis [0 1 0] :deg -10 (cylinder :r 0.005 :from [-0.1 0.055 0.03] :to [0.18 0.05 0.05])))
+  (materialize :material "red"
+    (rotate :axis [0 1 0] :deg 20 (translate :offset [-0.15 0.058 -0.02] (sphere :r 0.012)))
+    (rotate :axis [0 1 0] :deg -10 (translate :offset [-0.1 0.058 0.03] (sphere :r 0.012)))))

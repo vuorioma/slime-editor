@@ -3,11 +3,11 @@
 
 (defshape bench []
   "A seat of two planks on two trestles, each a slab with an arched cut-out underneath, braced by a stretcher."
-  (materialize "wood"
-    (translate [0 0.435 0] (repeat [0 0 0.176] [1 1 2] (box [1.4 0.03 0.17] :round 0.006)))
-    (mirror [1 0 0]
-      (translate [0.55 0.21 0]
+  (materialize :material "wood"
+    (translate :offset [0 0.435 0] (repeat :spacing [0 0 0.176] :counts [1 1 2] (box :size [1.4 0.03 0.17] :round 0.006)))
+    (mirror :normal [1 0 0]
+      (translate :offset [0.55 0.21 0]
         (subtract
-          (box [0.05 0.42 0.32] :round 0.008)
-          (translate [0 -0.21 0] (rotate [0 0 1] 90 (cylinder 0.09 0.1))))))
-    (translate [0 0.16 0] (box [1.06 0.06 0.04] :round 0.006))))
+          (box :size [0.05 0.42 0.32] :round 0.008)
+          (translate :offset [0 -0.21 0] (rotate :axis [0 0 1] :deg 90 (cylinder :r 0.09 :height 0.1))))))
+    (translate :offset [0 0.16 0] (box :size [1.06 0.06 0.04] :round 0.006))))

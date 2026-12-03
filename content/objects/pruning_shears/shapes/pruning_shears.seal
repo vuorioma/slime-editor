@@ -5,13 +5,13 @@
 (defshape pruning-shears []
   "A curved steel cutting blade and a hooked anvil jaw crossing at a pivot bolt, two red grips curving apart behind
    it, and a coiled spring between them."
-  (translate [0 0.012 0]
-   (rotate [1 0 0] 90
-    (materialize "steel"
-      (rotate [0 0 1] 0 (extrude 0.005 (rotate -8 (translate [0.03 0] (lens 0.06 0.025)))))
-      (translate [0 0 0.006] (extrude 0.005 (rotate 10 (translate [0.028 0] (moon 0.02 0.016 0.012)))))
-      (translate [0 0 0.003] (cylinder 0.006 :from [0 0 -0.008] :to [0 0 0.012])))
-    (materialize "grip"
-      (curve [-0.005 0.005 0] [-0.06 0.02 0] [-0.14 0.022 0] 0.007 0.009)
-      (curve [-0.005 -0.005 0.006] [-0.06 -0.02 0.006] [-0.14 -0.026 0.006] 0.007 0.009))
-    (materialize "steel" (translate [-0.035 0 0.003] (rotate [0 0 1] 90 (helix 0.005 0.03 0.006 0.0012)))))))
+  (translate :offset [0 0.012 0]
+   (rotate :axis [1 0 0] :deg 90
+    (materialize :material "steel"
+      (rotate :axis [0 0 1] :deg 0 (extrude :depth 0.005 (rotate :deg -8 (translate :offset [0.03 0] (lens :width 0.06 :height 0.025)))))
+      (translate :offset [0 0 0.006] (extrude :depth 0.005 (rotate :deg 10 (translate :offset [0.028 0] (moon :r 0.02 :cut 0.016 :offset 0.012)))))
+      (translate :offset [0 0 0.003] (cylinder :r 0.006 :from [0 0 -0.008] :to [0 0 0.012])))
+    (materialize :material "grip"
+      (curve :from [-0.005 0.005 0] :control [-0.06 0.02 0] :to [-0.14 0.022 0] :r 0.007 :end 0.009)
+      (curve :from [-0.005 -0.005 0.006] :control [-0.06 -0.02 0.006] :to [-0.14 -0.026 0.006] :r 0.007 :end 0.009))
+    (materialize :material "steel" (translate :offset [-0.035 0 0.003] (rotate :axis [0 0 1] :deg 90 (helix :r 0.005 :pitch 0.03 :height 0.006 :thickness 0.0012)))))))

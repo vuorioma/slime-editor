@@ -4,14 +4,14 @@
 (defshape old-key []
   "A bow of a ring with a clover cut-out, a round shaft with a collar, and a bit with two notches; modeled in XY,
    then laid down."
-  (translate [0 0.005 0]
-    (rotate [1 0 0] 90
-      (materialize "iron"
-        (translate [-0.04 0 0]
-          (extrude 0.006
-            (subtract (circle 0.017) (union (translate [0.005 0] (circle 0.005)) (translate [-0.004 0.005] (circle 0.005))
-                                            (translate [-0.004 -0.005] (circle 0.005))))))
-        (cylinder 0.0035 :from [-0.024 0 0] :to [0.065 0 0])
-        (cylinder 0.005 :from [-0.02 0 0] :to [-0.014 0 0] :round 0.001)
-        (translate [0.055 -0.011 0]
-          (subtract (box [0.02 0.018 0.004]) (translate [0.002 -0.004 0] (box [0.005 0.012 0.01])) (translate [-0.006 -0.007 0] (box [0.004 0.008 0.01]))))))))
+  (translate :offset [0 0.005 0]
+    (rotate :axis [1 0 0] :deg 90
+      (materialize :material "iron"
+        (translate :offset [-0.04 0 0]
+          (extrude :depth 0.006
+            (subtract (circle :r 0.017) (union (translate :offset [0.005 0] (circle :r 0.005)) (translate :offset [-0.004 0.005] (circle :r 0.005))
+                                            (translate :offset [-0.004 -0.005] (circle :r 0.005))))))
+        (cylinder :r 0.0035 :from [-0.024 0 0] :to [0.065 0 0])
+        (cylinder :r 0.005 :from [-0.02 0 0] :to [-0.014 0 0] :round 0.001)
+        (translate :offset [0.055 -0.011 0]
+          (subtract (box :size [0.02 0.018 0.004]) (translate :offset [0.002 -0.004 0] (box :size [0.005 0.012 0.01])) (translate :offset [-0.006 -0.007 0] (box :size [0.004 0.008 0.01]))))))))

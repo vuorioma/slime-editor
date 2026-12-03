@@ -5,7 +5,7 @@
 
 (defshape plinth []
   "A stone plinth 0.7 m square and 0.2 m tall, standing on Y = 0."
-  (materialize "stone" (translate [0 0.1 0] (box [0.7 0.2 0.7] :round 0.02))))
+  (materialize :material "stone" (translate :offset [0 0.1 0] (box :size [0.7 0.2 0.7] :round 0.02))))
 
 (defshape specimens []
   "The specimens in rows along X, each on its plinth: the curves and the newest primitives furthest back (Z = -1.8), the primitives behind
@@ -13,84 +13,86 @@
    in the middle (Z = 0.6), the operations and modifiers at the front (Z = 1.8), the newest modifiers in front of them (Z = 3), the newest primitives in front of all (Z = 4.2)."
   (union
     ; The curves and the newest primitives, furthest back.
-    (translate [0 0 -1.8]
-      (translate [-2.5 0 0] (plinth)
-        (materialize "copper" (beam [-0.25 0.25 0.1] [0.2 0.6 -0.1] [0.06 0.12] :round 0.01)))
-      (translate [-1.5 0 0] (plinth) (materialize "steel" (translate [0 0.4 0] (tube 0.15 0.03 0.4))))
-      (translate [-0.5 0 0] (plinth)
-        (materialize "shell" (curve [-0.15 0.25 0] [0.25 0.3 0] [0.1 0.7 0] 0.07 0.0)))
-      (translate [0.5 0 0] (plinth)
-        (materialize "copper" (curve [-0.25 0.22 0] [0 0.9 0.1] [0.25 0.22 0] 0.02 0.02)))
-      (translate [1.5 0 0] (plinth)
-        (materialize "leaf" (curve [0 0.22 0.2] [0.3 0.3 -0.3] [-0.2 0.5 0] 0.015 0.04)))
-      (translate [2.5 0 0] (plinth)
-        (materialize "stone" (translate [-0.25 0.2 0] (extrude 0.4 (stairs [0.1 0.08] 5))))))
+    (translate :offset [0 0 -1.8]
+      (translate :offset [-2.5 0 0] (plinth)
+        (materialize :material "copper" (beam :from [-0.25 0.25 0.1] :to [0.2 0.6 -0.1] :section [0.06 0.12] :round 0.01)))
+      (translate :offset [-1.5 0 0] (plinth) (materialize :material "steel" (translate :offset [0 0.4 0] (tube :r 0.15 :thickness 0.03 :height 0.4))))
+      (translate :offset [-0.5 0 0] (plinth)
+        (materialize :material "shell" (curve :from [-0.15 0.25 0] :control [0.25 0.3 0] :to [0.1 0.7 0] :r 0.07 :end 0.0)))
+      (translate :offset [0.5 0 0] (plinth)
+        (materialize :material "copper" (curve :from [-0.25 0.22 0] :control [0 0.9 0.1] :to [0.25 0.22 0] :r 0.02 :end 0.02)))
+      (translate :offset [1.5 0 0] (plinth)
+        (materialize :material "leaf" (curve :from [0 0.22 0.2] :control [0.3 0.3 -0.3] :to [-0.2 0.5 0] :r 0.015 :end 0.04)))
+      (translate :offset [2.5 0 0] (plinth)
+        (materialize :material "stone" (translate :offset [-0.25 0.2 0] (extrude :depth 0.4 (stairs :step [0.1 0.08] :count 5))))))
     ; The primitives, at the back.
-    (translate [0 0 -0.6]
-      (translate [-2.5 0 0] (plinth) (materialize "gold" (translate [0 0.5 0] (octahedron 0.25))))
-      (translate [-1.5 0 0] (plinth)
-        (materialize "steel" (translate [0 0.32 0] (rotate [1 0 0] 90 (capped-torus 0.2 0.05 270)))))
-      (translate [-0.5 0 0] (plinth)
-        (materialize "steel"
-          (translate [0 0.45 0] (link 0.08 0.15 0.04))
-          (translate [0 0.67 0] (rotate [0 1 0] 90 (link 0.08 0.15 0.04)))))
-      (translate [0.5 0 0] (plinth) (materialize "clay" (translate [0 0.45 0] (bowl 0.25 0.1 0.03))))
-      (translate [1.5 0 0] (plinth) (materialize "copper" (translate [0 0.45 0] (helix 0.12 0.08 0.5 0.03))))
-      (translate [2.5 0 0] (plinth) (materialize "clay" (translate [0 0.45 0] (bowl 0.2 -0.1 0.04)))))
+    (translate :offset [0 0 -0.6]
+      (translate :offset [-2.5 0 0] (plinth) (materialize :material "gold" (translate :offset [0 0.5 0] (octahedron :r 0.25))))
+      (translate :offset [-1.5 0 0] (plinth)
+        (materialize :material "steel" (translate :offset [0 0.32 0] (rotate :axis [1 0 0] :deg 90 (capped-torus :r 0.2 :thickness 0.05 :aperture 270)))))
+      (translate :offset [-0.5 0 0] (plinth)
+        (materialize :material "steel"
+          (translate :offset [0 0.45 0] (link :r 0.08 :length 0.15 :thickness 0.04))
+          (translate :offset [0 0.67 0] (rotate :axis [0 1 0] :deg 90 (link :r 0.08 :length 0.15 :thickness 0.04)))))
+      (translate :offset [0.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.45 0] (bowl :r 0.25 :cut 0.1 :thickness 0.03))))
+      (translate :offset [1.5 0 0] (plinth) (materialize :material "copper" (translate :offset [0 0.45 0] (helix :r 0.12 :pitch 0.08 :height 0.5 :thickness 0.03))))
+      (translate :offset [2.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.45 0] (bowl :r 0.2 :cut -0.1 :thickness 0.04)))))
     ; The profiles, made solid, in the middle.
-    (translate [0 0 0.6]
-      (translate [-2.5 0 0] (plinth)
-        (materialize "gold" (translate [0 0.48 0] (extrude 0.08 (regular-polygon 0.25 6)))))
-      (translate [-1.5 0 0] (plinth)
-        (materialize "clay" (translate [0 0.45 0] (revolve 0 (ellipse [0.2 0.25])))))
-      (translate [-0.5 0 0] (plinth)
-        (materialize "gold" (translate [0 0.48 0] (extrude 0.06 (star 0.27 0.12 5)))))
-      (translate [0.5 0 0] (plinth)
-        (materialize "leaf" (translate [0 0.48 0] (rotate [0 0 1] 20 (extrude 0.02 (lens 0.16 0.5))))))
-      (translate [1.5 0 0] (plinth)
-        (materialize "shell" (translate [0 0.38 0] (revolve 0 (egg 0.15 0.09)))))
-      (translate [2.5 0 0] (plinth)
-        (materialize "cheese" (translate [0 0.24 0] (rotate [1 0 0] -90 (extrude 0.12 (pie 0.3 60)))))))
+    (translate :offset [0 0 0.6]
+      (translate :offset [-2.5 0 0] (plinth)
+        (materialize :material "gold" (translate :offset [0 0.48 0] (extrude :depth 0.08 (regular-polygon :r 0.25 :sides 6)))))
+      (translate :offset [-1.5 0 0] (plinth)
+        (materialize :material "clay" (translate :offset [0 0.45 0] (revolve :offset 0 (ellipse :radii [0.2 0.25])))))
+      (translate :offset [-0.5 0 0] (plinth)
+        (materialize :material "gold" (translate :offset [0 0.48 0] (extrude :depth 0.06 (star :r 0.27 :inner 0.12 :points 5)))))
+      (translate :offset [0.5 0 0] (plinth)
+        (materialize :material "leaf" (translate :offset [0 0.48 0] (rotate :axis [0 0 1] :deg 20 (extrude :depth 0.02 (lens :width 0.16 :height 0.5))))))
+      (translate :offset [1.5 0 0] (plinth)
+        (materialize :material "shell" (translate :offset [0 0.38 0] (revolve :offset 0 (egg :r 0.15 :top 0.09)))))
+      (translate :offset [2.5 0 0] (plinth)
+        (materialize :material "cheese" (translate :offset [0 0.24 0] (rotate :axis [1 0 0] :deg -90 (extrude :depth 0.12 (pie :r 0.3 :aperture 60)))))))
     ; The newest primitives, in front of everything.
-    (translate [0 0 4.2]
-      (translate [-2.5 0 0] (plinth)
-        (materialize "steel"
-          (translate [0 0.45 0]
-            (wire 0.012 [0.08 -0.2 0] [0.08 0.15 0] [-0.08 0.15 0] [-0.08 -0.15 0] [0.04 -0.15 0] [0.04 0.1 0] [-0.04 0.1 0]
-                  [-0.04 -0.08 0]))))
-      (translate [-1.5 0 0] (plinth) (materialize "clay" (translate [0 0.45 0] (extrude 0.08 (squircle [0.45 0.45] 4)))))
-      (translate [-0.5 0 0] (plinth) (materialize "gold" (translate [0 0.45 0] (extrude 0.08 (squircle [0.5 0.35] 10)))))
-      (translate [0.5 0 0] (plinth)
-        (materialize "stone"
-          (translate [0 0.3 0]
-            (stepped-union 0.15 4 (box [0.5 0.1 0.4]) (translate [0 0.25 0] (box [0.12 0.5 0.4])))))))
+    (translate :offset [0 0 4.2]
+      (translate :offset [-2.5 0 0] (plinth)
+        (materialize :material "steel"
+          (translate :offset [0 0.45 0]
+            (wire :r 0.012 :points [[0.08 -0.2 0] [0.08 0.15 0] [-0.08 0.15 0] [-0.08 -0.15 0] [0.04 -0.15 0] [0.04 0.1 0] [-0.04 0.1 0]
+                  [-0.04 -0.08 0]]))))
+      (translate :offset [-1.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.45 0] (extrude :depth 0.08 (squircle :size [0.45 0.45] :n 4)))))
+      (translate :offset [-0.5 0 0] (plinth) (materialize :material "gold" (translate :offset [0 0.45 0] (extrude :depth 0.08 (squircle :size [0.5 0.35] :n 10)))))
+      (translate :offset [0.5 0 0] (plinth)
+        (materialize :material "stone"
+          (translate :offset [0 0.3 0]
+            (stepped-union :size 0.15 :steps 4 (box :size [0.5 0.1 0.4]) (translate :offset [0 0.25 0] (box :size [0.12 0.5 0.4]))))))
+      (translate :offset [1.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.35 0] (superellipsoid :size [0.45 0.3 0.35] :n 4))))
+      (translate :offset [2.5 0 0] (plinth) (materialize :material "copper" (translate :offset [0 0.38 0] (superellipsoid :size [0.36 0.36 0.36] :n 10)))))
     ; The newest modifiers, in front of them.
-    (translate [0 0 3.0]
-      (translate [-2.5 0 0] (plinth)
-        (materialize "stone" (translate [0 0.2 0] (shear [0.3 0] (translate [0 0.3 0] (box [0.2 0.6 0.2] :round 0.01))))))
-      (translate [-1.5 0 0] (plinth)
-        (materialize "gold"
-          (translate [0 0.23 0] (scatter [0.14 0 0.14] [4 1 4] [0.025 0 0.025] 40 (box [0.06 0.06 0.06] :round 0.006)))))
-      (translate [-0.5 0 0] (plinth) (materialize "clay" (translate [0 0.45 0] (extrude 0.06 (plus 0.4 0.12)))))
-      (translate [0.5 0 0] (plinth) (materialize "gold" (translate [0 0.45 0] (extrude 0.06 (rhombus [0.3 0.45])))))
-      (translate [1.5 0 0] (plinth) (materialize "clay" (translate [0 0.22 0] (extrude 0.06 (round 0.01 (heart 0.4))))))
-      (translate [2.5 0 0] (plinth) (materialize "gold" (translate [0 0.45 0] (extrude 0.06 (moon 0.22 0.18 0.1))))))
+    (translate :offset [0 0 3.0]
+      (translate :offset [-2.5 0 0] (plinth)
+        (materialize :material "stone" (translate :offset [0 0.2 0] (shear :slope [0.3 0] (translate :offset [0 0.3 0] (box :size [0.2 0.6 0.2] :round 0.01))))))
+      (translate :offset [-1.5 0 0] (plinth)
+        (materialize :material "gold"
+          (translate :offset [0 0.23 0] (scatter :spacing [0.14 0 0.14] :counts [4 1 4] :jitter [0.025 0 0.025] :turn 40 (box :size [0.06 0.06 0.06] :round 0.006)))))
+      (translate :offset [-0.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.45 0] (extrude :depth 0.06 (plus :size 0.4 :thickness 0.12)))))
+      (translate :offset [0.5 0 0] (plinth) (materialize :material "gold" (translate :offset [0 0.45 0] (extrude :depth 0.06 (rhombus :size [0.3 0.45])))))
+      (translate :offset [1.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.22 0] (extrude :depth 0.06 (round :r 0.01 (heart :size 0.4))))))
+      (translate :offset [2.5 0 0] (plinth) (materialize :material "gold" (translate :offset [0 0.45 0] (extrude :depth 0.06 (moon :r 0.22 :cut 0.18 :offset 0.1))))))
     ; The operations and the taper, nearest.
-    (translate [0 0 1.8]
-      (translate [-2.5 0 0] (plinth)
-        (materialize "steel"
-          (translate [0 0.45 0]
-            (chamfer-union 0.08 (box [0.4 0.1 0.3]) (translate [0 0.15 0] (box [0.1 0.4 0.3]))))))
-      (translate [-1.5 0 0] (plinth)
-        (materialize "gold"
-          (translate [0 0.45 0] (chamfer-intersect 0.05 (box [0.4 0.4 0.4]) (rotate [0 1 0] 45 (box [0.46 0.3 0.46]))))))
-      (translate [-0.5 0 0] (plinth)
-        (materialize "stone"
-          (translate [0 0.33 0]
-            (chamfer-subtract 0.06 (box [0.5 0.1 0.5]) (cylinder 0.08 0.3)))))
-      (translate [0.5 0 0] (plinth)
-        (materialize "copper" (translate [0 0.45 0] (xor (sphere 0.2) (translate [0.12 0 0] (sphere 0.2))))))
-      (translate [1.5 0 0] (plinth)
-        (translate [0 0.45 0] (morph 0.5 (materialize "clay" (box [0.4 0.4 0.4])) (materialize "shell" (sphere 0.24)))))
-      (translate [2.5 0 0] (plinth)
-        (materialize "clay" (translate [0 0.5 0] (taper 1.0 0.45 0.6 (cylinder 0.2 0.6))))))))
+    (translate :offset [0 0 1.8]
+      (translate :offset [-2.5 0 0] (plinth)
+        (materialize :material "steel"
+          (translate :offset [0 0.45 0]
+            (chamfer-union :size 0.08 (box :size [0.4 0.1 0.3]) (translate :offset [0 0.15 0] (box :size [0.1 0.4 0.3]))))))
+      (translate :offset [-1.5 0 0] (plinth)
+        (materialize :material "gold"
+          (translate :offset [0 0.45 0] (chamfer-intersect :size 0.05 (box :size [0.4 0.4 0.4]) (rotate :axis [0 1 0] :deg 45 (box :size [0.46 0.3 0.46]))))))
+      (translate :offset [-0.5 0 0] (plinth)
+        (materialize :material "stone"
+          (translate :offset [0 0.33 0]
+            (chamfer-subtract :size 0.06 (box :size [0.5 0.1 0.5]) (cylinder :r 0.08 :height 0.3)))))
+      (translate :offset [0.5 0 0] (plinth)
+        (materialize :material "copper" (translate :offset [0 0.45 0] (xor (sphere :r 0.2) (translate :offset [0.12 0 0] (sphere :r 0.2))))))
+      (translate :offset [1.5 0 0] (plinth)
+        (translate :offset [0 0.45 0] (morph :t 0.5 (materialize :material "clay" (box :size [0.4 0.4 0.4])) (materialize :material "shell" (sphere :r 0.24)))))
+      (translate :offset [2.5 0 0] (plinth)
+        (materialize :material "clay" (translate :offset [0 0.5 0] (taper :bottom 1.0 :top 0.45 :height 0.6 (cylinder :r 0.2 :height 0.6))))))))

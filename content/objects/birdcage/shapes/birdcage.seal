@@ -4,17 +4,17 @@
 (defshape birdcage []
   "A round tray, twenty-four bars rising and curving into a dome, two hoops round them, a ring at the top, a perch,
    and a little bird."
-  (materialize "brass"
-    (translate [0 0.02 0] (cylinder 0.18 0.04 :round 0.01))
-    (repeat-polar 24 (curve [0.17 0.04 0] [0.19 0.42 0] [0.0 0.5 0] 0.003 0.003))
-    (translate [0 0.16 0] (torus 0.177 0.006))
-    (translate [0 0.3 0] (torus 0.181 0.006))
-    (translate [0 0.53 0] (rotate [1 0 0] 90 (torus 0.03 0.008)))
-    (cylinder 0.005 :from [-0.17 0.2 0] :to [0.17 0.2 0]))
-  (translate [0.02 0.2 0]
-    (materialize "bird"
-      (translate [0 0.04 0] (scale [1.4 1 1] (sphere 0.025)))
-      (translate [0.03 0.07 0] (sphere 0.018))
-      (curve [-0.02 0.04 0] [-0.05 0.04 0] [-0.07 0.03 0] 0.012 0.004))
-    (materialize "beak" (translate [0.05 0.07 0] (rotate [0 0 1] -90 (cone 0.006 0.0 0.014))))
-    (materialize "eye" (mirror [0 0 1] (translate [0.038 0.076 0.012] (sphere 0.003))))))
+  (materialize :material "brass"
+    (translate :offset [0 0.02 0] (cylinder :r 0.18 :height 0.04 :round 0.01))
+    (repeat-polar :count 24 (curve :from [0.17 0.04 0] :control [0.19 0.42 0] :to [0.0 0.5 0] :r 0.003 :end 0.003))
+    (translate :offset [0 0.16 0] (torus :r 0.177 :thickness 0.006))
+    (translate :offset [0 0.3 0] (torus :r 0.181 :thickness 0.006))
+    (translate :offset [0 0.53 0] (rotate :axis [1 0 0] :deg 90 (torus :r 0.03 :thickness 0.008)))
+    (cylinder :r 0.005 :from [-0.17 0.2 0] :to [0.17 0.2 0]))
+  (translate :offset [0.02 0.2 0]
+    (materialize :material "bird"
+      (translate :offset [0 0.04 0] (scale :factor [1.4 1 1] (sphere :r 0.025)))
+      (translate :offset [0.03 0.07 0] (sphere :r 0.018))
+      (curve :from [-0.02 0.04 0] :control [-0.05 0.04 0] :to [-0.07 0.03 0] :r 0.012 :end 0.004))
+    (materialize :material "beak" (translate :offset [0.05 0.07 0] (rotate :axis [0 0 1] :deg -90 (cone :bottom 0.006 :top 0.0 :height 0.014))))
+    (materialize :material "eye" (mirror :normal [0 0 1] (translate :offset [0.038 0.076 0.012] (sphere :r 0.003))))))

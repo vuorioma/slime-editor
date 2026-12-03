@@ -4,12 +4,12 @@
 
 (defshape headphones []
   "A padded headband arching between two yokes, each holding a round ear cup with a soft cushion turned inward."
-  (materialize "band"
-    (translate [0 0.11 0] (rotate [1 0 0] -90 (capped-torus 0.085 0.012 190))))
-  (materialize "cushion"
-    (translate [0 0.11 0] (rotate [1 0 0] -90 (capped-torus 0.076 0.012 120))))
-  (mirror [1 0 0]
-    (materialize "band" (beam [0.088 0.09 0] [0.084 0.05 0] [0.008 0.008]))
-    (translate [0.075 0.04 0]
-      (materialize "cup" (rotate [0 0 1] 90 (cylinder 0.042 0.028 :round 0.01)))
-      (materialize "cushion" (translate [-0.016 0 0] (rotate [0 0 1] 90 (torus 0.03 0.02)))))))
+  (materialize :material "band"
+    (translate :offset [0 0.11 0] (rotate :axis [1 0 0] :deg -90 (capped-torus :r 0.085 :thickness 0.012 :aperture 190))))
+  (materialize :material "cushion"
+    (translate :offset [0 0.11 0] (rotate :axis [1 0 0] :deg -90 (capped-torus :r 0.076 :thickness 0.012 :aperture 120))))
+  (mirror :normal [1 0 0]
+    (materialize :material "band" (beam :from [0.088 0.09 0] :to [0.084 0.05 0] :section [0.008 0.008]))
+    (translate :offset [0.075 0.04 0]
+      (materialize :material "cup" (rotate :axis [0 0 1] :deg 90 (cylinder :r 0.042 :height 0.028 :round 0.01)))
+      (materialize :material "cushion" (translate :offset [-0.016 0 0] (rotate :axis [0 0 1] :deg 90 (torus :r 0.03 :thickness 0.02)))))))

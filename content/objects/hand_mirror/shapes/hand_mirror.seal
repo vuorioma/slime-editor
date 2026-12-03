@@ -3,10 +3,10 @@
 
 (defshape hand-mirror []
   "An oval silver back with a raised rim round the glass, a turned handle, and two scrolls where the two meet."
-  (materialize "silver"
-    (translate [0.05 0.006 0] (rotate [1 0 0] 90 (extrude 0.012 (ellipse [0.095 0.075]))))
-    (translate [0.05 0.012 0] (rotate [1 0 0] 90 (extrude 0.004 (onion 0.004 (ellipse [0.092 0.072])))))
-    (cylinder 0.011 :from [-0.04 0.012 0] :to [-0.2 0.012 0] :round 0.004)
-    (translate [-0.2 0.012 0] (sphere 0.014))
-    (mirror [0 0 1] (translate [-0.045 0.012 0.015] (rotate [1 0 0] 90 (torus 0.01 0.003)))))
-  (materialize "glass" (translate [0.05 0.0135 0] (rotate [1 0 0] 90 (extrude 0.002 (ellipse [0.086 0.066]))))))
+  (materialize :material "silver"
+    (translate :offset [0.05 0.006 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.012 (ellipse :radii [0.095 0.075]))))
+    (translate :offset [0.05 0.012 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.004 (onion :thickness 0.004 (ellipse :radii [0.092 0.072])))))
+    (cylinder :r 0.011 :from [-0.04 0.012 0] :to [-0.2 0.012 0] :round 0.004)
+    (translate :offset [-0.2 0.012 0] (sphere :r 0.014))
+    (mirror :normal [0 0 1] (translate :offset [-0.045 0.012 0.015] (rotate :axis [1 0 0] :deg 90 (torus :r 0.01 :thickness 0.003)))))
+  (materialize :material "glass" (translate :offset [0.05 0.0135 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.002 (ellipse :radii [0.086 0.066]))))))

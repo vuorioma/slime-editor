@@ -77,18 +77,19 @@ public:
 
 // --- The tables
 
-std::string DescribeArg(const ArgSpec& a, bool keyword, bool repeats) {
+std::string DescribeArg(const ArgSpec& a, bool repeats) {
     std::string facts = ArgTypeName(a.type);
+    if (repeats) facts = std::format("a {0}, or a list of them [[...] [...]]", facts);
     if (a.limit != Limit::Any) facts += std::format(", {}", LimitName(a.limit));
     if (a.constant) facts += ", constant";
-    if (a.defaultValue) facts += std::format(", default {}", PrintNumber(*a.defaultValue));
-    return std::format("`{}{}{}` {}: {}", keyword ? ":" : "", a.name, repeats ? "..." : "", facts, a.doc);
+    facts += a.defaultSource.empty() ? ", default none" : std::format(", default {}", a.defaultSource);
+    return std::format("`:{}` {}: {}", a.name, facts, a.doc);
 }
 
 std::vector<std::string> ArgLines(const NodeSpec& n) {
     std::vector<std::string> lines;
-    for (size_t i = 0; i < n.args.size(); ++i) lines.push_back(DescribeArg(n.args[i], false, n.variadic && i + 1 == n.args.size()));
-    for (const ArgSpec& o : n.options) lines.push_back(DescribeArg(o, true, false));
+    for (size_t i = 0; i < n.args.size(); ++i) lines.push_back(DescribeArg(n.args[i], n.variadic && i + 1 == n.args.size()));
+    for (const ArgSpec& o : n.options) lines.push_back(DescribeArg(o, false));
     if (n.fromTo) lines.push_back("`:from`, `:to` vec3: the two ends, in place of the height");
     if (n.children != Children::None) {
         std::string what = ChildrenName(n.children);
@@ -96,6 +97,28 @@ std::vector<std::string> ArgLines(const NodeSpec& n) {
         lines.push_back("then " + what);
     }
     return lines;
+}
+
+// How a built-in is written: its arguments as keywords, then what its usage says it takes after them, as in
+// (paint :material region shape).
+std::string Usage(const NodeSpec& n) {
+    std::string inner = n.usage.substr(1, n.usage.size() - 2);
+    std::vector<std::string> words;
+    for (size_t at = 0; at < inner.size();) {
+        size_t end = inner.find(' ', at);
+        if (end == std::string::npos) end = inner.size();
+        words.push_back(inner.substr(at, end - at));
+        at = end + 1;
+    }
+    std::string out = "(" + n.name;
+    for (const ArgSpec& a : n.args) out += " :" + a.name;
+    for (size_t i = 1; i < words.size(); ++i) {
+        std::string word = words[i];
+        if (word.ends_with("...") && word.size() > 3) word = word.substr(0, word.size() - 3);
+        bool isArg = std::any_of(n.args.begin(), n.args.end(), [&](const ArgSpec& a) { return a.name == word; });
+        if (!isArg) out += " " + words[i];
+    }
+    return out + ")";
 }
 
 std::string Join(const std::vector<std::string>& lines, const char* separator) {
@@ -112,12 +135,12 @@ std::vector<std::vector<std::string>> NodeTable(std::initializer_list<Category> 
         if (std::find(categories.begin(), categories.end(), n.category) == categories.end()) continue;
         std::vector<const NodeSpec*> forms = FindNodes(n.name);
         if (forms.size() > 1 && &n == forms[1]) continue;
-        std::string usage = "`" + n.usage + "`";
+        std::string usage = "`" + Usage(n) + "`";
         std::string doc = n.doc;
         std::vector<std::string> args = ArgLines(n);
         if (forms.size() > 1) {
             const NodeSpec& profile = *forms[1];
-            usage += "\n`" + profile.usage + "`";
+            usage += "\n`" + Usage(profile) + "`";
             doc += " On a profile: " + std::string(1, (char)std::tolower(profile.doc[0])) + profile.doc.substr(1);
             std::vector<std::string> profileArgs = ArgLines(profile);
             profileArgs.pop_back();  // "then profiles"
@@ -153,11 +176,11 @@ constexpr std::string_view kMushroom = R"seal(
 ; mushroom.seal
 (defshape mushroom []
   "A mushroom, 0.3 m tall, standing on the floor."
-  (materialize "stem"
-    (translate [0 0.1 0] (cylinder 0.03 0.2)))
-  (materialize "cap"
-    (subtract (translate [0 0.18 0] (sphere 0.12))
-              (half-space [0 1 0] :offset 0.18))))
+  (materialize :material "stem"
+    (translate :offset [0 0.1 0] (cylinder :r 0.03 :height 0.2)))
+  (materialize :material "cap"
+    (subtract (translate :offset [0 0.18 0] (sphere :r 0.12))
+              (half-space :normal [0 1 0] :offset 0.18))))
 )seal";
 
 void Language(Builder& d) {
@@ -166,11 +189,13 @@ void Language(Builder& d) {
     d.Heading(2, "Syntax");
     d.Paragraph("A file is a list of S-expressions: forms that are both code and data.");
     d.List({
-        R"(**Calls.** `(name args...)` calls a built-in or a `defshape`. Its arguments come in a fixed order: the
-        required ones, by position; then the optional ones, by keyword; then the shapes the call works on:
-        `(cylinder 0.1 0.5 :round 0.01)`, `(smooth-union 0.02 a b)`, `(rotate [0 1 0] 90 s)`.)",
-        R"(**Keywords only for what is optional.** A required argument is always written in its place, with no keyword.
-        An optional one is written with its keyword, or left out to take its default.)",
+        R"(**Calls.** `(name :arg value ... shapes...)` calls a built-in or a `defshape`: its arguments, each by its
+        keyword, in any order; then the shapes the call works on: `(cylinder :r 0.1 :height 0.5 :round 0.01)`,
+        `(smooth-union :k 0.02 a b)`, `(rotate :axis [0 1 0] :deg 90 s)`.)",
+        R"(**Every argument is named and has a default.** Leave one out and it takes its default: `(sphere)` is a ball
+        of radius 0.5, `(cylinder :height 2)` a cylinder of the default radius, 2 m tall. An argument that takes
+        points takes one, or a list of them: `(mirror :normal [1 0 0] ...)`, `(mirror :normal [[1 0 0] [0 0 1]] ...)`,
+        `(polygon :corners [[0 0] [1 0] [0 1]])`.)",
         R"(**Values.** `3` is an int, `0.5` a float, `[1 2 3]` a vector, `"steel"` a string, `true` a bool. `;` starts a
         comment.)",
         R"(**Shapes add up.** Shapes listed one after another make one shape, their union: a `defshape`'s body, or any
@@ -185,8 +210,8 @@ void Language(Builder& d) {
         {"`bool`", "`true`, `false`, `(> a b)`", "a condition, for `if`"},
         {"`vec2`, `vec3`, `vec4`", "`[1 2 3]`, `(vec3 1)`", "2 to 4 floats: points, sizes, directions"},
         {"`string`", "`\"steel\"`", "a material name"},
-        {"`shape`", "`(sphere 0.1)`", "a 3D solid"},
-        {"`profile`", "`(circle 0.1)`", "a 2D outline, made 3D by `extrude` or `revolve`"},
+        {"`shape`", "`(sphere :r 0.1)`", "a 3D solid"},
+        {"`profile`", "`(circle :r 0.1)`", "a 2D outline, made 3D by `extrude` or `revolve`"},
         {"`bone`", "a parameter", "a joint of the object's rig, given at run time"},
     });
     d.Paragraph(R"(Values convert as in GLSL: an int becomes a float where one is needed, math between a float and a
@@ -205,14 +230,13 @@ void Language(Builder& d) {
         `desk_lamp.seal` defines `desk-lamp`. Every other `defshape` is a helper. A file is all its shape: it has
         no imports, so a helper another file needs is copied into it. SEAL has no side effects: using a `def`, a `let`
         or a helper call twice is the same as writing its form out twice.)");
-    d.Paragraph(R"(A parameter is a name, or a name and its default in a list: `[center (radius 0.05)]`. Types are never
-        declared: a parameter's type comes from its default, or from how it is used (`s` is a shape if `onion` takes
-        it).)");
-    d.Paragraph(R"(A helper is called like a built-in: parameters without a default by position, those with one by
-        keyword or left out: `(fan [0 1 0])`, `(fan [0 1 0] :radius 0.08)`.)");
+    d.Paragraph(R"(A parameter is a name and its default, in a list: `[(center [0 0 0]) (radius 0.05)]`. Types are never
+        declared: a parameter's type comes from its default.)");
+    d.Paragraph(R"(A helper is called like a built-in, its arguments by keyword, any left out taking their defaults:
+        `(fan)`, `(fan :center [0 1 0])`, `(fan :center [0 1 0] :radius 0.08)`.)");
     d.List({
-        R"(**Main shape:** its parameters are set by each object at run time. Each needs a default, so the shape can be
-        shown on its own, except a bone.)",
+        R"(**Main shape:** its parameters are set by each object at run time. Each has a default, so the shape can be
+        shown on its own, except a bone, which is a name alone.)",
         R"(**`defproxy`:** lists the same names as its `defshape`, in the same order, with no defaults.)",
     });
 
@@ -258,9 +282,9 @@ void Language(Builder& d) {
 )seal");
     d.Paragraph(R"(`if` picks a number, a vector, a shape or a profile, wherever one goes. On a run-time condition both
         branches are kept, and the condition picks one as the object runs. Inside an operation, the copies of `for`
-        become separate arguments: `(smooth-union 0.01 (for [i (range 3)] ...))` blends the three copies. `pick`
+        become separate arguments: `(smooth-union :k 0.01 (for [i (range 3)] ...))` blends the three copies. `pick`
         takes any kind of value, strings too, by an index known when the file compiles, such as a loop's counter:
-        `(materialize (pick i "red" "green" "blue") ...)`.)");
+        `(materialize :material (pick i "red" "green" "blue") ...)`.)");
 
     d.Heading(2, "Math");
     d.Paragraph("Math works on numbers and vectors, per component, as in GLSL: `(* 0.5 size)`, `(- radius 0.003)`.");
@@ -286,21 +310,21 @@ void Shapes(Builder& d) {
         them.)");
     d.List({
         R"(**Meters, full sizes.** A `size`, `height`, `width`, `length`, `depth` or `thickness` is the whole extent,
-        end to end: `(box [1 2 3])` is 1 m wide, 2 m tall and 3 m deep. Only `r`, `radius` and `radii` are radii.)",
+        end to end: `(box :size [1 2 3])` is 1 m wide, 2 m tall and 3 m deep. Only `r`, `radius` and `radii` are radii.)",
         R"(**Axes.** Right-handed, Y up. +X is the shape's left, +Y up, +Z forward, the way it faces. The floor is
         Y = 0.)",
         R"(**A shape stands on the floor at its origin**, facing +Z.)",
         R"(**Primitives are centered on the origin and stand upright**, along Y: a cylinder is a post, a torus lies flat
         like a ring on a table.)",
         R"(**Profiles** are 2D, drawn in the XY plane as if on the shape's front.)",
-        R"(**Angles are degrees**, and turn by the right-hand rule: `(rotate [0 1 0] 90 ...)` turns +Z to +X. Only the
+        R"(**Angles are degrees**, and turn by the right-hand rule: `(rotate :axis [0 1 0] :deg 90 ...)` turns +Z to +X. Only the
         math functions take radians.)",
     });
 
     d.Heading(2, "Primitives");
-    d.Paragraph(R"(Positional arguments follow one order: radii, then lengths, then angles. So `cone` and `round-cone`
-        both take `bottom top height`. Those with `:from` and `:to` can instead be placed between two points, which
-        replace the height: `(capsule 0.05 :from a :to b)`.)");
+    d.Paragraph(R"(Arguments have the same names wherever they mean the same: `:r` a radius, `:height`, `:size`,
+        `:thickness`. So `cone` and `round-cone` both take `:bottom :top :height`. Those with `:from` and `:to` can
+        instead be placed between two points, which replace the height: `(capsule :r 0.05 :from a :to b)`.)");
     d.Paragraph(R"(**Limits.** Sizes are never negative, and greater than 0 unless the table says otherwise. A constant
         outside the limits is an error; a run-time value is clamped.)");
     d.Paragraph(R"(**Rounding** (`:round`, default 0) rounds the edges with that radius, inside the size, at most half the
@@ -315,8 +339,8 @@ void Shapes(Builder& d) {
         solid (a column, a vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0, offset the
         ring's radius.)");
     d.CodeBlock(R"seal(
-(revolve 0 (trapezoid 0.14 0.08 0.34))      ; a solid column, 0.14 wide at the foot and 0.08 at the top
-(revolve 0.3 (circle 0.02))                 ; a ring of radius 0.3, 0.04 thick
+(revolve (trapezoid :bottom 0.14 :top 0.08 :height 0.34))  ; a solid column, 0.14 wide at the foot, 0.08 at the top
+(revolve :offset 0.3 (circle :r 0.02))                     ; a ring of radius 0.3, 0.04 thick
 )seal");
     d.Paragraph(R"(Operations, `round` and `onion` take profiles as well as shapes, but not both at once. `translate`,
         `rotate`, `scale` and `mirror` move profiles too, in their plane (see **Modifiers**); the other modifiers take
@@ -340,10 +364,10 @@ void Shapes(Builder& d) {
         `for`.)");
 
     d.Heading(2, "Bones");
-    d.Paragraph(R"(A bone parameter is a joint of the object's rig. `(on-bone b s...)` makes its shapes follow that joint,
+    d.Paragraph(R"(A bone parameter is a joint of the object's rig. `(on-bone :b b s...)` makes its shapes follow that joint,
         rigidly. Model them where they are in the rest pose, in the main shape's coordinates: `(rest b)` is where the
         joint is.)");
-    d.CodeBlock("(on-bone head (translate (+ (rest head) [0 0.1 0]) (sphere 0.12)))");
+    d.CodeBlock("(on-bone :b head (translate :offset (+ (rest head) [0 0.1 0]) (sphere :r 0.12)))");
     d.Paragraph(R"(Nothing that moves space goes around `on-bone`: not `translate`, `rotate`, `scale`, `mirror`, `repeat`
         or the other modifiers, nor a helper called from inside one. Operations, `split` and `materialize` may enclose
         it; any modifier may go inside it. A rigged shape is not scaled as a whole.)");
@@ -357,17 +381,17 @@ void Examples(Builder& d) {
 ; crate.seal
 (defshape crate [(size [1 1 1])]
   "A wooden crate standing on the floor, with dark bands across its planks and iron at the edges."
-  (translate (vec3 0 (* 0.5 (y size)) 0)
-    (materialize "wood"
-      (paint "dark-wood"
+  (translate :offset (vec3 0 (* 0.5 (y size)) 0)
+    (materialize :material "wood"
+      (paint :material "dark-wood"
         (for [i (range -2 3)]
-          (translate (vec3 0 (* 0.2 i (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)))))
-        (box size)))
-    (materialize "iron"
-      (box-frame (+ size 0.01) 0.04))))
+          (translate :offset (vec3 0 (* 0.2 i (y size)) 0) (box :size (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)))))
+        (box :size size)))
+    (materialize :material "iron"
+      (box-frame :size (+ size 0.01) :thickness 0.04))))
 
 (defproxy crate [size]
-  (translate (vec3 0 (* 0.5 (y size)) 0) (box size)))
+  (translate :offset (vec3 0 (* 0.5 (y size)) 0) (box :size size)))
 )seal");
 
     d.Heading(3, "A rigged desk lamp");
@@ -379,41 +403,41 @@ void Examples(Builder& d) {
 
 (defshape base []
   "A turned base, 0.32 m across and 0.05 m tall, standing on the floor."
-  (materialize "cast-iron"
-    (revolve 0 (polygon [0 0] [0.16 0] [0.16 0.015] [0.11 0.04] [0.03 0.05] [0 0.05]))))
+  (materialize :material "cast-iron"
+    (revolve :offset 0 (polygon :corners [[0 0] [0.16 0] [0.16 0.015] [0.11 0.04] [0.03 0.05] [0 0.05]]))))
 
 (defshape switch []
   "A rocker switch facing +Z: a black plate with a red rocker on its face."
-  (materialize "black-plastic"
-    (paint "switch-red" (translate [0 0 0.006] (box [0.02 0.012 0.01]))
-      (extrude 0.012 (rectangle [0.05 0.03] :round 0.006)))))
+  (materialize :material "black-plastic"
+    (paint :material "switch-red" (translate :offset [0 0 0.006] (box :size [0.02 0.012 0.01]))
+      (extrude :depth 0.012 (rectangle :size [0.05 0.03] :round 0.006)))))
 
-(defshape arm-bar [a b]
+(defshape arm-bar [(a [0 0 0]) (b [0 0.3 0])]
   "One arm from a to b, in the YZ plane: twin rods and a knuckle at each end."
-  (materialize "aluminium"
-    (smooth-union 0.01
-      (mirror [1 0 0] (capsule 0.006 :from (+ a [0.018 0 0]) :to (+ b [0.018 0 0])))
-      (translate a (sphere 0.02))
-      (translate b (sphere 0.02)))))
+  (materialize :material "aluminium"
+    (smooth-union :k 0.01
+      (mirror :normal [1 0 0] (capsule :r 0.006 :from (+ a [0.018 0 0]) :to (+ b [0.018 0 0])))
+      (translate :offset a (sphere :r 0.02))
+      (translate :offset b (sphere :r 0.02)))))
 
 (defshape shade []
   "A conical shade, its pivot at its middle, open at the bottom, with a cream band and a bulb inside."
-  (materialize "green-enamel"
-    (paint "cream" (translate [0 -0.03 0] (box [0.3 0.012 0.3]))
-      (subtract (onion 0.004 (revolve 0 (trapezoid 0.24 0.08 0.16)))
-                (half-space [0 1 0] :offset -0.075))))
-  (materialize "bulb" (translate [0 -0.04 0] (sphere 0.035))))
+  (materialize :material "green-enamel"
+    (paint :material "cream" (translate :offset [0 -0.03 0] (box :size [0.3 0.012 0.3]))
+      (subtract (onion :thickness 0.004 (revolve :offset 0 (trapezoid :bottom 0.24 :top 0.08 :height 0.16)))
+                (half-space :normal [0 1 0] :offset -0.075))))
+  (materialize :material "bulb" (translate :offset [0 -0.04 0] (sphere :r 0.035))))
 
 (defshape desk-lamp [lower-arm upper-arm head]
   "A desk lamp, about 0.7 m tall at rest, its arms bending at the rig's joints."
   (split
     (base)
-    (translate [0 0.03 0.13] (rotate [1 0 0] -60 (switch)))
-    (smooth-union 0.015
-      (on-bone lower-arm (arm-bar (rest lower-arm) (rest upper-arm)))
-      (on-bone upper-arm (arm-bar (rest upper-arm) (rest head))))
-    (on-bone head
-      (translate (rest head) (rotate [1 0 0] 30 (shade))))))
+    (translate :offset [0 0.03 0.13] (rotate :axis [1 0 0] :deg -60 (switch)))
+    (smooth-union :k 0.015
+      (on-bone :b lower-arm (arm-bar :a (rest lower-arm) :b (rest upper-arm)))
+      (on-bone :b upper-arm (arm-bar :a (rest upper-arm) :b (rest head))))
+    (on-bone :b head
+      (translate :offset (rest head) (rotate :axis [1 0 0] :deg 30 (shade))))))
 )seal");
     d.Paragraph("The two arms blend, so they are one part; the base, the switch and the head are three more.");
 }

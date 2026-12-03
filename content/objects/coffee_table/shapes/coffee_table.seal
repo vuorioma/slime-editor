@@ -3,7 +3,7 @@
 
 (defshape coffee-table []
   "A rounded oval top on four tapered, splayed legs, a glass shelf between them."
-  (materialize "wood"
-    (translate [0 0.4 0] (elongate [0.3 0 0] (cylinder 0.3 0.04 :round 0.012)))
-    (mirror [1 0 0] [0 0 1] (cone 0.012 0.022 :from [0.45 0 0.2] :to [0.4 0.39 0.17])))
-  (materialize "glass" (translate [0 0.15 0] (box [0.86 0.012 0.38] :round 0.004))))
+  (materialize :material "wood"
+    (translate :offset [0 0.4 0] (elongate :length [0.3 0 0] (cylinder :r 0.3 :height 0.04 :round 0.012)))
+    (mirror :normal [[1 0 0] [0 0 1]] (cone :bottom 0.012 :top 0.022 :from [0.45 0 0.2] :to [0.4 0.39 0.17])))
+  (materialize :material "glass" (translate :offset [0 0.15 0] (box :size [0.86 0.012 0.38] :round 0.004))))

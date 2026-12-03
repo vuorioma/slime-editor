@@ -3,15 +3,15 @@
 
 (defshape sand-pail []
   "A tapered plastic pail with a rolled rim and a handle, half full of sand, and a red spade standing in it."
-  (materialize "pail"
+  (materialize :material "pail"
     (subtract
-      (translate [0 0.08 0] (taper 0.78 1.0 0.16 (cylinder 0.09 0.16 :round 0.006)))
-      (translate [0 0.09 0] (taper 0.78 1.0 0.16 (cylinder 0.084 0.16))))
-    (translate [0 0.16 0] (torus 0.09 0.008))
-    (translate [0 0.15 0] (rotate [1 0 0] -90 (capped-torus 0.092 0.005 180))))
-  (materialize "sand" (translate [0 0.1 0] (noise 0.004 20 1 (intersect (sphere 0.08) (half-space [0 -1 0])))))
-  (materialize "spade"
-    (rotate [0 0 1] -18
-      (cylinder 0.007 :from [0 0.08 0] :to [0 0.28 0] :round 0.003)
-      (translate [0 0.29 0] (rotate [1 0 0] 90 (torus 0.015 0.008)))
-      (translate [0 0.06 0] (scale [1 1 0.25] (intersect (sphere 0.04) (box [0.07 0.08 0.1])))))))
+      (translate :offset [0 0.08 0] (taper :bottom 0.78 :top 1.0 :height 0.16 (cylinder :r 0.09 :height 0.16 :round 0.006)))
+      (translate :offset [0 0.09 0] (taper :bottom 0.78 :top 1.0 :height 0.16 (cylinder :r 0.084 :height 0.16))))
+    (translate :offset [0 0.16 0] (torus :r 0.09 :thickness 0.008))
+    (translate :offset [0 0.15 0] (rotate :axis [1 0 0] :deg -90 (capped-torus :r 0.092 :thickness 0.005 :aperture 180))))
+  (materialize :material "sand" (translate :offset [0 0.1 0] (noise :amplitude 0.004 :frequency 20 :octaves 1 (intersect (sphere :r 0.08) (half-space :normal [0 -1 0])))))
+  (materialize :material "spade"
+    (rotate :axis [0 0 1] :deg -18
+      (cylinder :r 0.007 :from [0 0.08 0] :to [0 0.28 0] :round 0.003)
+      (translate :offset [0 0.29 0] (rotate :axis [1 0 0] :deg 90 (torus :r 0.015 :thickness 0.008)))
+      (translate :offset [0 0.06 0] (scale :factor [1 1 0.25] (intersect (sphere :r 0.04) (box :size [0.07 0.08 0.1])))))))

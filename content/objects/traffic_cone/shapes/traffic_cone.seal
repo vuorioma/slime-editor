@@ -3,11 +3,11 @@
 
 (defshape traffic-cone []
   "An orange cone on a black square base, two white reflective bands round it."
-  (materialize "base" (translate [0 0.015 0] (box [0.38 0.03 0.38] :round 0.012)))
-  (paint "band"
-    (union (translate [0 0.32 0] (cylinder 0.2 0.1)) (translate [0 0.5 0] (cylinder 0.2 0.07)))
-    (materialize "orange"
+  (materialize :material "base" (translate :offset [0 0.015 0] (box :size [0.38 0.03 0.38] :round 0.012)))
+  (paint :material "band"
+    (union (translate :offset [0 0.32 0] (cylinder :r 0.2 :height 0.1)) (translate :offset [0 0.5 0] (cylinder :r 0.2 :height 0.07)))
+    (materialize :material "orange"
       (subtract
-        (translate [0 0.36 0] (cone 0.15 0.025 0.66))
-        (translate [0 0.33 0] (cone 0.13 0.01 0.66)))))
-  (materialize "orange" (translate [0 0.69 0] (cylinder 0.026 0.02 :round 0.006))))
+        (translate :offset [0 0.36 0] (cone :bottom 0.15 :top 0.025 :height 0.66))
+        (translate :offset [0 0.33 0] (cone :bottom 0.13 :top 0.01 :height 0.66)))))
+  (materialize :material "orange" (translate :offset [0 0.69 0] (cylinder :r 0.026 :height 0.02 :round 0.006))))

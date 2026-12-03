@@ -5,5 +5,5 @@
    Origin at the middle of the top, which is level with the floor."
   (let [half (+ radius margin)]
     (subtract
-      (translate (vec3 0 (* -0.5 half) 0) (box (vec3 (* 2 half) half (* 2 half))))
-      (sphere radius))))
+      (translate :offset (vec3 0 (* -0.5 half) 0) (box :size (vec3 (* 2 half) half (* 2 half))))
+      (sphere :r radius))))

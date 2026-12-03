@@ -3,10 +3,10 @@
 
 (defshape lemon []
   "An oval yellow fruit pointed at both ends, its peel dimpled, a small green stem scar at one tip."
-  (translate [0 0.029 0]
-    (materialize "peel"
-      (noise 0.0006 90 1
-        (smooth-union 0.015
-          (ellipsoid [0.038 0.029 0.029])
-          (rotate [0 0 1] 90 (revolve 0 (lens 0.03 0.09))))))
-    (materialize "stem" (translate [0.046 0 0] (sphere 0.004)))))
+  (translate :offset [0 0.029 0]
+    (materialize :material "peel"
+      (noise :amplitude 0.0006 :frequency 90 :octaves 1
+        (smooth-union :k 0.015
+          (ellipsoid :radii [0.038 0.029 0.029])
+          (rotate :axis [0 0 1] :deg 90 (revolve :offset 0 (lens :width 0.03 :height 0.09))))))
+    (materialize :material "stem" (translate :offset [0.046 0 0] (sphere :r 0.004)))))

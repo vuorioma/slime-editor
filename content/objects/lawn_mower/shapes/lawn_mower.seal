@@ -4,18 +4,18 @@
 (defshape lawn-mower []
   "A rounded steel deck on four wheels, an engine block with a fuel cap and pull-start on top, a grass bag behind,
    and a looped handlebar."
-  (materialize "deck"
-    (translate [0 0.1 0] (intersect (rotate [1 0 0] 90 (extrude 0.5 (squircle [0.5 0.24] 4))) (half-space [0 -1 0] :offset -0.0)))
-    (translate [0 0.1 0] (box [0.5 0.01 0.5] :round 0.004)))
-  (materialize "tyre"
-    (mirror [1 0 0] (mirror [0 0 1] (translate [0.27 0.09 0.2] (rotate [0 0 1] 90 (cylinder 0.09 0.04 :round 0.012))))))
-  (materialize "hub"
-    (mirror [1 0 0] (mirror [0 0 1] (translate [0.292 0.09 0.2] (rotate [0 0 1] 90 (cylinder 0.04 0.01))))))
-  (materialize "engine"
-    (translate [0 0.27 0.02] (box [0.2 0.12 0.22] :round 0.03))
-    (translate [0 0.35 0.06] (cylinder 0.07 0.05 :round 0.01)))
-  (materialize "black"
-    (translate [-0.06 0.34 -0.04] (cylinder 0.018 0.03 :round 0.004))
-    (translate [0 0.3 -0.42] (box [0.36 0.26 0.3] :round 0.05))
-    (mirror [1 0 0] (cylinder 0.012 :from [0.2 0.15 -0.22] :to [0.22 0.85 -0.65]))
-    (cylinder 0.014 :from [-0.22 0.85 -0.65] :to [0.22 0.85 -0.65])))
+  (materialize :material "deck"
+    (translate :offset [0 0.1 0] (intersect (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.5 (squircle :size [0.5 0.24] :n 4))) (half-space :normal [0 -1 0] :offset -0.0)))
+    (translate :offset [0 0.1 0] (box :size [0.5 0.01 0.5] :round 0.004)))
+  (materialize :material "tyre"
+    (mirror :normal [1 0 0] (mirror :normal [0 0 1] (translate :offset [0.27 0.09 0.2] (rotate :axis [0 0 1] :deg 90 (cylinder :r 0.09 :height 0.04 :round 0.012))))))
+  (materialize :material "hub"
+    (mirror :normal [1 0 0] (mirror :normal [0 0 1] (translate :offset [0.292 0.09 0.2] (rotate :axis [0 0 1] :deg 90 (cylinder :r 0.04 :height 0.01))))))
+  (materialize :material "engine"
+    (translate :offset [0 0.27 0.02] (box :size [0.2 0.12 0.22] :round 0.03))
+    (translate :offset [0 0.35 0.06] (cylinder :r 0.07 :height 0.05 :round 0.01)))
+  (materialize :material "black"
+    (translate :offset [-0.06 0.34 -0.04] (cylinder :r 0.018 :height 0.03 :round 0.004))
+    (translate :offset [0 0.3 -0.42] (box :size [0.36 0.26 0.3] :round 0.05))
+    (mirror :normal [1 0 0] (cylinder :r 0.012 :from [0.2 0.15 -0.22] :to [0.22 0.85 -0.65]))
+    (cylinder :r 0.014 :from [-0.22 0.85 -0.65] :to [0.22 0.85 -0.65])))

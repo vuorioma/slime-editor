@@ -3,10 +3,10 @@
 
 (defshape cherries []
   "Two glossy dark red cherries, each dimpled where its stem joins, the two stems curving up to meet at a small leaf."
-  (materialize "cherry"
-    (translate [-0.02 0.012 0] (smooth-subtract 0.004 (sphere 0.012) (translate [0 0.013 0] (sphere 0.004))))
-    (translate [0.022 0.012 0.01] (smooth-subtract 0.004 (sphere 0.012) (translate [0 0.013 0] (sphere 0.004)))))
-  (materialize "stem"
-    (curve [-0.02 0.022 0] [-0.015 0.05 0] [0.0 0.06 0.004] 0.0012 0.001)
-    (curve [0.022 0.022 0.01] [0.018 0.05 0.008] [0.0 0.06 0.004] 0.0012 0.001))
-  (materialize "leaf" (translate [0.012 0.064 0.004] (rotate [0 0 1] -60 (extrude 0.001 (lens 0.012 0.03))))))
+  (materialize :material "cherry"
+    (translate :offset [-0.02 0.012 0] (smooth-subtract :k 0.004 (sphere :r 0.012) (translate :offset [0 0.013 0] (sphere :r 0.004))))
+    (translate :offset [0.022 0.012 0.01] (smooth-subtract :k 0.004 (sphere :r 0.012) (translate :offset [0 0.013 0] (sphere :r 0.004)))))
+  (materialize :material "stem"
+    (curve :from [-0.02 0.022 0] :control [-0.015 0.05 0] :to [0.0 0.06 0.004] :r 0.0012 :end 0.001)
+    (curve :from [0.022 0.022 0.01] :control [0.018 0.05 0.008] :to [0.0 0.06 0.004] :r 0.0012 :end 0.001))
+  (materialize :material "leaf" (translate :offset [0.012 0.064 0.004] (rotate :axis [0 0 1] :deg -60 (extrude :depth 0.001 (lens :width 0.012 :height 0.03))))))

@@ -209,6 +209,21 @@ TEST_CASE("operations have kinds; nothing that moves space goes around on-bone")
     CHECK(Body("(defshape test [b] (round :r 0.01 (on-bone :b b (sphere))))") == "(round 0.01 (on-bone b (sphere 0.5)))");
 }
 
+TEST_CASE("curves are 2D or 3D by their points, and have no inside") {
+    CHECK(Body("(defcurve rail [(h 0.5)] (polyline :points [[0 h 0] [1 h 0]])) (defcurve test2 [] (rail)) (defshape test [] (sphere))") ==
+          "(sphere 0.5)");
+    CHECK(ErrorOf("(defshape test [] (polyline :points [[0 0] [1 0 0]]))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defshape test [] (polyline))").what ==
+          "test.seal:1: type error in test, (defshape test): the main shape is a 2D curve: make a shape of it, with wire or sweep");
+    CHECK(ErrorOf("(defshape test [] (union (polyline) (polyline)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defshape test [] (onion (polyline)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defshape test [] (bezier :points [[0 0] [1 1] [2 0] [3 1]]))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defcurve rail [] (sphere)) (defshape test [] (rail))").what ==
+          "test.seal:1: type error in test, (rail): rail is a defcurve but its body is a shape: define it with defshape");
+    CHECK(ErrorOf("(def rail (polyline)) (defshape test [] (translate rail))").kind == ErrorKind::Type);
+    CHECK(Body("(defshape test [] (sphere))") == "(sphere 0.5)");
+}
+
 TEST_CASE(":axis turns a node's own axis, by the shortest turn") {
     CHECK(Body("(defshape test [] (cylinder :axis [1 0 0]))") == "(rotate [0 0 -1] 90 (cylinder 0.5 1 :round 0))");
     CHECK(Body("(defshape test [] (cylinder :axis [0 1 0]))") == "(cylinder 0.5 1 :round 0)");

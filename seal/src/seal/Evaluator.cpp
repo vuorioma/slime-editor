@@ -33,10 +33,10 @@ struct Param {
     Location at;
 };
 
-// A defshape, a defprofile or a defproxy.
+// A defshape, a defprofile, a defcurve or a defproxy.
 struct ShapeDef {
     std::string name;
-    Type type = Type::Shape;  // what its body must be: a shape, or a profile for a defprofile
+    Type type = Type::Shape;  // what its body must be: a shape, a profile, or a curve (Curve3 for either kind)
     std::vector<Param> params;
     std::vector<Form> body;
     Location at;
@@ -213,7 +213,7 @@ private:
             m_values[form.items[1].text] = std::move(def);
             return;
         }
-        if (head == "defshape" || head == "defprofile" || head == "defproxy") {
+        if (head == "defshape" || head == "defprofile" || head == "defcurve" || head == "defproxy") {
             bool proxy = head == "defproxy";
             if (form.items.size() < 4)
                 Throw(ErrorKind::Argument, form, std::format("{} takes a name, a parameter vector and a body", head));
@@ -221,7 +221,7 @@ private:
             def.at = form.at;
             if (!form.items[1].IsSymbol()) Throw(ErrorKind::Argument, form, "a definition's name must be a name");
             def.name = form.items[1].text;
-            def.type = head == "defprofile" ? Type::Profile : Type::Shape;
+            def.type = head == "defprofile" ? Type::Profile : head == "defcurve" ? Type::Curve3 : Type::Shape;
             def.params = Params(form.items[2], form, proxy);
             size_t first = 3;
             // A string first, with a body after it, is the documentation.
@@ -236,7 +236,7 @@ private:
             }
             return;
         }
-        Throw(ErrorKind::Argument, form, "only defshape, defprofile, defproxy, def and defconst go at the top level of a file");
+        Throw(ErrorKind::Argument, form, "only defshape, defprofile, defcurve, defproxy, def and defconst go at the top level of a file");
     }
 
     void CheckProxies() const {
@@ -277,7 +277,9 @@ private:
 
         Form mainForm = Form::List({Form::Symbol("defshape", main.at), Form::Symbol(main.name, main.at)}, main.at);
         Value body = Body(main.body, scope, mainForm);
-        if (body.type != Type::Shape) Throw(ErrorKind::Type, mainForm, "the main shape is a profile: make it 3D with extrude or revolve");
+        if (body.type == Type::Profile) Throw(ErrorKind::Type, mainForm, "the main shape is a profile: make it 3D with extrude or revolve");
+        if (body.type != Type::Shape)
+            Throw(ErrorKind::Type, mainForm, std::format("the main shape is a {}: make a shape of it, with wire or sweep", TypeName(body.type)));
         CheckBones(body.node, false);
 
         std::vector<Form> output = {Form::Symbol("shape", main.at), Form::String(main.name, main.at),
@@ -327,9 +329,10 @@ private:
         for (const Value& v : values) {
             if (!IsGeometry(v.type))
                 Throw(ErrorKind::Type, form, std::format("a list of shapes holds a {}", TypeName(v.type)));
-            if (v.type != type) Throw(ErrorKind::Type, form, "shapes and profiles mixed");
+            if (v.type != type) Throw(ErrorKind::Type, form, "shapes, profiles and curves mixed");
         }
         if (values.size() == 1) return values[0];
+        if (IsCurve(type)) Throw(ErrorKind::Type, form, "curves have no inside, so several make no union: join them with join");
         std::vector<Form> items = {Form::Symbol("union", form.at)};
         for (const Value& v : values) items.push_back(v.node);
         return Value::Geometry(type, Form::List(std::move(items), form.at));
@@ -392,7 +395,7 @@ private:
         if (IsGeometry(v.type) || v.type == Type::Copies)
             throw Error(ErrorKind::Type, def.form.at,
                         std::format("def {} holds a number, vector, bool or string, got a {}: a shape goes in a defshape, a "
-                                    "profile in a defprofile",
+                                    "profile in a defprofile, a curve in a defcurve",
                                     use.text, v.type == Type::Copies ? "shape" : TypeName(v.type)));
         def.value = v;
         return v;
@@ -655,11 +658,12 @@ private:
         }
         Value body = Body(def.body, scope, form);
         m_calls.pop_back();
-        if (body.type != def.type) {
-            bool profile = def.type == Type::Profile;
+        bool fits = def.type == Type::Curve3 ? IsCurve(body.type) : body.type == def.type;
+        if (!fits) {
+            auto definition = [](Type t) { return t == Type::Profile ? "defprofile" : IsCurve(t) ? "defcurve" : "defshape"; };
             Throw(ErrorKind::Type, form,
-                  std::format("{} is a {} but its body is a {}: define it with {}", def.name, profile ? "defprofile" : "defshape",
-                              TypeName(body.type), profile ? "defshape" : "defprofile"));
+                  std::format("{} is a {} but its body is a {}: define it with {}", def.name, definition(def.type),
+                              TypeName(body.type), definition(body.type)));
         }
         return body;
     }
@@ -679,6 +683,8 @@ private:
             case ArgType::FloatOrVec3: return value == Type::Float || value == Type::Int || value == Type::Vec3;
             case ArgType::String: return value == Type::String;
             case ArgType::Bone: return value == Type::Bone;
+            case ArgType::Bool: return value == Type::Bool;
+            case ArgType::Point: return value == Type::Vec2 || value == Type::Vec3;
         }
         return false;
     }
@@ -854,11 +860,20 @@ private:
             Throw(ErrorKind::Argument, f, std::format("arguments are named: ({} :{} ...)", name, first));
         }
 
-        bool profiles = !children.empty() && children[0].type == Type::Profile;
+        // What the children are: shapes, profiles, or curves of one kind. A 2D curve takes an operation's profile form.
+        Type kind = children.empty() ? Type::Shape : children[0].type;
         for (const Value& c : children)
-            if ((c.type == Type::Profile) != profiles) Throw(ErrorKind::Type, form, "shapes and profiles mixed");
+            if (c.type != kind)
+                Throw(ErrorKind::Type, form, IsCurve(c.type) && IsCurve(kind) ? "2D and 3D curves mixed" : "shapes, profiles and curves mixed");
+        bool profiles = kind == Type::Profile;
+        bool curves = IsCurve(kind);
         const NodeSpec* spec = specs[0];
-        if (specs.size() > 1 && profiles) spec = specs[1];
+        if (specs.size() > 1 && (profiles || kind == Type::Curve2)) spec = specs[1];
+        if (curves && !spec->curves && spec->children != Children::Curves)
+            Throw(ErrorKind::Type, form,
+                  std::format("{} takes no curves: a curve has no inside, so make a profile or a shape of it first", name));
+        if (!curves && !children.empty() && spec->children == Children::Curves)
+            Throw(ErrorKind::Type, form, std::format("{} takes curves, got a {}", name, TypeName(kind)));
 
         switch (spec->children) {
             case Children::None:
@@ -869,9 +884,10 @@ private:
                 break;
             case Children::Profiles:
             case Children::OneProfile:
-                if (!children.empty() && !profiles) Throw(ErrorKind::Type, form, std::format("{} takes a profile, got a shape", name));
+                if (!children.empty() && !profiles && !curves) Throw(ErrorKind::Type, form, std::format("{} takes a profile, got a shape", name));
                 break;
-            case Children::Geometry: break;
+            case Children::Geometry:
+            case Children::Curves: break;
         }
         if (children.size() < spec->minChildren)
             Throw(ErrorKind::Argument, form,
@@ -927,6 +943,7 @@ private:
 
         // The output: the arguments by position, given or by default; with :from and :to, the height is left out.
         std::vector<Form> items = {Form::Symbol(name, form.at)};
+        Type pointType = Type::Vec2;  // a curve's points
         size_t count = spec->args.size() - (hasFrom ? 1 : 0);
         for (size_t i = 0; i < count; ++i) {
             const ArgSpec& arg = spec->args[i];
@@ -940,6 +957,17 @@ private:
                 }
                 if (points.size() < spec->minVariadic)
                     Throw(ErrorKind::Argument, form, std::format("{} takes at least {} {}", name, spec->minVariadic, arg.name));
+                // A curve's points are all of one kind, and a bezier's alternate anchors and controls.
+                if (spec->category == Category::Curve) {
+                    pointType = points[0].first.type;
+                    for (auto& [v, f] : points)
+                        if (v.type != pointType) Throw(ErrorKind::Type, *f, "a curve's points are all vec2 or all vec3");
+                    bool isClosed = named.contains("closed") && named.at("closed").v[0] != 0.0;
+                    if (name == "bezier" && points.size() % 2 == (isClosed ? 1u : 0u))
+                        Throw(ErrorKind::Argument, form,
+                              isClosed ? "a closed bezier takes an even number of points: anchor, control, ... control"
+                                       : "a bezier takes an odd number of points: anchor, control, anchor, ... anchor");
+                }
                 for (auto& [v, f] : points) items.push_back(Argument(arg, v, *f).ToForm());
                 continue;
             }
@@ -969,6 +997,8 @@ private:
             for (const Value& c : children) items.push_back(c.node);
         }
         Type type = spec->MakesProfile(profiles) ? Type::Profile : Type::Shape;
+        if (spec->category == Category::Curve) type = pointType == Type::Vec3 ? Type::Curve3 : Type::Curve2;
+        else if (curves) type = kind;
         Form node = Form::List(std::move(items), form.at);
         if (auto axis = named.find("axis"); spec->axis && axis != named.end()) node = Turned(*spec, axis->second, std::move(node), form);
         return Value::Geometry(type, std::move(node));

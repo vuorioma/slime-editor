@@ -13,12 +13,13 @@
 
 namespace seal {
 
-enum class Type { Int, Float, Bool, Vec2, Vec3, Vec4, String, Shape, Profile, Bone, Copies };
+enum class Type { Int, Float, Bool, Vec2, Vec3, Vec4, String, Shape, Profile, Curve2, Curve3, Bone, Copies };
 
 const char* TypeName(Type type);
 bool IsNumeric(Type type);  // int, float or a vector
 bool IsVector(Type type);
-bool IsGeometry(Type type);  // shape or profile
+bool IsGeometry(Type type);  // shape, profile or curve
+bool IsCurve(Type type);     // a 2D or a 3D curve
 // Components of a number, bool or vector: 1 for a scalar, 2 to 4 for a vector.
 uint32_t Components(Type type);
 Type VectorType(uint32_t components);  // Float for 1

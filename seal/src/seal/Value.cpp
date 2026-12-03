@@ -13,6 +13,8 @@ const char* TypeName(Type type) {
         case Type::String: return "string";
         case Type::Shape: return "shape";
         case Type::Profile: return "profile";
+        case Type::Curve2: return "2D curve";
+        case Type::Curve3: return "3D curve";
         case Type::Bone: return "bone";
         case Type::Copies: return "copies";
     }
@@ -21,7 +23,8 @@ const char* TypeName(Type type) {
 
 bool IsNumeric(Type type) { return type == Type::Int || type == Type::Float || IsVector(type); }
 bool IsVector(Type type) { return type == Type::Vec2 || type == Type::Vec3 || type == Type::Vec4; }
-bool IsGeometry(Type type) { return type == Type::Shape || type == Type::Profile; }
+bool IsGeometry(Type type) { return type == Type::Shape || type == Type::Profile || IsCurve(type); }
+bool IsCurve(Type type) { return type == Type::Curve2 || type == Type::Curve3; }
 
 uint32_t Components(Type type) {
     switch (type) {

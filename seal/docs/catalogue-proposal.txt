@@ -162,7 +162,7 @@ its first point to its last; `:closed true` joins the last back to the first.
     Cost: the curve's, plus its length summed per sample.
 
 `translate`, `rotate` and `scale` work on curves as on profiles, in 3D for a 3D curve: the shader
-moves the sample point, not the curve's points. `mirror` does not take curves: mirror the profile or
+moves the curve's points as it reads them, so a `join` of pieces moved apart stays one curve. `mirror` does not take curves: mirror the profile or
 shape made from one instead, as the leaf below does.
 
 PART 2: PROFILES

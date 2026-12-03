@@ -129,10 +129,11 @@ std::string Capitalized(std::string text) {
 }
 
 // The groups the operations are listed in, by what they take.
-enum class Group { General, ProfilesAndShapes, Shapes, Conversions };
+enum class Group { General, ProfilesAndShapes, Shapes, Curves, Conversions };
 
 Group GroupOf(const NodeSpec& n) {
     if (n.category == Category::Solid) return Group::Conversions;
+    if (n.children == Children::Curves) return Group::Curves;
     if (n.name == "translate" || n.name == "rotate" || n.name == "scale") return Group::General;
     bool profiles = FindNodes(n.name).size() > 1 || n.children == Children::Geometry;
     return profiles ? Group::ProfilesAndShapes : Group::Shapes;
@@ -233,6 +234,7 @@ void Language(Builder& d) {
         {"`string`", "`\"steel\"`", "a material name"},
         {"`shape`", "`(sphere :r 0.1)`", "a 3D solid"},
         {"`profile`", "`(circle :r 0.1)`", "a 2D outline, made 3D by `extrude` or `revolve`"},
+        {"`curve`", "`(polyline :points [[0 0] [1 0]])`", "a line with no inside, 2D or 3D, made into profiles and shapes"},
         {"`bone`", "a parameter", "a joint of the object's rig, given at run time"},
     });
     d.Paragraph(R"(Values convert as in GLSL: an int becomes a float where one is needed, math between a float and a
@@ -243,14 +245,15 @@ void Language(Builder& d) {
     d.CodeBlock(R"seal(
 (defshape name [params] "doc"? body+)    ; a shape; its body is the union of its forms
 (defprofile name [params] "doc"? body+)  ; a profile, the same way
+(defcurve name [params] "doc"? body+)    ; a curve
 (defproxy name [params] body+)           ; a cheap stand-in for shape name, used for its shadows
 (def name value)                         ; a number, vector, bool or string for the whole file
 (defconst name default)                  ; a constant each object may set: see Constants
 (let [a 1.0  b (* a 2)] body)            ; named values for body
 )seal");
     d.Paragraph(R"(The file's **main shape** is the `defshape` named like the file: `crate.seal` defines `crate`, and
-        `desk_lamp.seal` defines `desk-lamp`. Every other `defshape` or `defprofile` is a helper, called like a
-        built-in, and its body is the kind its definition says: a `defshape` makes a shape, a `defprofile` a profile.
+        `desk_lamp.seal` defines `desk-lamp`. Every other `defshape`, `defprofile` or `defcurve` is a helper, called
+        like a built-in, and its body is the kind its definition says: a shape, a profile or a curve.
         A file is all its shape: it has no imports, so a helper another file needs is copied into it. SEAL has no side
         effects: using a `def`, a `let` or a helper call twice is the same as writing its form out twice.)");
     d.Paragraph(R"(A parameter is a name and its default, in a list: `[(center [0 0 0]) (radius 0.05)]`. Types are never
@@ -363,6 +366,14 @@ void Shapes(Builder& d) {
         make them 3D.)");
     d.Table(NodeTable([](const NodeSpec& n) { return n.category == Category::Profile; }));
 
+    d.Heading(3, "Curves");
+    d.Paragraph(R"(Lines with no inside, never drawn on their own: operations make profiles and shapes of them. A curve's
+        points are vec2 for a **2D curve**, in the XY plane, or vec3 for a **3D curve**; mixing them is an error. It runs
+        from its first point to its last, and `:closed true` joins the last back to the first. It is made of straight
+        lines, circular arcs and quadratic Bezier curves, each with a cheap nearest point, and every sample visits every
+        segment: keep a curve to a few dozen.)");
+    d.Table(NodeTable([](const NodeSpec& n) { return n.category == Category::Curve; }));
+
     d.Heading(2, "Operations");
     d.Paragraph(R"(Operations take shapes or profiles and make one from them. They are grouped by what they take. Each is
         one of four kinds, which the rules below name: it **combines** several into one, **moves space** (moves,
@@ -371,7 +382,7 @@ void Shapes(Builder& d) {
         together, `(subtract a b c)` cuts `b` and `c` from `a`.)");
 
     d.Heading(3, "General");
-    d.Paragraph("Shapes and profiles alike; a profile moves in its plane.");
+    d.Paragraph("Shapes, profiles and curves alike; a profile or a 2D curve moves in its plane.");
     d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::General); }));
 
     d.Heading(3, "Profiles and shapes");
@@ -389,6 +400,9 @@ void Shapes(Builder& d) {
         union, into parts that overlap little; anything that blends, cuts or paints across two pieces goes in one part.
         A `split` directly under an operation that takes one thing, a union or another `split` makes parts; anywhere
         else it is a plain union.)");
+
+    d.Heading(3, "Curves");
+    d.Table(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Curves); }));
 
     d.Heading(3, "Conversions");
     d.Paragraph("Profiles made into shapes.");

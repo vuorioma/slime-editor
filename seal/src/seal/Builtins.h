@@ -25,6 +25,8 @@ enum class ArgType {
     Counts3,      // a vec3 of whole numbers
     String,
     Bone,
+    Bool,
+    Point,        // a vec2 or a vec3: a curve's points, all of one
 };
 
 enum class Limit {
@@ -44,7 +46,7 @@ struct ArgSpec {
     std::string doc;
 };
 
-enum class Category { Primitive, Profile, Solid, Operation };
+enum class Category { Primitive, Profile, Curve, Solid, Operation };
 
 // What an operation does, which the language's rules name: nothing that moves space goes around on-bone, and the
 // copies of one that folds space stay inside their cells.
@@ -58,7 +60,7 @@ enum class Kind {
 };
 
 // What a node takes after its arguments.
-enum class Children { None, Shapes, Profiles, Geometry, OneProfile };
+enum class Children { None, Shapes, Profiles, Geometry, OneProfile, Curves };
 
 struct NodeSpec {
     std::string name;
@@ -75,6 +77,7 @@ struct NodeSpec {
     Children children = Children::None;
     Kind kind = Kind::None;
     bool single = false;           // an operation that takes one thing: given several, it takes their union
+    bool curves = false;           // takes curves too, a 2D one by its profile form: translate, rotate, scale
     uint32_t minChildren = 0;
     uint32_t maxChildren = 0;      // 0: no limit
     std::string usage;             // how it is written, for the docs: (cone bottom top height)

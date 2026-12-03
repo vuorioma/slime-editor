@@ -36,16 +36,41 @@ A file is a list of S-expressions: forms that are both code and data.
 Data types
 ----------
 
-Type                    Written                     Holds
-----------------------  --------------------------  -----------------------------------------------
-`int`                   `3`, `-1`                   a whole number: counts, `for` indices
-`float`                 `0.5`, `1.`, `1e3`          a number: sizes, positions, angles
-`bool`                  `true`, `false`, `(> a b)`  a condition, for `if`
-`vec2`, `vec3`, `vec4`  `[1 2 3]`, `(vec3 1)`       2 to 4 floats: points, sizes, directions
-`string`                `"steel"`                   a material name
-`shape`                 `(sphere :r 0.1)`           a 3D solid
-`profile`               `(circle :r 0.1)`           a 2D outline, made 3D by `extrude` or `revolve`
-`bone`                  a parameter                 a joint of the object's rig, given at run time
+`int`
+    `3`, `-1`
+    a whole number: counts, `for` indices
+
+`float`
+    `0.5`, `1.`, `1e3`
+    a number: sizes, positions, angles
+
+`bool`
+    `true`, `false`, `(> a b)`
+    a condition, for `if`
+
+`vec2`, `vec3`, `vec4`
+    `[1 2 3]`, `(vec3 1)`
+    2 to 4 floats: points, sizes, directions
+
+`string`
+    `"steel"`
+    a material name
+
+`shape`
+    `(sphere :r 0.1)`
+    a 3D solid
+
+`profile`
+    `(circle :r 0.1)`
+    a 2D outline, made 3D by `extrude` or `revolve`
+
+`curve`
+    `(polyline :points [[0 0] [1 0]])`
+    a line with no inside, 2D or 3D, made into profiles and shapes
+
+`bone`
+    a parameter
+    a joint of the object's rig, given at run time
 
 Values convert as in GLSL: an int becomes a float where one is needed, math between a float and a
 vector applies to every component, and nothing else converts on its own. `/` on two ints divides as
@@ -57,17 +82,18 @@ Definitions
 
     (defshape name [params] "doc"? body+)    ; a shape; its body is the union of its forms
     (defprofile name [params] "doc"? body+)  ; a profile, the same way
+    (defcurve name [params] "doc"? body+)    ; a curve
     (defproxy name [params] body+)           ; a cheap stand-in for shape name, used for its shadows
     (def name value)                         ; a number, vector, bool or string for the whole file
     (defconst name default)                  ; a constant each object may set: see Constants
     (let [a 1.0  b (* a 2)] body)            ; named values for body
 
 The file's main shape is the `defshape` named like the file: `crate.seal` defines `crate`, and
-`desk_lamp.seal` defines `desk-lamp`. Every other `defshape` or `defprofile` is a helper, called
-like a built-in, and its body is the kind its definition says: a `defshape` makes a shape, a
-`defprofile` a profile. A file is all its shape: it has no imports, so a helper another file needs
-is copied into it. SEAL has no side effects: using a `def`, a `let` or a helper call twice is the
-same as writing its form out twice.
+`desk_lamp.seal` defines `desk-lamp`. Every other `defshape`, `defprofile` or `defcurve` is a
+helper, called like a built-in, and its body is the kind its definition says: a shape, a profile or
+a curve. A file is all its shape: it has no imports, so a helper another file needs is copied into
+it. SEAL has no side effects: using a `def`, a `let` or a helper call twice is the same as writing
+its form out twice.
 
 A parameter is a name and its default, in a list: `[(center [0 0 0]) (radius 0.05)]`. Types are
 never declared: a parameter's type comes from its default.
@@ -508,6 +534,43 @@ Profiles
     `:axis` vec2 direction, constant, default [0 1]: the direction its own axis points, +Y unless
       given
 
+Curves
+
+Lines with no inside, never drawn on their own: operations make profiles and shapes of them. A
+curve's points are vec2 for a 2D curve, in the XY plane, or vec3 for a 3D curve; mixing them is an
+error. It runs from its first point to its last, and `:closed true` joins the last back to the
+first. It is made of straight lines, circular arcs and quadratic Bezier curves, each with a cheap
+nearest point, and every sample visits every segment: keep a curve to a few dozen.
+
+`(polyline :closed :round :points)`
+    Straight segments through the points, in order.
+    `:closed` bool, default false: whether the last point joins back to the first
+    `:round` float, >= 0, default 0: rounds every corner with an arc of this radius
+    `:points` a vec2 or vec3, or a list of them [[...] [...]], default [[0 0] [1 0]]: the points it
+      runs through, in order
+
+`(spline :closed :points)`
+    A smooth curve guided by its points: a hose, a tail, the outline of a leaf. It runs through the
+      midpoint between each two points, bending toward each point between (a quadratic B-spline),
+      and starts and ends on the first and last points. It passes near the points, not through them;
+      `bezier` gives exact control.
+    `:closed` bool, default false: whether the last point joins back to the first
+    `:points` a vec2 or vec3, or a list of them [[...] [...]], default [[0 0] [0.5 0.5] [1 0]]: the
+      points that guide it, in order
+
+`(bezier :closed :points)`
+    Quadratic Bezier segments, each from an anchor to the next, bending toward the control point
+      between.
+    `:closed` bool, default false: whether the last point joins back to the first
+    `:points` a vec2 or vec3, or a list of them [[...] [...]], default [[0 0] [0.5 0.5] [1 0]]:
+      anchor, control, anchor, control, anchor...: an odd number, or an even one closed
+
+`(arc-curve :r :from-deg :to-deg)`
+    Part of a circle about the origin, in the XY plane: a 2D curve.
+    `:r` float, > 0, default 0.5: the radius
+    `:from-deg` float, default 0: where it starts, in degrees from +X
+    `:to-deg` float, default 180: where it ends: counterclockwise when greater
+
 Operations
 ----------
 
@@ -519,7 +582,7 @@ takes one thing and is given several takes their union: `(translate :offset v a 
 
 General
 
-Shapes and profiles alike; a profile moves in its plane.
+Shapes, profiles and curves alike; a profile or a 2D curve moves in its plane.
 
 `(translate :offset ...)`
 `(translate :offset profile...)`
@@ -736,6 +799,17 @@ evaluates only the parts it comes near. Nested splits make a hierarchy. Split wh
 a plain union, into parts that overlap little; anything that blends, cuts or paints across two
 pieces goes in one part. A `split` directly under an operation that takes one thing, a union or
 another `split` makes parts; anywhere else it is a plain union.
+
+Curves
+
+`(join a b ...)`
+    Combines. The curves one after another. A gap between one's end and the next's start is bridged
+      by a straight segment.
+    then curves
+
+`(reverse curve)`
+    The same curve, run from its end to its start.
+    then curves
 
 Conversions
 

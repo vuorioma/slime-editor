@@ -7,6 +7,7 @@ bool NodeSpec::MakesProfile(bool childrenAreProfiles) const {
         case Category::Primitive:
         case Category::Solid: return false;
         case Category::Profile: return true;
+        case Category::Curve: return false;
         case Category::Operation: return childrenAreProfiles;
     }
     return false;
@@ -25,6 +26,8 @@ const char* ArgTypeName(ArgType type) {
         case ArgType::Counts3: return "vec3 of whole numbers";
         case ArgType::String: return "string";
         case ArgType::Bone: return "bone";
+        case ArgType::Bool: return "bool";
+        case ArgType::Point: return "vec2 or vec3";
     }
     return "";
 }
@@ -45,6 +48,7 @@ const char* ChildrenName(Children children) {
         case Children::Profiles: return "profiles";
         case Children::Geometry: return "shapes or profiles";
         case Children::OneProfile: return "one profile";
+        case Children::Curves: return "curves";
     }
     return "";
 }
@@ -53,6 +57,7 @@ const char* CategoryName(Category category) {
     switch (category) {
         case Category::Primitive: return "primitive";
         case Category::Profile: return "profile";
+        case Category::Curve: return "curve";
         case Category::Solid: return "solid";
         case Category::Operation: return "operation";
     }
@@ -345,6 +350,47 @@ std::vector<NodeSpec> MakeNodes() {
                  Arg("aperture", ArgType::Float, Limit::Positive, "180", "the arc's length in degrees, at most 360")},
                 "(arc r thickness aperture)", "A stroke along part of a circle, centered on +Y."));
 
+    // --- Curves
+    auto curve = [&](NodeSpec n) -> NodeSpec& {
+        n.category = Category::Curve;
+        return add(std::move(n));
+    };
+    const ArgSpec closed = Arg("closed", ArgType::Bool, Limit::Any, "false", "whether the last point joins back to the first");
+    {
+        NodeSpec& n = curve(Primitive(
+            "polyline",
+            {closed, Arg("round", ArgType::Float, Limit::NonNegative, "0", "rounds every corner with an arc of this radius"),
+             Arg("points", ArgType::Point, Limit::Any, "[[0 0] [1 0]]", "the points it runs through, in order")},
+            "(polyline closed round points...)", "Straight segments through the points, in order."));
+        n.variadic = true;
+        n.minVariadic = 2;
+    }
+    {
+        NodeSpec& n = curve(Primitive(
+            "spline", {closed, Arg("points", ArgType::Point, Limit::Any, "[[0 0] [0.5 0.5] [1 0]]", "the points that guide it, in order")},
+            "(spline closed points...)",
+            "A smooth curve guided by its points: a hose, a tail, the outline of a leaf. It runs through the midpoint "
+            "between each two points, bending toward each point between (a quadratic B-spline), and starts and ends on "
+            "the first and last points. It passes near the points, not through them; `bezier` gives exact control."));
+        n.variadic = true;
+        n.minVariadic = 3;
+    }
+    {
+        NodeSpec& n = curve(Primitive(
+            "bezier",
+            {closed, Arg("points", ArgType::Point, Limit::Any, "[[0 0] [0.5 0.5] [1 0]]",
+                         "anchor, control, anchor, control, anchor...: an odd number, or an even one closed")},
+            "(bezier closed points...)",
+            "Quadratic Bezier segments, each from an anchor to the next, bending toward the control point between."));
+        n.variadic = true;
+        n.minVariadic = 3;
+    }
+    curve(Primitive("arc-curve",
+                    {Arg("r", ArgType::Float, Limit::Positive, "0.5", "the radius"),
+                     Arg("from-deg", ArgType::Float, Limit::Any, "0", "where it starts, in degrees from +X"),
+                     Arg("to-deg", ArgType::Float, Limit::Any, "180", "where it ends: counterclockwise when greater")},
+                    "(arc-curve r from-deg to-deg)", "Part of a circle about the origin, in the XY plane: a 2D curve."));
+
     // --- Solids from profiles
     {
         NodeSpec& n = add(Primitive("extrude", {Arg("depth", ArgType::Float, Limit::Positive, "1", "the thickness along Z")},
@@ -395,6 +441,14 @@ std::vector<NodeSpec> MakeNodes() {
         NodeSpec& n = add(Operation("paint", {Arg("material", ArgType::String, Limit::Any, "\"default\"", "the material's name")}, Children::Shapes,
                                     2, "(paint material region shape)", "`shape`, its surface painted `material` inside `region`."));
         n.maxChildren = 2;
+    }
+    add(Operation("join", {}, Children::Curves, 1, "(join a b ...)",
+                  "The curves one after another. A gap between one's end and the next's start is bridged by a straight "
+                  "segment."));
+    {
+        NodeSpec& n = add(Operation("reverse", {}, Children::Curves, 1, "(reverse curve)",
+                                    "The same curve, run from its end to its start."));
+        n.maxChildren = 1;
     }
     add(Operation("split", {}, Children::Shapes, 1, "(split a b ...)",
                   "A union, each argument a part of its own, which the engine culls one by one. Nested splits make a hierarchy. "
@@ -500,7 +554,9 @@ std::vector<NodeSpec> MakeNodes() {
                 if (n.name == name) n.kind = k;
     };
     kind(Kind::Combines, {"union", "smooth-union", "intersect", "smooth-intersect", "subtract", "smooth-subtract", "chamfer-union",
-                          "chamfer-intersect", "chamfer-subtract", "stepped-union", "xor", "morph", "split"});
+                          "chamfer-intersect", "chamfer-subtract", "stepped-union", "xor", "morph", "split", "join"});
+    for (NodeSpec& n : nodes)
+        if (n.name == "translate" || n.name == "rotate" || n.name == "scale") n.curves = true;
     kind(Kind::MovesSpace, {"translate", "rotate", "scale", "mirror", "repeat", "scatter", "repeat-polar", "elongate", "taper",
                             "shear", "twist", "bend"});
     kind(Kind::ChangesSurface, {"round", "onion", "displace", "noise"});

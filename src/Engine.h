@@ -37,6 +37,10 @@ struct AppSettings {
     float exposure = 0.35f;
     float haze = 0.001f;
     float3 hazeColor = {1, 1, 1};
+    // Named places for the camera. A scripted run (--frames) goes through every setting from each in turn and names
+    // its captures after it (front_upscaler0_skip0_view0.bmp); an interactive one starts at the first. Empty: the
+    // scene's camera, or --camera's.
+    std::vector<std::pair<std::string, Camera>> shots;
 };
 
 struct SpawnSlots;  // App.cpp

@@ -99,6 +99,16 @@ static void Relaunch(int argc, char** argv, int argument, const char* name) {
     _spawnv(_P_NOWAIT, argv[0], args.data());
 }
 
+// A camera at position looking at target.
+static Camera LookAt(float3 position, float3 target) {
+    Camera camera;
+    camera.position = position;
+    float3 forward = Normalize(target - position);
+    camera.yaw = std::atan2(-forward.x, -forward.z);
+    camera.pitch = std::asin(forward.y);
+    return camera;
+}
+
 int main(int argc, char** argv) {
     const std::vector<Objects::LibraryEntry>& library = Objects::Library();
     int argument = -1;
@@ -135,6 +145,24 @@ int main(int argc, char** argv) {
     float pitch = Radians(15);
     scene.AddCamera({0, entry.look + entry.distance * std::sin(pitch), entry.distance * std::cos(pitch)}, {0, entry.look, 0});
 
+    // The places to look at it from, each at its viewing distance: front, back, left and right 15 degrees above it
+    // (its left is +X, as it faces +Z), and top straight down. --front, --back, --left, --right and --top pick the
+    // shots a run starts at and a scripted one captures, in that order; the Viewer window jumps between them.
+    float3 target = {0, entry.look, 0};
+    float level = entry.distance * std::cos(pitch), rise = entry.distance * std::sin(pitch);
+    std::vector<std::pair<std::string, Camera>> places = {
+        {"front", LookAt({0, entry.look + rise, level}, target)},
+        {"back", LookAt({0, entry.look + rise, -level}, target)},
+        {"left", LookAt({level, entry.look + rise, 0}, target)},
+        {"right", LookAt({-level, entry.look + rise, 0}, target)},
+        // A hair toward the front, so that looking straight down still has a yaw.
+        {"top", LookAt({0, entry.look + entry.distance, entry.distance * 1e-3f}, target)},
+    };
+    std::vector<std::pair<std::string, Camera>> shots;
+    for (const auto& place : places)
+        for (int i = 1; i < argc; ++i)
+            if (argv[i] == "--" + place.first) shots.push_back(place);
+
     int next = shown;
     PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
     auto update = [&](Frame& frame) {
@@ -155,6 +183,10 @@ int main(int argc, char** argv) {
                 if (ImGui::Selectable(library[i].name, i == shown)) chosen = i;
             ImGui::EndCombo();
         }
+        for (size_t i = 0; i < places.size(); ++i) {
+            if (i) ImGui::SameLine();
+            if (ImGui::Button(places[i].first.c_str())) frame.camera = places[i].second;
+        }
         ImGui::TextDisabled("Escape: capture the mouse, Left/Right: object");
         ImGui::End();
 
@@ -171,7 +203,7 @@ int main(int argc, char** argv) {
     if (distant) scene.environment.fogDensity = 0.0f;
     int result = RunApp(argc, argv, scene,
                         {.title = std::string("Viewer: ") + entry.name, .captureMouse = false, .maxDistance = reach,
-                         .haze = distant ? 0.0f : AppSettings{}.haze},
+                         .haze = distant ? 0.0f : AppSettings{}.haze, .shots = shots},
                         update);
     if (next != shown) Relaunch(argc, argv, argument, library[next].name);
     return result;

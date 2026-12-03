@@ -515,11 +515,15 @@ int RunApp(int argc, char** argv, const std::vector<Scene>& scenes, const AppSet
     if (views.empty() || release) views = {kViewLit};
     if (skips.empty()) skips = {RenderSettings().skip};
     if (upscalers.empty()) upscalers = {RenderSettings().upscaler};
-    size_t setting = 0;  // index into upscalers x skips x views
+    size_t setting = 0;  // index into upscalers x skips x views, then shots
+    const std::vector<std::pair<std::string, Camera>>& shots = appSettings.shots;
+    size_t perShot = upscalers.size() * skips.size() * views.size();
+    size_t shot = 0;
     auto apply = [&](size_t index) {
         renderer.settings.view = views[index % views.size()];
         renderer.settings.skip = skips[index / views.size() % skips.size()];
-        renderer.settings.upscaler = upscalers[index / (views.size() * skips.size())];
+        renderer.settings.upscaler = upscalers[index / (views.size() * skips.size()) % upscalers.size()];
+        shot = index / perShot;
     };
     renderer.settings.skip = skips[0];
     renderer.settings.view = views[0];
@@ -574,8 +578,8 @@ int RunApp(int argc, char** argv, const std::vector<Scene>& scenes, const AppSet
         return 0;
     }
 
-    // Start at the scene's camera, or where --camera x,y,z,yaw,pitch (degrees) says.
-    Camera camera = SceneCamera(running->world);
+    // Start at the scene's camera, the first shot, or where --camera x,y,z,yaw,pitch (degrees) says.
+    Camera camera = shots.empty() ? SceneCamera(running->world) : shots[0].second;
     if (cameraOverride) {
         camera.position = {cameraArgs[0], cameraArgs[1], cameraArgs[2]};
         camera.yaw = Radians(cameraArgs[3]);
@@ -821,7 +825,8 @@ int RunApp(int argc, char** argv, const std::vector<Scene>& scenes, const AppSet
             snprintf(name, sizeof(name), "/frame_%05u.bmp", scriptedFrame - 1);
             renderer.CaptureNextFrame(framesDir + name);
         } else if (frameLimit && !captureDir.empty() && frameCount + 1 == frameLimit)
-            renderer.CaptureNextFrame(captureDir + "/upscaler" + std::to_string((int)renderer.settings.upscaler) + "_skip" +
+            renderer.CaptureNextFrame(captureDir + "/" + (shots.empty() ? "" : shots[shot].first + "_") + "upscaler" +
+                                      std::to_string((int)renderer.settings.upscaler) + "_skip" +
                                       std::to_string(renderer.settings.skip) + "_view" +
                                       std::to_string(renderer.settings.view) + ".bmp");
         renderer.Render(view);
@@ -836,8 +841,10 @@ int RunApp(int argc, char** argv, const std::vector<Scene>& scenes, const AppSet
                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - settingStart).count() / (frameCount - 1));
             for (const GpuProfiler::Timing& timing : renderer.GpuTimings())
                 printf("GPU %*s%s %.3f ms\n", (int)timing.depth * 2, "", timing.name, timing.ms);
-            if (++setting == upscalers.size() * skips.size() * views.size()) break;
+            if (++setting == perShot * std::max<size_t>(1, shots.size())) break;
+            size_t previousShot = shot;
             apply(setting);
+            if (shot != previousShot) camera = shots[shot].second;
             renderer.ResetGpuTimings();
             frameCount = 0;
         }

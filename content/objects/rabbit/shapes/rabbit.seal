@@ -1,0 +1,18 @@
+; rabbit.seal
+; A rabbit crouching on Y = 0, 30 cm long along X, its head toward +X, 30 cm tall to its ears.
+
+(defshape rabbit []
+  "A stylized crouching rabbit: a round body, big hind haunches, small front paws, a head with long upright ears, a
+   pink nose and a white cotton tail."
+  (materialize "fur"
+    (smooth-union 0.025
+      (translate [0 0.08 0] (scale [1.3 1 1] (sphere 0.075)))
+      (mirror [0 0 1] (translate [-0.04 0.05 0.045] (scale [1.3 1 0.6] (sphere 0.045))))
+      (mirror [0 0 1] (capsule 0.014 :from [0.07 0.06 0.03] :to [0.1 0.01 0.035]))
+      (translate [0.1 0.15 0] (scale [1.1 1 1] (sphere 0.045))))
+    (mirror [0 0 1] (translate [0.085 0.24 0.02] (rotate [1 0 0] -10 (rotate [0 0 1] 10 (scale [0.6 1 0.3] (capsule 0.03 0.13)))))))
+  (materialize "pink"
+    (translate [0.148 0.15 0] (sphere 0.008))
+    (mirror [0 0 1] (translate [0.09 0.24 0.03] (rotate [1 0 0] -10 (rotate [0 0 1] 10 (scale [0.4 0.8 0.2] (capsule 0.03 0.11)))))))
+  (materialize "eye" (mirror [0 0 1] (translate [0.125 0.165 0.03] (sphere 0.007))))
+  (materialize "tail" (translate [-0.1 0.09 0] (sphere 0.022))))

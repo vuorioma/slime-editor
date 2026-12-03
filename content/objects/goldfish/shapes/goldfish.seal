@@ -1,0 +1,17 @@
+; goldfish.seal
+; The contents of a fishbowl: colored gravel, a curling weed and a goldfish 6 cm long swimming toward +X, standing on
+; Y = 0. Placed at the same origin as fishbowl, it sits inside the bowl.
+
+(defshape goldfish []
+  "A low bed of gravel 18 cm across, two strands of green weed, and a goldfish with a forked tail and a dorsal fin
+   hanging 12 cm up."
+  (materialize "gravel" (noise 0.003 50 1 (scale [1 0.25 1] (intersect (sphere 0.09) (half-space [0 -1 0])))))
+  (materialize "weed"
+    (curve [-0.04 0.02 0] [-0.08 0.1 0.02] [-0.03 0.16 0.0] 0.006 0.002)
+    (curve [-0.03 0.02 0.01] [0.0 0.08 0.04] [-0.06 0.13 0.05] 0.005 0.002))
+  (translate [0.03 0.12 0]
+    (materialize "fish"
+      (scale [1.4 1 0.6] (sphere 0.025))
+      (translate [-0.025 0 0] (extrude 0.004 (rotate 90 (pie 0.035 70))))
+      (translate [0 0.012 0] (extrude 0.003 (pie 0.022 50))))
+    (materialize "eye" (mirror [0 0 1] (translate [0.025 0.006 0.012] (sphere 0.004))))))

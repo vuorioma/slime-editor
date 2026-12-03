@@ -1,0 +1,18 @@
+; snail.seal
+; A garden snail 10 cm long along X crawling on Y = 0 toward +X, its spiral shell on its back.
+
+(defshape snail []
+  "A soft body tapering to its tail, two eye stalks with round tips, and a coiled shell: a spiral of shrinking
+   whorls in the XY plane, banded."
+  (materialize "body"
+    (smooth-union 0.01
+      (translate [0 0.01 0] (scale [1 0.35 0.5] (sphere 0.05)))
+      (capsule 0.012 :from [0.04 0.015 0] :to [0.05 0.035 0]))
+    (mirror [0 0 1] (capsule 0.0025 :from [0.05 0.035 0.004] :to [0.06 0.06 0.012])))
+  (materialize "eye" (mirror [0 0 1] (translate [0.06 0.061 0.012] (sphere 0.004))))
+  (translate [-0.005 0.045 0]
+    (materialize "shell"
+      (for [i (range 4)]
+        (let [r (* 0.03 (pow 0.72 i))
+              a (* i 100)]
+          (rotate [0 0 1] a (translate (vec3 (* 0.4 r) 0 0) (rotate [1 0 0] 90 (torus (* 0.6 r) (* 0.85 r))))))))))

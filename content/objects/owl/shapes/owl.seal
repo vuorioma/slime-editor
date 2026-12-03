@@ -1,0 +1,18 @@
+; owl.seal
+; An owl 30 cm tall perched on a short branch, facing +Z, the branch lying on Y = 0 along X.
+
+(defshape owl []
+  "A stylized owl: an egg-shaped body, wings folded at its sides, ear tufts, big round eyes in pale facial discs, a
+   hooked beak, talons gripping the branch."
+  (materialize "branch" (noise 0.003 30 1 (cylinder 0.025 :from [-0.25 0.025 0] :to [0.25 0.03 0.02] :round 0.008)))
+  (translate [0 0.05 0]
+    (materialize "feather"
+      (smooth-union 0.02
+        (translate [0 0.1 0] (revolve 0 (egg 0.08 0.05)))
+        (mirror [1 0 0] (translate [0.065 0.11 -0.01] (rotate [0 0 1] 8 (scale [0.35 1 0.8] (sphere 0.08)))))
+        (mirror [1 0 0] (translate [0.04 0.235 0.0] (rotate [0 0 1] -20 (cone 0.02 0.0 0.05))))))
+    (materialize "face" (mirror [1 0 0] (translate [0.03 0.18 0.055] (scale [1 1 0.4] (sphere 0.035)))))
+    (materialize "eye" (mirror [1 0 0] (translate [0.03 0.18 0.068] (sphere 0.016))))
+    (materialize "pupil" (mirror [1 0 0] (translate [0.03 0.18 0.083] (sphere 0.007))))
+    (materialize "beak" (translate [0 0.155 0.078] (rotate [1 0 0] 160 (cone 0.01 0.0 0.025))))
+    (materialize "beak" (mirror [1 0 0] (repeat [0.012 0 0] [3 1 1] (curve [0.03 0.0 0.02] [0.03 -0.01 0.035] [0.03 -0.03 0.03] 0.003 0.002))))))

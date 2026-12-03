@@ -1,0 +1,17 @@
+; cat.seal
+; A cat sitting on Y = 0, 30 cm tall to its ears, facing +Z, its tail curled round its front paws.
+
+(defshape cat []
+  "A stylized sitting cat: a pear-shaped body, a round head with pointed ears and a muzzle, two front legs, a tail
+   curling round toward the front, green eyes and a pink nose."
+  (materialize "fur"
+    (smooth-union 0.02
+      (translate [0 0.09 -0.01] (scale [1 1.2 1.1] (sphere 0.075)))
+      (translate [0 0.21 0.02] (sphere 0.055))
+      (translate [0 0.195 0.065] (scale [1 0.7 0.7] (sphere 0.03)))
+      (mirror [1 0 0]
+        (translate [0.035 0.26 0.01] (rotate [0 0 1] -15 (cone 0.022 0.0 0.05)))
+        (capsule 0.018 :from [0.03 0.12 0.05] :to [0.035 0.015 0.07])))
+    (curve [-0.05 0.03 -0.06] [-0.14 0.02 0.04] [-0.04 0.012 0.11] 0.018 0.012))
+  (materialize "eye" (mirror [1 0 0] (translate [0.022 0.22 0.066] (scale [0.8 1 0.5] (sphere 0.01)))))
+  (materialize "nose" (translate [0 0.2 0.088] (sphere 0.005))))

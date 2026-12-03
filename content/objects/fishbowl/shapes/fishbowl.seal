@@ -1,0 +1,11 @@
+; fishbowl.seal
+; An empty round glass fishbowl 26 cm across, standing on Y = 0. Its contents are a separate object, goldfish, placed
+; at the same origin: glass draws one layer and shows only other objects through it.
+
+(defshape fishbowl []
+  "A round bowl open at the top, its rim rolled into a lip."
+  (materialize "glass"
+    (intersect
+      (translate [0 0.13 0] (onion 0.004 (sphere 0.13)))
+      (translate [0 0.115 0] (box [0.4 0.23 0.4])))
+    (translate [0 0.23 0] (torus 0.065 0.01))))

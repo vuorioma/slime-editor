@@ -785,6 +785,33 @@ Object Balcony(Scene& scene);
 // A black cast-iron street bollard 1 m tall with a reflective band, standing on the floor.
 Object Bollard(Scene& scene);
 
+// A stylized ginger cat sitting 30 cm tall to its ears, facing +Z, its tail round its paws, on the floor.
+Object Cat(Scene& scene);
+
+// A stylized brown dog standing on all fours, 50 cm long with its head toward +X, a red collar, on the floor.
+Object Dog(Scene& scene);
+
+// An empty round glass fishbowl 26 cm across, standing on the floor; goldfish holds its contents.
+Object Fishbowl(Scene& scene);
+
+// The contents of a fishbowl: gravel, weed and a goldfish; place it at the fishbowl's origin.
+Object Goldfish(Scene& scene);
+
+// A stylized grey rabbit crouching 30 cm long with its head toward +X, long ears up, on the floor.
+Object Rabbit(Scene& scene);
+
+// A garden snail 10 cm long crawling toward +X with its coiled shell, on the floor.
+Object Snail(Scene& scene);
+
+// A stylized green frog sitting 12 cm long facing +X, bulging eyes on top of its head, on the floor.
+Object Frog(Scene& scene);
+
+// A tortoise 30 cm long walking toward +X, its domed shell patterned with hexagonal scutes, on the floor.
+Object Turtle(Scene& scene);
+
+// A stylized brown owl 30 cm tall perched on a short branch lying on the floor, facing +Z.
+Object Owl(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

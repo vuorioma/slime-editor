@@ -41,6 +41,38 @@ Design rules
   approx  can be more than the true distance where the entry says: the march may step through
           thin parts there.
 
+How the catalogue is organized
+------------------------------
+
+Two kinds of entry: primitives, which make a curve, a profile or a shape from numbers, and
+operations, which take curves, profiles or shapes. Modifiers are operations too: there is no
+separate chapter for them. The operations are grouped by what they take, the question an author
+asks of a thing in hand:
+
+    General              translate, rotate, scale
+    Profiles and shapes  union, subtract, intersect, smooth-, chamfer- and stepped- forms, xor,
+                         morph, round, onion, mirror, repeat, repeat-polar
+    Shapes               materialize, paint, twist, bend, taper, shear, elongate, displace,
+                         noise, scatter, on-bone, split
+    Curves               join, reverse, trim
+    Conversions          curve to profile: fill, stroke
+                         profile to shape: extrude, revolve, loft, sweep
+                         curve to shape: wire, follow, repeat-along, place
+
+The curves have no inside, so they take no booleans, blends, `round` or `onion`. Each entry marks
+its kind, which the rules of the language name:
+
+    combines        takes any number of things and makes one: union, subtract, the blends, morph
+    moves space     moves, turns, copies or bends what it takes: translate, rotate, scale, mirror,
+                    the repeats, scatter, twist, bend, taper, shear, elongate, follow, place.
+                    Nothing that moves space goes around `on-bone`, and a folding one's copies
+                    must stay inside their own cells.
+    changes surface round, onion, displace, noise
+    paints          materialize, paint
+
+An operation that takes one thing and is given several takes their union, as a modifier does
+today. Its signature says which: `(subtract a b ...)` against `(translate :offset ... things...)`.
+
 Definitions
 -----------
 
@@ -61,6 +93,20 @@ error that points to `defshape` or `defprofile`; no file today puts one there.
 
 A list of points is written in brackets, its points literals or expressions, as `polygon :corners`
 takes them today.
+
+Curve types
+
+There is one `defcurve`, and two curve types under it: a 2D curve and a 3D curve. 2D and 3D curves
+are one kind of thing, made by the same constructors (`polyline`, `spline`, `bezier`, `join`,
+`reverse`, `trim`), so two definitions would double the names and check nothing more. A curve's
+points fix its type: vec2 points make a 2D curve, vec3 points a 3D one, and mixing them is an
+error. Every use is checked against it:
+
+- `fill` and `stroke` take 2D curves: "fill takes a 2D curve, got a 3D one".
+- `wire`, `sweep`, `follow`, `repeat-along` and `place` take 3D curves. A 2D curve given to one is
+  lifted into the XY plane at Z = 0, as profiles are drawn, so one outline can be filled and wired.
+- `arc-curve` is 2D; `:axis` turns it as it turns a profile.
+- A `defcurve` body is checked against where it is used, as a helper's is.
 
 PART 1: CURVES
 ==============
@@ -245,7 +291,11 @@ PART 5: OTHER CHANGES
   `(wire :r :end :curve (bezier :points [a control b]))`, by the same kind of migration as the
   keyword arguments.
 
-Every other primitive, operation and modifier stays as it is.
+- Modifiers become operations, grouped by what they take (see How the catalogue is organized). In
+  the compiler the categories Operation and Modifier become one, Operation, with a flag for those
+  that move space; what each takes stays in its spec, as today. The docs' tables follow the groups.
+
+Every other primitive and operation stays as it is.
 
 PART 6: LEFT OUT
 ================

@@ -152,10 +152,6 @@ size.
 
 <!-- seal:nodes profile -->
 
-Make them 3D:
-
-<!-- seal:nodes solid -->
-
 **Revolve** reads the profile at `(d - offset, y)` for a point `d` from the Y axis at height `y`. A solid (a column, a
 vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0, offset the ring's radius.
 
@@ -164,10 +160,9 @@ vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0, o
 (revolve 0.3 (circle 0.02))                 ; a ring of radius 0.3, 0.04 thick
 ```
 
-Operations, `round` and `onion` take profiles as well as shapes, but not both at once. These modifiers have a form for
-profiles, in their plane; the others take shapes only.
-
-<!-- seal:nodes modifier-profile -->
+`extrude` and `revolve` make a profile 3D. Operations, `round` and `onion` take profiles as well as shapes, but not
+both at once. `translate`, `rotate`, `scale` and `mirror` move profiles too, in their plane (see **Modifiers**); the
+other modifiers take shapes only.
 
 ## Operations
 

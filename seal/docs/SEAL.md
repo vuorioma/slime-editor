@@ -171,11 +171,6 @@ size.
 | `(polygon corners...)` | A closed polygon through its corners, in order; it may be concave. | `corners...` vec2, constant: the corners, in order |
 | `(trapezoid bottom top height)` | A trapezoid symmetric about Y. | `bottom` float, >= 0: the width at the bottom<br>`top` float, >= 0: the width at the top<br>`height` float, > 0: bottom to top |
 | `(arc r thickness aperture)` | A stroke along part of a circle, centered on +Y. | `r` float, > 0: the radius, to the middle of the stroke<br>`thickness` float, > 0: the stroke's thickness<br>`aperture` float, > 0: the arc's length in degrees, at most 360 |
-
-Make them 3D:
-
-| Form | What it is | Arguments |
-|------|------------|-----------|
 | `(extrude depth profile)` | A profile pushed along Z, `depth` thick, centered on Z = 0. | `depth` float, > 0: the thickness along Z<br>then one profile |
 | `(revolve offset profile)` | A profile spun about Y: a point `d` from the axis at height `y` reads the profile at `(d - offset, y)`. | `offset` float: subtracted from the distance to the axis<br>then one profile |
 
@@ -187,15 +182,9 @@ vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0, o
 (revolve 0.3 (circle 0.02))                 ; a ring of radius 0.3, 0.04 thick
 ```
 
-Operations, `round` and `onion` take profiles as well as shapes, but not both at once. These modifiers have a form for
-profiles, in their plane; the others take shapes only.
-
-| Form | What it is | Arguments |
-|------|------------|-----------|
-| `(translate v profile...)` | A profile moved by `v`. | `v` vec2: the offset<br>then profiles |
-| `(rotate deg profile...)` | A profile turned in the XY plane. | `deg` float: the angle, counterclockwise<br>then profiles |
-| `(scale k profile...)` | A profile scaled. | `k` float or vec2, > 0: the factor, or one per axis<br>then profiles |
-| `(mirror normal... profile...)` | A profile and its mirror images. | `normal...` vec2 direction: a mirror line's normal<br>then profiles |
+`extrude` and `revolve` make a profile 3D. Operations, `round` and `onion` take profiles as well as shapes, but not
+both at once. `translate`, `rotate`, `scale` and `mirror` move profiles too, in their plane (see **Modifiers**); the
+other modifiers take shapes only.
 
 ## Operations
 
@@ -224,10 +213,10 @@ Each takes one or more shapes after its arguments. Those that move space act abo
 | Form | What it is | Arguments |
 |------|------------|-----------|
 | `(materialize material ...)` | Painted with the named material. The innermost wins, and every shape in the main shape must be inside one. | `material` string: the material's name<br>then shapes |
-| `(translate v ...)` | Moved by `v`. | `v` vec3: the offset<br>then shapes |
-| `(rotate axis deg ...)` | Turned by `deg` degrees about `axis`. Nested ones apply innermost first. | `axis` vec3 direction: the direction to turn about<br>`deg` float: the angle, by the right-hand rule<br>then shapes |
-| `(scale k ...)` | Scaled by `k`, a float, or a vec3 to scale each axis on its own. An uneven scale makes the march slower, the more the farther apart its factors. | `k` float or vec3, > 0: the factor, or one per axis<br>then shapes |
-| `(mirror normal... ...)` | The shapes and their mirror image across the plane through the origin facing each normal. Model them on the side the normals point to. | `normal...` vec3 direction: a mirror plane's normal<br>then shapes |
+| `(translate v ...)`<br>`(translate v profile...)` | Moved by `v`. On a profile: a profile moved by `v`. | `v` vec3: the offset<br>then shapes<br>on a profile: `v` vec2: the offset |
+| `(rotate axis deg ...)`<br>`(rotate deg profile...)` | Turned by `deg` degrees about `axis`. Nested ones apply innermost first. On a profile: a profile turned in the XY plane. | `axis` vec3 direction: the direction to turn about<br>`deg` float: the angle, by the right-hand rule<br>then shapes<br>on a profile: `deg` float: the angle, counterclockwise |
+| `(scale k ...)`<br>`(scale k profile...)` | Scaled by `k`, a float, or a vec3 to scale each axis on its own. An uneven scale makes the march slower, the more the farther apart its factors. On a profile: a profile scaled. | `k` float or vec3, > 0: the factor, or one per axis<br>then shapes<br>on a profile: `k` float or vec2, > 0: the factor, or one per axis |
+| `(mirror normal... ...)`<br>`(mirror normal... profile...)` | The shapes and their mirror image across the plane through the origin facing each normal. Model them on the side the normals point to. On a profile: a profile and its mirror images. | `normal...` vec3 direction: a mirror plane's normal<br>then shapes<br>on a profile: `normal...` vec2 direction: a mirror line's normal |
 | `(repeat spacing counts ...)` | Copies on a grid, centered on the origin. A count of 1 is not repeated. Each copy must stay inside its own cell. | `spacing` vec3, >= 0: the distance between copies along each axis<br>`counts` vec3 of whole numbers, > 0, constant: how many copies along each axis<br>then shapes |
 | `(repeat-polar count ...)` | Copies turned evenly about Y. Model the first copy on +X. | `count` int, > 0, constant: how many copies<br>then shapes |
 | `(elongate length ...)` | Pulled apart along each axis, the cross section at the origin filling the gap. | `length` vec3, >= 0: how far along each axis<br>then shapes |

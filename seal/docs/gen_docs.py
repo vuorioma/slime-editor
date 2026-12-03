@@ -24,14 +24,13 @@ DOCS = Path(__file__).resolve().parent
 ROOT = DOCS.parent.parent
 WIDTH = 100
 
-# The marker categories, in the order a reader meets them, and which built-ins each holds.
+# The marker categories and which built-ins each holds: the profiles' table ends with extrude and revolve, which make
+# them 3D, and a modifier's form for profiles shares the row of its form for shapes (modifier_rows).
 CATEGORIES = {
     "primitive": lambda n: n["category"] == "primitive",
-    "profile": lambda n: n["category"] == "profile",
-    "solid": lambda n: n["category"] == "solid",
+    "profile": lambda n: n["category"] in ("profile", "solid"),
     "operation": lambda n: n["category"] == "operation",
-    "modifier": lambda n: n["category"] == "modifier" and n["children"] != "profiles",
-    "modifier-profile": lambda n: n["category"] == "modifier" and n["children"] == "profiles",
+    "modifier": lambda n: n["category"] == "modifier",
 }
 
 MARKER = re.compile(r"<!-- seal:nodes ([a-z-]+) -->")
@@ -74,7 +73,7 @@ def describe_arg(a, keyword=False):
     return f"{name} {', '.join(facts)}: {a['doc']}"
 
 
-def node_row(n):
+def arg_lines(n):
     args = []
     for i, a in enumerate(n["args"]):
         line = describe_arg(a)
@@ -88,12 +87,31 @@ def node_row(n):
         count = "one" if n["maxChildren"] == 1 else ("two" if n["maxChildren"] == 2 else "")
         children = n["children"] if not count else (f"{count} shapes" if n["children"] == "shapes" else n["children"])
         args.append(f"then {children}")
-    return f"| `{n['usage']}` | {n['doc']} | {'<br>'.join(args) or '-'} |"
+    return args
+
+
+def node_row(n, profile=None):
+    """A built-in's row; with its form for profiles, that form's usage, doc and arguments too."""
+    usage = f"`{n['usage']}`"
+    doc = n["doc"]
+    args = arg_lines(n)
+    if profile:
+        usage += f"<br>`{profile['usage']}`"
+        doc += f" On a profile: {profile['doc'][0].lower()}{profile['doc'][1:]}"
+        profile_args = [a for a in arg_lines(profile) if not a.startswith("then ")]
+        args.append("on a profile: " + "; ".join(profile_args) if profile_args else "on a profile: the same")
+    return f"| {usage} | {doc} | {'<br>'.join(args) or '-'} |"
 
 
 def node_table(nodes):
+    """The rows of nodes, a modifier's form for profiles merged into the row of its form for shapes."""
     rows = ["| Form | What it is | Arguments |", "|------|------------|-----------|"]
-    return "\n".join(rows + [node_row(n) for n in nodes]) + "\n"
+    profiles = {n["name"]: n for n in nodes if n["category"] == "modifier" and n["children"] == "profiles"}
+    for n in nodes:
+        if profiles.get(n["name"]) is n:
+            continue
+        rows.append(node_row(n, profiles.get(n["name"])))
+    return "\n".join(rows) + "\n"
 
 
 def inject(spec, registry):

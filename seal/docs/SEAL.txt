@@ -273,8 +273,6 @@ Profiles
     thickness float, > 0: the stroke's thickness
     aperture float, > 0: the arc's length in degrees, at most 360
 
-Make them 3D:
-
 (extrude depth profile)
     A profile pushed along Z, depth thick, centered on Z = 0.
     depth float, > 0: the thickness along Z
@@ -293,28 +291,9 @@ ring's radius.
     (revolve 0 (trapezoid 0.14 0.08 0.34))      ; a solid column, 0.14 wide at the foot and 0.08 at the top
     (revolve 0.3 (circle 0.02))                 ; a ring of radius 0.3, 0.04 thick
 
-Operations, round and onion take profiles as well as shapes, but not both at once. These modifiers
-have a form for profiles, in their plane; the others take shapes only.
-
-(translate v profile...)
-    A profile moved by v.
-    v vec2: the offset
-    then profiles
-
-(rotate deg profile...)
-    A profile turned in the XY plane.
-    deg float: the angle, counterclockwise
-    then profiles
-
-(scale k profile...)
-    A profile scaled.
-    k float or vec2, > 0: the factor, or one per axis
-    then profiles
-
-(mirror normal... profile...)
-    A profile and its mirror images.
-    normal... vec2 direction: a mirror line's normal
-    then profiles
+extrude and revolve make a profile 3D. Operations, round and onion take profiles as well as shapes,
+but not both at once. translate, rotate, scale and mirror move profiles too, in their plane (see
+Modifiers); the other modifiers take shapes only.
 
 Operations
 ----------
@@ -377,27 +356,36 @@ Each takes one or more shapes after its arguments. Those that move space act abo
     then shapes
 
 (translate v ...)
-    Moved by v.
+(translate v profile...)
+    Moved by v. On a profile: a profile moved by v.
     v vec3: the offset
     then shapes
+    on a profile: v vec2: the offset
 
 (rotate axis deg ...)
-    Turned by deg degrees about axis. Nested ones apply innermost first.
+(rotate deg profile...)
+    Turned by deg degrees about axis. Nested ones apply innermost first. On a profile: a profile
+    turned in the XY plane.
     axis vec3 direction: the direction to turn about
     deg float: the angle, by the right-hand rule
     then shapes
+    on a profile: deg float: the angle, counterclockwise
 
 (scale k ...)
+(scale k profile...)
     Scaled by k, a float, or a vec3 to scale each axis on its own. An uneven scale makes the march
-    slower, the more the farther apart its factors.
+    slower, the more the farther apart its factors. On a profile: a profile scaled.
     k float or vec3, > 0: the factor, or one per axis
     then shapes
+    on a profile: k float or vec2, > 0: the factor, or one per axis
 
 (mirror normal... ...)
+(mirror normal... profile...)
     The shapes and their mirror image across the plane through the origin facing each normal. Model
-    them on the side the normals point to.
+    them on the side the normals point to. On a profile: a profile and its mirror images.
     normal... vec3 direction: a mirror plane's normal
     then shapes
+    on a profile: normal... vec2 direction: a mirror line's normal
 
 (repeat spacing counts ...)
     Copies on a grid, centered on the origin. A count of 1 is not repeated. Each copy must stay

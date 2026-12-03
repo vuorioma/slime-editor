@@ -662,6 +662,27 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         for (auto it = frames.rbegin(); it != frames.rend(); ++it) v = leaf(std::format("{}.apply({})", *it, v));
         return v;
     }
+    if (h == "repeat" || h == "scatter") {
+        // A translate just inside, by more than half a cell along a repeated axis, moves each copy out of the cell it is
+        // measured in: the copies come out broken. Moving the copies all together is a translate outside.
+        const Form& spacing = *a.args[0];
+        const Form& counts = *a.args[1];
+        for (const Form* c : a.children) {
+            if (c->Head() != "translate" || !spacing.IsVector() || !counts.IsVector()) continue;
+            const Form& offset = *Split(*c).args[0];
+            if (!offset.IsVector()) continue;
+            for (size_t i = 0; i < 3 && i < offset.items.size(); ++i) {
+                const Form& o = offset.items[i];
+                const Form& s = spacing.items[i];
+                const Form& n = counts.items[i];
+                if (!o.IsNumber() || !s.IsNumber() || !n.IsNumber() || n.number <= 1.0) continue;
+                if (std::abs(o.number) > s.number * 0.5)
+                    g.Fail(*c, std::format("this translate moves every copy of the {} {:g} along {}, out of its own cell, "
+                                           "{:g} wide: put the translate outside the {} to move them all",
+                                           h, o.number, "XYZ"[i], s.number, h));
+            }
+        }
+    }
     if (h == "repeat") return moved(std::format("repeatCentered({}, {}, {})", p, arg(0), arg(1)));
     if (h == "repeat-polar") return framed("Frame", std::format("repeatedPolar({}, {})", p, arg(0)));
     if (h == "scatter")

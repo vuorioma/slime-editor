@@ -75,6 +75,14 @@ TEST_CASE("a split makes parts, and a proxy a shadow shape") {
     CHECK(Has(crate.source, "public static float shadow(float3 p, Params prm) {"));
 }
 
+TEST_CASE("a translate that moves a repeat's copies out of their cells is an error that says to move it outside") {
+    CHECK_THROWS_WITH_AS(Generate(R"((defshape row [] (repeat [0.2 0 0] [5 1 1] (translate [0.3 0 0] (sphere 0.05)))))", "row.seal"),
+                         doctest::Contains("put the translate outside the repeat"), Error);
+    // Within half a cell, or along an axis not repeated, a copy stays in its cell.
+    CHECK_NOTHROW(Generate(R"((defshape row [] (repeat [0.2 0 0] [5 1 1] (translate [0.05 0.5 0] (sphere 0.05)))))", "row.seal"));
+    CHECK_NOTHROW(Generate(R"((defshape row [] (translate [0.3 0 0] (repeat [0.2 0 0] [5 1 1] (sphere 0.05)))))", "row.seal"));
+}
+
 TEST_CASE("a variant's struct is named by the defconsts set") {
     FileReader read = [](const std::string&) { return std::string("(defconst kind 0) (defconst big false) (defshape tree [] (sphere 1))"); };
     SlangShape standard = GenerateSlang(Evaluate("tree.seal", read), "tree.seal");

@@ -151,6 +151,35 @@ public Frame sheared(float3 p, no_diff float2 slope) {
     return Frame(float3(p.x - slope.x * p.y, p.y, p.z - slope.y * p.y), kIdentity3, 1.0 / stretch);
 }
 
+// Four values in [-1, 1] from a whole-numbered grid cell and a seed, the same each time: the noise's lattice hash,
+// stirred once per value.
+float4 scatterHash(float3 cell, float seed) {
+    uint h = uint(int(cell.x)) * 374761393u + uint(int(cell.y)) * 668265263u + uint(int(cell.z)) * 2246822519u +
+             uint(int(seed)) * 3266489917u;
+    float4 values;
+    for (int i = 0; i < 4; ++i) {
+        h = (h ^ (h >> 13u)) * 1274126177u;
+        h ^= h >> 16u;
+        values[i] = float(h & 16777215u) / 8388607.5 - 1.0;
+    }
+    return values;
+}
+
+// Copies on a grid centered on the origin, counts of them spacing apart along each axis, as a repeat makes, each moved
+// by up to jitter along each axis and turned about Y by up to turnDegrees either way, by a hash of its cell and seed.
+// A copy, moved and turned, must stay inside its own cell: the distance is to the copy in the point's cell.
+[Differentiable]
+public Frame scattered(float3 p, no_diff float3 spacing, no_diff float3 counts, no_diff float3 jitter, no_diff float turnDegrees,
+                       no_diff float seed) {
+    bool3 on = bool3(spacing.x > 0.0 && counts.x > 1.0, spacing.y > 0.0 && counts.y > 1.0, spacing.z > 0.0 && counts.z > 1.0);
+    float3 s = select(on, spacing, float3(1.0));
+    float3 middle = (counts - 1.0) * 0.5;
+    float3 cell = no_diff(clamp(round(p / s + middle), 0.0, counts - 1.0));
+    float4 r = no_diff(scatterHash(select(on, cell, float3(0.0)), seed));
+    float3 q = select(on, p - s * (cell - middle), p) - r.xyz * jitter;
+    return rotated(q, float3(0, 1, 0), turnDegrees * r.w);
+}
+
 // The matrix that turns a point by radians about Z.
 float3x3 rotationZ(float radians) {
     float s, c;

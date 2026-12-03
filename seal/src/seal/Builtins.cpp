@@ -382,6 +382,18 @@ std::vector<NodeSpec> MakeNodes() {
                  Children::Shapes, "(repeat spacing counts ...)",
                  "Copies on a grid, centered on the origin. A count of 1 is not repeated. Each copy must stay inside its own "
                  "cell."));
+    {
+        NodeSpec& n = add(Modifier("scatter",
+                                   {Arg("spacing", ArgType::Vec3, Limit::NonNegative, "the distance between cells along each axis"),
+                                    Constant("counts", ArgType::Counts3, Limit::Positive, "how many copies along each axis"),
+                                    Arg("jitter", ArgType::Vec3, Limit::NonNegative, "how far each copy may move along each axis"),
+                                    Arg("turn", ArgType::Float, Limit::NonNegative, "how far each copy may turn about Y, in degrees")},
+                                   Children::Shapes, "(scatter spacing counts jitter turn ...)",
+                                   "Copies on a grid like `repeat`'s, each moved and turned a little, differently, by a hash "
+                                   "of its place: a field of cabbages, cobblestones, a shelf of uneven books. Each copy, moved "
+                                   "and turned, must stay inside its own cell; `:seed` picks another arrangement."));
+        n.options = {Option("seed", Limit::NonNegative, 0.0, "a whole number: another seed, another arrangement")};
+    }
     add(Modifier("repeat-polar", {Constant("count", ArgType::Int, Limit::Positive, "how many copies")}, Children::Shapes,
                  "(repeat-polar count ...)", "Copies turned evenly about Y. Model the first copy on +X."));
     add(Modifier("elongate", {Arg("length", ArgType::Vec3, Limit::NonNegative, "how far along each axis")}, Children::Shapes,

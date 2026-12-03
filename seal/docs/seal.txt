@@ -560,6 +560,17 @@ Each takes one or more shapes after its arguments. Those that move space act abo
     `counts` vec3 of whole numbers, > 0, constant: how many copies along each axis
     then shapes
 
+`(scatter spacing counts jitter turn ...)`
+    Copies on a grid like `repeat`'s, each moved and turned a little, differently, by a hash of its
+      place: a field of cabbages, cobblestones, a shelf of uneven books. Each copy, moved and
+      turned, must stay inside its own cell; `:seed` picks another arrangement.
+    `spacing` vec3, >= 0: the distance between cells along each axis
+    `counts` vec3 of whole numbers, > 0, constant: how many copies along each axis
+    `jitter` vec3, >= 0: how far each copy may move along each axis
+    `turn` float, >= 0: how far each copy may turn about Y, in degrees
+    `:seed` float, >= 0, default 0: a whole number: another seed, another arrangement
+    then shapes
+
 `(repeat-polar count ...)`
     Copies turned evenly about Y. Model the first copy on +X.
     `count` int, > 0, constant: how many copies

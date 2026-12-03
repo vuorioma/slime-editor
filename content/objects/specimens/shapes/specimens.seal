@@ -54,7 +54,10 @@
     ; The newest modifiers, in front of everything.
     (translate [0 0 3.0]
       (translate [-2.5 0 0] (plinth)
-        (materialize "stone" (translate [0 0.2 0] (shear [0.3 0] (translate [0 0.3 0] (box [0.2 0.6 0.2] :round 0.01)))))))
+        (materialize "stone" (translate [0 0.2 0] (shear [0.3 0] (translate [0 0.3 0] (box [0.2 0.6 0.2] :round 0.01))))))
+      (translate [-1.5 0 0] (plinth)
+        (materialize "gold"
+          (translate [0 0.23 0] (scatter [0.14 0 0.14] [4 1 4] [0.025 0 0.025] 40 (box [0.06 0.06 0.06] :round 0.006))))))
     ; The operations and the taper, nearest.
     (translate [0 0 1.8]
       (translate [-2.5 0 0] (plinth)

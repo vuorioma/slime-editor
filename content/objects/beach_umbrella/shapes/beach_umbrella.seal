@@ -10,6 +10,6 @@
     (translate :offset [0 1.9 0]
       (paint :material "white"
         (repeat-polar :count 4 (rotate :axis [0 1 0] :deg 22.5 (intersect (half-space :normal [0 0 1]) (rotate :axis [0 1 0] :deg 45 (half-space :normal [0 0 -1])))))
-        (materialize :material "red" (onion :thickness 0.006 (intersect (cone :bottom 0.9 :top 0.02 :height 0.35) (half-space :normal [0 1 0] :offset 0.15)))))
+        (materialize :material "red" (skin :thickness 0.006 :side 0 (intersect (cone :bottom 0.9 :top 0.02 :height 0.35) (half-space :normal [0 1 0] :offset 0.15)))))
       (materialize :material "red" (repeat-polar :count 16 (translate :offset [0.85 -0.17 0] (scale :factor [0.3 1 1] (sphere :r 0.06)))))
       (materialize :material "pole" (translate :offset [0 0.18 0] (sphere :r 0.035))))))

@@ -7,7 +7,7 @@
   (translate :offset [0 0.35 0]
     (materialize :material "hull"
       (intersect
-        (onion :thickness 0.012
+        (skin :thickness 0.012 :side 0
           (intersect
             (ellipsoid :radii [2.45 0.35 0.42])
             (rotate :axis [1 0 0] :deg 90 (extrude :depth 1.0 (rotate :deg 90 (lens :width 0.84 :height 4.9))))))

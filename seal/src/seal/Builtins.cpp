@@ -545,10 +545,18 @@ std::vector<NodeSpec> MakeNodes() {
                  "(twist deg-per-meter ...)", "Twisted about Y."));
     add(Modifier("bend", {Arg("deg-per-meter", ArgType::Float, Limit::Any, "0", "the turn per meter along X")}, Children::Shapes,
                  "(bend deg-per-meter ...)", "Bent along X, in the XY plane."));
-    add(Modifier("round", {Arg("r", ArgType::Float, Limit::NonNegative, "0", "how far")}, Children::Geometry, "(round r ...)",
-                 "Inflated by `r`."));
-    add(Modifier("onion", {Arg("thickness", ArgType::Float, Limit::Positive, "0.05", "the shell's thickness")}, Children::Geometry,
-                 "(onion thickness ...)", "Hollowed into a shell, centered on the surface."));
+    add(Modifier("inflate", {Arg("d", ArgType::Float, Limit::NonNegative, "0", "how far")}, Children::Geometry, "(inflate d ...)",
+                 "Grown by `d` all round, its outside edges and corners rounded with that radius: a box 1 m across becomes "
+                 "1 + 2 `d` across, its edges round."));
+    add(Modifier("shrink", {Arg("d", ArgType::Float, Limit::NonNegative, "0", "how far")}, Children::Geometry, "(shrink d ...)",
+                 "Made smaller by `d` all round, its inside corners rounded with that radius; parts thinner than 2 `d` "
+                 "vanish: an inset, a lip within a plate. Exact where the distance is: primitives, `fill`, `extrude`."));
+    add(Modifier("skin",
+                 {Arg("thickness", ArgType::Float, Limit::Positive, "0.05", "the shell's thickness"),
+                  Constant("side", ArgType::Int, Limit::Any, "-1", "-1 inside the surface, 0 centered on it, 1 outside it")},
+                 Children::Geometry, "(skin thickness side ...)",
+                 "Hollowed into a shell `thickness` thick: inside the surface, so the size stays, unless `:side` says "
+                 "otherwise. A solid's shell is closed: cut it open to see in. A profile's is its outline, a frame."));
     add(Modifier("displace",
                  {Arg("amplitude", ArgType::Float, Limit::Any, "0.01", "how far in and out"),
                   Arg("frequency", ArgType::Float, Limit::Positive, "10", "waves per meter")},
@@ -574,7 +582,7 @@ std::vector<NodeSpec> MakeNodes() {
         if (n.name == "translate" || n.name == "rotate" || n.name == "scale") n.curves = true;
     kind(Kind::MovesSpace, {"translate", "rotate", "scale", "mirror", "repeat", "scatter", "repeat-polar", "elongate", "taper",
                             "shear", "twist", "bend"});
-    kind(Kind::ChangesSurface, {"round", "onion", "displace", "noise"});
+    kind(Kind::ChangesSurface, {"inflate", "shrink", "skin", "displace", "noise"});
     kind(Kind::Paints, {"materialize", "paint"});
     kind(Kind::FollowsBone, {"on-bone"});
 

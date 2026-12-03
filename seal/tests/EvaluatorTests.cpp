@@ -99,6 +99,15 @@ TEST_CASE("an edge is rounded or chamfered, not both, within half the smallest s
     CHECK(ErrorOf("(defshape test [] (extrude :depth 0.1 :chamfer 0.06 (circle)))").kind == ErrorKind::Limit);
 }
 
+TEST_CASE("inflate and shrink move the surface; skin makes a shell on a side of it") {
+    CHECK(Body("(defshape test [] (inflate :d 0.1 (box)))") == "(inflate 0.1 (box [1 1 1] :round 0 :chamfer 0))");
+    CHECK(Body("(defshape test [] (extrude (shrink :d 0.1 (circle))))") == "(extrude 1 :round 0 :chamfer 0 (shrink 0.1 (circle 0.5)))");
+    CHECK(Body("(defshape test [] (skin :side 1 (sphere)))") == "(skin 0.05 1 (sphere 0.5))");
+    CHECK(ErrorOf("(defshape test [] (skin :side 2 (sphere)))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defshape test [(s -1)] (skin :side s (sphere)))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defshape test [] (shrink :d -0.1 (sphere)))").kind == ErrorKind::Limit);
+}
+
 TEST_CASE("a body and a modifier's shapes are a union") {
     CHECK(Body("(defshape test [] (materialize :material \"m\" (sphere :r 1) (sphere :r 2)))") ==
           "(materialize \"m\" (union (sphere 1) (sphere 2)))");
@@ -125,9 +134,9 @@ TEST_CASE("for, let and if expand") {
 TEST_CASE("defs and helpers inline") {
     const char* text = R"(
         (def wall 0.02)
-        (defshape hollow [(s (sphere :r 0.1)) (t wall)] (onion :thickness t s))
+        (defshape hollow [(s (sphere :r 0.1)) (t wall)] (skin :thickness t s))
         (defshape test [] (materialize :material "m" (hollow :s (sphere :r 1)) (hollow :s (sphere :r 2) :t 0.1))))";
-    CHECK(Body(text) == "(materialize \"m\" (union (onion 0.02 (sphere 1)) (onion 0.1 (sphere 2))))");
+    CHECK(Body(text) == "(materialize \"m\" (union (skin 0.02 -1 (sphere 1)) (skin 0.1 -1 (sphere 2))))");
 }
 
 TEST_CASE("run-time parameters stay as expressions; constants fold") {
@@ -215,12 +224,12 @@ TEST_CASE("defprofile makes a profile, defshape a shape, and def holds plain val
 TEST_CASE("operations have kinds; nothing that moves space goes around on-bone") {
     CHECK(FindNodes("translate")[0]->kind == Kind::MovesSpace);
     CHECK(FindNodes("smooth-union")[0]->kind == Kind::Combines);
-    CHECK(FindNodes("onion")[0]->kind == Kind::ChangesSurface);
+    CHECK(FindNodes("skin")[0]->kind == Kind::ChangesSurface);
     CHECK(FindNodes("materialize")[0]->kind == Kind::Paints);
     CHECK(FindNodes("translate")[0]->single);
     CHECK(!FindNodes("subtract")[0]->single);
     CHECK(ErrorOf("(defshape test [b] (translate :offset [0 1 0] (on-bone :b b (sphere))))").kind == ErrorKind::Argument);
-    CHECK(Body("(defshape test [b] (round :r 0.01 (on-bone :b b (sphere))))") == "(round 0.01 (on-bone b (sphere 0.5)))");
+    CHECK(Body("(defshape test [b] (inflate :d 0.01 (on-bone :b b (sphere))))") == "(inflate 0.01 (on-bone b (sphere 0.5)))");
 }
 
 TEST_CASE("curves are 2D or 3D by their points, and have no inside") {
@@ -230,7 +239,7 @@ TEST_CASE("curves are 2D or 3D by their points, and have no inside") {
     CHECK(ErrorOf("(defshape test [] (polyline))").what ==
           "test.seal:1: type error in test, (defshape test): the main shape is a 2D curve: make a shape of it, with wire or sweep");
     CHECK(ErrorOf("(defshape test [] (union (polyline) (polyline)))").kind == ErrorKind::Type);
-    CHECK(ErrorOf("(defshape test [] (onion (polyline)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defshape test [] (skin (polyline)))").kind == ErrorKind::Type);
     CHECK(ErrorOf("(defshape test [] (bezier :points [[0 0] [1 1] [2 0] [3 1]]))").kind == ErrorKind::Argument);
     CHECK(ErrorOf("(defcurve rail [] (sphere)) (defshape test [] (rail))").what ==
           "test.seal:1: type error in test, (rail): rail is a defcurve but its body is a shape: define it with defshape");

@@ -8,4 +8,4 @@
       (translate :offset [0 0.01 0] (box :size [0.4 0.02 0.25] :round 0.005))
       (translate :offset [0.165 0.01 0] (cylinder :r 0.014 :height 0.04))
       ; The groove, 1 cm in from the edge.
-      (translate :offset [0 0.02 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.012 (onion :thickness 0.006 (rectangle :size [0.36 0.21] :round 0.02))))))))
+      (translate :offset [0 0.02 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.012 (skin :thickness 0.006 :side 0 (rectangle :size [0.36 0.21] :round 0.02))))))))

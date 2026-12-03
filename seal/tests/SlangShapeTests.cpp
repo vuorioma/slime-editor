@@ -80,6 +80,20 @@ TEST_CASE("a chamfer calls the library's chamfer forms; a rounded or chamfered e
     CHECK(Has(shape.source, "extruded(p, 0.1)"));
 }
 
+TEST_CASE("inflate and shrink move the surface, skin makes a shell on its side, and their bounds follow") {
+    SlangShape shape = Generate(R"((defshape surfaces []
+        (inflate :d 0.1 (sphere :r 1))
+        (shrink :d 0.1 (sphere :r 1))
+        (skin :thickness 0.2 (sphere :r 1))
+        (skin :thickness 0.2 :side 1 (sphere :r 1))))", "surfaces.seal");
+    CHECK(Has(shape.source, ", 0.1)"));
+    CHECK(Has(shape.source, ", -(0.1))"));
+    CHECK(Has(shape.source, ", 0.1, -1.0)"));
+    CHECK(Has(shape.source, ", 0.1, 1.0)"));
+    CHECK(Has(shape.source, ".grown(float3(0.1 * 0.0))"));
+    CHECK(Has(shape.source, ".grown(float3(0.1 * 2.0))"));
+}
+
 TEST_CASE("a split makes parts, and a proxy a shadow shape") {
     std::map<std::string, std::string> examples = DocsExamples();
     SlangShape lamp = Generate(examples["desk_lamp.seal"], "desk_lamp.seal");

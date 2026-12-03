@@ -13,7 +13,7 @@
 
 (defshape axe []
   "A wooden handle 70 cm long through a steel head, its edge polished bright."
-  (materialize :material "wood" (translate :offset [0 0.018 0] (rotate :axis [0 1 0] :deg 90 (extrude :depth 0.7 (round :r 0.003 (ellipse :radii [0.012 0.016]))))))
+  (materialize :material "wood" (translate :offset [0 0.018 0] (rotate :axis [0 1 0] :deg 90 (extrude :depth 0.7 (inflate :d 0.003 (ellipse :radii [0.012 0.016]))))))
   (paint :material "edge"
     (translate :offset [0.335 0.018 -0.18] (box :size [0.25 0.06 0.035]))
     (materialize :material "steel" (translate :offset [0.335 0.018 0] (rotate :axis [1 0 0] :deg -90 (axe-head))))))

@@ -9,5 +9,5 @@
         (box :size [0.45 0.16 0.45] :round 0.06)
         (scale :factor [1 0.32 1] (sphere :r 0.35))))
     ; The piping: a rounded square outline round the seam.
-    (materialize :material "piping" (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.012 (onion :thickness 0.012 (rectangle :size [0.43 0.43] :round 0.06)))))
+    (materialize :material "piping" (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.012 (skin :thickness 0.012 :side 0 (rectangle :size [0.43 0.43] :round 0.06)))))
     (materialize :material "piping" (mirror :normal [0 1 0] (translate :offset [0 0.064 0] (cylinder :r 0.018 :height 0.016 :round 0.006))))))

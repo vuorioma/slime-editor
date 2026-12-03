@@ -55,7 +55,7 @@ enum class Kind {
     None,            // a primitive, a profile or a solid
     Combines,        // makes one of several: union, subtract, the blends, morph, split
     MovesSpace,      // moves, turns, copies or bends: translate, rotate, the repeats, twist
-    ChangesSurface,  // round, onion, displace, noise
+    ChangesSurface,  // inflate, shrink, skin, displace, noise
     Paints,          // materialize, paint
     FollowsBone,     // on-bone
 };

@@ -10,7 +10,7 @@
     (repeat-polar :count 3 (translate :offset [0.058 0.13 0] (cylinder :r 0.006 :height 0.22))))
   (materialize :material "glass"
     (translate :offset [0 0.13 0]
-      (onion :thickness 0.002
+      (skin :thickness 0.002 :side 0
         (smooth-union :k 0.012
           (translate :offset [0 -0.055 0] (scale :factor [1 1.2 1] (sphere :r 0.048)))
           (translate :offset [0 0.055 0] (scale :factor [1 1.2 1] (sphere :r 0.048)))))))

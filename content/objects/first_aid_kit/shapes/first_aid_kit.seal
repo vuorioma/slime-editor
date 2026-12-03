@@ -6,7 +6,7 @@
   (paint :material "dark"
     (translate :offset [0 0.11 0] (box :size [0.4 0.004 0.2]))
     (materialize :material "green" (translate :offset [0 0.11 0] (box :size [0.3 0.2 0.1] :round 0.02))))
-  (materialize :material "white" (translate :offset [0 0.11 0.051] (extrude :depth 0.004 (round :r 0.004 (plus :size 0.1 :thickness 0.032)))))
+  (materialize :material "white" (translate :offset [0 0.11 0.051] (extrude :depth 0.004 (inflate :d 0.004 (plus :size 0.1 :thickness 0.032)))))
   (materialize :material "dark"
     (cylinder :r 0.01 :from [-0.05 0.235 0] :to [0.05 0.235 0] :round 0.004)
     (mirror :normal [1 0 0] (beam :from [0.05 0.21 0] :to [0.05 0.235 0] :section [0.014 0.014]))

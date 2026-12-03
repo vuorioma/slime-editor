@@ -8,7 +8,7 @@
     (wire :r 0.008 :taper 0 :curve (bezier :points [[0 0.02 0] [0.03 0.08 0] [0.045 0.15 0]]))
     (wire :r 0.008 :taper 0 :curve (bezier :points [[0 0.03 0] [-0.025 0.09 0.01] [-0.04 0.17 0.02]])))
   (materialize :material "bloom"
-    (translate :offset [0 0.33 0] (intersect (scale :factor [1 1.4 1] (onion :thickness 0.003 (sphere :r 0.022))) (half-space :normal [0 1 0] :offset 0.02)))))
+    (translate :offset [0 0.33 0] (intersect (scale :factor [1 1.4 1] (skin :thickness 0.003 :side 0 (sphere :r 0.022))) (half-space :normal [0 1 0] :offset 0.02)))))
 
 (defshape flower-bed []
   "A wooden border round a bed of soil, five rows of twelve tulips scattered in it."

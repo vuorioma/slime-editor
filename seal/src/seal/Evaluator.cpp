@@ -731,6 +731,11 @@ private:
             for (uint32_t i = 1; i < Components(v.type); ++i) m = std::min(m, v.v[i]);
             return m;
         };
+        if (spec.name == "skin") {
+            const Value* side = constant("side");
+            if (side && side->v[0] != -1.0 && side->v[0] != 0.0 && side->v[0] != 1.0)
+                Throw(ErrorKind::Limit, form, std::format("`side` is -1, 0 or 1, got {}", PrintNumber(side->v[0])));
+        }
         // An edge is rounded or bevelled, not both: each is given unless it is the constant 0.
         auto given = [&](const char* name) {
             auto it = args.find(name);

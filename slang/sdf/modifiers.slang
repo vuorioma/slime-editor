@@ -345,6 +345,12 @@ public R rounded<R : ISdfValue>(R r, float radius) { return r.withDistance(r.dis
 [Differentiable]
 public R onion<R : ISdfValue>(R r, float thickness) { return r.withDistance(abs(r.distance()) - thickness); }
 
+// r as a shell 2 * halfThickness thick: inside its surface for side -1, centered on it for 0, outside it for 1.
+[Differentiable]
+public R skinned<R : ISdfValue>(R r, float halfThickness, no_diff float side) {
+    return r.withDistance(abs(r.distance() - side * halfThickness) - halfThickness);
+}
+
 // What is in a or b but not both. The faces keep the materials of the part they come from.
 [Differentiable]
 public R opXor<R : ISdfValue>(R a, R b) { return R.opSubtract(R.opUnion(a, b), R.opIntersect(a, b)); }

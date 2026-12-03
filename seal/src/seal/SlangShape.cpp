@@ -461,8 +461,8 @@ private:
             return parts;
         }
         // An operation that takes one thing and maps each point on its own, or paints, carries over to each part;
-        // onion does not (the shell of a union is not the union of the shells).
-        if (!Spec(node).single || h == "onion" || a.children.size() != 1) return {node};
+        // skin does not (the shell of a union is not the union of the shells).
+        if (!Spec(node).single || h == "skin" || a.children.size() != 1) return {node};
         std::vector<Form> inner = Parts(*a.children[0]);
         if (inner.size() == 1) return {node};
         std::vector<Form> parts;
@@ -784,8 +784,9 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         std::string factor = std::format("{}Factor({}, {})", h == "twist" ? "twist" : "bend", arg(0), reach);
         return framed("Frame", std::format("{}({}, {}, {})", h == "twist" ? "twisted" : "bent", p, arg(0), g.NoDiff(factor)));
     }
-    if (h == "round") return leaf(std::format("rounded({}, {})", Shape(child, p, value, slot), arg(0)));
-    if (h == "onion") return leaf(std::format("onion({}, {})", Shape(child, p, value, slot), g.Half(*a.args[0])));
+    if (h == "inflate") return leaf(std::format("rounded({}, {})", Shape(child, p, value, slot), arg(0)));
+    if (h == "shrink") return leaf(std::format("rounded({}, -({}))", Shape(child, p, value, slot), arg(0)));
+    if (h == "skin") return leaf(std::format("skinned({}, {}, {}.0)", Shape(child, p, value, slot), g.Half(*a.args[0]), arg(1)));
     if (h == "displace") return leaf(std::format("displaced({}, {}, {}, {})", Shape(child, p, value, slot), p, arg(0), arg(1)));
     if (h == "noise")
         return leaf(std::format("withNoise3({0}, {1}, {2}, {3}, {4}, noise3Factor({2}, {3}, {4}))", Shape(child, p, value, slot), p, arg(0),
@@ -1209,8 +1210,10 @@ std::string Code::Box(const Form& node) {
         std::string k = std::format("max({}, {})", arg(0), arg(1));
         return box(std::format("Aabb(float3({0}.lo.x * {1}, {0}.lo.y, {0}.lo.z * {1}), float3({0}.hi.x * {1}, {0}.hi.y, {0}.hi.z * {1}))", b, k));
     }
-    if (h == "round") return box(std::format("{}.grown(float3({}))", b, arg(0)));
-    if (h == "onion") return box(std::format("{}.grown(float3({}))", b, g.Half(*a.args[0])));
+    if (h == "inflate") return box(std::format("{}.grown(float3({}))", b, arg(0)));
+    if (h == "shrink") return b;
+    // Outside the surface by half the thickness per side past -1.
+    if (h == "skin") return box(std::format("{}.grown(float3({} * {}.0))", b, g.Half(*a.args[0]), a.args[1]->number + 1.0));
     if (h == "displace" || h == "noise") return box(std::format("{}.grown(float3(abs({})))", b, arg(0)));
     if (h == "on-bone") return box(std::format("boneBox({}, {})", g.Bone(*a.args[0]), b));
     g.Fail(node, std::format("no bounds for `{}`", h));

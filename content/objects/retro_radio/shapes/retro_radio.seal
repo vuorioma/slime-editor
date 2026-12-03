@@ -11,7 +11,7 @@
   (materialize :material "cloth" (translate :offset [0 0.17 0.077] (extrude :depth 0.004 (ellipse :radii [0.13 0.075]))))
   (translate :offset [0 0.17 0.082]
     (materialize :material "fret"
-      (extrude :depth 0.006 (onion :thickness 0.005 (ellipse :radii [0.128 0.073])))
+      (extrude :depth 0.006 (skin :thickness 0.005 :side 0 (ellipse :radii [0.128 0.073])))
       (intersect
         (extrude :depth 0.004 (ellipse :radii [0.13 0.075]))
         (repeat :spacing [0.026 0 0] :counts [9 1 1] (box :size [0.006 0.2 0.004])))))

@@ -9,7 +9,7 @@
     (translate :offset [0 0.47 0] (revolve :offset 0 (polygon :corners [[0 0] [0.07 0] [0.066 0.04] [0.045 0.09] [0.02 0.12] [0 0.13]])))
     (translate :offset [0 0.2 0] (cylinder :r 0.072 :height 0.03))
     (repeat-polar :count 3
-      (translate :offset [0.06 0 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.012 (round :r 0.004 (polygon :corners [[0 0.06] [0.08 0.0] [0.08 0.06] [0 0.22]])))))))
+      (translate :offset [0.06 0 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.012 (inflate :d 0.004 (polygon :corners [[0 0.06] [0.08 0.0] [0.08 0.06] [0 0.22]])))))))
   (materialize :material "brass" (translate :offset [0 0.36 0.069] (rotate :axis [1 0 0] :deg 90 (torus :r 0.03 :thickness 0.008))))
   (materialize :material "glass" (translate :offset [0 0.36 0.067] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.028 :height 0.01))))
   (materialize :material "steel" (translate :offset [0 0.115 0] (cone :bottom 0.03 :top 0.045 :height 0.04)))

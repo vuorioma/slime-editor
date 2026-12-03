@@ -139,3 +139,25 @@ TEST_CASE("chamfered and rounded edges stand where their sizes say") {
     CHECK(at(15, {0.5f, 0, 0.5f}) == doctest::Approx(0.1f * 1.41421356f - 0.1f).epsilon(1e-4));
     CHECK(at(15, {0, 0, 0.6f}) == doctest::Approx(0.1f).epsilon(1e-4));
 }
+
+TEST_CASE("inflate and shrink move the surface; skin's shell lies on the side it is asked for") {
+    // A ball of radius 1 each, 3 m apart along X.
+    std::filesystem::path folder = Folder("surfaces");
+    std::ofstream(folder / "surfaces.seal") << R"((defshape surfaces []
+        (inflate :d 0.1 (sphere :r 1))
+        (translate :offset [3 0 0] (shrink :d 0.1 (sphere :r 1)))
+        (translate :offset [6 0 0] (skin :thickness 0.2 (sphere :r 1)))
+        (translate :offset [9 0 0] (skin :thickness 0.2 :side 0 (sphere :r 1)))
+        (translate :offset [12 0 0] (skin :thickness 0.2 :side 1 (sphere :r 1)))))";
+    GpuShapes gpu({Object("Surfaces", Shape::Load((folder / "surfaces.seal").string()), std::vector<uint32_t>{0})});
+    auto at = [&](float x, float3 p) { return gpu.Eval(0, p + float3{x, 0, 0}).distance; };
+    CHECK(at(0, {0, 1.2f, 0}) == doctest::Approx(0.1f).epsilon(1e-4));
+    CHECK(at(3, {0, 1.2f, 0}) == doctest::Approx(0.3f).epsilon(1e-4));
+    // Each shell's middle, and its hollow inside.
+    CHECK(at(6, {0, 0.9f, 0}) == doctest::Approx(-0.1f).epsilon(1e-4));
+    CHECK(at(6, {0, 1.05f, 0}) == doctest::Approx(0.05f).epsilon(1e-4));
+    CHECK(at(6, {0, 0.5f, 0}) == doctest::Approx(0.3f).epsilon(1e-4));
+    CHECK(at(9, {0, 1, 0}) == doctest::Approx(-0.1f).epsilon(1e-4));
+    CHECK(at(12, {0, 1.1f, 0}) == doctest::Approx(-0.1f).epsilon(1e-4));
+    CHECK(at(12, {0, 0.95f, 0}) == doctest::Approx(0.05f).epsilon(1e-4));
+}

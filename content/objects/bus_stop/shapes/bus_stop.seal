@@ -6,7 +6,7 @@
    and a sign on a pole beside it."
   (materialize :material "steel"
     (mirror :normal [1 0 0] (mirror :normal [0 0 1] (translate :offset [1.45 1.2 0.6] (box :size [0.06 2.4 0.06] :round 0.01))))
-    (translate :offset [0 0.55 0] (intersect (rotate :axis [0 0 1] :deg 90 (onion :thickness 0.02 (cylinder :r 2.0 :height 3.1))) (translate :offset [0 1.9 0] (box :size [3.1 0.3 1.5]))))
+    (translate :offset [0 0.55 0] (intersect (rotate :axis [0 0 1] :deg 90 (skin :thickness 0.02 :side 0 (cylinder :r 2.0 :height 3.1))) (translate :offset [0 1.9 0] (box :size [3.1 0.3 1.5]))))
     (translate :offset [0 2.35 0] (box :size [3.0 0.04 1.3]))
     (translate :offset [0 0.06 -0.6] (box :size [2.9 0.04 0.04]))
     (translate :offset [0 0.45 -0.35] (mirror :normal [1 0 0] (translate :offset [1.0 0 0] (box :size [0.04 0.45 0.04]))))

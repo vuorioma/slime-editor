@@ -24,7 +24,7 @@
   "A table spoon: an oval bowl at +Z, opening up, and a handle widening toward -Z."
   (materialize :material "steel"
     (translate :offset [0 0.009 0.055]
-      (intersect (onion :thickness 0.0015 (ellipsoid :radii [0.021 0.008 0.032])) (half-space :normal [0 1 0])))
+      (intersect (skin :thickness 0.0015 :side 0 (ellipsoid :radii [0.021 0.008 0.032])) (half-space :normal [0 1 0])))
     (translate :offset [0 0.008 0.0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.003 (trapezoid :bottom 0.012 :top 0.007 :height 0.05))))
     (translate :offset [0 0.008 -0.06] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.004 (trapezoid :bottom 0.022 :top 0.012 :height 0.07))))))
 

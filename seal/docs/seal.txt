@@ -662,14 +662,25 @@ Shapes or profiles, but not both at once. The smooth ones take `:k`, the size of
     on a profile: `:normal` a vec2 direction, or a list of them [[...] [...]], default [1 0]: a
       mirror line's normal
 
-`(round :r ...)`
-    Changes surface. Inflated by `r`.
-    `:r` float, >= 0, default 0: how far
+`(inflate :d ...)`
+    Changes surface. Grown by `d` all round, its outside edges and corners rounded with that radius:
+      a box 1 m across becomes 1 + 2 `d` across, its edges round.
+    `:d` float, >= 0, default 0: how far
     then shapes or profiles
 
-`(onion :thickness ...)`
-    Changes surface. Hollowed into a shell, centered on the surface.
+`(shrink :d ...)`
+    Changes surface. Made smaller by `d` all round, its inside corners rounded with that radius;
+      parts thinner than 2 `d` vanish: an inset, a lip within a plate. Exact where the distance is:
+      primitives, `fill`, `extrude`.
+    `:d` float, >= 0, default 0: how far
+    then shapes or profiles
+
+`(skin :thickness :side ...)`
+    Changes surface. Hollowed into a shell `thickness` thick: inside the surface, so the size stays,
+      unless `:side` says otherwise. A solid's shell is closed: cut it open to see in. A profile's
+      is its outline, a frame.
     `:thickness` float, > 0, default 0.05: the shell's thickness
+    `:side` int, constant, default -1: -1 inside the surface, 0 centered on it, 1 outside it
     then shapes or profiles
 
 `mirror`, `repeat` and `repeat-polar` cost the same as one copy, because they fold space: each point
@@ -911,7 +922,7 @@ and `head` where the shade hangs.
       "A conical shade, its pivot at its middle, open at the bottom, with a cream band and a bulb inside."
       (materialize :material "green-enamel"
         (paint :material "cream" (translate :offset [0 -0.03 0] (box :size [0.3 0.012 0.3]))
-          (subtract (onion :thickness 0.004 (revolve :offset 0 (trapezoid :bottom 0.24 :top 0.08 :height 0.16)))
+          (subtract (skin :thickness 0.004 (revolve :offset 0 (trapezoid :bottom 0.24 :top 0.08 :height 0.16)))
                     (half-space :normal [0 1 0] :offset -0.075))))
       (materialize :material "bulb" (translate :offset [0 -0.04 0] (sphere :r 0.035))))
 

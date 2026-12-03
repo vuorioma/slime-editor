@@ -479,7 +479,7 @@ void Examples(Builder& d) {
   "A conical shade, its pivot at its middle, open at the bottom, with a cream band and a bulb inside."
   (materialize :material "green-enamel"
     (paint :material "cream" (translate :offset [0 -0.03 0] (box :size [0.3 0.012 0.3]))
-      (subtract (onion :thickness 0.004 (revolve :offset 0 (trapezoid :bottom 0.24 :top 0.08 :height 0.16)))
+      (subtract (skin :thickness 0.004 (revolve :offset 0 (trapezoid :bottom 0.24 :top 0.08 :height 0.16)))
                 (half-space :normal [0 1 0] :offset -0.075))))
   (materialize :material "bulb" (translate :offset [0 -0.04 0] (sphere :r 0.035))))
 

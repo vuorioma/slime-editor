@@ -15,5 +15,5 @@
     (repeat :spacing [0.1 0 0] :counts [6 1 1] (box :size [0.05 3 3]))
     (materialize :material "canvas"
       (intersect
-        (translate :offset [0 1.0 0.85] (onion :thickness 0.004 (cylinder :r 0.95 :from [-0.26 0 0] :to [0.26 0 0])))
+        (translate :offset [0 1.0 0.85] (skin :thickness 0.004 :side 0 (cylinder :r 0.95 :from [-0.26 0 0] :to [0.26 0 0])))
         (translate :offset [0 0.58 0.2] (box :size [0.6 0.62 0.42]))))))

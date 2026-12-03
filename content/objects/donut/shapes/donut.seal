@@ -15,4 +15,4 @@
       (union
         (materialize :material "red" (translate :offset [0 0.017 0] (scatter :spacing [0.014 0 0.014] :counts [7 1 7] :jitter [0.003 0.0 0.003] :turn 90 (capsule :r 0.0012 :height 0.006))))
         (materialize :material "blue" (translate :offset [0.007 0.017 0.007] (scatter :spacing [0.014 0 0.014] :counts [7 1 7] :jitter [0.003 0.0 0.003] :turn 90 :seed 5 (capsule :r 0.0012 :height 0.006)))))
-      (onion :thickness 0.004 (torus :r 0.032 :thickness 0.038))))))
+      (skin :thickness 0.004 :side 0 (torus :r 0.032 :thickness 0.038))))))

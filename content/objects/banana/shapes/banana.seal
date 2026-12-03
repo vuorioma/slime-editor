@@ -8,7 +8,7 @@
       (bend :deg-per-meter 300
         (materialize :material "peel"
           (intersect
-            (rotate :axis [0 1 0] :deg 90 (extrude :depth 0.2 (round :r 0.004 (regular-polygon :r 0.014 :sides 5))))
+            (rotate :axis [0 1 0] :deg 90 (extrude :depth 0.2 (inflate :d 0.004 (regular-polygon :r 0.014 :sides 5))))
             (ellipsoid :radii [0.1 0.022 0.022])))
         (materialize :material "stem"
           (cylinder :r 0.004 :from [0.09 0 0] :to [0.115 0 0] :round 0.001)

@@ -109,7 +109,7 @@
           (translate :offset [0 0.23 0] (scatter :spacing [0.14 0 0.14] :counts [4 1 4] :jitter [0.025 0 0.025] :turn 40 (box :size [0.06 0.06 0.06] :round 0.006)))))
       (translate :offset [-0.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.45 0] (extrude :depth 0.06 (plus :size 0.4 :thickness 0.12)))))
       (translate :offset [0.5 0 0] (plinth) (materialize :material "gold" (translate :offset [0 0.45 0] (extrude :depth 0.06 (rhombus :size [0.3 0.45])))))
-      (translate :offset [1.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.22 0] (extrude :depth 0.06 (round :r 0.01 (heart :size 0.4))))))
+      (translate :offset [1.5 0 0] (plinth) (materialize :material "clay" (translate :offset [0 0.22 0] (extrude :depth 0.06 (inflate :d 0.01 (heart :size 0.4))))))
       (translate :offset [2.5 0 0] (plinth) (materialize :material "gold" (translate :offset [0 0.45 0] (extrude :depth 0.06 (moon :r 0.22 :cut 0.18 :offset 0.1))))))
     ; The operations and the taper, nearest.
     (translate :offset [0 0 1.8]

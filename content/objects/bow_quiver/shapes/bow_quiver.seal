@@ -16,5 +16,5 @@
   (materialize :material "string" (cylinder :r 0.0015 :from [-0.72 0.015 -0.207] :to [0.72 0.015 -0.207]))
   (translate :offset [0.1 0.06 0.35]
     (rotate :axis [0 0 1] :deg 80
-      (materialize :material "leather" (onion :thickness 0.006 (intersect (cylinder :r 0.05 :height 0.6 :round 0.01) (half-space :normal [0 -1 0] :offset -0.29))))
+      (materialize :material "leather" (skin :thickness 0.006 :side 0 (intersect (cylinder :r 0.05 :height 0.6 :round 0.01) (half-space :normal [0 -1 0] :offset -0.29))))
       (translate :offset [0 -0.3 0] (arrow :around 0) (arrow :around 72) (arrow :around 144) (arrow :around 216) (arrow :around 288)))))

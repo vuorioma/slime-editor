@@ -1,0 +1,18 @@
+; spellbook.seal
+; A thick spellbook lying open on Y = 0, 40 cm wide across both pages along X, its spine along Z.
+
+(defshape spellbook []
+  "A leather cover lying open, two fat stacks of pages curving up from the spine, glowing runes on them, metal corner
+   guards, and a ribbon bookmark."
+  (materialize "leather"
+    (mirror [1 0 0] (translate [0.105 0.004 0] (rotate [0 0 1] 2 (box [0.21 0.008 0.3] :round 0.003)))))
+  (materialize "page"
+    (mirror [1 0 0]
+      (translate [0.1 0.012 0]
+        (intersect
+          (box [0.19 0.06 0.28] :round 0.004)
+          (translate [-0.12 -0.24 0] (cylinder 0.28 :from [0 0 -0.2] :to [0 0 0.2]))))))
+  (materialize "rune"
+    (mirror [1 0 0] (translate [0.1 0.044 0.0] (repeat [0.05 0 0.06] [3 1 4] (rotate [0 1 0] 30 (box [0.03 0.002 0.008]))))))
+  (materialize "brass" (mirror [1 0 0] [0 0 1] (translate [0.2 0.008 0.14] (box [0.025 0.012 0.025] :round 0.003))))
+  (materialize "ribbon" (wire 0.004 [0 0.04 -0.05] [0.0 0.03 0.12] [0.02 0.006 0.2])))

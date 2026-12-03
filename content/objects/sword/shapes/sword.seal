@@ -1,0 +1,19 @@
+; sword.seal
+; A longsword 1 m long lying flat on Y = 0 along X, its point toward +X.
+
+(defshape sword []
+  "A double-edged blade with a fuller down its middle, a cross guard, a leather-wrapped grip and a round pommel;
+   modeled in XY, then laid down."
+  (translate [0 0.012 0]
+    (rotate [1 0 0] 90
+      (materialize "steel"
+        (subtract
+          (intersect
+            (extrude 0.008 (polygon [0 -0.025] [0.68 -0.02] [0.78 0] [0.68 0.02] [0 0.025]))
+            (rotate [0 1 0] 90 (extrude 1.0 (rhombus [0.012 0.06]))))
+          (translate [0.3 0 0] (box [0.5 0.008 0.012] :round 0.003))))
+      (materialize "brass"
+        (translate [-0.01 0 0] (box [0.025 0.2 0.024] :round 0.008))
+        (mirror [0 1 0] (translate [-0.01 0.1 0] (sphere 0.016)))
+        (translate [-0.21 0 0] (sphere 0.028)))
+      (materialize "leather" (cylinder 0.016 :from [-0.02 0 0] :to [-0.19 0 0] :round 0.006)))))

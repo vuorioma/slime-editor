@@ -1,0 +1,15 @@
+; candelabra.seal
+; A brass candelabra of five lit candles, 55 cm tall to the flames, its arms along X, standing on Y = 0.
+
+(defshape candelabra []
+  "A domed foot, a turned stem, two pairs of curving arms rising to drip cups, a center cup on the stem, and a lit
+   candle in each."
+  (materialize "brass"
+    (translate [0 0.0 0] (revolve 0 (polygon [0 0] [0.09 0] [0.08 0.02] [0.03 0.05] [0.015 0.1] [0.02 0.2] [0.012 0.25] [0 0.25])))
+    (mirror [1 0 0]
+      (curve [0 0.22 0] [0.2 0.18 0] [0.2 0.3 0] 0.008 0.008)
+      (curve [0 0.24 0] [0.11 0.22 0] [0.11 0.32 0] 0.007 0.007))
+    (translate [0 0.3 0] (repeat [0.1 0 0] [5 1 1] (cylinder 0.025 0.01 :round 0.004)))
+    (cylinder 0.012 :from [0 0.25 0] :to [0 0.3 0]))
+  (materialize "wax" (translate [0 0.375 0] (repeat [0.1 0 0] [5 1 1] (cylinder 0.011 0.14 :round 0.002))))
+  (materialize "flame" (translate [0 0.452 0] (repeat [0.1 0 0] [5 1 1] (revolve 0 (egg 0.006 0.0012))))))

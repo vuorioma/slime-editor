@@ -1,0 +1,16 @@
+; round_shield.seal
+; A round wooden shield 70 cm across lying face up on Y = 0, painted red and cream in quarters round an iron boss.
+
+(defshape round-shield []
+  "A slightly domed disc painted in quarters, an iron rim, a domed iron boss, and a ring of rivets."
+  (translate [0 0.03 0]
+    (paint "cream"
+      ; Two opposite quarters: where x and z are both negative, and where both are positive.
+      (union
+        (intersect (half-space [1 0 0]) (half-space [0 0 1]))
+        (intersect (half-space [-1 0 0]) (half-space [0 0 -1])))
+      (materialize "red" (intersect (sphere 1.2) (translate [0 -1.17 0] (cylinder 0.35 2.4 :round 0.01)))))
+    (materialize "iron"
+      (translate [0 -0.02 0] (torus 0.35 0.025))
+      (translate [0 0.02 0] (intersect (sphere 0.09) (half-space [0 -1 0])))
+      (repeat-polar 16 (translate [0.31 0.0 0] (sphere 0.01))))))

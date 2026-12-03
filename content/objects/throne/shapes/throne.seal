@@ -1,0 +1,21 @@
+; throne.seal
+; A carved throne 1 m wide along X and 1.9 m tall, facing +Z, on a stepped dais, standing on Y = 0.
+
+(defshape throne []
+  "A two-step stone dais, a gilded seat with a red cushion, high arms ending in round knobs, and a tall back with
+   pointed finials and a gem set in its crest."
+  (materialize "stone"
+    (translate [0 0.06 0] (box [1.5 0.12 1.2] :round 0.01))
+    (translate [0 0.17 -0.05] (box [1.2 0.1 1.0] :round 0.01)))
+  (materialize "gold"
+    (translate [0 0.38 -0.05] (box [0.8 0.32 0.7] :round 0.02))
+    (mirror [1 0 0]
+      (translate [0.42 0.6 0.0] (box [0.1 0.4 0.6] :round 0.02))
+      (translate [0.42 0.82 0.28] (sphere 0.06)))
+    (translate [0 1.15 -0.36] (box [0.9 1.3 0.1] :round 0.03))
+    (translate [0 1.86 -0.36] (rotate [1 0 0] 90 (extrude 0.1 (pie 0.45 70))))
+    (mirror [1 0 0] (translate [0.46 1.85 -0.36] (cone 0.04 0.0 0.2))))
+  (materialize "velvet"
+    (translate [0 0.57 0.0] (box [0.7 0.08 0.6] :round 0.035))
+    (translate [0 1.1 -0.3] (box [0.7 0.9 0.04] :round 0.02)))
+  (materialize "gem" (translate [0 1.72 -0.3] (octahedron 0.06))))

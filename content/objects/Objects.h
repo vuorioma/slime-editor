@@ -666,6 +666,37 @@ Object ToyTrain(Scene& scene);
 // A child's abacus 30 cm wide and 30 cm tall with ten rows of colored beads, facing +Z, on the floor.
 Object Abacus(Scene& scene);
 
+// A longsword 1 m long lying flat on the floor along X, its point toward +X.
+Object Sword(Scene& scene);
+
+// A round shield 70 cm across painted red and cream in quarters, lying face up on the floor.
+Object RoundShield(Scene& scene);
+
+// A round glass potion flask 20 cm tall, full of a glowing green brew, stoppered, standing on the floor.
+Object PotionBottle(Scene& scene);
+
+// A parchment scroll 30 cm wide along X, half unrolled toward +Z, with a wax seal, lying on the floor.
+Object Scroll(Scene& scene);
+
+// An iron cauldron 60 cm across on three legs over a small fire, a glowing green brew bubbling in it, on the
+// floor.
+Object Cauldron(Scene& scene);
+
+// A gilded throne 1.9 m tall with a red velvet cushion on a stone dais, facing +Z, standing on the floor.
+Object Throne(Scene& scene);
+
+// A cluster of glowing violet crystals 55 cm tall growing out of a rock on the floor.
+Object CrystalCluster(Scene& scene);
+
+// A brass candelabra of five lit candles, 55 cm tall to the flames, its arms along X, standing on the floor.
+Object Candelabra(Scene& scene);
+
+// A thick leather spellbook lying open on the floor, glowing runes on its pages, its spine along Z.
+Object Spellbook(Scene& scene);
+
+// A longbow 1.4 m long lying on the floor along X, and a leather quiver of five arrows beside it toward +Z.
+Object BowQuiver(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

@@ -1,0 +1,19 @@
+; potion_bottle.seal
+; A round potion flask 12 cm across and 20 cm tall to its stopper, full of a glowing liquid, standing on Y = 0.
+
+(defshape potion-bottle []
+  "A round-bellied glass flask with a long neck, glowing liquid filling its belly, a cork stopper and a string tied
+   round its neck with a tag."
+  (materialize "glass"
+    (subtract
+      (smooth-union 0.02
+        (translate [0 0.06 0] (sphere 0.06))
+        (translate [0 0.14 0] (cylinder 0.017 0.08)))
+      (smooth-union 0.02
+        (translate [0 0.06 0] (sphere 0.055))
+        (translate [0 0.15 0] (cylinder 0.012 0.09))))
+    (translate [0 0.18 0] (torus 0.018 0.008)))
+  (materialize "potion" (intersect (translate [0 0.06 0] (sphere 0.0545)) (translate [0 0.07 0] (half-space [0 1 0]))))
+  (materialize "cork" (translate [0 0.192 0] (cone 0.011 0.014 0.03)))
+  (materialize "string" (translate [0 0.165 0] (torus 0.0175 0.003)))
+  (materialize "tag" (translate [0.03 0.135 0.01] (rotate [0 0 1] -20 (box [0.025 0.035 0.002] :round 0.001)))))

@@ -1,0 +1,19 @@
+; cauldron.seal
+; An iron cauldron 60 cm across on three legs over a fire, a green brew bubbling in it, 55 cm tall, on Y = 0.
+
+(defshape cauldron []
+  "A round-bellied iron pot with a thick rim, two ring handles and three short legs, a bubbling glowing brew, and a
+   small fire of logs and flames under it."
+  (materialize "iron"
+    (translate [0 0.3 0]
+      (bowl 0.28 0.15 0.025)
+      (translate [0 0.15 0] (torus 0.235 0.035))
+      (mirror [1 0 0] (translate [0.26 0.08 0] (rotate [0 0 1] 90 (torus 0.04 0.012)))))
+    (repeat-polar 3 (cylinder 0.025 :from [0.18 0.12 0] :to [0.22 0.0 0] :round 0.01)))
+  (materialize "brew"
+    (translate [0 0.4 0] (cylinder 0.225 0.01))
+    (translate [0 0.41 0] (scatter [0.1 0 0.1] [4 1 4] [0.025 0.0 0.025] 0 (sphere 0.018))))
+  (materialize "log"
+    (rotate [0 1 0] 30 (cylinder 0.03 :from [-0.18 0.03 0] :to [0.18 0.03 0] :round 0.01))
+    (rotate [0 1 0] -40 (cylinder 0.03 :from [-0.18 0.03 0] :to [0.18 0.03 0] :round 0.01)))
+  (materialize "fire" (translate [0 0.06 0] (scale [1 1.6 1] (revolve 0 (egg 0.07 0.015))))))

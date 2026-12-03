@@ -1,0 +1,13 @@
+; haystack.seal
+; A haystack 2.6 m across and 2.4 m tall, standing on Y = 0, a pitchfork stuck in it.
+
+(defshape haystack []
+  "A rounded stack of straw roughened by noise, wisps hanging at its foot, and a pitchfork leaning in at its side."
+  (materialize "straw"
+    (noise 0.06 6 3
+      (smooth-union 0.3
+        (translate [0 0.5 0] (cylinder 1.25 1.0 :round 0.3))
+        (translate [0 1.1 0] (scale [1 1.1 1] (sphere 1.15))))))
+  (materialize "wood" (cylinder 0.018 :from [0.6 0.05 1.4] :to [0.75 1.55 0.75]))
+  (materialize "steel"
+    (translate [0.77 1.58 0.74] (rotate [0 1 0] 30 (rotate [1 0 0] -25 (repeat [0.04 0 0] [3 1 1] (cone 0.007 0.001 0.3)))))))

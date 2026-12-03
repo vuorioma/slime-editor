@@ -350,6 +350,37 @@ Object Plunger(Scene& scene);
 // A glass bathroom scale 30 cm square and 2.5 cm tall, its glowing display toward +Z, on the floor.
 Object BathroomScale(Scene& scene);
 
+// A slatted wooden crate 50 cm long along X and 30 cm tall, heaped with red apples, standing on the floor.
+Object AppleCrate(Scene& scene);
+
+// A green cabbage 24 cm across with loose outer leaves, sitting on the floor.
+Object Cabbage(Scene& scene);
+
+// A haystack 2.6 m across and 2.4 m tall with a pitchfork stuck in it, standing on the floor.
+Object Haystack(Scene& scene);
+
+// A white box beehive of three boxes on a stand, 1.05 m tall to its roof, its entrance toward +Z, standing on
+// the floor.
+Object Beehive(Scene& scene);
+
+// A pile of firewood 1.2 m long along X in three rows, the log ends toward Z, lying on the floor.
+Object LogPile(Scene& scene);
+
+// A patch of cobblestones 2 m square set in a bed of earth, their tops 6 cm above the floor.
+Object CobblestonePatch(Scene& scene);
+
+// A raised wooden flower bed 1.6 m long along X and 60 cm wide, planted with sixty red tulips, on the floor.
+Object FlowerBed(Scene& scene);
+
+// A scarecrow 1.9 m tall with its arms out along X, facing +Z, its post standing on the floor.
+Object Scarecrow(Scene& scene);
+
+// A green wheelbarrow 1.45 m long along X, its wheel at +X, standing on its wheel and legs on the floor.
+Object Wheelbarrow(Scene& scene);
+
+// A steel milk churn 32 cm across and 70 cm tall to its lid, standing on the floor.
+Object MilkChurn(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

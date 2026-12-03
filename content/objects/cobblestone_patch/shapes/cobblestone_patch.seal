@@ -1,0 +1,12 @@
+; cobblestone_patch.seal
+; A patch of cobblestones 2 m square, their tops 6 cm above Y = 0, set in a bed of dark earth.
+
+(defshape cobble []
+  "One stone 12 cm across, rounded and lumpy."
+  (noise 0.008 20 2 (ellipsoid [0.055 0.04 0.05])))
+
+(defshape cobblestone-patch []
+  "A flat bed of earth with sixteen rows of sixteen stones scattered in it."
+  (materialize "earth" (translate [0 0.012 0] (box [2.0 0.024 2.0] :round 0.01)))
+  (materialize "stone"
+    (translate [0 0.03 0] (scatter [0.125 0 0.125] [16 1 16] [0.005 0.006 0.005] 30 (cobble)))))

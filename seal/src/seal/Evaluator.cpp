@@ -686,6 +686,7 @@ private:
             case ArgType::Bool: return value == Type::Bool;
             case ArgType::Point: return value == Type::Vec2 || value == Type::Vec3;
             case ArgType::Curve: return IsCurve(value);
+            case ArgType::FloatList: return value == Type::Float || value == Type::Int;
         }
         return false;
     }
@@ -828,6 +829,23 @@ private:
         return Argument(arg, Single(Evaluate(f, empty), f), f);
     }
 
+    // A float, or a list of them: written out, [0 0.02 0.05], or a constant vector. Each is checked as a float
+    // argument; the output has the float, or a vector of them, which may be longer than a SEAL vector.
+    Form FloatList(const ArgSpec& spec, const Form& valueForm, const Scope& scope) {
+        ArgSpec each = spec;
+        each.type = ArgType::Float;
+        std::vector<Form> items;
+        if (valueForm.IsVector()) {
+            for (const Form& item : valueForm.items) items.push_back(Argument(each, Single(Evaluate(item, scope), item), item).ToForm());
+            return Form::Vector(std::move(items), valueForm.at);
+        }
+        Value v = Single(Evaluate(valueForm, scope), valueForm);
+        if (!IsVector(v.type) || v.runtime) return Argument(each, v, valueForm).ToForm();
+        for (uint32_t i = 0; i < Components(v.type); ++i)
+            items.push_back(Argument(each, Value::Scalar(Type::Float, v.v[i], valueForm.at), valueForm).ToForm());
+        return Form::Vector(std::move(items), valueForm.at);
+    }
+
     // A variadic argument's points: a list of them, [[0 0] [1 0]], or one point on its own, [1 0 0].
     std::vector<std::pair<Value, const Form*>> Points(const Form& valueForm, const Scope& scope) {
         std::vector<std::pair<Value, const Form*>> points;
@@ -912,11 +930,12 @@ private:
 
         // The keywords: the arguments, the options, and :from and :to for the primitives placed between two points.
         std::map<std::string, Value, std::less<>> named;
+        std::map<std::string, Form, std::less<>> lists;     // the float lists' output forms
         std::vector<std::pair<Value, const Form*>> points;  // the variadic argument's
         bool hasFrom = false, hasTo = false, hasPoints = false;
         for (auto& [keyword, valueForm] : keywords) {
             const std::string& key = keyword->text;
-            if (named.contains(key) || (hasPoints && key == spec->args.back().name))
+            if (named.contains(key) || lists.contains(key) || (hasPoints && key == spec->args.back().name))
                 Throw(ErrorKind::Argument, form, std::format(":{} given twice", key));
             if (spec->fromTo && (key == "from" || key == "to")) {
                 ArgSpec point;
@@ -943,6 +962,10 @@ private:
                 if (spec->fromTo) known += known.empty() ? " :from, :to" : ", :from, :to";
                 Throw(ErrorKind::Argument, form,
                       std::format("unknown :{}; {} takes{}", key, name, known.empty() ? " no keywords" : known));
+            }
+            if (found->type == ArgType::FloatList) {
+                lists[key] = FloatList(*found, *valueForm, scope);
+                continue;
             }
             named[key] = Argument(*found, Single(Evaluate(*valueForm, scope), *valueForm), *valueForm);
         }
@@ -984,10 +1007,19 @@ private:
                 for (auto& [v, f] : points) items.push_back(Argument(arg, v, *f).ToForm());
                 continue;
             }
+            if (auto list = lists.find(arg.name); list != lists.end()) {
+                items.push_back(list->second);
+                continue;
+            }
             auto it = named.find(arg.name);
             if (it == named.end()) it = named.emplace(arg.name, Default(arg, form.at)).first;
             items.push_back(it->second.ToForm());
         }
+        // A list gives one per point.
+        for (const auto& [key, list] : lists)
+            if (list.IsVector() && list.items.size() != points.size())
+                Throw(ErrorKind::Argument, form,
+                      std::format("`{}` gives one per point: {} points, {} given", key, points.size(), list.items.size()));
         CrossCheck(*spec, named, form);
 
         // Every option written out, with its default where it was left out; then :from and :to.

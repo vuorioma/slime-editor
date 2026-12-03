@@ -29,6 +29,7 @@ const char* ArgTypeName(ArgType type) {
         case ArgType::Bool: return "bool";
         case ArgType::Point: return "vec2 or vec3";
         case ArgType::Curve: return "curve";
+        case ArgType::FloatList: return "float, or a list of them [...]";
     }
     return "";
 }
@@ -332,9 +333,10 @@ std::vector<NodeSpec> MakeNodes() {
     {
         NodeSpec& n = curve(Primitive(
             "polyline",
-            {closed, Arg("round", ArgType::Float, Limit::NonNegative, "0",
+            {closed, Arg("round", ArgType::FloatList, Limit::NonNegative, "0",
                          "rounds every corner: cuts it back this far along both segments and bends round by way of the "
-                         "corner, a quadratic curve tangent to both"),
+                         "corner, a quadratic curve tangent to both. A list gives each point's corner its own, one per "
+                         "point, the ends' unused on an open polyline; 0 keeps a corner sharp"),
              Arg("points", ArgType::Point, Limit::Any, "[[0 0] [1 0]]", "the points it runs through, in order")},
             "(polyline closed round points...)", "Straight segments through the points, in order."));
         n.variadic = true;

@@ -108,6 +108,16 @@ TEST_CASE("inflate and shrink move the surface; skin makes a shell on a side of 
     CHECK(ErrorOf("(defshape test [] (shrink :d -0.1 (sphere)))").kind == ErrorKind::Limit);
 }
 
+TEST_CASE("a polyline's corners are rounded by one radius, or each by its own") {
+    CHECK(Body("(defshape test [] (wire :curve (polyline :round 0.1 :points [[0 0] [1 0] [1 1]])))") ==
+          "(wire 0.02 1 (polyline false 0.1 [0 0] [1 0] [1 1]))");
+    CHECK(Body("(defshape test [(r 0.1)] (wire :curve (polyline :round [0 r 0] :points [[0 0] [1 0] [1 1]])))") ==
+          "(wire 0.02 1 (polyline false [0 r 0] [0 0] [1 0] [1 1]))");
+    CHECK_THROWS_WITH_AS(Output("(defshape test [] (wire :curve (polyline :round [0 0.1] :points [[0 0] [1 0] [1 1]])))"),
+                         doctest::Contains("`round` gives one per point: 3 points, 2 given"), Error);
+    CHECK(ErrorOf("(defshape test [] (wire :curve (polyline :round [0 -0.1 0] :points [[0 0] [1 0] [1 1]])))").kind == ErrorKind::Limit);
+}
+
 TEST_CASE("counts are whole numbers") {
     CHECK(Body("(defshape test [] (extrude (stairs :count 3)))") == "(extrude 1 :round 0 :chamfer 0 (stairs [0.25 0.2] 3))");
     CHECK(ErrorOf("(defshape test [] (extrude (stairs :count 2.5)))").kind == ErrorKind::Type);

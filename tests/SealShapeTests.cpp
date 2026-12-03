@@ -161,3 +161,15 @@ TEST_CASE("inflate and shrink move the surface; skin's shell lies on the side it
     CHECK(at(12, {0, 1.1f, 0}) == doctest::Approx(-0.1f).epsilon(1e-4));
     CHECK(at(12, {0, 0.95f, 0}) == doctest::Approx(0.05f).epsilon(1e-4));
 }
+
+TEST_CASE("a polyline's corners are rounded each by its own, and one rounded by 0 stays sharp") {
+    // A metre square, extruded; only the corner at [1 0] rounded, cut back 0.2 along both sides.
+    std::filesystem::path folder = Folder("corners");
+    std::ofstream(folder / "corners.seal") << R"((defshape corners []
+        (extrude :depth 1 (fill (polyline :closed true :round [0 0.2 0 0] :points [[0 0] [1 0] [1 1] [0 1]])))))";
+    GpuShapes gpu({Object("Corners", Shape::Load((folder / "corners.seal").string()), std::vector<uint32_t>{0})});
+    CHECK(gpu.Eval(0, {0, 0, 0}).distance == doctest::Approx(0).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {1, 1, 0}).distance == doctest::Approx(0).epsilon(1e-4));
+    // The rounded corner's curve passes halfway between the corner and the middle of its chord, (0.95, 0.05).
+    CHECK(gpu.Eval(0, {1, 0, 0}).distance == doctest::Approx(0.05f * 1.41421356f).epsilon(1e-4));
+}

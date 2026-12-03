@@ -859,34 +859,36 @@ std::vector<Code::Segment> Code::Segments(const Form& curve) {
         size_t n = points.size();
         auto at = [&](size_t i) { return points[i % n]; };
         if (h == "polyline") {
-            bool rounded = !(a.args[1]->IsNumber() && a.args[1]->number == 0.0);
-            if (!rounded) {
-                for (size_t i = 0; i + 1 < n + (closed ? 1 : 0); ++i) line(at(i), at(i + 1));
-                return out;
-            }
-            // Each corner cut back by the rounding along both its segments and bent round by way of the corner.
-            std::string r = g.Expr(*a.args[1]);
-            auto in = [&](size_t k) { return variable(std::format("cornerIn({}, {}, {})", at(k + n - 1), at(k), r)); };
-            auto outOf = [&](size_t k) { return variable(std::format("cornerOut({}, {}, {})", at(k), at(k + 1), r)); };
+            // Each corner cut back by its rounding along both its segments and bent round by way of the corner; a
+            // corner rounded by the constant 0 stays sharp. :round is one for all, or a list with one per point.
+            const Form& round = *a.args[1];
+            struct Corner {
+                bool sharp;
+                std::string in, out;
+            };
+            auto corner = [&](size_t k) {
+                const Form& r = round.IsVector() ? round.items[k] : round;
+                if (r.IsNumber() && r.number == 0.0) return Corner{true, at(k), at(k)};
+                std::string radius = g.Expr(r);
+                return Corner{false, variable(std::format("cornerIn({}, {}, {})", at(k + n - 1), at(k), radius)),
+                              variable(std::format("cornerOut({}, {}, {})", at(k), at(k + 1), radius))};
+            };
             if (!closed) {
                 std::string from = at(0);
                 for (size_t k = 1; k + 1 < n; ++k) {
-                    std::string t1 = in(k), t2 = outOf(k);
-                    line(from, t1);
-                    quadratic(t1, at(k), t2);
-                    from = t2;
+                    Corner c = corner(k);
+                    line(from, c.in);
+                    if (!c.sharp) quadratic(c.in, at(k), c.out);
+                    from = c.out;
                 }
                 line(from, at(n - 1));
                 return out;
             }
-            std::vector<std::string> ins, outs;
+            std::vector<Corner> corners;
+            for (size_t k = 0; k < n; ++k) corners.push_back(corner(k));
             for (size_t k = 0; k < n; ++k) {
-                ins.push_back(in(k));
-                outs.push_back(outOf(k));
-            }
-            for (size_t k = 0; k < n; ++k) {
-                quadratic(ins[k], at(k), outs[k]);
-                line(outs[k], ins[(k + 1) % n]);
+                if (!corners[k].sharp) quadratic(corners[k].in, at(k), corners[k].out);
+                line(corners[k].out, corners[(k + 1) % n].in);
             }
             return out;
         }

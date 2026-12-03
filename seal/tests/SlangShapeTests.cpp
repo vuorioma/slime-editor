@@ -94,6 +94,21 @@ TEST_CASE("inflate and shrink move the surface, skin makes a shell on its side, 
     CHECK(Has(shape.source, ".grown(float3(0.1 * 2.0))"));
 }
 
+TEST_CASE("a polyline's corner rounded by 0 stays sharp") {
+    SlangShape shape = Generate(R"((defshape corners []
+        (wire :curve (polyline :closed true :round [0 0.1 0.2 0] :points [[0 0] [1 0] [1 1] [0 1]]))))", "corners.seal");
+    // The points are c0 to c3; the corners at c1 and c2 are rounded, those at c0 and c3 sharp.
+    CHECK(Has(shape.source, "cornerIn(c0, c1, 0.1)"));
+    CHECK(Has(shape.source, "cornerOut(c2, c3, 0.2)"));
+    // Two corners rounded in each function the curve is written into.
+    auto count = [&](const std::string& part) {
+        size_t n = 0;
+        for (size_t at = shape.source.find(part); at != std::string::npos; at = shape.source.find(part, at + 1)) ++n;
+        return n;
+    };
+    CHECK(count("cornerIn(") == 2 * count("float3(float2(0.0, 1.0), 0.0);"));
+}
+
 TEST_CASE("a split makes parts, and a proxy a shadow shape") {
     std::map<std::string, std::string> examples = DocsExamples();
     SlangShape lamp = Generate(examples["desk_lamp.seal"], "desk_lamp.seal");

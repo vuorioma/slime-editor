@@ -393,6 +393,17 @@ void Shapes(Builder& d) {
 
     d.Heading(3, "Curves");
     d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Curves); }));
+    d.Paragraph(R"(Lines and arcs make one outline when joined, an arc moved into place with `translate`: an arch, a
+        bracket, a slot. Each piece starts where the last ends, or a straight segment bridges the gap.)");
+    d.CodeBlock(R"seal(
+; arch.seal
+(defshape arch []
+  "An arch 0.6 m wide and 0.7 m tall, 0.2 m deep: two sides and a round top."
+  (extrude :depth 0.2
+    (fill (join (polyline :points [[0.3 0] [0.3 0.4]])
+                (translate :offset [0 0.4] (arc-curve :r 0.3 :from-deg 0 :to-deg 180))
+                (polyline :points [[-0.3 0.4] [-0.3 0]])))))
+)seal");
 
     d.Heading(3, "Conversions");
     d.Paragraph("Curves made into profiles, and profiles into shapes.");

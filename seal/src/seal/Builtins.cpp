@@ -442,6 +442,26 @@ std::vector<NodeSpec> MakeNodes() {
         n.children = Children::Profiles;
         n.minChildren = 2;
     }
+    {
+        NodeSpec& n = add(Primitive(
+            "sweep",
+            {Arg("curve", ArgType::Curve, Limit::Any, "(polyline :points [[0 0 -0.5] [0 0 0.5]])",
+                 "the curve it runs along; a 2D one lies in the XY plane"),
+             Constant("up", ArgType::Direction3, Limit::Any, "[0 1 0]", "the direction the profile's Y keeps as near as it can"),
+             Arg("twist", ArgType::Float, Limit::Any, "0", "how far the profile turns about the curve from its start to its end, in degrees"),
+             Arg("scale", ArgType::Vec2, Limit::Positive, "[1 1]", "the profile's scale at the curve's start and at its end"),
+             Arg("at", ArgType::FloatList, Limit::NonNegative, "[]",
+                 "with several profiles, where each sits along the curve, as a fraction of its length, 0 to 1 and rising; "
+                 "left out, evenly spaced from end to end")},
+            "(sweep curve up twist scale at profiles...)",
+            "A profile moved along a curve: a moulding, a handrail, a gutter, a blade's edge, a tendril. The profile's X runs "
+            "to the curve's side and its Y as near `:up` as the curve allows; an open curve's ends are flat. Several "
+            "profiles blend from one to the next, as in `loft`. Exact for one profile while the curve bends more gently "
+            "than the profile is wide; keep the curve from running along `:up`."));
+        n.category = Category::Solid;
+        n.children = Children::Profiles;
+        n.minChildren = 1;
+    }
 
     // --- Operations
     const ArgSpec k = Arg("k", ArgType::Float, Limit::Positive, "0.05", "the size of the blend, in meters");

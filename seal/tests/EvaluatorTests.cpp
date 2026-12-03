@@ -144,6 +144,15 @@ TEST_CASE("loft places its profiles along Z, evenly or at the fractions given") 
     CHECK(ErrorOf("(defshape test [] (loft (circle)))").kind == ErrorKind::Argument);
 }
 
+TEST_CASE("sweep moves its profiles along a curve") {
+    CHECK(Body("(defshape test [] (sweep (circle :r 0.1)))") ==
+          "(sweep (polyline false 0 [0 0 -0.5] [0 0 0.5]) [0 1 0] 0 [1 1] [] (circle 0.1))");
+    CHECK(Body("(defshape test [] (sweep :curve (arc-curve) :up [0 0 1] :twist 90 :scale [1 2] (circle) (rectangle)))") ==
+          "(sweep (arc-curve 0.5 0 180) [0 0 1] 90 [1 2] [] (circle 0.5) (rectangle [1 1] :round 0 :chamfer 0))");
+    CHECK(ErrorOf("(defshape test [] (sweep :curve (circle) (circle)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defshape test [] (sweep :at [0 1] (circle)))").kind == ErrorKind::Argument);
+}
+
 TEST_CASE("counts are whole numbers") {
     CHECK(Body("(defshape test [] (extrude (stairs :count 3)))") == "(extrude 1 :round 0 :chamfer 0 (stairs [0.25 0.2] 3))");
     CHECK(ErrorOf("(defshape test [] (extrude (stairs :count 2.5)))").kind == ErrorKind::Type);

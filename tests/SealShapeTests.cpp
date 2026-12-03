@@ -235,3 +235,24 @@ TEST_CASE("a loft blends its profiles from one end to the other") {
     // Past the ends, flat.
     CHECK(gpu.Eval(0, {0, 0, 0.7f}).distance == doctest::Approx(0.2f).epsilon(1e-3));
 }
+
+TEST_CASE("a sweep moves its profile along a curve, framed by :up and scaled along it") {
+    std::filesystem::path folder = Folder("sweep");
+    std::ofstream(folder / "swept.seal") << R"((defshape swept []
+        (sweep (circle :r 0.1))
+        (translate :offset [5 0 0]
+          (sweep :curve (arc-curve :r 1 :from-deg 0 :to-deg 180) :up [0 0 1] :scale [1 2] (rectangle :size [0.2 0.1])))))";
+    GpuShapes gpu({Object("Swept", Shape::Load((folder / "swept.seal").string()), std::vector<uint32_t>{0})});
+    // A circle along a straight line is a cylinder, its ends flat.
+    CHECK(gpu.Eval(0, {0.1f, 0, 0}).distance == doctest::Approx(0).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {0.2f, 0, 0.3f}).distance == doctest::Approx(0.1f).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {0, 0, 0.6f}).distance == doctest::Approx(0.1f).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {0, 0.05f, 0}).distance == doctest::Approx(-0.05f).epsilon(1e-4));
+    // A half circle in XY, the rectangle 0.2 across it and 0.1 along Z, twice that at its end, (-1, 0, 0).
+    auto at = [&](float3 p) { return gpu.Eval(0, p + float3{5, 0, 0}).distance; };
+    CHECK(at({1.1f, 0, 0}) == doctest::Approx(0).epsilon(1e-3));
+    CHECK(at({1, 0, 0.1f}) == doctest::Approx(0.05f).epsilon(1e-3));
+    CHECK(at({0, 1, 0.075f}) == doctest::Approx(0).epsilon(1e-3));
+    CHECK(at({-1, 0, 0.1f}) == doctest::Approx(0).epsilon(1e-3));
+    CHECK(at({-1.2f, 0, 0}) == doctest::Approx(0).epsilon(1e-3));
+}

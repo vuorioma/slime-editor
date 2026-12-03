@@ -190,3 +190,45 @@ public R sdfWire<R : ISdfValue>(float3 p, CurveHit h, no_diff float radiusStart,
     float around = atan2(dot(off, v), dot(off, u)) * max(radius, 1e-6);
     return R.leafUv(d, slot, SurfaceUv.wrapped(float2(h.along, around), float2(0.0, 6.28318531 * max(radius, 1e-6))));
 }
+
+// A profile swept along a curve: evaluate the profile at the Sweep's point, then apply.
+//
+//     Sweep s = swept(p, h, float3(0, 1, 0), 0.0, float2(1.0), false);
+//     R r = s.apply(sdfCircle<R>(s.p, 0.1, 0));
+//
+// The point is the sample in the profile's plane at the curve's nearest point: the profile's X to the curve's side
+// and its Y as near up as the curve allows, turned by twistDegrees and scaled from scale.x to scale.y from the
+// curve's start to its end. Past an open curve's ends the ends are flat. Exact for one profile while the curve bends
+// more gently than the profile is wide, and away from where the curve runs along up.
+public struct Sweep : IDifferentiable {
+    public float3 p;
+    no_diff float w;      // how far past an end the sample is; far below 0 when it is beside the curve
+    no_diff float scale;  // the profile's scale here
+
+    [Differentiable]
+    public R apply<R : ISdfValue>(R r) {
+        float d = r.distance() * scale;
+        return r.withDistance(min(max(d, w), 0.0) + length(max(float2(d, w), 0.0)));
+    }
+}
+[Differentiable]
+public Sweep swept(float3 p, no_diff CurveHit h, no_diff float3 up, no_diff float twistDegrees, no_diff float2 scale, no_diff bool closed) {
+    float3 t = h.tangent;
+    float3 x = cross(up, t);
+    if (dot(x, x) < 1e-8) x = cross(abs(t.x) < 0.9 ? float3(1, 0, 0) : float3(0, 1, 0), t);
+    x = normalize(x);
+    float3 y = cross(t, x);
+    float f = h.fraction();
+    float k = max(lerp(scale.x, scale.y, f), 1e-6);
+    float a = radians(twistDegrees * f);
+    float s, c;
+    sincos(a, s, c);
+    float3 d = p - h.nearest;
+    float2 q = float2(dot(d, x), dot(d, y));
+    Sweep result;
+    result.p = float3(c * q.x + s * q.y, -s * q.x + c * q.y, 0.0) / k;
+    result.scale = detach(k);
+    bool atEnd = !closed && (h.along <= 1e-6 * h.length || h.along >= h.length * (1.0 - 1e-6));
+    result.w = detach(atEnd ? abs(dot(d, t)) : -1e30);
+    return result;
+}

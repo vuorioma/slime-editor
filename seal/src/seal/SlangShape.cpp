@@ -79,6 +79,18 @@ NodeArgs Split(const Form& node) {
     return out;
 }
 
+// Whether a curve closes on itself, so that what is swept along it has no ends: a closed polyline, spline or bezier,
+// a whole circle, or one of these moved. A join is taken as open.
+bool Closed(const Form& curve) {
+    const std::string& h = curve.Head();
+    NodeArgs a = Split(curve);
+    if (h == "polyline" || h == "spline" || h == "bezier") return a.args[0]->number != 0.0;
+    if (h == "arc-curve")
+        return a.args[1]->IsNumber() && a.args[2]->IsNumber() && std::abs(a.args[2]->number - a.args[1]->number) >= 360.0;
+    if (h == "translate" || h == "rotate" || h == "scale" || h == "reverse") return Closed(*a.children[0]);
+    return false;
+}
+
 bool IsProfile(const Form& f) {
     if (f.Head() == "if") return IsProfile(f.items[2]);
     const NodeSpec& spec = Spec(f);
@@ -642,23 +654,38 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         return leaf(std::format("{}.apply({})", f, Shape(*a.children[0], f + ".p", value, slot)));
     }
 
-    // Profiles placed along Z, z the fraction of the length from the start: each neighbouring two morphed between
-    // their places, then extruded. The last place's interval is written first, so the first's wins below it.
-    if (h == "loft") {
-        size_t n = a.children.size();
-        std::vector<std::string> at;
-        for (size_t i = 0; i < n; ++i)
-            at.push_back(a.args[1]->items.empty() ? g.Expr(Form::Float((double)i / (double)(n - 1))) : g.Expr(a.args[1]->items[i]));
-        std::string e = Name("e"), z = Name("z"), v = Name("v");
-        Line(std::format("Extrusion {} = extruded({}, {});", e, p, g.Half(*a.args[0])));
-        Line(std::format("float {} = saturate((({}).z + {}) / ({}));", z, p, g.Half(*a.args[0]), arg(0)));
-        std::vector<std::string> profiles;
-        for (const Form* c : a.children) profiles.push_back(Shape(*c, e + ".p", value, slot));
+    // Profiles at point, placed at the fractions at (evenly when it is empty) and blended at fraction f: each
+    // neighbouring two morphed between their places. The last place's interval is written first, so the first's wins
+    // below it.
+    auto blended = [&](const Form& atList, const std::vector<const Form*>& profileForms, const std::string& point, const std::string& f) {
+        size_t n = profileForms.size();
+        std::vector<std::string> profiles, at;
+        for (size_t i = 0; i < n; ++i) {
+            profiles.push_back(Shape(*profileForms[i], point, value, slot));
+            if (n > 1) at.push_back(atList.items.empty() ? g.Expr(Form::Float((double)i / (double)(n - 1))) : g.Expr(atList.items[i]));
+        }
+        std::string v = Name("v");
         Line(std::format("{} {} = {};", R, v, profiles.back()));
         for (size_t i = n - 1; i >= 1; --i)
-            Line(std::format("if ({0} < {1}) {2} = morph<{3}>({4}, {5}, saturate(({0} - {6}) / max({1} - {6}, 1e-6)));", z, at[i], v, R,
+            Line(std::format("if ({0} < {1}) {2} = morph<{3}>({4}, {5}, saturate(({0} - {6}) / max({1} - {6}, 1e-6)));", f, at[i], v, R,
                              profiles[i - 1], profiles[i], at[i - 1]));
-        return leaf(std::format("{}.apply({})", e, v));
+        return v;
+    };
+    // A loft's profiles placed along Z, z the fraction of the length from the start, then extruded.
+    if (h == "loft") {
+        std::string e = Name("e"), z = Name("z");
+        Line(std::format("Extrusion {} = extruded({}, {});", e, p, g.Half(*a.args[0])));
+        Line(std::format("float {} = saturate((({}).z + {}) / ({}));", z, p, g.Half(*a.args[0]), arg(0)));
+        return leaf(std::format("{}.apply({})", e, blended(*a.args[1], a.children, e + ".p", z)));
+    }
+    // A sweep's profiles in the frame at the curve's nearest point, blended by how far along the curve it is.
+    if (h == "sweep") {
+        std::string q = Name("q"), s = Name("s");
+        Line(std::format("float3 {} = {};", q, p));
+        std::string hit = Hit(Segments(*a.children[0]), q);
+        Line(std::format("Sweep {} = swept({}, {}, {}, {}, {}, {});", s, q, hit, arg(0), arg(1), arg(2), Closed(*a.children[0]) ? "true" : "false"));
+        std::vector<const Form*> profiles(a.children.begin() + 1, a.children.end());
+        return leaf(std::format("{}.apply({})", s, blended(*a.args[3], profiles, s + ".p", hit + ".fraction()")));
     }
 
     // Operations
@@ -1151,6 +1178,16 @@ std::string Code::Box(const Form& node) {
     if (h == "extrude") {
         std::string b = Box(*a.children[0]);
         return box(std::format("Aabb(float3({0}.lo.xy, -{1}), float3({0}.hi.xy, {1}))", b, g.Half(*a.args[0])));
+    }
+    // A sweep stays within its largest profile's reach, at its largest scale, of its curve.
+    if (h == "sweep") {
+        std::string reach = Name("r");
+        Line(std::format("float {} = 0.0;", reach));
+        for (size_t i = 1; i < a.children.size(); ++i) {
+            std::string b = Box(*a.children[i]);
+            Line(std::format("{0} = max({0}, length(max(abs({1}.lo.xy), abs({1}.hi.xy))));", reach, b));
+        }
+        return box(std::format("{}.grown(float3({} * max({}.x, {}.y)))", SegmentsBox(Segments(*a.children[0])), reach, arg(2), arg(2)));
     }
     if (h == "loft") {
         std::vector<std::string> boxes;

@@ -1,0 +1,19 @@
+; rocking_horse.seal
+; A wooden rocking horse 1.1 m long along X, facing +X, 85 cm tall to its ears, on its rockers on Y = 0.
+
+(defshape rocking-horse []
+  "A rounded body, a neck and head with ears and a mane, four splayed legs down to two curved rockers, a saddle, a
+   tail of yarn, and two handle pegs."
+  (materialize "rocker"
+    (mirror [0 0 1] (translate [0 1.52 0.14] (extrude 0.03 (rotate 180 (arc 1.5 0.05 44))))))
+  (materialize "wood"
+    (translate [0 0.48 0] (scale [1 0.65 0.6] (sphere 0.3)))
+    (curve [0.22 0.55 0] [0.32 0.68 0] [0.36 0.75 0] 0.08 0.07)
+    (translate [0.42 0.75 0] (rotate [0 0 1] -30 (scale [1.6 0.8 0.7] (sphere 0.08))))
+    (mirror [0 0 1] (translate [0.33 0.85 0.035] (rotate [0 0 1] -10 (cone 0.02 0.0 0.07))))
+    (mirror [1 0 0] [0 0 1] (cylinder 0.035 :from [0.18 0.4 0.1] :to [0.3 0.06 0.14] :round 0.015))
+    (mirror [0 0 1] (cylinder 0.012 :from [0.37 0.75 0.0] :to [0.37 0.75 0.09])))
+  (materialize "mane" (curve [0.2 0.65 0] [0.27 0.82 0] [0.33 0.84 0] 0.025 0.02))
+  (materialize "mane" (curve [-0.28 0.5 0] [-0.42 0.48 0] [-0.42 0.3 0] 0.03 0.01))
+  (materialize "saddle"
+    (translate [0 0.67 0] (scale [1 0.35 1] (intersect (sphere 0.16) (half-space [0 -1 0]))))))

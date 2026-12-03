@@ -642,6 +642,30 @@ Object Monstera(Scene& scene);
 // A round side table 50 cm across and 55 cm tall with a book and a mug on it, standing on the floor.
 Object SideTable(Scene& scene);
 
+// A white wooden baby crib 1.3 m long along X and 1 m tall with a mattress and a blanket, on the floor.
+Object Crib(Scene& scene);
+
+// A wooden rocking horse 1.1 m long along X and 85 cm tall, facing +X, on its rockers on the floor.
+Object RockingHorse(Scene& scene);
+
+// A pile of seven painted wooden toy blocks 6 cm across with raised symbols, standing on the floor.
+Object ToyBlocks(Scene& scene);
+
+// A stacking ring toy 25 cm tall with six rings of shrinking size, standing on the floor.
+Object StackingRings(Scene& scene);
+
+// An open box of eight crayons 9 cm wide and 12 cm tall, one crayon lying in front, on the floor.
+Object CrayonBox(Scene& scene);
+
+// A wooden spinning top 10 cm tall standing on its point on the floor, spinning with the time Param.
+Object SpinningTop(Scene& scene);
+
+// A wooden toy train 60 cm long along X, its engine at +X pulling two wagons, standing on the floor.
+Object ToyTrain(Scene& scene);
+
+// A child's abacus 30 cm wide and 30 cm tall with ten rows of colored beads, facing +Z, on the floor.
+Object Abacus(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

@@ -1,0 +1,13 @@
+; abacus.seal
+; A child's abacus 30 cm wide along X and 30 cm tall, its frame facing +Z, standing on its feet on Y = 0.
+
+(defshape abacus []
+  "A wooden frame on two feet, ten rods across it, and on each rod ten beads of that rod's color, some slid along."
+  (materialize "wood"
+    (mirror [1 0 0] (translate [0.14 0.16 0] (box [0.02 0.3 0.03] :round 0.004)))
+    (mirror [1 0 0] (translate [0.14 0.01 0] (box [0.03 0.02 0.12] :round 0.004))))
+  (materialize "steel" (translate [0 0.165 0] (repeat [0 0.025 0] [1 10 1] (cylinder 0.002 :from [-0.13 0 0] :to [0.13 0 0]))))
+  (for [r (range 10)]
+    (materialize (pick (mod r 5) "red" "orange" "yellow" "green" "blue")
+      (translate (vec3 (- (* 0.05 (mod r 3)) 0.05) (+ 0.0525 (* r 0.025)) 0)
+        (repeat [0.016 0 0] [10 1 1] (scale [0.8 1 1] (sphere 0.009)))))))

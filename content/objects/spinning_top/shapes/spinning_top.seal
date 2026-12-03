@@ -1,0 +1,18 @@
+; spinning_top.seal
+; A wooden spinning top 9 cm across and 10 cm tall standing on its point on Y = 0, spinning with time.
+
+(defshape spinning-top [(time 0.0)]
+  "A turned body widest at its shoulder, painted in colored rings, a knob on top, and a steel point; it spins five
+   turns a second."
+  (rotate [0 1 0] (* 1800 time)
+    (paint "red"
+      (translate [0 0.05 0] (cylinder 0.06 0.012))
+      (paint "blue"
+        (translate [0 0.032 0] (cylinder 0.06 0.01))
+        (materialize "wood"
+          (translate [0 0.008 0]
+            (revolve 0 (polygon [0 0] [0.02 0.01] [0.045 0.04] [0.045 0.055] [0.03 0.065] [0.008 0.07] [0 0.07]))))))
+    (paint "blue"
+      (translate [0.025 0.08 0] (box [0.012 0.04 0.006]))
+      (materialize "wood" (translate [0 0.085 0] (cylinder 0.008 0.03 :round 0.004))))
+    (materialize "steel" (translate [0 0.006 0] (cone 0.0 0.004 0.012)))))

@@ -151,8 +151,8 @@ public struct Blob : IShape {
 A shape can also be written in SEAL (`seal/docs/seal.txt`), a small S-expression language of primitives,
 operations and modifiers: a `.seal` file loads like a `.slang` one, and the engine generates its Slang, its bounds and
 its parts. Its material slots have names, which the Object gives materials:
-`Object("Chair", Objects::LoadSealShape("chair"), MaterialNames{{"wood", wood}})`. `seal chair.seal --slang` prints
-what the engine compiles.
+`Object("Chair", Objects::LoadSealShape("chair"), MaterialNames{{"wood", wood}})`. Slot 0 is the fallback, `"default"`,
+which a part inside no `materialize` is painted with. `seal chair.seal --slang` prints what the engine compiles.
 
 ## A shape in parts
 

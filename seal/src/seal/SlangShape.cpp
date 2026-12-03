@@ -148,6 +148,7 @@ public:
         SlangShape shape;
         shape.type = TypeName(m_name);
         shape.materials = m_materials;
+        shape.fallback = PaintsFallback(m_body, false);
         std::vector<Form> parts = Parts(m_body);
         shape.parts = parts.size() > 1 ? (uint32_t)parts.size() : 0;
 
@@ -155,7 +156,7 @@ public:
         s += std::format("// Generated from {} by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.\n", m_source);
         s += "// Material slots:";
         for (size_t i = 0; i < m_materials.size(); ++i) s += std::format(" {} \"{}\"", i, m_materials[i]);
-        s += m_materials.empty() ? " none.\n" : ".\n";
+        s += shape.fallback ? ".\n" : " (0 unused).\n";
         s += "import sdf;\n\n";
         std::string interfaces = shape.parts ? "IShapeParts" : "IShape";
         if (m_proxy) interfaces += ", IShadowShape";
@@ -280,7 +281,7 @@ private:
     std::vector<std::string> m_order;
     Form m_body;
     std::optional<Form> m_proxy;
-    std::vector<std::string> m_materials;
+    std::vector<std::string> m_materials = {"default"};
     mutable bool m_differentiable = false;  // whether the function being written is
 
     static constexpr const char* kHelpers = R"slang(
@@ -364,6 +365,24 @@ private:
         if (h == "rest") return NoDiff(Bone(f.items[1]) + ".rest()");
         if (h == "if") return std::format("({} ? {} : {})", a[0], a[1], a[2]);
         return call(h);
+    }
+
+    // Whether a leaf is painted with the fallback: inside no materialize, or one that names it. A paint's region is
+    // not painted.
+    static bool PaintsFallback(const Form& f, bool painted) {
+        if (f.Head() == "if") return PaintsFallback(f.items[2], painted) || PaintsFallback(f.items[3], painted);
+        if (!IsNode(f)) return false;
+        const std::string& h = f.Head();
+        if (h == "materialize" || h == "paint") {
+            if (f.items[1].text == "default") return true;
+            if (h == "materialize") painted = true;
+        }
+        Category category = Spec(f).category;
+        if (category == Category::Primitive || category == Category::Profile || category == Category::Solid) return !painted;
+        NodeArgs a = Split(f);
+        for (size_t i = h == "paint" ? 1 : 0; i < a.children.size(); ++i)
+            if (PaintsFallback(*a.children[i], painted)) return true;
+        return false;
     }
 
     void CollectMaterials(const Form& f) {

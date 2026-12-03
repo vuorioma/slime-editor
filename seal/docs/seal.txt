@@ -380,8 +380,8 @@ Modifiers
 Each takes one or more shapes after its arguments. Those that move space act about the origin.
 
 `(materialize material ...)`
-    Painted with the named material. The innermost wins, and every shape in the main shape must be
-      inside one.
+    Painted with the named material; the innermost wins. A shape inside none is painted with the
+      fallback material, slot 0, which every object has and which `"default"` names.
     `material` string: the material's name
     then shapes
 

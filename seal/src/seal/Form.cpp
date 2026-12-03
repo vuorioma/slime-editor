@@ -78,7 +78,6 @@ const char* ErrorKindName(ErrorKind kind) {
         case ErrorKind::Limit: return "limit";
         case ErrorKind::Constant: return "constant";
         case ErrorKind::Definition: return "definition";
-        case ErrorKind::Material: return "material";
         case ErrorKind::File: return "file";
     }
     return "";

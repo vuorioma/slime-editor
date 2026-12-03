@@ -5,9 +5,10 @@
 // worked out node by node from the same tree, so the author never writes them; a split becomes parts
 // (IShapeParts), and a proxy a shadow shape (IShadowShape).
 //
-// Material names become slots, numbered in the order the output first names them; the scene gives each name its
-// material. A main shape's parameter becomes a field of Params, its '-' an '_' (lid-open is lid_open): a float, an
-// int, a float2 to float4, a uint for a bool, or a Bone.
+// Slot 0 is the fallback material, "default", which a shape inside no materialize is painted with; the names the
+// output's materialize and paint give become slots 1 on, in the order the output first names them. The scene gives
+// each name its material. A main shape's parameter becomes a field of Params, its '-' an '_' (lid-open is
+// lid_open): a float, an int, a float2 to float4, a uint for a bool, or a Bone.
 
 #include "seal/Form.h"
 
@@ -19,7 +20,8 @@ namespace seal {
 struct SlangShape {
     std::string type;                    // the struct, SealChair for chair
     std::string source;                  // the module's text
-    std::vector<std::string> materials;  // the name of each material slot
+    std::vector<std::string> materials;  // the name of each material slot: "default" first
+    bool fallback = false;               // whether anything is painted with slot 0
     uint32_t parts = 0;                  // 0 for a shape that is one, IShape; else IShapeParts with this many
 };
 

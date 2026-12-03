@@ -9,6 +9,8 @@
 #include "objects/Objects.h"
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 
 namespace {
 
@@ -20,7 +22,8 @@ float3 Abs3(float3 v) { return {std::fabs(v.x), std::fabs(v.y), std::fabs(v.z)};
 TEST_CASE("a SEAL file loads as a shape with named slots, in a module of its own") {
     Shape seal = Objects::LoadSealShape("chair");
     Shape slang = Objects::LoadShape("chair");
-    CHECK(seal.MaterialSlots() == std::vector<std::string>{"wood"});
+    CHECK(seal.MaterialSlots() == std::vector<std::string>{"default", "wood"});
+    CHECK(!seal.PaintsFallback());
     CHECK(slang.MaterialSlots().empty());
     CHECK(seal.Module() == "chair_seal");
     CHECK(slang.Module() == "chair");
@@ -30,11 +33,33 @@ TEST_CASE("a SEAL file loads as a shape with named slots, in a module of its own
 TEST_CASE("an Object of a SEAL shape takes its materials by name") {
     Scene scene;
     uint32_t wood = scene.AddMaterial({});
+    uint32_t stone = scene.AddMaterial({});
+    // The chair paints nothing with the fallback, so slot 0 needs no material of its own.
     uint32_t added = scene.Add(Object("Chair", Objects::LoadSealShape("chair"), MaterialNames{{"wood", wood}}));
-    CHECK(scene.objects[added].materials == std::vector<uint32_t>{wood});
+    CHECK(scene.objects[added].materials == std::vector<uint32_t>{wood, wood});
+    added = scene.Add(Object("Chair", Objects::LoadSealShape("chair"), MaterialNames{{"default", stone}, {"wood", wood}}));
+    CHECK(scene.objects[added].materials == std::vector<uint32_t>{stone, wood});
     CHECK_THROWS_AS(scene.Add(Object("Chair", Objects::LoadSealShape("chair"), MaterialNames{{"oak", wood}})), ShapeError);
     CHECK_THROWS_AS(scene.Add(Object("Chair", Objects::LoadSealShape("chair"), MaterialNames{{"wood", wood}, {"iron", wood}})), ShapeError);
     CHECK_THROWS_AS(scene.Add(Object("Chair", Objects::LoadShape("chair"), MaterialNames{{"wood", wood}})), ShapeError);
+}
+
+TEST_CASE("a SEAL shape with unpainted parts needs the fallback material") {
+    std::filesystem::path folder = std::filesystem::temp_directory_path() / "seal_shape_tests";
+    std::filesystem::create_directories(folder);
+    std::string path = (folder / "plain.seal").string();
+    std::ofstream(path) << "(defshape plain [] (box [1 1 1]) (materialize \"brass\" (sphere 0.1)))";
+    Shape plain = Shape::Load(path);
+    CHECK(plain.PaintsFallback());
+    Scene scene;
+    uint32_t stone = scene.AddMaterial({});
+    uint32_t brass = scene.AddMaterial({});
+    uint32_t added = scene.Add(Object("Plain", plain, MaterialNames{{"default", stone}, {"brass", brass}}));
+    CHECK(scene.objects[added].materials == std::vector<uint32_t>{stone, brass});
+    CHECK_THROWS_AS(scene.Add(Object("Plain", plain, MaterialNames{{"brass", brass}})), ShapeError);
+    // Or a list of slots, as for a Slang shape: slot 0 first.
+    added = scene.Add(Object("Plain", plain, std::vector<uint32_t>{stone, brass}));
+    CHECK(scene.objects[added].materials == std::vector<uint32_t>{stone, brass});
 }
 
 TEST_CASE("the SEAL chair is the Slang chair") {
@@ -58,7 +83,8 @@ TEST_CASE("the SEAL chair is the Slang chair") {
     for (size_t i = 0; i < points.size(); ++i) {
         worstDistance = std::max(worstDistance, std::fabs(seal[i].distance - slang[i].distance));
         worstGradient = std::max(worstGradient, Max3(Abs3(seal[i].gradient - slang[i].gradient)));
-        if (seal[i].slot != slang[i].slot) ++slotsDiffer;
+        // The SEAL chair's wood is slot 1, after the fallback; the Slang chair's is 0.
+        if (seal[i].slot != slang[i].slot + 1) ++slotsDiffer;
     }
     CHECK(worstDistance < 1e-5f);
     CHECK(worstGradient < 1e-3f);

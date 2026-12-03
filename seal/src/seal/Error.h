@@ -20,7 +20,6 @@ enum class ErrorKind {
     Limit,       // a constant outside its limits
     Constant,    // a run-time value where a constant is required
     Definition,  // a definition that refers to itself; a defproxy without its defshape
-    Material,    // part of the main shape inside no materialize
     File,        // a file that cannot be read
 };
 

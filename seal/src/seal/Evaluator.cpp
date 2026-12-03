@@ -268,7 +268,7 @@ private:
         Form mainForm = Form::List({Form::Symbol("defshape", main.at), Form::Symbol(main.name, main.at)}, main.at);
         Value body = Body(main.body, scope, mainForm);
         if (body.type != Type::Shape) Throw(ErrorKind::Type, mainForm, "the main shape is a profile: make it 3D with extrude or revolve");
-        CheckTree(body.node, false, false);
+        CheckBones(body.node, false);
 
         std::vector<Form> output = {Form::Symbol("shape", main.at), Form::String(main.name, main.at),
                                     Form::List(std::move(params), main.at), body.node};
@@ -282,37 +282,23 @@ private:
         return Form::List(std::move(output), main.at);
     }
 
-    // Every shape inside a materialize, and no on-bone inside a modifier that moves space.
-    void CheckTree(const Form& node, bool painted, bool moved) const {
+    // No on-bone inside a modifier that moves space.
+    void CheckBones(const Form& node, bool moved) const {
         const std::string& head = node.Head();
         if (head == "if") {
-            CheckTree(node.items[2], painted, moved);
-            CheckTree(node.items[3], painted, moved);
+            CheckBones(node.items[2], moved);
+            CheckBones(node.items[3], moved);
             return;
         }
         std::vector<const NodeSpec*> specs = FindNodes(head);
         if (specs.empty()) return;
         const NodeSpec& spec = *specs[0];
-        if (spec.category == Category::Primitive || spec.category == Category::Profile || spec.category == Category::Solid) {
-            if (!painted)
-                throw Error(ErrorKind::Material, node.at, "part of the main shape is inside no materialize", m_calls.back(),
-                            PrintShort(node));
-            return;
-        }
         if (head == "on-bone" && moved)
             throw Error(ErrorKind::Argument, node.at, "on-bone inside a modifier: nothing that moves space goes around it",
                         m_calls.back(), PrintShort(node));
-        bool childPainted = painted || head == "materialize";
         bool childMoved = moved || (spec.category == Category::Modifier && head != "materialize" && head != "on-bone");
-        bool region = head == "paint";  // its first shape is a region, painted or not
-        for (const Form& item : node.items) {
-            if (!item.IsList() || (!IsNodeName(item.Head()) && item.Head() != "if")) continue;
-            if (region) {
-                region = false;
-                continue;
-            }
-            CheckTree(item, childPainted, childMoved);
-        }
+        for (const Form& item : node.items)
+            if (item.IsList() && (IsNodeName(item.Head()) || item.Head() == "if")) CheckBones(item, childMoved);
     }
 
     // --- Evaluation

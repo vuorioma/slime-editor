@@ -29,20 +29,35 @@ bool Has(const std::string& text, const std::string& part) { return text.find(pa
 
 }  // namespace
 
-TEST_CASE("a shape is one struct, its slots named in the order the output names them") {
+TEST_CASE("a shape is one struct, its slots named in the order the output names them, after the fallback") {
     SlangShape shape = Generate(R"((defshape two-tone [(size [1 1 1]) (open false)]
         (materialize "oak" (box size))
         (materialize "brass" (sphere 0.1))
         (materialize "oak" (sphere 0.2))))", "two_tone.seal");
     CHECK(shape.type == "SealTwoTone");
-    CHECK(shape.materials == std::vector<std::string>{"oak", "brass"});
+    CHECK(shape.materials == std::vector<std::string>{"default", "oak", "brass"});
+    CHECK(!shape.fallback);
     CHECK(shape.parts == 0);
     CHECK(Has(shape.source, "public struct SealTwoTone : IShape {"));
     CHECK(Has(shape.source, "public float3 size;"));
     CHECK(Has(shape.source, "public uint open;"));
-    // Full sizes become the library's half sizes; slot 1 is brass.
-    CHECK(Has(shape.source, "sdfBox<R>(p, (prm.size) * 0.5, 0.0, 0u)"));
-    CHECK(Has(shape.source, "sdfSphere<R>(p, 0.1, 1u)"));
+    // Full sizes become the library's half sizes; slot 1 is oak, 2 brass.
+    CHECK(Has(shape.source, "sdfBox<R>(p, (prm.size) * 0.5, 0.0, 1u)"));
+    CHECK(Has(shape.source, "sdfSphere<R>(p, 0.1, 2u)"));
+}
+
+TEST_CASE("a part inside no materialize is painted with the fallback, slot 0") {
+    SlangShape plain = Generate("(defshape plain [] (box [1 1 1]) (materialize \"brass\" (sphere 0.1)))", "plain.seal");
+    CHECK(plain.materials == std::vector<std::string>{"default", "brass"});
+    CHECK(plain.fallback);
+    CHECK(Has(plain.source, "sdfBox<R>(p, float3(0.5, 0.5, 0.5), 0.0, 0u)"));
+    CHECK(Has(plain.source, "sdfSphere<R>(p, 0.1, 1u)"));
+    // Named, it is slot 0 too; a paint's region is painted with nothing.
+    SlangShape named = Generate("(defshape named [] (materialize \"default\" (sphere 1)))", "named.seal");
+    CHECK(named.materials == std::vector<std::string>{"default"});
+    CHECK(named.fallback);
+    SlangShape region = Generate("(defshape region [] (materialize \"m\" (paint \"n\" (box [1 1 1]) (sphere 1))))", "region.seal");
+    CHECK(!region.fallback);
 }
 
 TEST_CASE("a split makes parts, and a proxy a shadow shape") {
@@ -52,7 +67,8 @@ TEST_CASE("a split makes parts, and a proxy a shadow shape") {
     CHECK(lamp.parts == 4);
     CHECK(Has(lamp.source, "public struct SealDeskLamp : IShapeParts {"));
     CHECK(Has(lamp.source, "public Bone lower_arm;"));
-    CHECK(lamp.materials == std::vector<std::string>{"cast-iron", "black-plastic", "switch-red", "aluminium", "green-enamel", "cream", "bulb"});
+    CHECK(lamp.materials ==
+          std::vector<std::string>{"default", "cast-iron", "black-plastic", "switch-red", "aluminium", "green-enamel", "cream", "bulb"});
     SlangShape crate = Generate(examples["crate.seal"], "crate.seal");
     CHECK(Has(crate.source, "public struct SealCrate : IShape, IShadowShape {"));
     CHECK(Has(crate.source, "public static float shadow(float3 p, Params prm) {"));

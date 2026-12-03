@@ -90,8 +90,9 @@ struct Collider {
     }
 };
 
-// The material of each named slot of a SEAL shape (Shape::MaterialSlots): {{"wood", wood}, {"iron", iron}}. A type
-// of its own, which braces of names and materials alone make, so that {wood, iron} stays a list of slots.
+// The material of each named slot of a SEAL shape (Shape::MaterialSlots): {{"wood", wood}, {"iron", iron}}, and
+// {"default", stone} for the fallback its unpainted parts take. A type of its own, which braces of names and
+// materials alone make, so that {wood, iron} stays a list of slots.
 struct MaterialNames {
     std::map<std::string, uint32_t, std::less<>> byName;
 

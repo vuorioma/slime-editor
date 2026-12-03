@@ -121,6 +121,11 @@ TEST_CASE("math on constants") {
     CHECK(Body("(defshape test [] (materialize \"m\" (box (vec3 1))))") == "(materialize \"m\" (box [1 1 1] :round 0))");
 }
 
+TEST_CASE("materialize is optional") {
+    CHECK(Output("(defshape test [] (box [1 1 1]) (materialize \"m\" (sphere 1)))") ==
+          "(shape \"test\" (params) (union (box [1 1 1] :round 0) (materialize \"m\" (sphere 1))))");
+}
+
 TEST_CASE("from/to replaces the height") {
     CHECK(Body("(defshape test [] (materialize \"m\" (capsule 0.1 :from [0 0 0] :to [0 1 0])))") ==
           "(materialize \"m\" (capsule 0.1 :from [0 0 0] :to [0 1 0]))");
@@ -172,7 +177,6 @@ TEST_CASE("errors name their kind, place, shape and form") {
           "test.seal:1: limit error in test, -0.1: `r` must be > 0, got -0.1");
     CHECK(ErrorOf("(defshape test [] (materialize \"m\" (box)))").what ==
           "test.seal:1: argument error in test, (box): missing `size`");
-    CHECK(ErrorOf("(defshape test [] (box [1 1 1]))").kind == ErrorKind::Material);
     CHECK(ErrorOf("(defshape test [(n 3)] (materialize \"m\" (repeat-polar n (sphere 1))))").kind == ErrorKind::Constant);
     CHECK(ErrorOf("(defshape test [(n 3)] (materialize \"m\" (for [i (range n)] (sphere 1))))").kind == ErrorKind::Constant);
     CHECK(ErrorOf("(defshape a [] (a)) (defshape test [] (materialize \"m\" (a)))").kind == ErrorKind::Definition);

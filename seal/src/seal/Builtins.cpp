@@ -252,7 +252,8 @@ std::vector<NodeSpec> MakeNodes() {
     // --- Modifiers
     add(Modifier("materialize", {Arg("material", ArgType::String, Limit::Any, "the material's name")}, Children::Shapes,
                  "(materialize material ...)",
-                 "Painted with the named material. The innermost wins, and every shape in the main shape must be inside one."));
+                 "Painted with the named material; the innermost wins. A shape inside none is painted with the fallback "
+                 "material, slot 0, which every object has and which `\"default\"` names."));
     add(Modifier("translate", {Arg("v", ArgType::Vec3, Limit::Any, "the offset")}, Children::Shapes, "(translate v ...)",
                  "Moved by `v`."));
     add(Modifier("translate", {Arg("v", ArgType::Vec2, Limit::Any, "the offset")}, Children::Profiles, "(translate v profile...)",

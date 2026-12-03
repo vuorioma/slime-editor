@@ -71,8 +71,11 @@ public:
     // .seal file's module has _seal after the name, so chair.seal and chair.slang can be in one scene.
     std::string Module() const;
     // The name of each material slot of a .seal file's shape, which the scene gives a material by name
-    // (Object::materialNames); empty for a Slang one, whose slots are numbers.
+    // (Object::materialNames): slot 0 is "default", the fallback that a part inside no materialize is painted with.
+    // Empty for a Slang one, whose slots are numbers.
     const std::vector<std::string>& MaterialSlots() const { return m_file->materials; }
+    // Whether a .seal file's shape paints anything with the fallback, slot 0.
+    bool PaintsFallback() const { return m_file->fallback; }
     // The struct that is the shape: empty for a file, which holds one.
     const std::string& Type() const { return m_file->type; }
 
@@ -82,6 +85,7 @@ private:
         std::string source;
         std::string type;
         std::vector<std::string> materials;
+        bool fallback = false;
     };
     std::shared_ptr<const File> m_file;
 };

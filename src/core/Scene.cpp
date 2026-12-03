@@ -33,7 +33,8 @@ Object::Object(std::string name, Shape shape, ShapeParams params, MaterialNames 
 
 namespace {
 
-// An Object's materials by slot, from the names its SEAL shape gives its slots.
+// An Object's materials by slot, from the names its SEAL shape gives its slots. The fallback, slot 0 ("default"), is
+// needed only if the shape paints with it; otherwise it takes one of the Object's materials, as every Object has one.
 void NameMaterials(Object& object) {
     if (object.materialNames.empty() || !object.shape) return;
     const std::vector<std::string>& slots = object.shape->MaterialSlots();
@@ -43,6 +44,10 @@ void NameMaterials(Object& object) {
     object.materials.clear();
     for (const std::string& slot : slots) {
         auto it = object.materialNames.byName.find(slot);
+        if (it == object.materialNames.byName.end() && object.materials.empty() && !object.shape->PaintsFallback()) {
+            object.materials.push_back(object.materialNames.byName.begin()->second);
+            continue;
+        }
         if (it == object.materialNames.byName.end())
             throw ShapeError(std::format("{}: {} paints with \"{}\", which the Object gives no material", object.name,
                                          object.shape->Path(), slot));

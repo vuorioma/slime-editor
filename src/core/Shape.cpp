@@ -76,7 +76,8 @@ Shape Shape::Load(const std::string& path) {
         throw ShapeError(error.what());
     }
     Shape shape;
-    shape.m_file = std::make_shared<const File>(File{Canonical(path), std::move(generated.source), {}, std::move(generated.materials)});
+    shape.m_file = std::make_shared<const File>(
+        File{Canonical(path), std::move(generated.source), {}, std::move(generated.materials), generated.fallback});
     return shape;
 }
 

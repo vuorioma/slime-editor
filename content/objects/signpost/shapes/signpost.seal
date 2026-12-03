@@ -1,0 +1,18 @@
+; signpost.seal
+; A wooden fingerpost 2.2 m tall with three arrow boards pointing different ways, standing on Y = 0.
+
+(defshape arrow-board [height around]
+  "One arrow board at `height`, turned `around` degrees about Y from +X, pointing outward."
+  (rotate [0 1 0] around
+    (translate (vec3 0.33 height 0.0)
+      (extrude 0.03 (union (rectangle [0.52 0.14] :round 0.01) (translate [0.29 0] (rotate -90 (triangle [-0.09 0] [0.09 0] [0 0.08]))))))))
+
+(defshape signpost []
+  "A square post with a pointed cap, three arrow boards at different heights and angles, and a stone at its foot."
+  (materialize "wood"
+    (translate [0 1.1 0] (box [0.1 2.2 0.1] :round 0.01))
+    (translate [0 2.23 0] (pyramid 0.12 0.08))
+    (arrow-board 1.95 0)
+    (arrow-board 1.75 130)
+    (arrow-board 1.55 -60))
+  (materialize "stone" (translate [0.12 0.08 0.08] (noise 0.015 8 2 (ellipsoid [0.18 0.1 0.15])))))

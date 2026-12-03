@@ -1,0 +1,18 @@
+; stone_well.seal
+; A stone well 1.6 m across and 2.6 m tall to its roof, its crank on +X, standing on Y = 0.
+
+(defshape stone-well []
+  "A round wall of rough stones, two posts carrying a pitched shingle roof, a windlass with a crank and rope, and a
+   bucket hanging over the dark water."
+  (materialize "stone" (translate [0 0.4 0] (noise 0.02 6 2 (tube 0.68 0.22 0.8))))
+  (materialize "water" (translate [0 0.3 0] (cylinder 0.58 0.02)))
+  (materialize "wood"
+    (mirror [1 0 0] (beam [0.7 0.4 0] [0.7 2.05 0] [0.12 0.12]))
+    (cylinder 0.06 :from [-0.7 1.6 0] :to [0.72 1.6 0])
+    (wire 0.02 [0.72 1.6 0] [0.85 1.6 0] [0.85 1.45 0] [0.95 1.45 0]))
+  (materialize "roof" (translate [0 2.25 0] (mirror [0 0 1] (rotate [1 0 0] 35 (translate [0 0 0.36] (box [1.8 0.05 0.85] :round 0.01))))))
+  (materialize "rope"
+    (cylinder 0.065 :from [-0.3 1.6 0] :to [0.3 1.6 0])
+    (cylinder 0.008 :from [0.1 1.55 0] :to [0.1 1.0 0]))
+  (materialize "wood" (translate [0.1 0.9 0] (taper 0.8 1.0 0.2 (tube 0.1 0.02 0.2))))
+  (materialize "rope" (translate [0.1 1.0 0] (rotate [1 0 0] 90 (capped-torus 0.1 0.008 180)))))

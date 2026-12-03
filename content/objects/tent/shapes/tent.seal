@@ -1,0 +1,26 @@
+; tent.seal
+; A ridge tent 2.2 m long along Z, 1.6 m wide and 1.2 m tall, its door toward +Z, pitched on Y = 0.
+
+(defshape tent []
+  "A canvas ridge tent: two sloping sides meeting along the ridge pole, gable ends, one with its door flaps tied back,
+   guy ropes out to pegs, and the poles at each end."
+  ; Modeled with its ridge along X and its door at +X, then turned to face +Z.
+  (rotate [0 1 0] -90
+    (materialize "canvas"
+      (subtract
+        (translate [0 0.6 0] (onion 0.01 (rotate [0 1 0] 90 (extrude 2.2 (triangle [-0.8 -0.6] [0.8 -0.6] [0 0.6])))))
+        (translate [1.12 0.33 0] (rotate [0 1 0] 90 (extrude 0.1 (triangle [-0.35 -0.34] [0.35 -0.34] [0 0.45]))))))
+    (materialize "flap"
+      (mirror [0 0 1] (translate [1.1 0.3 0.28] (rotate [0 1 0] -30 (rotate [0 0 1] 0 (box [0.02 0.6 0.14] :round 0.01))))))
+    (materialize "pole"
+      (cylinder 0.015 :from [-1.12 0 0] :to [-1.12 1.24 0])
+      (cylinder 0.015 :from [1.12 0 0] :to [1.12 1.24 0])
+      (cylinder 0.012 :from [-1.12 1.21 0] :to [1.12 1.21 0]))
+    (materialize "rope"
+      (wire 0.004 [1.12 1.22 0] [1.7 0.02 0])
+      (wire 0.004 [-1.12 1.22 0] [-1.7 0.02 0])
+      (mirror [0 0 1] (repeat [1.4 0 0] [2 1 1] (wire 0.003 [0 0.4 0.55] [0 0.02 1.0]))))
+    (materialize "pole"
+      (translate [1.7 0.05 0] (cone 0.01 0.02 0.1))
+      (translate [-1.7 0.05 0] (cone 0.01 0.02 0.1))
+      (mirror [0 0 1] (repeat [1.4 0 0] [2 1 1] (translate [0 0.05 1.0] (cone 0.01 0.02 0.1)))))))

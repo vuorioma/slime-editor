@@ -549,6 +549,36 @@ Object Maracas(Scene& scene);
 // A pyramid metronome 22 cm tall, its face toward +Z, its pendulum swinging with the time Param, on the floor.
 Object Metronome(Scene& scene);
 
+// A canvas ridge tent 2.2 m long along Z and 1.2 m tall, its door open toward +Z, pitched on the floor.
+Object Tent(Scene& scene);
+
+// A hiking backpack 50 cm tall with a sleeping mat strapped under it, its pocket toward +Z, on the floor.
+Object Backpack(Scene& scene);
+
+// A blue picnic cooler 55 cm long along X and 40 cm tall to its handle, standing on the floor.
+Object Cooler(Scene& scene);
+
+// A folding camp chair 60 cm wide and 90 cm tall with a cup holder, facing +Z, standing on the floor.
+Object CampChair(Scene& scene);
+
+// A stone bird bath 60 cm across and 75 cm tall with water in it and a bird on its rim, standing on the floor.
+Object BirdBath(Scene& scene);
+
+// A garden gnome 45 cm tall in a red pointed hat, facing +Z, standing on the floor.
+Object GardenGnome(Scene& scene);
+
+// A garden sundial 1 m tall on a stone pedestal, its gnomon pointing toward +Z, standing on the floor.
+Object Sundial(Scene& scene);
+
+// A round stone well 1.6 m across and 2.6 m tall under a shingle roof, its crank on +X, on the floor.
+Object StoneWell(Scene& scene);
+
+// A wooden fingerpost 2.3 m tall with three arrow boards pointing different ways, standing on the floor.
+Object Signpost(Scene& scene);
+
+// A wooden dog kennel 1 m long and 85 cm tall, its arched door toward +Z, a food bowl in front, on the floor.
+Object Kennel(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

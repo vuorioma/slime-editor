@@ -1,0 +1,12 @@
+; cooler.seal
+; A picnic cooler 55 cm long along X, 35 cm deep and 40 cm tall to its handle, standing on Y = 0.
+
+(defshape cooler []
+  "A blue box with a white lid, a hinged handle folded down across the lid, and a drain plug near the bottom."
+  (materialize "blue" (translate [0 0.16 0] (box [0.55 0.32 0.35] :round 0.03)))
+  (materialize "white"
+    (translate [0 0.34 0] (box [0.56 0.06 0.36] :round 0.025))
+    (mirror [1 0 0] (translate [0.27 0.3 0] (box [0.04 0.06 0.06] :round 0.01))))
+  (materialize "grey"
+    (wire 0.01 [0.29 0.3 0] [0.29 0.37 0] [0.2 0.385 0] [-0.2 0.385 0] [-0.29 0.37 0] [-0.29 0.3 0])
+    (translate [0.2 0.05 0.177] (rotate [1 0 0] 90 (cylinder 0.015 0.01 :round 0.003)))))

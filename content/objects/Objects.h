@@ -887,6 +887,30 @@ Object HolePunch(Scene& scene);
 // A framed cork notice board 90 by 60 cm with pinned notes and a photo, on a section of wall on the floor.
 Object CorkBoard(Scene& scene);
 
+// A black and white soccer ball 22 cm across resting on the floor.
+Object SoccerBall(Scene& scene);
+
+// A wooden baseball bat 84 cm long with a taped handle, and a baseball, lying on the floor along X.
+Object BaseballBat(Scene& scene);
+
+// Three white bowling pins with red stripes, one toppled, and a bowling ball, on the floor.
+Object BowlingPins(Scene& scene);
+
+// An ice hockey stick 1.5 m long with a taped blade, and a puck, lying on the floor along X.
+Object HockeyStick(Scene& scene);
+
+// A red boxing glove 30 cm long lying on its side on the floor, its fist toward +X.
+Object BoxingGlove(Scene& scene);
+
+// A black cast-iron kettlebell 28 cm tall with a yellow weight band, on the floor.
+Object Kettlebell(Scene& scene);
+
+// A purple yoga mat 1.8 m long, partly unrolled along X on the floor, its roll strapped.
+Object YogaMat(Scene& scene);
+
+// A table-tennis paddle 26 cm long with red rubber and an orange ball, lying on the floor.
+Object PingPongPaddle(Scene& scene);
+
 // A stylized grey rabbit crouching 30 cm long with its head toward +X, long ears up, on the floor.
 Object Rabbit(Scene& scene);
 

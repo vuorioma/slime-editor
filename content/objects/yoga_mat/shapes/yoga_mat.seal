@@ -1,0 +1,10 @@
+; yoga_mat.seal
+; A yoga mat 1.8 m long partly unrolled along X on Y = 0, the roll at +X, a strap round it.
+
+(defshape yoga-mat []
+  "A thin flat mat 60 cm wide lying out along X, its far end rolled up into a thick spiral roll, and a strap round
+   the roll."
+  (materialize "mat"
+    (translate [-0.3 0.002 0] (box [1.2 0.004 0.6] :round 0.0015))
+    (translate [0.36 0.065 0] (extrude 0.6 (onion 0.002 (union (circle 0.06) (circle 0.045) (circle 0.03))))))
+  (materialize "strap" (translate [0.36 0.065 0.18] (rotate [1 0 0] 90 (torus 0.064 0.004)))))

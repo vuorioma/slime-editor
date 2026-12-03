@@ -1,0 +1,22 @@
+; bowling_pins.seal
+; Three bowling pins 38 cm tall standing on Y = 0, one toppled, and a bowling ball.
+
+(defshape bowling-pin []
+  "One white pin standing on Y = 0, a bulging belly, a narrow neck and a round head, two red stripes round its neck."
+  (paint "stripe"
+    (translate [0 0.245 0] (repeat [0 0.022 0] [1 2 1] (box [0.2 0.008 0.2])))
+    (materialize "white"
+      (revolve 0 (polygon [0 0] [0.026 0] [0.055 0.06] [0.06 0.1] [0.052 0.16] [0.025 0.24] [0.022 0.28]
+                          [0.03 0.33] [0.03 0.35] [0.02 0.375] [0 0.38])))))
+
+(defshape bowling-pins []
+  "Two pins standing, one lying across in front of them, and a heavy ball with finger holes rolling in."
+  (translate [-0.08 0 0] (bowling-pin))
+  (translate [0.1 0 -0.06] (bowling-pin))
+  (translate [0 0.06 0.2] (rotate [0 1 0] 20 (rotate [0 0 1] 90 (translate [0 -0.19 0] (bowling-pin)))))
+  (translate [0.35 0.108 0.15]
+    (materialize "ball"
+      (subtract (sphere 0.108)
+        (translate [0 0.1 0] (rotate [1 0 0] -20 (cylinder 0.011 0.08)))
+        (translate [0.03 0.095 -0.03] (cylinder 0.01 0.08))
+        (translate [-0.03 0.095 -0.03] (cylinder 0.01 0.08))))))

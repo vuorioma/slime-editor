@@ -1,0 +1,10 @@
+; ping_pong_paddle.seal
+; A table-tennis paddle 26 cm long lying on Y = 0, its blade at +X, and a ball beside it.
+
+(defshape ping-pong-paddle []
+  "A round blade faced with red rubber over a thin wooden core, a flared wooden handle, and an orange ball."
+  (materialize "rubber" (translate [0.05 0.006 0] (cylinder 0.075 0.004 :round 0.001)))
+  (materialize "wood"
+    (translate [0.05 0.002 0] (cylinder 0.076 0.004))
+    (translate [-0.065 0.012 0] (rotate [0 0 1] 90 (scale [1 1 0.6] (cylinder 0.016 0.1 :round 0.006)))))
+  (materialize "ball" (translate [0.09 0.02 0.12] (sphere 0.02))))

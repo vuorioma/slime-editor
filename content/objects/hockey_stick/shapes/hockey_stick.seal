@@ -1,0 +1,11 @@
+; hockey_stick.seal
+; An ice hockey stick 1.5 m long lying on Y = 0 along X with its blade at +X turned up on edge, and a puck beside it.
+
+(defshape hockey-stick []
+  "A long flat shaft with tape round its top, bending at the heel into a flat blade angled off it, wrapped in white tape,
+   and a black rubber puck."
+  (materialize "shaft" (beam [-0.75 0.015 0] [0.55 0.015 0] [0.03 0.02] :round 0.004))
+  (materialize "tape"
+    (translate [-0.7 0.015 0] (box [0.1 0.022 0.032] :round 0.005))
+    (beam [0.55 0.035 0] [0.86 0.035 0.06] [0.012 0.07] :round 0.004))
+  (materialize "puck" (translate [0.3 0.0127 0.25] (cylinder 0.038 0.0254 :round 0.002))))

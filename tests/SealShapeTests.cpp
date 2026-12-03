@@ -276,3 +276,24 @@ TEST_CASE("repeat-along spaces copies evenly along a curve, each turned to it") 
         CHECK(at(p) == doctest::Approx(-0.05f).epsilon(1e-4));
     }
 }
+
+TEST_CASE(":align puts the point of a node's box it names at the origin") {
+    std::filesystem::path folder = Folder("align");
+    std::ofstream(folder / "aligned.seal") << R"((defshape aligned [(lift -1.0)]
+        (box :size [1 2 1] :align [0 -1 0])
+        (translate :offset [3 0 0] (round-cone :bottom 0.3 :top 0.1 :height 0.6 :align [0 -1 0]))
+        (translate :offset [6 0 0] (extrude :depth 1 (rectangle :size [2 1] :align [-1 -1])))
+        (translate :offset [10 0 0] (sphere :r 0.5 :align (vec3 0 lift 0)))))";
+    GpuShapes gpu({Object("Aligned", Shape::Load((folder / "aligned.seal").string()), std::vector<uint32_t>{0})});
+    // Standing on the floor.
+    CHECK(gpu.Eval(0, {0, 0, 0}).distance == doctest::Approx(0).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {0, 2, 0}).distance == doctest::Approx(0).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {0, 1, 0}).distance == doctest::Approx(-0.5f).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {3, 0, 0}).distance == doctest::Approx(0).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {3, 1, 0}).distance == doctest::Approx(0).epsilon(1e-4));
+    // Its lower left corner at the origin, so it spans 0 to 2 along X and 0 to 1 along Y.
+    CHECK(gpu.Eval(0, {6, 0, 0}).distance == doctest::Approx(0).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {7, 0.5f, 0}).distance == doctest::Approx(-0.5f).epsilon(1e-4));
+    // A run-time anchor.
+    CHECK(gpu.Eval(0, {10, 0.5f, 0}).distance == doctest::Approx(-0.5f).epsilon(1e-4));
+}

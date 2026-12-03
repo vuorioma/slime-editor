@@ -79,6 +79,10 @@ struct NodeSpec {
     // :up, in the source only, with :axis: the direction a bend curls toward, its default Y. The output turns the
     // node's own frame, X along and Y up, onto :axis and :up.
     std::optional<ArgSpec> up;
+    // :align, in the source only: the point of the node's box put at the origin, each component -1 (the low side) to
+    // 1 (the high side), 0 its middle. The output wraps the node in an align.
+    std::optional<ArgSpec> align;
+    bool internal = false;         // in the output only, never written in a file: align
     Children children = Children::None;
     Kind kind = Kind::None;
     bool single = false;           // an operation that takes one thing: given several, it takes their union

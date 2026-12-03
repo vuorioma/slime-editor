@@ -747,6 +747,11 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
         return leaf(std::format("{}.apply({})", f, Shape(child, f + ".p", value, slot)));
     };
     if (h == "translate") return moved(std::format("{} - {}", p, profile ? g.Flat(*a.args[0]) : arg(0)));
+    // :align: moved so that the anchor's point of the child's own box is at the origin.
+    if (h == "align") {
+        std::string b = Box(child);
+        return moved(std::format("{0} + ({1}.lo + {1}.hi) * 0.5 + {2} * ({1}.hi - {1}.lo) * 0.5", p, b, profile ? g.Flat(*a.args[0]) : arg(0)));
+    }
     if (h == "rotate") {
         if (profile) return framed("Frame", std::format("rotatedZ({}, {})", p, arg(0)));
         return framed("Frame", std::format("rotated({}, {}, {})", p, arg(0), arg(1)));
@@ -1140,8 +1145,10 @@ std::string Code::Box(const Form& node) {
     if (h == "capsule") return centered(std::format("float3({0}, max({1}, {0}), {0})", arg(0), g.Half(*a.args[1])));
     if (h == "cylinder") return centered(std::format("float3({0}, {1}, {0})", arg(0), g.Half(*a.args[1])));
     if (h == "cone") return centered(std::format("float3(max({0}, {1}), {2}, max({0}, {1}))", arg(0), arg(1), g.Half(*a.args[2])));
+    // Its balls' centers at -half and +half the height: each end reaches as far as its own ball.
     if (h == "round-cone")
-        return centered(std::format("float3(max({0}, {1}), {2} + max({0}, {1}), max({0}, {1}))", arg(0), arg(1), g.Half(*a.args[2])));
+        return box(std::format("Aabb(float3(-max({0}, {1}), -{2} - {0}, -max({0}, {1})), float3(max({0}, {1}), {2} + {1}, max({0}, {1})))", arg(0),
+                               arg(1), g.Half(*a.args[2])));
     if (h == "torus") return centered(std::format("float3({0} + {1}, {1}, {0} + {1})", arg(0), g.Half(*a.args[1])));
     if (h == "hex-prism") return centered(std::format("float3({0} * 1.15470054, {1}, {0})", g.Half(*a.args[0]), g.Half(*a.args[1])));
     if (h == "pyramid") return centered(std::format("float3({0}, {1}, {0})", g.Half(*a.args[0]), g.Half(*a.args[1])));
@@ -1259,6 +1266,8 @@ std::string Code::Box(const Form& node) {
     std::string b = Box(child);
     if (h == "materialize") return b;
     if (h == "translate") return box(std::format("{}.moved({})", b, profile ? g.Flat(*a.args[0]) : arg(0)));
+    if (h == "align")
+        return box(std::format("{0}.moved(-(({0}.lo + {0}.hi) * 0.5 + {1} * ({0}.hi - {0}.lo) * 0.5))", b, profile ? g.Flat(*a.args[0]) : arg(0)));
     if (h == "rotate") {
         if (profile) return box(std::format("{}.turned(rotationAbout(float3(0.0, 0.0, 1.0), {}))", b, arg(0)));
         return box(std::format("{}.turned(rotationAbout({}, {}))", b, arg(0), arg(1)));

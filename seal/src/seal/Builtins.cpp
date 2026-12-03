@@ -599,6 +599,13 @@ std::vector<NodeSpec> MakeNodes() {
                   Arg("frequency", ArgType::Float, Limit::Positive, "10", "noise cells per meter"),
                   Constant("octaves", ArgType::Int, Limit::Positive, "2", "how many layers, each twice as fine")},
                  Children::Shapes, "(noise amplitude frequency octaves ...)", "Fractal noise on the surface."));
+    // The output's form of :align; a file writes :align on the node instead.
+    add(SingleOperation("align", {Arg("anchor", ArgType::Vec3, Limit::Any, "[0 0 0]", "the point of the box put at the origin")},
+                        Children::Shapes, "(align anchor ...)", "Moved so the anchor's point of its box is at the origin."))
+        .internal = true;
+    add(SingleOperation("align", {Arg("anchor", ArgType::Vec2, Limit::Any, "[0 0]", "the point of the box put at the origin")},
+                        Children::Profiles, "(align anchor profile...)", "A profile moved so the anchor's point of its box is at the origin."))
+        .internal = true;
     add(SingleOperation("on-bone", {Arg("b", ArgType::Bone, Limit::Any, "", "a bone parameter")}, Children::Shapes, "(on-bone b ...)",
                  "Follows bone `b`, rigidly. Model at rest, in the main shape's coordinates. Nothing that moves space goes "
                  "around it."));
@@ -613,7 +620,7 @@ std::vector<NodeSpec> MakeNodes() {
                           "chamfer-intersect", "chamfer-subtract", "xor", "morph", "split", "join"});
     for (NodeSpec& n : nodes)
         if (n.name == "translate" || n.name == "rotate" || n.name == "scale") n.curves = true;
-    kind(Kind::MovesSpace, {"translate", "rotate", "scale", "mirror", "repeat", "scatter", "repeat-polar", "repeat-along", "elongate", "taper",
+    kind(Kind::MovesSpace, {"align", "translate", "rotate", "scale", "mirror", "repeat", "scatter", "repeat-polar", "repeat-along", "elongate", "taper",
                             "shear", "twist", "bend"});
     kind(Kind::ChangesSurface, {"inflate", "shrink", "skin", "displace", "noise"});
     kind(Kind::Paints, {"materialize", "paint"});
@@ -635,6 +642,17 @@ std::vector<NodeSpec> MakeNodes() {
     axis({"lens", "egg", "pie", "trapezoid", "star"}, ArgType::Direction2, "[0 1]",
          "the direction its own axis points, +Y unless given");
     axis({"stairs"}, ArgType::Direction2, "[1 0]", "the direction its own axis points, +X unless given");
+    // :align on what has a box of its own: the primitives but a half-space, the profiles, and the solids made of
+    // profiles.
+    for (NodeSpec& n : nodes) {
+        bool solid = n.name == "extrude" || n.name == "revolve" || n.name == "loft";
+        if ((n.category == Category::Primitive && n.name != "half-space" && n.name != "beam") || solid)
+            n.align = Arg("align", ArgType::Vec3, Limit::Any, "[0 0 0]",
+                          "the point of its box put at the origin, -1 to 1 on each axis: [0 -1 0] stands it on the floor");
+        if (n.category == Category::Profile)
+            n.align = Arg("align", ArgType::Vec2, Limit::Any, "[0 0]",
+                          "the point of its box put at the origin, -1 to 1 on each axis: [-1 -1] its lower left corner");
+    }
     return nodes;
 }
 

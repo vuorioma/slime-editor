@@ -103,6 +103,7 @@ DocArgs ArgTable(const NodeSpec& n, std::string caption = "") {
     for (const ArgSpec& o : n.options) t.rows.push_back(ArgRow(o, false));
     if (n.axis) t.rows.push_back(ArgRow(*n.axis, false));
     if (n.up) t.rows.push_back(ArgRow(*n.up, false));
+    if (n.align) t.rows.push_back(ArgRow(*n.align, false));
     if (n.fromTo) t.rows.push_back({"`:from`, `:to`", "vec3", "", "none", "the two ends, in place of the height"});
     if (n.children != Children::None) {
         std::string what = ChildrenName(n.children);
@@ -162,7 +163,7 @@ DocBlock NodeTable(const std::function<bool(const NodeSpec&)>& belongs) {
     table.rows = {{"Form", "What it is"}};
     table.args = {{}};
     for (const NodeSpec& n : Nodes()) {
-        if (!belongs(n)) continue;
+        if (!belongs(n) || n.internal) continue;
         std::vector<const NodeSpec*> forms = FindNodes(n.name);
         if (forms.size() > 1 && &n == forms[1]) continue;
         std::string usage = "`" + Usage(n) + "`";
@@ -197,7 +198,7 @@ constexpr std::string_view kMushroom = R"seal(
 (defshape mushroom []
   "A mushroom, 0.3 m tall, standing on the floor."
   (materialize :material "stem"
-    (translate :offset [0 0.1 0] (cylinder :r 0.03 :height 0.2)))
+    (cylinder :r 0.03 :height 0.2 :align [0 -1 0]))
   (materialize :material "cap"
     (subtract (translate :offset [0 0.18 0] (sphere :r 0.12))
               (half-space :normal [0 1 0] :offset 0.18))))
@@ -336,6 +337,12 @@ void Shapes(Builder& d) {
         `(extrude :axis [0 1 0] profile)` pushes the profile up from the floor, `(repeat-polar :axis [0 0 1] ...)`
         copies about Z, `(lens :axis [1 0])` points along X. The turn is the shortest one from the node's own axis, its
         default. A constant, and not with `:from` and `:to`, which place a node themselves.)",
+        R"(**`:align` places a node by its box** instead of its middle, on the primitives, the profiles and the solids
+        made of profiles: each component, -1 to 1, picks a point from the box's low side to its high side, 0 its
+        middle. `(box :size [1 2 1] :align [0 -1 0])` stands on the floor; `(rectangle :size [2 1] :align [-1 -1])` has
+        its lower left corner at the origin. The box is the node's after `:axis` turns it. It is the node's exact
+        extent but for `pie`, `star`, `regular-polygon`, `capped-torus`, `bowl` and a `fill` or `stroke` of a curved
+        outline, whose boxes may be larger. Not with `:from` and `:to`.)",
         R"(**Profiles** are 2D, drawn in the XY plane as if on the shape's front.)",
         R"(**Angles are degrees**, and turn by the right-hand rule: `(rotate :axis [0 1 0] :deg 90 ...)` turns +Z to +X. Only the
         math functions take radians.)",

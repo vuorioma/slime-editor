@@ -10,7 +10,7 @@ Version 1. The version goes up by one whenever the language changes.
     (defshape mushroom []
       "A mushroom, 0.3 m tall, standing on the floor."
       (materialize :material "stem"
-        (translate :offset [0 0.1 0] (cylinder :r 0.03 :height 0.2)))
+        (cylinder :r 0.03 :height 0.2 :align [0 -1 0]))
       (materialize :material "cap"
         (subtract (translate :offset [0 0.18 0] (sphere :r 0.12))
                   (half-space :normal [0 1 0] :offset 0.18))))
@@ -221,6 +221,13 @@ turn, copy and paint the one shape they take.
   1] ...)` copies about Z, `(lens :axis [1 0])` points along X. The turn is the shortest one from
   the node's own axis, its default. A constant, and not with `:from` and `:to`, which place a node
   themselves.
+- `:align` places a node by its box instead of its middle, on the primitives, the profiles and the
+  solids made of profiles: each component, -1 to 1, picks a point from the box's low side to its
+  high side, 0 its middle. `(box :size [1 2 1] :align [0 -1 0])` stands on the floor; `(rectangle
+  :size [2 1] :align [-1 -1])` has its lower left corner at the origin. The box is the node's after
+  `:axis` turns it. It is the node's exact extent but for `pie`, `star`, `regular-polygon`,
+  `capped-torus`, `bowl` and a `fill` or `stroke` of a curved outline, whose boxes may be larger.
+  Not with `:from` and `:to`.
 - Profiles are 2D, drawn in the XY plane as if on the shape's front.
 - Angles are degrees, and turn by the right-hand rule: `(rotate :axis [0 1 0] :deg 90 ...)` turns +Z
   to +X. Only the math functions take radians.
@@ -244,6 +251,8 @@ takes one or the other.
 `(sphere :r)`
     A ball of radius `r`.
     `:r` float, > 0, default 0.5: the radius
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(box :size)`
     A box `size` big.
@@ -251,10 +260,14 @@ takes one or the other.
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
     `:chamfer` float, >= 0, default 0: bevels the edges flat at 45 degrees, cutting this far into
       each face, inside the size
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(ellipsoid :radii)`
     An ellipsoid with radius `x`, `y`, `z` of `radii` along each axis.
     `:radii` vec3, > 0, default [0.5 0.5 0.5]: the radius along X, Y and Z
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(capsule :r :height)`
     A ball of radius `r` swept up and down, `height` tall caps included. from/to: the caps' centers.
@@ -262,6 +275,8 @@ takes one or the other.
     `:height` float, > 0, default 1: end to end, caps included: at least 2 * r
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
     `:from`, `:to` vec3, default none: the two ends, in place of the height
 
 `(cylinder :r :height)`
@@ -273,6 +288,8 @@ takes one or the other.
       each face, inside the size
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
     `:from`, `:to` vec3, default none: the two ends, in place of the height
 
 `(cone :bottom :top :height)`
@@ -282,6 +299,8 @@ takes one or the other.
     `:height` float, > 0, default 1: bottom to top
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
     `:from`, `:to` vec3, default none: the two ends, in place of the height
 
 `(round-cone :bottom :top :height)`
@@ -292,6 +311,8 @@ takes one or the other.
     `:height` float, >= 0, default 0.6: between the balls' centers
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
     `:from`, `:to` vec3, default none: the two ends, in place of the height
 
 `(torus :r :thickness)`
@@ -300,6 +321,8 @@ takes one or the other.
     `:thickness` float, > 0, default 0.1: the tube's thickness
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(hex-prism :width :height)`
     A hexagonal prism, corners on ±X.
@@ -307,6 +330,8 @@ takes one or the other.
     `:height` float, > 0, default 0.5: bottom to top
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(pyramid :base :height)`
     A square base `base` wide, the apex `height` above it.
@@ -314,10 +339,14 @@ takes one or the other.
     `:height` float, > 0, default 1: from the base to the apex
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(octahedron :r)`
     Eight triangles, a corner on each axis: a cut gem, two pyramids base to base.
     `:r` float, > 0, default 0.5: from the center to each corner
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(capped-torus :r :thickness :aperture)`
     Part of a ring lying flat in XZ, centered on +Z, its ends round: a handle, a hook, a horseshoe.
@@ -326,6 +355,8 @@ takes one or the other.
     `:aperture` float, > 0, default 180: how much of the ring is there, in degrees, at most 360
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(tube :r :thickness :height)`
     A pipe along Y, open at both ends: a ring, a sleeve, a can without its lids.
@@ -334,6 +365,8 @@ takes one or the other.
     `:height` float, > 0, default 1: bottom to top
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(bowl :r :cut :thickness)`
     A hollow sphere cut level at `cut`, the part below kept: a bowl, a cup, a dome upside down. Its
@@ -343,6 +376,8 @@ takes one or the other.
     `:thickness` float, > 0, default 0.04: the wall's thickness
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(helix :r :pitch :height :thickness)`
     A coil spring along Y. Close to exact while `pitch` is small next to `r`.
@@ -352,6 +387,8 @@ takes one or the other.
     `:thickness` float, > 0, default 0.03: the bar's thickness, less than the pitch
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
 
 `(beam :from :to :section)`
     A box from `from` to `to`, `section` its cross section: a leg, a rafter, a brace, a plank at an
@@ -378,6 +415,8 @@ Profiles
 `(circle :r)`
     A circle.
     `:r` float, > 0, default 0.5: the radius
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(rectangle :size)`
     A rectangle; `:round` rounds its corners, `:chamfer` bevels them.
@@ -385,17 +424,23 @@ Profiles
     `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
     `:chamfer` float, >= 0, default 0: bevels the edges flat at 45 degrees, cutting this far into
       each face, inside the size
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(triangle :a :b :c)`
     A triangle through three corners.
     `:a` vec2, default [-0.5 0]: a corner
     `:b` vec2, default [0.5 0]: a corner
     `:c` vec2, default [0 1]: a corner
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(polygon :corners)`
     A closed polygon through its corners, in order; it may be concave.
     `:corners` a vec2, or a list of them [[...] [...]], constant, default [[-0.5 0] [0.5 0] [0 1]]:
       the corners, in order
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(trapezoid :bottom :top :height)`
     A trapezoid symmetric about Y.
@@ -404,15 +449,21 @@ Profiles
     `:height` float, > 0, default 1: bottom to top
     `:axis` vec2 direction, constant, default [0 1]: the direction its own axis points, +Y unless
       given
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(regular-polygon :r :sides)`
     A regular polygon, a corner on +Y: 5 a pentagon, 6 a hexagon, 8 an octagon.
     `:r` float, > 0, default 0.5: from the center to each corner
     `:sides` int, > 0, constant, default 6: how many sides, at least 3
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(ellipse :radii)`
     An ellipse.
     `:radii` vec2, > 0, default [0.5 0.3]: the radius along X and along Y
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(star :r :inner :points)`
     A star, a tip on +Y.
@@ -421,6 +472,8 @@ Profiles
     `:points` int, > 0, constant, default 5: how many tips, at least 2
     `:axis` vec2 direction, constant, default [0 1]: the direction its own axis points, +Y unless
       given
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(stairs :step :count)`
     A flight of steps rising toward +X from the origin, solid underneath down to y = 0 and back to
@@ -429,11 +482,15 @@ Profiles
     `:count` int, > 0, default 4: how many steps
     `:axis` vec2 direction, constant, default [1 0]: the direction its own axis points, +X unless
       given
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(squircle :size :n)`
     A rectangle with soft, continuously curving sides: a cushion, a tile, a screen.
     `:size` vec2, > 0, default [1 1]: its width and height
     `:n` float, > 0, default 4: how square: 2 is an ellipse, 4 a squircle, higher squarer
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(lens :width :height)`
     Pointed at both ends, where two circles meet: a leaf, a seed, an eye.
@@ -441,6 +498,8 @@ Profiles
     `:height` float, > 0, default 1: tip to tip, along Y
     `:axis` vec2 direction, constant, default [0 1]: the direction its own axis points, +Y unless
       given
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(egg :r :top)`
     An egg standing up: a circle of radius `r` at the origin, narrowing to a round top `top` in
@@ -449,6 +508,8 @@ Profiles
     `:top` float, > 0, default 0.25: the top's radius, less than `r`
     `:axis` vec2 direction, constant, default [0 1]: the direction its own axis points, +Y unless
       given
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 `(pie :r :aperture)`
     A slice of a circle, centered on +Y, its point at the origin.
@@ -456,6 +517,8 @@ Profiles
     `:aperture` float, > 0, default 90: the slice's angle, in degrees, at most 360
     `:axis` vec2 direction, constant, default [0 1]: the direction its own axis points, +Y unless
       given
+    `:align` vec2, default [0 0]: the point of its box put at the origin, -1 to 1 on each axis: [-1
+      -1] its lower left corner
 
 Curves
 
@@ -824,6 +887,8 @@ Curves made into profiles, and profiles into shapes.
       each face, inside the size
     `:axis` vec3 direction, constant, default [0 0 1]: the direction it is pushed along, Z unless
       given
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
     then one profile
 
 `(revolve :offset profile)`
@@ -832,6 +897,8 @@ Curves made into profiles, and profiles into shapes.
     `:offset` float, default 0: subtracted from the distance to the axis
     `:axis` vec3 direction, constant, default [0 1 0]: the direction its axis points, Y unless
       given: turned by the shortest turn
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
     then one profile
 
 `(loft :length :at profiles...)`
@@ -844,6 +911,8 @@ Curves made into profiles, and profiles into shapes.
       of the length from its start, 0 to 1 and rising; left out, evenly spaced from end to end
     `:axis` vec3 direction, constant, default [0 0 1]: the direction it is pushed along, Z unless
       given
+    `:align` vec3, default [0 0 0]: the point of its box put at the origin, -1 to 1 on each axis: [0
+      -1 0] stands it on the floor
     then profiles
 
 `(sweep :curve :up :twist :scale :at profiles...)`

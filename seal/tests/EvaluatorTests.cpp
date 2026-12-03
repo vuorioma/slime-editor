@@ -159,6 +159,19 @@ TEST_CASE("repeat-along copies along a curve") {
     CHECK(ErrorOf("(defshape test [b] (repeat-along (on-bone :b b (sphere))))").kind == ErrorKind::Argument);
 }
 
+TEST_CASE(":align places a node by its box, after :axis turns it") {
+    CHECK(Body("(defshape test [] (box :size [1 2 1] :align [0 -1 0]))") == "(align [0 -1 0] (box [1 2 1] :round 0 :chamfer 0))");
+    CHECK(Body("(defshape test [] (box :align [0 0 0]))") == "(box [1 1 1] :round 0 :chamfer 0)");
+    CHECK(Body("(defshape test [] (cylinder :axis [1 0 0] :align [-1 0 0]))") ==
+          "(align [-1 0 0] (rotate [0 0 -1] 90 (cylinder 0.5 1 :round 0 :chamfer 0)))");
+    CHECK(Body("(defshape test [] (extrude (rectangle :size [2 1] :align [-1 -1])))") ==
+          "(extrude 1 :round 0 :chamfer 0 (align [-1 -1] (rectangle [2 1] :round 0 :chamfer 0)))");
+    CHECK(ErrorOf("(defshape test [] (box :align [0 -2 0]))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defshape test [] (cylinder :from [0 0 0] :to [1 0 0] :align [1 0 0]))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defshape test [] (align :anchor [0 1 0] (box)))").kind == ErrorKind::Name);
+    CHECK(ErrorOf("(defshape test [] (half-space :align [0 1 0]))").kind == ErrorKind::Argument);
+}
+
 TEST_CASE("counts are whole numbers") {
     CHECK(Body("(defshape test [] (extrude (stairs :count 3)))") == "(extrude 1 :round 0 :chamfer 0 (stairs [0.25 0.2] 3))");
     CHECK(ErrorOf("(defshape test [] (extrude (stairs :count 2.5)))").kind == ErrorKind::Type);
@@ -344,7 +357,7 @@ TEST_CASE("errors name their kind, place, shape and form") {
     CHECK(ErrorOf("(defshape part [r] (sphere :r r)) (defshape test [] (part :r 0.2))").what ==
           "test.seal:1: definition error in test, (part :r 0.2): part's parameter `r` needs a default: (r value)");
     CHECK(ErrorOf("(defshape test [] (sphere :radius 1))").what ==
-          "test.seal:1: argument error in test, (sphere :radius 1): unknown :radius; sphere takes :r");
+          "test.seal:1: argument error in test, (sphere :radius 1): unknown :radius; sphere takes :r, :align");
     CHECK(ErrorOf("(defshape test [(n 3)] (materialize :material \"m\" (repeat-polar :count n (sphere :r 1))))").kind == ErrorKind::Constant);
     CHECK(ErrorOf("(defshape test [(n 3)] (materialize :material \"m\" (for [i (range n)] (sphere :r 1))))").kind == ErrorKind::Constant);
     CHECK(ErrorOf("(defshape a [] (a)) (defshape test [] (materialize :material \"m\" (a)))").kind == ErrorKind::Definition);

@@ -894,6 +894,7 @@ private:
     Value Node(const Form& form, const Scope& scope) {
         const std::string& name = form.Head();
         std::vector<const NodeSpec*> specs = FindNodes(name);
+        if (specs[0]->internal) Throw(ErrorKind::Name, form, std::format("`{0}` is written as :{0} on the node it places", name));
         // The copies of a for are separate shapes for a node that takes any number of them; for one that takes a
         // fixed number (paint's region, extrude's profile), they are one, their union.
         bool spreads = specs[0]->maxChildren == 0;
@@ -985,6 +986,7 @@ private:
             auto match = [&](const ArgSpec& a) { return a.name == key; };
             const ArgSpec* found = spec->axis && key == "axis" ? &*spec->axis : nullptr;
             if (spec->up && key == "up") found = &*spec->up;
+            if (spec->align && key == "align") found = &*spec->align;
             if (auto a = std::find_if(spec->args.begin(), spec->args.end(), match); a != spec->args.end()) found = &*a;
             if (auto o = std::find_if(spec->options.begin(), spec->options.end(), match); o != spec->options.end()) found = &*o;
             if (!found) {
@@ -993,6 +995,7 @@ private:
                 for (const ArgSpec& o : spec->options) known += (known.empty() ? " :" : ", :") + o.name;
                 if (spec->axis) known += known.empty() ? " :axis" : ", :axis";
                 if (spec->up) known += ", :up";
+                if (spec->align) known += known.empty() ? " :align" : ", :align";
                 if (spec->fromTo) known += known.empty() ? " :from, :to" : ", :from, :to";
                 Throw(ErrorKind::Argument, form,
                       std::format("unknown :{}; {} takes{}", key, name, known.empty() ? " no keywords" : known));
@@ -1007,6 +1010,11 @@ private:
         if (hasFrom && named.contains(spec->args.back().name))
             Throw(ErrorKind::Argument, form, std::format(":from and :to replace :{}", spec->args.back().name));
         if (hasFrom && named.contains("axis")) Throw(ErrorKind::Argument, form, ":from and :to place it: no :axis with them");
+        if (hasFrom && named.contains("align")) Throw(ErrorKind::Argument, form, ":from and :to place it: no :align with them");
+        if (const Value* align = named.contains("align") && named.at("align").IsConstant() ? &named.at("align") : nullptr)
+            for (uint32_t i = 0; i < Components(align->type); ++i)
+                if (align->v[i] < -1.0 || align->v[i] > 1.0)
+                    Throw(ErrorKind::Limit, form, std::format("`align` is -1 to 1 on each axis, got {}", PrintNumber(align->v[i])));
 
         // A bone left out: no bone, so the shapes stay put.
         if (spec->name == "on-bone" && !named.contains("b")) return Union(children, form);
@@ -1109,6 +1117,12 @@ private:
                               named.contains("up") ? named.at("up") : Default(*spec->up, form.at), std::move(node), form);
         } else if (auto axis = named.find("axis"); spec->axis && axis != named.end()) {
             node = Turned(*spec, axis->second, std::move(node), form);
+        }
+        // :align places the node, turned by :axis, by its box; all 0 leaves it in the middle, as it is.
+        if (auto align = named.find("align"); align != named.end()) {
+            const Value& v = align->second;
+            bool middle = v.IsConstant() && std::all_of(v.v, v.v + Components(v.type), [](double c) { return c == 0.0; });
+            if (!middle) node = Form::List({Form::Symbol("align", form.at), v.ToForm(), std::move(node)}, form.at);
         }
         return Value::Geometry(type, std::move(node));
     }

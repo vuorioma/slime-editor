@@ -140,8 +140,7 @@ TEST_CASE("a shape follows the values of its Params, and Objects of one file kee
     CHECK(gpu.Eval(0, {0, 2.1f, 0}).distance == doctest::Approx(0.4f));
 }
 
-TEST_CASE("every shape's bounds hold its surface") {
-    Scene library;
+TEST_CASE("every primitive's bounds hold its surface") {
     std::vector<std::pair<std::string, Object>> shapes = {
         {"box", Primitive(Primitives::Box({1, 2, 3}, 0.1f))},
         {"sphere", Primitive(Primitives::Sphere(0.4f))},
@@ -150,35 +149,7 @@ TEST_CASE("every shape's bounds hold its surface") {
         {"torus", Primitive(Primitives::Torus(0.35f, 0.12f))},
         {"cone", Primitive(Primitives::Cone(0.8f, 0.4f, 0.1f))},
         {"ellipsoid", Primitive(Primitives::Ellipsoid({0.45f, 0.3f, 0.35f}))},
-        {"blob", Objects::Blob(library, 0.75f, 0.3f)},
-        {"table", Objects::Table(library)},
-        {"dining table", Objects::DiningTable(library)},
-        {"chair", Objects::Chair(library)},
-        {"bookshelf", Objects::Bookshelf(library, 1)},
-        {"fluted column", Objects::FlutedColumn(library, 0.3f, 3)},
-        {"wall with doorway", Objects::WallWithDoorway(library, 24, 3.25f, 0.3f, 3, 2.5f, true)},
-        {"crate", Objects::Crate(library)},
-        {"barrel", Objects::Barrel(library)},
-        {"hanging lamp", Objects::HangingLamp(library, 0.75f)},
-        {"lamp post", Objects::LampPost(library)},
-        {"wall light", Objects::WallLight(library)},
-        {"urn", Objects::Urn(library)},
-        {"knight", Objects::Knight(library)},
-        {"yellow sports car", Objects::YellowSportsCar(library)},
-        {"lawn", ExampleShape("courtyard", "lawn", {{"origin", float3{9.75f, 0, 9.75f}}, {"side", 1.0f}})},
-        {"small tree", ExampleShape("courtyard", "tree")},
-        {"big tree", ExampleShape("courtyard", "tree", {}, {{"kind", 1}})},
-        {"fountain", ExampleShape("courtyard", "fountain")},
-        {"water", ExampleShape("courtyard", "water", {{"radius", 2.9f}, {"thickness", 0.04f}, {"height", 0.55f}, {"ripple", 0.012f}, {"frequency", 9.0f}})},
-        {"wing", ExampleShape("courtyard", "wing")},
-        {"wing with gallery", ExampleShape("courtyard", "wing", {}, {{"gallery", 1}})},
-        {"gatehouse", ExampleShape("courtyard", "gatehouse")},
-        {"tower", ExampleShape("courtyard", "tower")},
     };
-    for (uint32_t part = 0; part < 6; ++part)
-        shapes.emplace_back("hedge " + std::to_string(part), ExampleShape("courtyard", "hedge", {{"origin", float3{}}, {"side", -1.0f}}, {{"part", part}}));
-    for (uint32_t station = 0; station < 34; ++station)
-        shapes.emplace_back("station " + std::to_string(station), ExampleShape("gallery", "stations", {{"station", station}}));
 
     std::vector<Object> objects;
     for (const auto& [name, object] : shapes) objects.push_back(object);

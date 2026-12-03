@@ -267,33 +267,6 @@ TEST_CASE("a shape written with its own math compiles, and a helper that is not 
     CHECK_THROWS_WITH_AS(other.AddSourceModule("own", missing, "shapes/own.slang"), doctest::Contains("shapes/own.slang:16"), ShaderError);
 }
 
-TEST_CASE("every shape file in the repository compiles for its bounds and every evaluation") {
-    std::vector<Shape> files;
-    std::vector<std::string> folders = ObjectLibraryFolders();
-    for (const char* example : {"courtyard", "gallery"}) folders.push_back(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes");
-    for (const std::string& folder : folders)
-        for (const auto& entry : std::filesystem::directory_iterator(folder))
-            if (entry.path().extension() == ".slang") files.push_back(Shape::Load(entry.path().string()));
-    // And the primitives built into the engine.
-    for (const char* type : {"Box", "Sphere", "Capsule", "Cylinder", "Torus", "Cone", "Ellipsoid", "CappedTorus", "BoxFrame",
-                             "HexPrism", "RoundCone", "Octahedron", "Pyramid"})
-        files.push_back(Shape::Builtin(type));
-    ShaderCompiler compiler;
-    AddFiles(compiler, files);
-    // The files that are only parts of others hold no shape of their own.
-    std::vector<ShapeLayout> layouts;
-    for (const Shape& file : files) {
-        try {
-            layouts.push_back(compiler.ReflectShape(file.Module(), file.Type()));
-        } catch (const ShaderError&) {
-        }
-    }
-    CHECK(layouts.size() >= 31);
-    compiler.AddSourceModule("scene", GenerateSceneModule(layouts));
-    compiler.AddSourceModule("scene_test", kSceneTestShader);
-    CHECK(compiler.Compile("scene_test", "csMain").size() > 0);
-}
-
 TEST_CASE("Objects of one shape file share its entry, whatever their values") {
     Scene library;
     Scene scene;

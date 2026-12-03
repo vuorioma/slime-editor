@@ -1,0 +1,13 @@
+; mixing_bowl.seal
+; A ceramic mixing bowl 28 cm across with a rolled rim and a pouring lip, a wooden spoon in it, standing on Y = 0.
+
+(defshape mixing-bowl []
+  "A deep glazed bowl on a foot ring, a rolled rim, batter inside, and a wooden spoon leaning on the rim."
+  (materialize "glaze"
+    (translate [0 0.135 0] (bowl 0.135 0.0 0.006))
+    (translate [0 0.135 0] (torus 0.137 0.007))
+    (cylinder 0.06 0.012 :round 0.003))
+  (materialize "batter" (translate [0 0.06 0] (intersect (sphere 0.13) (translate [0 0.07 0] (box [0.4 0.02 0.4])))))
+  (materialize "wood"
+    (cylinder 0.007 :from [0.03 0.085 0] :to [0.2 0.22 0.0] :round 0.002)
+    (translate [0.02 0.075 0] (rotate [0 0 1] -50 (scale [1 0.4 1] (sphere 0.025))))))

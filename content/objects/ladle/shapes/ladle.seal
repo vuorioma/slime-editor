@@ -1,0 +1,9 @@
+; ladle.seal
+; A steel soup ladle 32 cm long lying on Y = 0, its bowl at the origin, its handle toward -X.
+
+(defshape ladle []
+  "A deep round bowl and a long flat handle rising from its rim and curving down to a hooked end."
+  (materialize "steel"
+    (translate [0 0.045 0] (bowl 0.045 0.0 0.002))
+    (beam [-0.044 0.045 0] [-0.2 0.075 0] [0.016 0.003] :round 0.001)
+    (curve [-0.2 0.075 0] [-0.27 0.09 0] [-0.29 0.06 0] 0.008 0.006)))

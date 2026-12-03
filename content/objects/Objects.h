@@ -821,6 +821,30 @@ Object Speaker(Scene& scene);
 // A white power strip of four sockets 30 cm long lying on the floor along X, its cord trailing to -X.
 Object PowerStrip(Scene& scene);
 
+// A wooden rolling pin 45 cm long with turned handles, lying on the floor along X.
+Object RollingPin(Scene& scene);
+
+// A steel balloon whisk 30 cm long lying on the floor along X, its wires toward +X.
+Object Whisk(Scene& scene);
+
+// A steel soup ladle 32 cm long lying on the floor, its handle toward -X.
+Object Ladle(Scene& scene);
+
+// A four-sided steel box grater 23 cm tall with a black handle, standing on the floor.
+Object BoxGrater(Scene& scene);
+
+// A turned wooden pepper mill 22 cm tall and a salt shaker beside it, on the floor.
+Object PepperMill(Scene& scene);
+
+// A white china teacup on its saucer with tea in it and a gold rim, on the floor.
+Object Teacup(Scene& scene);
+
+// An open cardboard carton of six cups with four brown eggs in it, its lid open toward -Z, on the floor.
+Object EggCarton(Scene& scene);
+
+// A blue ceramic mixing bowl 28 cm across with batter and a wooden spoon in it, on the floor.
+Object MixingBowl(Scene& scene);
+
 // A stylized grey rabbit crouching 30 cm long with its head toward +X, long ears up, on the floor.
 Object Rabbit(Scene& scene);
 

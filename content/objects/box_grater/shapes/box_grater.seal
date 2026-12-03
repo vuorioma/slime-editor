@@ -1,0 +1,14 @@
+; box_grater.seal
+; A four-sided box grater 23 cm tall with a handle on top, standing on Y = 0.
+
+(defshape box-grater []
+  "A tapering steel box, open at the bottom, rows of grating holes punched in its faces, a black handle over its
+   top."
+  (materialize "steel"
+    (subtract
+      (translate [0 0.1 0] (taper 1.0 0.8 0.2 (onion 0.0008 (box [0.1 0.2 0.08]))))
+      (translate [0 0.1 0.0] (repeat [0.016 0.016 0] [5 10 1] (box [0.008 0.004 0.2])))
+      (translate [0 0.1 0.0] (repeat [0 0.02 0.018] [1 8 4] (box [0.2 0.008 0.008]))))
+    (translate [0 0.2 0] (box [0.074 0.002 0.06])))
+  (materialize "handle"
+    (translate [0 0.2 0] (rotate [1 0 0] 0 (intersect (extrude 0.02 (onion 0.006 (ellipse [0.04 0.025]))) (half-space [0 -1 0]))))))

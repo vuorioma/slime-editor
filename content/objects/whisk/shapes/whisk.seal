@@ -1,0 +1,16 @@
+; whisk.seal
+; A balloon whisk 30 cm long lying on Y = 0 along X, its wires toward +X.
+
+(defshape whisk []
+  "A steel handle with a hanging loop, and eight wire loops crossing at the tip in a balloon."
+  (translate [0 0.025 0]
+    (rotate [0 0 1] -90
+      (materialize "handle"
+        (cylinder 0.013 :from [0 -0.12 0] :to [0 0.0 0] :round 0.004)
+        (translate [0 -0.13 0] (rotate [1 0 0] 90 (torus 0.01 0.002))))
+      (materialize "wire"
+        (for [i (range 4)]
+          (rotate [0 1 0] (* i 45)
+            (intersect
+              (translate [0 0.09 0] (rotate [1 0 0] 90 (scale [1 1.9 1] (torus 0.05 0.0012))))
+              (half-space [0 -1 0] :offset -0.0))))))))

@@ -1,0 +1,13 @@
+; rolling_pin.seal
+; A wooden rolling pin 45 cm long lying on Y = 0 along X.
+
+(defshape rolling-pin []
+  "A thick barrel 28 cm long with rounded ends, and a turned handle at each end on a collar."
+  (materialize "wood"
+    (translate [0 0.03 0]
+      (rotate [0 0 1] 90
+        (union
+          (cylinder 0.03 0.28 :round 0.008)
+          (mirror [0 1 0]
+            (cylinder 0.008 :from [0 0.14 0] :to [0 0.16 0])
+            (revolve 0 (polygon [0 0.155] [0.014 0.16] [0.017 0.19] [0.014 0.22] [0.008 0.225] [0 0.225]))))))))

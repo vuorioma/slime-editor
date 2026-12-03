@@ -1,0 +1,15 @@
+; egg_carton.seal
+; An open cardboard egg carton of six cups, its lid open back toward -Z, four eggs in it, standing on Y = 0.
+
+(defshape egg-carton []
+  "A tray of six cups in two rows under a flat top with a hole over each, its lid hinged open and lying back inside
+   up, and four brown eggs in the cups."
+  (materialize "card"
+    (repeat [0.05 0 0.05] [3 1 2] (translate [0 0.024 0] (bowl 0.022 0.0 0.0015)))
+    (subtract
+      (translate [0 0.024 0] (box [0.16 0.003 0.11]))
+      (repeat [0.05 0 0.05] [3 1 2] (cylinder 0.021 0.02)))
+    (translate [0 0.015 -0.115]
+      (subtract (box [0.16 0.03 0.11]) (translate [0 0.003 0] (box [0.156 0.03 0.106])))))
+  (materialize "egg"
+    (translate [-0.025 0.025 0] (repeat [0.05 0 0.05] [2 1 2] (revolve 0 (egg 0.021 0.016))))))

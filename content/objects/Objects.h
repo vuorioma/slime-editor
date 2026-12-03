@@ -845,6 +845,27 @@ Object EggCarton(Scene& scene);
 // A blue ceramic mixing bowl 28 cm across with batter and a wooden spoon in it, on the floor.
 Object MixingBowl(Scene& scene);
 
+// A garden rake 1.6 m long with a steel head of twelve tines, lying on the floor along X.
+Object Rake(Scene& scene);
+
+// A three-tined hay pitchfork 1.5 m tall standing upright on its tines on the floor.
+Object Pitchfork(Scene& scene);
+
+// A draw hoe 1.5 m long lying on the floor along X, its blade at +X.
+Object Hoe(Scene& scene);
+
+// A green garden hose reel 50 cm tall on its stand, a length of hose trailing to a nozzle, on the floor.
+Object HoseReel(Scene& scene);
+
+// A red petrol push lawn mower 55 cm wide with a grass bag, its handle rising toward -Z, on the floor.
+Object LawnMower(Scene& scene);
+
+// A pair of steel pruning shears with red grips, 21 cm long, lying on the floor along X.
+Object PruningShears(Scene& scene);
+
+// A cluster of terracotta flower pots, three stacked, one on its side and one with a seedling, on the floor.
+Object TerracottaPots(Scene& scene);
+
 // A stylized grey rabbit crouching 30 cm long with its head toward +X, long ears up, on the floor.
 Object Rabbit(Scene& scene);
 

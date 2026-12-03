@@ -1,0 +1,17 @@
+; pruning_shears.seal
+; A pair of bypass pruning shears 21 cm long lying on Y = 0 along X, their blades at +X, slightly open. Drawn in the
+; XY plane and laid down.
+
+(defshape pruning-shears []
+  "A curved steel cutting blade and a hooked anvil jaw crossing at a pivot bolt, two red grips curving apart behind
+   it, and a coiled spring between them."
+  (translate [0 0.012 0]
+   (rotate [1 0 0] 90
+    (materialize "steel"
+      (rotate [0 0 1] 0 (extrude 0.005 (rotate -8 (translate [0.03 0] (lens 0.06 0.025)))))
+      (translate [0 0 0.006] (extrude 0.005 (rotate 10 (translate [0.028 0] (moon 0.02 0.016 0.012)))))
+      (translate [0 0 0.003] (cylinder 0.006 :from [0 0 -0.008] :to [0 0 0.012])))
+    (materialize "grip"
+      (curve [-0.005 0.005 0] [-0.06 0.02 0] [-0.14 0.022 0] 0.007 0.009)
+      (curve [-0.005 -0.005 0.006] [-0.06 -0.02 0.006] [-0.14 -0.026 0.006] 0.007 0.009))
+    (materialize "steel" (translate [-0.035 0 0.003] (rotate [0 0 1] 90 (helix 0.005 0.03 0.006 0.0012)))))))

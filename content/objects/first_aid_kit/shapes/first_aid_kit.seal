@@ -1,0 +1,13 @@
+; first_aid_kit.seal
+; A first aid case 30 cm wide along X, 10 cm deep and 22 cm tall, its lid toward +Z, standing on Y = 0.
+
+(defshape first-aid-kit []
+  "A rounded green case, a white cross on its front, a seam round its middle, a carrying handle and two latches."
+  (paint "dark"
+    (translate [0 0.11 0] (box [0.4 0.004 0.2]))
+    (materialize "green" (translate [0 0.11 0] (box [0.3 0.2 0.1] :round 0.02))))
+  (materialize "white" (translate [0 0.11 0.051] (extrude 0.004 (round 0.004 (plus 0.1 0.032)))))
+  (materialize "dark"
+    (cylinder 0.01 :from [-0.05 0.235 0] :to [0.05 0.235 0] :round 0.004)
+    (mirror [1 0 0] (beam [0.05 0.21 0] [0.05 0.235 0] [0.014 0.014]))
+    (mirror [1 0 0] (translate [0.11 0.11 0.052] (box [0.025 0.03 0.008] :round 0.003)))))

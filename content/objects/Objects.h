@@ -411,6 +411,38 @@ Object HoneyJar(Scene& scene);
 // A floury loaf of crusty bread 28 cm long along X on a small wooden board, lying on the floor.
 Object BreadLoaf(Scene& scene);
 
+// A green first aid case 30 cm wide and 24 cm tall to its handle, a white cross on its front toward +Z, on the
+// floor.
+Object FirstAidKit(Scene& scene);
+
+// A yellow diamond warning sign 2.4 m tall on its post, its face toward +Z, standing on the floor.
+Object WarningSign(Scene& scene);
+
+// An open heart-shaped box of chocolates 26 cm across, its bowed lid lying beside it at +X, on the floor.
+Object ChocolateBox(Scene& scene);
+
+// A glowing crescent moon night light 30 cm tall on a wooden base, facing +Z, standing on the floor.
+Object MoonLamp(Scene& scene);
+
+// A gold trophy cup 34 cm tall on a black stepped base, its handles along X, standing on the floor.
+Object Trophy(Scene& scene);
+
+// A wooden hourglass 26 cm tall, its sand half run through, standing on the floor.
+Object Hourglass(Scene& scene);
+
+// An iron ship's anchor 1.2 m tall standing upright on its crown, its arms along X, on the floor.
+Object Anchor(Scene& scene);
+
+// A brass padlock 8 cm tall with a steel shackle, its keyhole toward +Z, standing on the floor.
+Object Padlock(Scene& scene);
+
+// An old iron skeleton key 11 cm long lying flat on the floor along X, its bow at -X.
+Object OldKey(Scene& scene);
+
+// A wooden treasure chest bound in iron, 70 cm long along X and 57 cm tall, gold coins spilling from under
+// its lid at the front (+Z), standing on the floor.
+Object TreasureChest(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

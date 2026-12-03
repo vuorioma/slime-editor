@@ -1,0 +1,13 @@
+; padlock.seal
+; A brass padlock 5 cm wide, 2 cm thick and 8 cm tall with its shackle, its keyhole toward +Z, standing on Y = 0.
+
+(defshape padlock []
+  "A brass body with a keyhole, and a steel shackle arching over it, one leg sunk in the body."
+  (materialize "brass"
+    (subtract
+      (translate [0 0.025 0] (box [0.05 0.05 0.02] :round 0.006))
+      (translate [0 0.022 0.012] (extrude 0.01 (union (circle 0.005) (translate [0 -0.006] (trapezoid 0.003 0.006 0.012))))))
+    (translate [0 0.05 0] (box [0.052 0.004 0.022] :round 0.0015)))
+  (materialize "steel"
+    (translate [0 0.06 0] (rotate [1 0 0] -90 (capped-torus 0.017 0.007 180)))
+    (mirror [1 0 0] (cylinder 0.0035 :from [0.017 0.045 0] :to [0.017 0.06 0]))))

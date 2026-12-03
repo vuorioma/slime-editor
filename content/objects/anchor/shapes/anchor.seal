@@ -1,0 +1,14 @@
+; anchor.seal
+; A ship's anchor 1.2 m tall standing upright on its crown on Y = 0, its arms along X, a ring at the top.
+
+(defshape anchor []
+  "A shank with a stock across its top and a ring above, and two curved arms ending in pointed flukes."
+  (materialize "iron"
+    (cylinder 0.035 :from [0 0.08 0] :to [0 1.06 0] :round 0.01)
+    (cylinder 0.025 :from [-0.25 0.98 0] :to [0.25 0.98 0] :round 0.012)
+    (mirror [1 0 0] (translate [0.25 0.98 0] (sphere 0.04)))
+    (translate [0 1.14 0] (rotate [1 0 0] 90 (torus 0.07 0.03)))
+    ; The arms: half a ring under the shank, its ends turned up.
+    (translate [0 0.38 0] (rotate [1 0 0] 90 (capped-torus 0.32 0.06 180)))
+    (mirror [1 0 0]
+      (translate [0.32 0.4 0] (rotate [0 0 1] -20 (scale [1 1 0.35] (cone 0.09 0.0 0.24)))))))

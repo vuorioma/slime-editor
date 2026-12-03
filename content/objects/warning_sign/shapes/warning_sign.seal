@@ -1,0 +1,15 @@
+; warning_sign.seal
+; A diamond-shaped road sign 2.4 m tall on its post, its face toward +Z, standing on Y = 0.
+
+(defshape warning-sign []
+  "A grey post on a concrete footing, and a yellow diamond with a black border and an exclamation mark."
+  (materialize "concrete" (translate [0 0.05 0] (cylinder 0.12 0.1 :round 0.01)))
+  (materialize "metal"
+    (translate [0 1.05 0] (cylinder 0.03 2.0))
+    (translate [0 1.95 -0.03] (box [0.08 0.25 0.02])))
+  (translate [0 1.95 0]
+    (materialize "black" (extrude 0.012 (rhombus [0.8 0.8])))
+    (materialize "yellow" (translate [0 0 0.004] (extrude 0.012 (rhombus [0.7 0.7]))))
+    (materialize "black"
+      (translate [0 0.045 0.008] (extrude 0.008 (trapezoid 0.035 0.06 0.2)))
+      (translate [0 -0.11 0.008] (rotate [1 0 0] 90 (cylinder 0.03 0.008))))))

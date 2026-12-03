@@ -1,0 +1,21 @@
+; chocolate_box.seal
+; A heart-shaped box of chocolates 26 cm across, open, its lid lying beside it at +X, both lying on Y = 0.
+
+(defshape heart-slab [size thickness]
+  "A heart `size` tall lying flat, `thickness` thick, its point toward -Z, centered on the origin in XZ, standing on
+   Y = 0."
+  (translate (vec3 0 (* 0.5 thickness) (* -0.55 size)) (rotate [1 0 0] 90 (extrude thickness (heart size)))))
+
+(defshape chocolate-box []
+  "The open box, a red heart-shaped tray with a rim and eight chocolates in it, and its lid with a gold bow."
+  (materialize "red"
+    (subtract
+      (heart-slab 0.22 0.05)
+      (translate [0 0.01 0] (heart-slab 0.2 0.05))))
+  (materialize "chocolate"
+    (translate [0 0.018 0.03] (scatter [0.06 0 0.06] [3 1 2] [0.004 0 0.004] 30 (scale [1 0.6 1] (sphere 0.022)))))
+  (translate [0.3 0 0]
+    (materialize "red" (heart-slab 0.23 0.024))
+    (materialize "gold"
+      (translate [0 0.028 0.03] (scale [1 0.4 0.6] (torus 0.025 0.014)))
+      (mirror [1 0 0] (translate [0.03 0.028 0.03] (rotate [0 1 0] 90 (scale [1 0.4 0.6] (torus 0.02 0.012))))))))

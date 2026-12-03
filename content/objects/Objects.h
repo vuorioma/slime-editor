@@ -757,6 +757,34 @@ Object Cherries(Scene& scene);
 // A whole hairy coconut 12 cm across and the half shell of another showing its flesh, on the floor.
 Object Coconut(Scene& scene);
 
+// A panelled blue front door 1 m wide and 2.2 m tall in its frame with a step, its face toward +Z, on the floor.
+Object Door(Scene& scene);
+
+// A sash window in a section of plastered wall 1.8 m wide and 2.6 m tall, a flower box under it, facing +Z,
+// standing on the floor.
+Object Window(Scene& scene);
+
+// A wooden flight of twelve stairs 1 m wide rising 2.4 m toward -Z with a banister on +X, on the floor.
+Object Staircase(Scene& scene);
+
+// A black iron spiral staircase 1.6 m across and 3 m tall to its landing, standing on the floor.
+Object SpiralStaircase(Scene& scene);
+
+// A stone archway 3 m wide along X and 3.6 m tall, 60 cm deep, standing on the floor.
+Object StoneArch(Scene& scene);
+
+// A brick chimney stack 80 cm square and 2 m tall to its two clay pots, standing on the floor.
+Object BrickChimney(Scene& scene);
+
+// A wrought iron garden gate 1.2 m wide and 1.6 m tall between two stone posts, standing on the floor.
+Object GardenGate(Scene& scene);
+
+// A stone balcony 2 m wide jutting 80 cm toward +Z from a section of wall, its floor 2.5 m up, on the floor.
+Object Balcony(Scene& scene);
+
+// A black cast-iron street bollard 1 m tall with a reflective band, standing on the floor.
+Object Bollard(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

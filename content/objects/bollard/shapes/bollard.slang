@@ -1,0 +1,83 @@
+// Generated from bollard.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Material slots: 0 "default" 1 "band" 2 "iron" (0 unused).
+import sdf;
+
+public struct SealBollard : IShape {
+    public struct Params {
+    }
+
+    public static Aabb bounds(Params prm) {
+        Aabb b0 = Aabb(min(min(min(min(min(min(min(min(float3(float2(0.0, 0.0), 0.0), float3(float2(0.16, 0.0), 0.0)), float3(float2(0.15, 0.05), 0.0)), float3(float2(0.1, 0.12), 0.0)), float3(float2(0.09, 0.85), 0.0)), float3(float2(0.11, 0.88), 0.0)), float3(float2(0.09, 0.9), 0.0)), float3(float2(0.09, 0.94), 0.0)), float3(float2(0.0, 0.94), 0.0)), max(max(max(max(max(max(max(max(float3(float2(0.0, 0.0), 0.0), float3(float2(0.16, 0.0), 0.0)), float3(float2(0.15, 0.05), 0.0)), float3(float2(0.1, 0.12), 0.0)), float3(float2(0.09, 0.85), 0.0)), float3(float2(0.11, 0.88), 0.0)), float3(float2(0.09, 0.9), 0.0)), float3(float2(0.09, 0.94), 0.0)), float3(float2(0.0, 0.94), 0.0)));
+        float r1 = max(abs(b0.lo.x + 0.0), abs(b0.hi.x + 0.0));
+        Aabb b2 = Aabb(float3(-r1, b0.lo.y, -r1), float3(r1, b0.hi.y, r1));
+        Aabb b3 = Aabb.centered(float3(0.0), float3(0.09));
+        Aabb b4 = Aabb(min(b3.lo * float3(1.0, 0.6, 1.0), b3.hi * float3(1.0, 0.6, 1.0)), max(b3.lo * float3(1.0, 0.6, 1.0), b3.hi * float3(1.0, 0.6, 1.0)));
+        Aabb b5 = b4.moved(float3(0.0, 0.94, 0.0));
+        Aabb b6 = Aabb.centered(float3(0.0), float3(0.095 + 0.0075, 0.0075, 0.095 + 0.0075));
+        Aabb b7 = b6.moved(float3(0.0, 0.82, 0.0));
+        Aabb b8 = b2.join(b5);
+        Aabb b9 = b8.join(b7);
+        return b9;
+    }
+
+    [Differentiable]
+    public static R eval<R : ISdfValue>(float3 p, Params prm) {
+        Frame f0 = revolved(p, 0.0);
+        float2 corners1[9] = { float2(0.0, 0.0), float2(0.16, 0.0), float2(0.15, 0.05), float2(0.1, 0.12), float2(0.09, 0.85), float2(0.11, 0.88), float2(0.09, 0.9), float2(0.09, 0.94), float2(0.0, 0.94) };
+        R v2 = sdfPolygon<R, 9>(f0.p, corners1, 2u);
+        R v3 = f0.apply(v2);
+        float3 p4 = p - float3(0.0, 0.94, 0.0);
+        Frame f5 = scaledUneven(p4, float3(1.0, 0.6, 1.0));
+        R v6 = sdfSphere<R>(f5.p, 0.09, 2u);
+        R v7 = f5.apply(v6);
+        float3 p8 = p - float3(0.0, 0.82, 0.0);
+        R v9 = sdfTorus<R>(p8, 0.095, 0.0075, 2u);
+        R v10 = R.opUnion(v3, v7);
+        R v11 = R.opUnion(v10, v9);
+        float3 p12 = p - float3(0.0, 0.75, 0.0);
+        float v13 = sdfCylinder<float>(p12, 0.2, 0.03, 0.0, 0u);
+        R v14 = v13 < 0.0 ? v11.withSlot(1u) : v11;
+        return v14;
+    }
+
+    // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
+    // alone.
+    [Differentiable]
+    static float3 repeatCentered(float3 p, no_diff float3 spacing, no_diff float3 counts) {
+        bool3 on = bool3(spacing.x > 0.0 && counts.x > 1.0, spacing.y > 0.0 && counts.y > 1.0, spacing.z > 0.0 && counts.z > 1.0);
+        float3 s = select(on, spacing, float3(1.0));
+        float3 middle = (counts - 1.0) * 0.5;
+        float3 cell = clamp(round(p / s + middle), 0.0, counts - 1.0);
+        return select(on, p - s * (cell - middle), p);
+    }
+
+    // The turn of the motion of a point mirrored across the plane facing n: the reflection, on the far side.
+    static float3x3 mirrorTurn(float d, float3 n) {
+        float3x3 identity = float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1);
+        return d < 0.0 ? identity - 2.0 * float3x3(n.x * n, n.y * n, n.z * n) : identity;
+    }
+
+    // A part and its mirror image across the plane through the origin facing n, modeled on the side n points to.
+    [Differentiable]
+    static Frame mirrorAcross(float3 p, no_diff float3 n) {
+        float d = dot(p, n);
+        return Frame(p - 2.0 * min(d, 0.0) * n, no_diff(mirrorTurn(d, n)), 1.0);
+    }
+
+    // A part scaled by k per axis: the distance by the smallest, so it stays an underestimate.
+    [Differentiable]
+    static Frame scaledUneven(float3 p, no_diff float3 k) {
+        return Frame(p / k, float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1), min(k.x, min(k.y, k.z)));
+    }
+
+    // The box of a part on a bone, where the bone is now; at rest without a pose.
+    static Aabb boneBox(Bone bone, Aabb box) {
+        Pose pose = Pose.bound();
+        if (!pose.posed()) return box;
+        BoneMatrix m = pose.bone(bone.index);
+        return box.turned(m.linear()).moved(m.translation());
+    }
+
+    // The box of a part in the box overlap of two.
+    static Aabb overlap(Aabb a, Aabb b) { return Aabb(max(a.lo, b.lo), min(a.hi, b.hi)); }
+}

@@ -6,6 +6,6 @@
 
 namespace seal {
 
-inline constexpr int kLanguageVersion = 1;
+inline constexpr int kLanguageVersion = 2;
 
 }  // namespace seal

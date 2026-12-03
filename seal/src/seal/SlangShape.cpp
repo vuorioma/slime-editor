@@ -1,0 +1,747 @@
+#include "seal/SlangShape.h"
+
+#include "seal/Builtins.h"
+#include "seal/Error.h"
+#include "seal/Printer.h"
+
+#include <algorithm>
+#include <cctype>
+#include <format>
+#include <map>
+#include <optional>
+
+namespace seal {
+
+namespace {
+
+// --- Names and kinds of nodes
+
+std::string FieldName(const std::string& name) {
+    std::string out = name;
+    std::replace(out.begin(), out.end(), '-', '_');
+    return out;
+}
+
+std::string TypeName(const std::string& shape) {
+    std::string out = "Seal";
+    bool upper = true;
+    for (char c : shape) {
+        if (c == '-' || c == '_') {
+            upper = true;
+            continue;
+        }
+        out += upper ? (char)std::toupper((unsigned char)c) : c;
+        upper = false;
+    }
+    return out;
+}
+
+bool IsNode(const Form& f) { return f.IsList() && !FindNodes(f.Head()).empty(); }
+
+// A shape or a profile: a built-in node, or an if that picks one.
+bool IsGeometry(const Form& f) { return IsNode(f) || (f.Head() == "if" && f.items.size() == 4 && IsGeometry(f.items[2])); }
+
+const NodeSpec& Spec(const Form& f) { return *FindNodes(f.Head())[0]; }
+
+// A built-in node's parts: its arguments by position, its keyword arguments, and its shapes.
+struct NodeArgs {
+    std::vector<const Form*> args;
+    std::map<std::string, const Form*> keywords;
+    std::vector<const Form*> children;
+};
+
+NodeArgs Split(const Form& node) {
+    NodeArgs out;
+    for (size_t i = 1; i < node.items.size(); ++i) {
+        const Form& f = node.items[i];
+        if (f.IsKeyword()) {
+            out.keywords[f.text] = &node.items[++i];
+        } else if (IsGeometry(f)) {
+            out.children.push_back(&f);
+        } else {
+            out.args.push_back(&f);
+        }
+    }
+    return out;
+}
+
+bool IsProfile(const Form& f) {
+    if (f.Head() == "if") return IsProfile(f.items[2]);
+    const NodeSpec& spec = Spec(f);
+    if (spec.category == Category::Profile) return true;
+    if (spec.category == Category::Primitive || spec.category == Category::Solid) return false;
+    NodeArgs a = Split(f);
+    return !a.children.empty() && IsProfile(*a.children[0]);
+}
+
+class Generator;
+
+// --- Code: statements written one after another into a function body, each naming its result.
+
+class Code {
+public:
+    explicit Code(const Generator& g, int indent) : m_g(g), m_indent(indent) {}
+
+    std::string text;
+
+    std::string Name(const char* prefix) { return std::format("{}{}", prefix, m_next++); }
+    void Line(const std::string& line) { text += std::string((size_t)m_indent * 4, ' ') + line + "\n"; }
+    void Open(const std::string& line) {
+        Line(line);
+        ++m_indent;
+    }
+    void Close(const std::string& line = "}") {
+        --m_indent;
+        Line(line);
+    }
+
+    // The value of a shape or profile node at the point p, as the type value ("R" or "float"), painted with slot.
+    std::string Shape(const Form& node, const std::string& p, const std::string& value, uint32_t slot);
+    // The box that holds a node's surface, as an Aabb in the shape's space: a profile's in XY, with z 0.
+    std::string Box(const Form& node);
+
+private:
+    const Generator& m_g;
+    int m_indent;
+    int m_next = 0;
+
+    std::string Fold(const char* op, const std::vector<std::string>& values, const std::string& value, const std::string& k);
+};
+
+class Generator {
+public:
+    Generator(const Form& output, const std::string& source) : m_source(source) {
+        if (output.Head() != "shape" || output.items.size() < 4 || output.items[1].kind != FormKind::String)
+            throw Error(ErrorKind::Argument, output.at, "the output starts (shape name (params ...) body)", {}, PrintShort(output));
+        m_name = output.items[1].text;
+        for (const Form& p : output.items[2].items) {
+            if (p.IsSymbol("params")) continue;
+            Param param;
+            if (p.IsSymbol()) {
+                param.name = p.text;
+                param.type = "Bone";
+                param.bone = true;
+            } else {
+                param.name = p.items[0].text;
+                const Form& d = p.items[1];
+                if (d.kind == FormKind::Bool) {
+                    param.type = "uint";
+                    param.boolean = true;
+                } else if (d.kind == FormKind::Int) {
+                    param.type = "int";
+                } else if (d.kind == FormKind::Vector) {
+                    param.type = std::format("float{}", d.items.size());
+                    param.dim = (int)d.items.size();
+                } else {
+                    param.type = "float";
+                }
+            }
+            m_params[param.name] = param;
+            m_order.push_back(param.name);
+        }
+        m_body = output.items[3];
+        if (output.items.size() > 4 && output.items[4].Head() == "proxy") m_proxy = output.items[4].items[1];
+        CollectMaterials(m_body);
+    }
+
+    SlangShape Generate() {
+        SlangShape shape;
+        shape.type = TypeName(m_name);
+        shape.materials = m_materials;
+        std::vector<Form> parts = Parts(m_body);
+        shape.parts = parts.size() > 1 ? (uint32_t)parts.size() : 0;
+
+        std::string& s = shape.source;
+        s += std::format("// Generated from {} by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.\n", m_source);
+        s += "// Material slots:";
+        for (size_t i = 0; i < m_materials.size(); ++i) s += std::format(" {} \"{}\"", i, m_materials[i]);
+        s += m_materials.empty() ? " none.\n" : ".\n";
+        s += "import sdf;\n\n";
+        std::string interfaces = shape.parts ? "IShapeParts" : "IShape";
+        if (m_proxy) interfaces += ", IShadowShape";
+        s += std::format("public struct {} : {} {{\n", shape.type, interfaces);
+        s += "    public struct Params {\n";
+        for (const std::string& name : m_order) s += std::format("        public {} {};\n", m_params.at(name).type, FieldName(name));
+        s += "    }\n\n";
+        if (shape.parts) s += std::format("    public static const uint kParts = {};\n\n", shape.parts);
+
+        if (!shape.parts) {
+            s += "    public static Aabb bounds(Params prm) {\n" + BoxBody(m_body, 2) + "    }\n\n";
+            s += "    [Differentiable]\n    public static R eval<R : ISdfValue>(float3 p, Params prm) {\n" + EvalBody(m_body, "R", 2) + "    }\n";
+        } else {
+            s += "    public static Aabb partBounds(uint part, Params prm) {\n";
+            for (size_t i = 0; i < parts.size(); ++i) s += Case(i, parts.size(), BoxBody(parts[i], i + 1 < parts.size() ? 3 : 2));
+            s += "    }\n\n    [Differentiable]\n    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {\n";
+            for (size_t i = 0; i < parts.size(); ++i) s += Case(i, parts.size(), EvalBody(parts[i], "R", i + 1 < parts.size() ? 3 : 2));
+            s += "    }\n";
+        }
+        if (m_proxy) {
+            s += "\n    public static Aabb shadowBounds(Params prm) {\n" + BoxBody(*m_proxy, 2) + "    }\n\n";
+            s += "    public static float shadow(float3 p, Params prm) {\n" + EvalBody(*m_proxy, "float", 2) + "    }\n";
+        }
+        s += kHelpers;
+        s += "}\n";
+        return shape;
+    }
+
+    // --- Expressions: numbers, vectors and the run-time ones
+
+    std::string Number(const Form& f) const {
+        if (f.kind == FormKind::Int) return std::format("{}", (int64_t)f.number);
+        std::string text = PrintNumber(f.number);
+        if (text.find_first_of(".en") == std::string::npos) text += ".0";
+        return text;
+    }
+
+    std::string Expr(const Form& f) const {
+        switch (f.kind) {
+            case FormKind::Int:
+            case FormKind::Float: return Number(f);
+            case FormKind::Bool: return f.number != 0.0 ? "true" : "false";
+            case FormKind::Vector: {
+                std::string out = std::format("float{}(", f.items.size());
+                for (size_t i = 0; i < f.items.size(); ++i) out += (i ? ", " : "") + Expr(f.items[i]);
+                return out + ")";
+            }
+            case FormKind::Symbol: {
+                auto it = m_params.find(f.text);
+                if (it == m_params.end()) Fail(f, std::format("`{}` is not a parameter", f.text));
+                std::string field = "prm." + FieldName(f.text);
+                return it->second.boolean ? "(" + field + " != 0u)" : field;
+            }
+            case FormKind::List: return Call(f);
+            default: Fail(f, "not a value");
+        }
+    }
+
+    // A value's components: 1 for a number, 2 to 4 for a vector.
+    int Dim(const Form& f) const {
+        switch (f.kind) {
+            case FormKind::Vector: return (int)f.items.size();
+            case FormKind::Symbol: {
+                auto it = m_params.find(f.text);
+                return it == m_params.end() ? 1 : it->second.dim;
+            }
+            case FormKind::List: {
+                const std::string& h = f.Head();
+                if (h == "vec2" || h == "vec3" || h == "vec4") return h[3] - '0';
+                if (h == "x" || h == "y" || h == "z" || h == "w" || h == "length" || h == "distance" || h == "dot") return 1;
+                if (h == "cross" || h == "rest") return 3;
+                if (h == "if") return Dim(f.items[2]);
+                int d = 1;
+                for (size_t i = 1; i < f.items.size(); ++i) d = std::max(d, Dim(f.items[i]));
+                return d;
+            }
+            default: return 1;
+        }
+    }
+
+    // Half of a size: folded for a constant.
+    std::string Half(const Form& f) const {
+        if (f.IsNumber()) return Number(Form::Float(f.number * 0.5));
+        if (f.IsVector()) {
+            Form half = f;
+            for (Form& item : half.items) item = Form::Float(item.number * 0.5);
+            return Expr(half);
+        }
+        return "(" + Expr(f) + ") * 0.5";
+    }
+
+    // A 2D vector of a profile's as a 3D one in its plane.
+    std::string Flat(const Form& v) const { return std::format("float3({}, 0.0)", Expr(v)); }
+
+    uint32_t Slot(const std::string& name) const {
+        return (uint32_t)(std::find(m_materials.begin(), m_materials.end(), name) - m_materials.begin());
+    }
+
+    std::string Bone(const Form& f) const {
+        if (!f.IsSymbol() || !m_params.contains(f.text) || !m_params.at(f.text).bone) Fail(f, "a bone parameter goes here");
+        return "prm." + FieldName(f.text);
+    }
+
+    std::string NoDiff(const std::string& call) const { return m_differentiable ? "no_diff(" + call + ")" : call; }
+
+    [[noreturn]] void Fail(const Form& f, const std::string& message) const {
+        throw Error(ErrorKind::Argument, f.at, message, m_name, PrintShort(f));
+    }
+
+private:
+    struct Param {
+        std::string name;
+        std::string type;
+        int dim = 1;
+        bool boolean = false;
+        bool bone = false;
+    };
+
+    std::string m_source;
+    std::string m_name;
+    std::map<std::string, Param> m_params;
+    std::vector<std::string> m_order;
+    Form m_body;
+    std::optional<Form> m_proxy;
+    std::vector<std::string> m_materials;
+    mutable bool m_differentiable = false;  // whether the function being written is
+
+    static constexpr const char* kHelpers = R"slang(
+    // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
+    // alone.
+    [Differentiable]
+    static float3 repeatCentered(float3 p, no_diff float3 spacing, no_diff float3 counts) {
+        bool3 on = bool3(spacing.x > 0.0 && counts.x > 1.0, spacing.y > 0.0 && counts.y > 1.0, spacing.z > 0.0 && counts.z > 1.0);
+        float3 s = select(on, spacing, float3(1.0));
+        float3 middle = (counts - 1.0) * 0.5;
+        float3 cell = clamp(round(p / s + middle), 0.0, counts - 1.0);
+        return select(on, p - s * (cell - middle), p);
+    }
+
+    // The turn of the motion of a point mirrored across the plane facing n: the reflection, on the far side.
+    static float3x3 mirrorTurn(float d, float3 n) {
+        float3x3 identity = float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1);
+        return d < 0.0 ? identity - 2.0 * float3x3(n.x * n, n.y * n, n.z * n) : identity;
+    }
+
+    // A part and its mirror image across the plane through the origin facing n, modeled on the side n points to.
+    [Differentiable]
+    static Frame mirrorAcross(float3 p, no_diff float3 n) {
+        float d = dot(p, n);
+        return Frame(p - 2.0 * min(d, 0.0) * n, no_diff(mirrorTurn(d, n)), 1.0);
+    }
+
+    // A part scaled by k per axis: the distance by the smallest, so it stays an underestimate.
+    [Differentiable]
+    static Frame scaledUneven(float3 p, no_diff float3 k) {
+        return Frame(p / k, float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1), min(k.x, min(k.y, k.z)));
+    }
+
+    // The box of a part on a bone, where the bone is now; at rest without a pose.
+    static Aabb boneBox(Bone bone, Aabb box) {
+        Pose pose = Pose.bound();
+        if (!pose.posed()) return box;
+        BoneMatrix m = pose.bone(bone.index);
+        return box.turned(m.linear()).moved(m.translation());
+    }
+
+    // The box of a part in the box overlap of two.
+    static Aabb overlap(Aabb a, Aabb b) { return Aabb(max(a.lo, b.lo), min(a.hi, b.hi)); }
+)slang";
+
+    // A run-time expression's call. Such values come from the parameters, never from the point, so their
+    // derivative is zero: in a differentiable function each call is no_diff, which Slang needs for one it cannot
+    // differentiate (smoothstep), and which it allows nowhere else.
+    std::string Call(const Form& f) const {
+        const std::string& h = f.Head();
+        std::vector<std::string> a;
+        for (size_t i = 1; i < f.items.size(); ++i) a.push_back(h == "rest" ? "" : Expr(f.items[i]));
+        auto join = [&](const char* op) {
+            std::string out = "(";
+            for (size_t i = 0; i < a.size(); ++i) out += (i ? op : "") + a[i];
+            return out + ")";
+        };
+        auto call = [&](const std::string& name) {
+            std::string out = name + "(";
+            for (size_t i = 0; i < a.size(); ++i) out += (i ? ", " : "") + a[i];
+            return NoDiff(out + ")");
+        };
+        if (h == "+") return join(" + ");
+        if (h == "-") return a.size() == 1 ? "(-" + a[0] + ")" : join(" - ");
+        if (h == "*") return join(" * ");
+        if (h == "/") return join(" / ");
+        if (h == "mod") return std::format("({0} - {1} * {2})", a[0], a[1], NoDiff(std::format("floor({} / {})", a[0], a[1])));
+        if (h == "<" || h == "<=" || h == ">" || h == ">=" || h == "!=") return join((" " + h + " ").c_str());
+        if (h == "=") return join(" == ");
+        if (h == "and") return join(" && ");
+        if (h == "or") return join(" || ");
+        if (h == "not") return "(!" + a[0] + ")";
+        if (h == "fract") return call("frac");
+        if (h == "min" || h == "max") {
+            std::string out = a[0];
+            for (size_t i = 1; i < a.size(); ++i) out = NoDiff(std::format("{}({}, {})", h, out, a[i]));
+            return out;
+        }
+        if (h == "vec2" || h == "vec3" || h == "vec4") return call(std::format("float{}", h[3]));
+        if (h == "x" || h == "y" || h == "z" || h == "w") return "(" + a[0] + ")." + h;
+        if (h == "rest") return NoDiff(Bone(f.items[1]) + ".rest()");
+        if (h == "if") return std::format("({} ? {} : {})", a[0], a[1], a[2]);
+        return call(h);
+    }
+
+    void CollectMaterials(const Form& f) {
+        if (!f.IsList()) return;
+        const std::string& h = f.Head();
+        if ((h == "materialize" || h == "paint") && f.items.size() > 1) {
+            const std::string& name = f.items[1].text;
+            if (std::find(m_materials.begin(), m_materials.end(), name) == m_materials.end()) m_materials.push_back(name);
+        }
+        for (const Form& item : f.items) CollectMaterials(item);
+    }
+
+    // The parts of a node: the arguments of each split, wherever only modifiers that carry over to each part, unions
+    // and splits are between it and the top; the node itself when it has no split.
+    std::vector<Form> Parts(const Form& node) const {
+        const std::string& h = node.Head();
+        if (!IsNode(node)) return {node};
+        NodeArgs a = Split(node);
+        if (h == "split" || h == "union") {
+            std::vector<Form> parts;
+            bool split = h == "split";
+            for (const Form* c : a.children) {
+                std::vector<Form> inner = Parts(*c);
+                if (inner.size() > 1) split = true;
+                parts.insert(parts.end(), inner.begin(), inner.end());
+            }
+            if (!split) return {node};
+            return parts;
+        }
+        // A modifier that maps each point on its own, or paints, carries over to each part; onion does not (the shell
+        // of a union is not the union of the shells).
+        if (Spec(node).category != Category::Modifier || h == "onion" || a.children.size() != 1) return {node};
+        std::vector<Form> inner = Parts(*a.children[0]);
+        if (inner.size() == 1) return {node};
+        std::vector<Form> parts;
+        for (const Form& part : inner) {
+            Form wrapped = node;
+            wrapped.items.back() = part;
+            parts.push_back(std::move(wrapped));
+        }
+        return parts;
+    }
+
+    std::string BoxBody(const Form& node, int indent) const {
+        m_differentiable = false;
+        Code code(*this, indent);
+        std::string box = code.Box(node);
+        code.Line("return " + box + ";");
+        return code.text;
+    }
+
+    std::string EvalBody(const Form& node, const std::string& value, int indent) const {
+        // eval<R> is; the shadow shape's float is not.
+        m_differentiable = value == "R";
+        Code code(*this, indent);
+        std::string result = code.Shape(node, "p", value, 0);
+        code.Line("return " + result + ";");
+        return code.text;
+    }
+
+    // One part's body in a function that switches on part, written a level deeper but for the last part's, which
+    // needs no test.
+    static std::string Case(size_t i, size_t count, const std::string& body) {
+        if (i + 1 == count) return body;
+        return std::format("        if (part == {}) {{\n{}        }}\n", i, body);
+    }
+
+    friend class Code;
+};
+
+// --- Values
+
+std::string Code::Fold(const char* op, const std::vector<std::string>& values, const std::string& value, const std::string& k) {
+    std::string acc = values[0];
+    for (size_t i = 1; i < values.size(); ++i) {
+        std::string next = Name("v");
+        Line(std::format("{} {} = {}.{}({}, {}{});", value, next, value, op, acc, values[i], k.empty() ? "" : ", " + k));
+        acc = next;
+    }
+    return acc;
+}
+
+std::string Code::Shape(const Form& node, const std::string& p, const std::string& value, uint32_t slot) {
+    const Generator& g = m_g;
+    if (node.Head() == "if") {
+        std::string result = Name("v");
+        Line(std::format("{} {};", value, result));
+        Open(std::format("if ({}) {{", g.Expr(node.items[1])));
+        Line(std::format("{} = {};", result, Shape(node.items[2], p, value, slot)));
+        Close("} else {");
+        ++m_indent;
+        Line(std::format("{} = {};", result, Shape(node.items[3], p, value, slot)));
+        Close();
+        return result;
+    }
+    const std::string& h = node.Head();
+    const NodeSpec& spec = Spec(node);
+    NodeArgs a = Split(node);
+    auto arg = [&](size_t i) { return g.Expr(*a.args[i]); };
+    auto option = [&](const char* name) { return g.Expr(*a.keywords.at(name)); };
+    std::string s = std::format("{}u", slot);
+    std::string R = value;
+    auto leaf = [&](const std::string& call) {
+        std::string v = Name("v");
+        Line(std::format("{} {} = {};", R, v, call));
+        return v;
+    };
+    bool fromTo = a.keywords.contains("from");
+    std::string from = fromTo ? option("from") : "", to = fromTo ? option("to") : "";
+
+    // Primitives: the library's function forms take half sizes.
+    if (h == "sphere") return leaf(std::format("sdfSphere<{}>({}, {}, {})", R, p, arg(0), s));
+    if (h == "box") return leaf(std::format("sdfBox<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), option("round"), s));
+    if (h == "box-frame") return leaf(std::format("sdfBoxFrame<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
+    if (h == "ellipsoid") return leaf(std::format("sdfEllipsoid<{}>({}, {}, {})", R, p, arg(0), s));
+    if (h == "capsule") {
+        if (fromTo) return leaf(std::format("sdfCapsule<{}>({}, {}, {}, {}, {})", R, p, from, to, arg(0), s));
+        return leaf(std::format("sdfCapsule<{}>({}, {}, max({} - {}, 0.0), {})", R, p, arg(0), g.Half(*a.args[1]), arg(0), s));
+    }
+    if (h == "cylinder") {
+        if (fromTo) return leaf(std::format("sdfCylinder<{}>({}, {}, {}, {}, {}, {})", R, p, from, to, arg(0), option("round"), s));
+        return leaf(std::format("sdfCylinder<{}>({}, {}, {}, {}, {})", R, p, arg(0), g.Half(*a.args[1]), option("round"), s));
+    }
+    if (h == "cone") {
+        if (fromTo) return leaf(std::format("sdfCone<{}>({}, {}, {}, {}, {}, {})", R, p, from, to, arg(0), arg(1), s));
+        return leaf(std::format("sdfCone<{}>({}, {}, {}, {}, {})", R, p, g.Half(*a.args[2]), arg(0), arg(1), s));
+    }
+    if (h == "round-cone") {
+        if (fromTo) return leaf(std::format("sdfRoundCone<{}>({}, {}, {}, {}, {}, {})", R, p, from, to, arg(0), arg(1), s));
+        return leaf(std::format("sdfRoundCone<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), s));
+    }
+    if (h == "torus") return leaf(std::format("sdfTorus<{}>({}, {}, {}, {})", R, p, arg(0), g.Half(*a.args[1]), s));
+    if (h == "hex-prism") return leaf(std::format("sdfHexPrism<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
+    if (h == "pyramid") return leaf(std::format("sdfPyramid<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
+    if (h == "half-space") return leaf(std::format("sdfPlane<{}>({}, {}, {}, {})", R, p, arg(0), option("offset"), s));
+
+    // Profiles
+    if (h == "circle") return leaf(std::format("sdfCircle<{}>({}, {}, {})", R, p, arg(0), s));
+    if (h == "rectangle") return leaf(std::format("sdfRectangle<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), option("round"), s));
+    if (h == "segment") return leaf(std::format("sdfSegment<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
+    if (h == "triangle") return leaf(std::format("sdfTriangle<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(1), arg(2), s));
+    if (h == "trapezoid")
+        return leaf(std::format("sdfIsoscelesTrapezoid<{}>({}, {}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]),
+                                g.Half(*a.args[2]), s));
+    if (h == "arc") return leaf(std::format("sdfArc<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(2), g.Half(*a.args[1]), s));
+    if (h == "polygon") {
+        std::string corners = Name("corners");
+        std::string list;
+        for (size_t i = 0; i < a.args.size(); ++i) list += (i ? ", " : "") + arg(i);
+        Line(std::format("float2 {}[{}] = {{ {} }};", corners, a.args.size(), list));
+        return leaf(std::format("sdfPolygon<{}, {}>({}, {}, {})", R, a.args.size(), p, corners, s));
+    }
+
+    // Solids from profiles
+    if (h == "extrude" || h == "revolve") {
+        std::string f = Name(h == "extrude" ? "e" : "f");
+        Line(h == "extrude" ? std::format("Extrusion {} = extruded({}, {});", f, p, g.Half(*a.args[0]))
+                            : std::format("Frame {} = revolved({}, {});", f, p, arg(0)));
+        return leaf(std::format("{}.apply({})", f, Shape(*a.children[0], f + ".p", value, slot)));
+    }
+
+    // Operations
+    auto children = [&](uint32_t paint) {
+        std::vector<std::string> values;
+        for (const Form* c : a.children) values.push_back(Shape(*c, p, value, paint));
+        return values;
+    };
+    if (h == "union" || h == "split") return Fold("opUnion", children(slot), R, "");
+    if (h == "smooth-union") return Fold("opSmoothUnion", children(slot), R, arg(0));
+    if (h == "intersect") return Fold("opIntersect", children(slot), R, "");
+    if (h == "smooth-intersect") return Fold("opSmoothIntersect", children(slot), R, arg(0));
+    if (h == "subtract") return Fold("opSubtract", children(slot), R, "");
+    if (h == "smooth-subtract") return Fold("opSmoothSubtract", children(slot), R, arg(0));
+    if (h == "paint") {
+        std::string shape = Shape(*a.children[1], p, value, slot);
+        std::string region = Shape(*a.children[0], p, "float", 0);
+        std::string v = Name("v");
+        Line(std::format("{} {} = {} < 0.0 ? {}.withSlot({}u) : {};", R, v, region, shape, g.Slot(a.args[0]->text), shape));
+        return v;
+    }
+
+    // Modifiers
+    if (spec.category != Category::Modifier) g.Fail(node, std::format("no Slang for `{}`", h));
+    const Form& child = *a.children[0];
+    bool profile = IsProfile(child);
+    if (h == "materialize") return Shape(child, p, value, g.Slot(a.args[0]->text));
+    auto moved = [&](const std::string& expression) {
+        std::string q = Name("p");
+        Line(std::format("float3 {} = {};", q, expression));
+        return Shape(child, q, value, slot);
+    };
+    auto framed = [&](const char* type, const std::string& expression) {
+        std::string f = Name("f");
+        Line(std::format("{} {} = {};", type, f, expression));
+        return leaf(std::format("{}.apply({})", f, Shape(child, f + ".p", value, slot)));
+    };
+    if (h == "translate") return moved(std::format("{} - {}", p, profile ? g.Flat(*a.args[0]) : arg(0)));
+    if (h == "rotate") {
+        if (profile) return framed("Frame", std::format("rotatedZ({}, {})", p, arg(0)));
+        return framed("Frame", std::format("rotated({}, {}, {})", p, arg(0), arg(1)));
+    }
+    if (h == "scale") {
+        int dim = g.Dim(*a.args[0]);
+        if (dim == 1) return framed("Frame", std::format("scaled({}, {})", p, arg(0)));
+        std::string k = profile ? std::format("float3({}, 1.0)", arg(0)) : arg(0);
+        return framed("Frame", std::format("scaledUneven({}, {})", p, k));
+    }
+    if (h == "mirror") {
+        // One fold per normal, outermost first; the values unfold innermost first.
+        std::vector<std::string> frames;
+        std::string q = p;
+        for (const Form* n : a.args) {
+            std::string f = Name("f");
+            Line(std::format("Frame {} = mirrorAcross({}, {});", f, q, profile ? g.Flat(*n) : g.Expr(*n)));
+            frames.push_back(f);
+            q = f + ".p";
+        }
+        std::string v = Shape(child, q, value, slot);
+        for (auto it = frames.rbegin(); it != frames.rend(); ++it) v = leaf(std::format("{}.apply({})", *it, v));
+        return v;
+    }
+    if (h == "repeat") return moved(std::format("repeatCentered({}, {}, {})", p, arg(0), arg(1)));
+    if (h == "repeat-polar") return framed("Frame", std::format("repeatedPolar({}, {})", p, arg(0)));
+    if (h == "elongate") return moved(std::format("elongated({}, {})", p, g.Half(*a.args[0])));
+    if (h == "twist" || h == "bend") {
+        // The factor that keeps the distance an underestimate comes from how far the part reaches: from the Y axis for
+        // a twist, from the origin for a bend.
+        std::string box = Box(child);
+        std::string reach = h == "twist" ? std::format("length(max(abs({0}.lo.xz), abs({0}.hi.xz)))", box)
+                                         : std::format("length(max(abs({0}.lo), abs({0}.hi)))", box);
+        std::string factor = std::format("{}Factor({}, {})", h == "twist" ? "twist" : "bend", arg(0), reach);
+        return framed("Frame", std::format("{}({}, {}, {})", h == "twist" ? "twisted" : "bent", p, arg(0), g.NoDiff(factor)));
+    }
+    if (h == "round") return leaf(std::format("rounded({}, {})", Shape(child, p, value, slot), arg(0)));
+    if (h == "onion") return leaf(std::format("onion({}, {})", Shape(child, p, value, slot), g.Half(*a.args[0])));
+    if (h == "displace") return leaf(std::format("displaced({}, {}, {}, {})", Shape(child, p, value, slot), p, arg(0), arg(1)));
+    if (h == "noise")
+        return leaf(std::format("withNoise3({0}, {1}, {2}, {3}, {4}, noise3Factor({2}, {3}, {4}))", Shape(child, p, value, slot), p, arg(0),
+                                arg(1), arg(2)));
+    if (h == "on-bone") {
+        std::string b = Name("b");
+        Line(std::format("BonePoint {} = bonePoint({}, {});", b, g.Bone(*a.args[0]), p));
+        return leaf(std::format("{}.apply({})", b, Shape(child, b + ".p", value, slot)));
+    }
+    g.Fail(node, std::format("no Slang for `{}`", h));
+}
+
+// --- Boxes
+
+std::string Code::Box(const Form& node) {
+    const Generator& g = m_g;
+    auto box = [&](const std::string& expression) {
+        std::string b = Name("b");
+        Line(std::format("Aabb {} = {};", b, expression));
+        return b;
+    };
+    if (node.Head() == "if") {
+        std::string yes = Box(node.items[2]), no = Box(node.items[3]);
+        return box(std::format("{} ? {} : {}", g.Expr(node.items[1]), yes, no));
+    }
+    const std::string& h = node.Head();
+    NodeArgs a = Split(node);
+    auto arg = [&](size_t i) { return g.Expr(*a.args[i]); };
+    auto option = [&](const char* name) { return g.Expr(*a.keywords.at(name)); };
+    auto centered = [&](const std::string& half) { return box(std::format("Aabb.centered(float3(0.0), {})", half)); };
+    if (a.keywords.contains("from")) {
+        // A primitive between two points: the segment, grown by its widest radius.
+        std::string r = h == "cone" || h == "round-cone" ? std::format("max({}, {})", arg(0), arg(1)) : arg(0);
+        return box(std::format("Aabb.around({}, {}, {})", option("from"), option("to"), r));
+    }
+
+    // Primitives
+    if (h == "sphere") return centered(std::format("float3({})", arg(0)));
+    if (h == "box" || h == "box-frame") return centered(g.Half(*a.args[0]));
+    if (h == "ellipsoid") return centered(arg(0));
+    if (h == "capsule") return centered(std::format("float3({0}, max({1}, {0}), {0})", arg(0), g.Half(*a.args[1])));
+    if (h == "cylinder") return centered(std::format("float3({0}, {1}, {0})", arg(0), g.Half(*a.args[1])));
+    if (h == "cone") return centered(std::format("float3(max({0}, {1}), {2}, max({0}, {1}))", arg(0), arg(1), g.Half(*a.args[2])));
+    if (h == "round-cone")
+        return centered(std::format("float3(max({0}, {1}), {2} + max({0}, {1}), max({0}, {1}))", arg(0), arg(1), g.Half(*a.args[2])));
+    if (h == "torus") return centered(std::format("float3({0} + {1}, {1}, {0} + {1})", arg(0), g.Half(*a.args[1])));
+    if (h == "hex-prism") return centered(std::format("float3({0} * 1.15470054, {1}, {0})", g.Half(*a.args[0]), g.Half(*a.args[1])));
+    if (h == "pyramid") return centered(std::format("float3({0}, {1}, {0})", g.Half(*a.args[0]), g.Half(*a.args[1])));
+    // Infinite: a box as far as any shape goes, which an intersect or subtract cuts back.
+    if (h == "half-space") return centered("float3(1e5)");
+
+    // Profiles, in XY
+    auto flat = [&](const std::string& halfXY) { return centered(std::format("float3({}, 0.0)", halfXY)); };
+    if (h == "circle") return flat(std::format("float2({})", arg(0)));
+    if (h == "rectangle") return flat(g.Half(*a.args[0]));
+    if (h == "trapezoid") return flat(std::format("float2(max({}, {}), {})", g.Half(*a.args[0]), g.Half(*a.args[1]), g.Half(*a.args[2])));
+    if (h == "arc") return flat(std::format("float2({} + {})", arg(0), g.Half(*a.args[1])));
+    if (h == "segment" || h == "triangle" || h == "polygon") {
+        std::string lo = std::format("float3({}, 0.0)", arg(0)), hi = lo;
+        for (size_t i = 1; i < a.args.size(); ++i) {
+            lo = std::format("min({}, float3({}, 0.0))", lo, arg(i));
+            hi = std::format("max({}, float3({}, 0.0))", hi, arg(i));
+        }
+        return box(std::format("Aabb({}, {})", lo, hi));
+    }
+
+    // Solids from profiles
+    if (h == "extrude") {
+        std::string b = Box(*a.children[0]);
+        return box(std::format("Aabb(float3({0}.lo.xy, -{1}), float3({0}.hi.xy, {1}))", b, g.Half(*a.args[0])));
+    }
+    if (h == "revolve") {
+        std::string b = Box(*a.children[0]);
+        std::string r = Name("r");
+        Line(std::format("float {} = max(abs({}.lo.x + {}), abs({}.hi.x + {}));", r, b, arg(0), b, arg(0)));
+        return box(std::format("Aabb(float3(-{0}, {1}.lo.y, -{0}), float3({0}, {1}.hi.y, {0}))", r, b));
+    }
+
+    // Operations
+    auto children = [&] {
+        std::vector<std::string> boxes;
+        for (const Form* c : a.children) boxes.push_back(Box(*c));
+        return boxes;
+    };
+    auto join = [&](const std::vector<std::string>& boxes) {
+        std::string acc = boxes[0];
+        for (size_t i = 1; i < boxes.size(); ++i) acc = box(std::format("{}.join({})", acc, boxes[i]));
+        return acc;
+    };
+    if (h == "union" || h == "split") return join(children());
+    if (h == "smooth-union") return box(std::format("{}.grown(float3({} * 0.25))", join(children()), arg(0)));
+    if (h == "intersect" || h == "smooth-intersect") {
+        std::vector<std::string> boxes = children();
+        std::string acc = boxes[0];
+        for (size_t i = 1; i < boxes.size(); ++i) acc = box(std::format("overlap({}, {})", acc, boxes[i]));
+        return acc;
+    }
+    if (h == "subtract" || h == "smooth-subtract") return Box(*a.children[0]);
+    if (h == "paint") return Box(*a.children[1]);
+
+    // Modifiers
+    const Form& child = *a.children[0];
+    bool profile = IsProfile(child);
+    std::string b = Box(child);
+    if (h == "materialize") return b;
+    if (h == "translate") return box(std::format("{}.moved({})", b, profile ? g.Flat(*a.args[0]) : arg(0)));
+    if (h == "rotate") {
+        if (profile) return box(std::format("{}.turned(rotationAbout(float3(0.0, 0.0, 1.0), {}))", b, arg(0)));
+        return box(std::format("{}.turned(rotationAbout({}, {}))", b, arg(0), arg(1)));
+    }
+    if (h == "scale") {
+        if (g.Dim(*a.args[0]) == 1) return box(std::format("{}.scaled({})", b, arg(0)));
+        std::string k = profile ? std::format("float3({}, 1.0)", arg(0)) : arg(0);
+        return box(std::format("Aabb(min({0}.lo * {1}, {0}.hi * {1}), max({0}.lo * {1}, {0}.hi * {1}))", b, k));
+    }
+    if (h == "mirror") {
+        for (const Form* n : a.args) {
+            // Across an axis' plane, the box and its mirror image; across any other, the box at any rotation.
+            int axis = -1, nonzero = 0;
+            if (n->IsVector())
+                for (size_t i = 0; i < n->items.size(); ++i)
+                    if (n->items[i].number != 0.0) {
+                        axis = (int)i;
+                        ++nonzero;
+                    }
+            if (nonzero == 1) b = box(std::format("{}.mirrored({}, {}, {})", b, axis == 0, axis == 1, axis == 2));
+            else b = box(b + ".anyRotation()");
+        }
+        return b;
+    }
+    if (h == "repeat") return box(std::format("{}.grown({} * ({} - 1.0) * 0.5)", b, arg(0), arg(1)));
+    if (h == "repeat-polar" || h == "twist") return box(b + ".aroundY()");
+    if (h == "bend") return box(b + ".anyRotation()");
+    if (h == "elongate") return box(std::format("{}.grown({})", b, g.Half(*a.args[0])));
+    if (h == "round") return box(std::format("{}.grown(float3({}))", b, arg(0)));
+    if (h == "onion") return box(std::format("{}.grown(float3({}))", b, g.Half(*a.args[0])));
+    if (h == "displace" || h == "noise") return box(std::format("{}.grown(float3(abs({})))", b, arg(0)));
+    if (h == "on-bone") return box(std::format("boneBox({}, {})", g.Bone(*a.args[0]), b));
+    g.Fail(node, std::format("no bounds for `{}`", h));
+}
+
+}  // namespace
+
+SlangShape GenerateSlang(const Form& output, const std::string& source) { return Generator(output, source).Generate(); }
+
+}  // namespace seal

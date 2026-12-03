@@ -3,6 +3,10 @@
 #include "core/Paths.h"
 #include "core/Rig.h"
 
+#include "seal/Error.h"
+#include "seal/Evaluator.h"
+#include "seal/SlangShape.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -57,7 +61,24 @@ uint32_t Bits(float v) {
 
 }  // namespace
 
-Shape Shape::Load(const std::string& path) { return FromSource(path, ReadText(path)); }
+namespace {
+
+bool IsSeal(const std::string& path) { return std::filesystem::path(path).extension() == ".seal"; }
+
+}  // namespace
+
+Shape Shape::Load(const std::string& path) {
+    if (!IsSeal(path)) return FromSource(path, ReadText(path));
+    seal::SlangShape generated;
+    try {
+        generated = seal::GenerateSlang(seal::Evaluate(path), std::filesystem::path(path).filename().string());
+    } catch (const seal::Error& error) {
+        throw ShapeError(error.what());
+    }
+    Shape shape;
+    shape.m_file = std::make_shared<const File>(File{Canonical(path), std::move(generated.source), {}, std::move(generated.materials)});
+    return shape;
+}
 
 Shape Shape::FromSource(std::string path, std::string source) {
     Shape shape;
@@ -71,7 +92,10 @@ Shape Shape::Builtin(const std::string& type) {
     return shape;
 }
 
-std::string Shape::Module() const { return IsBuiltin() ? "sdf.primitives" : Stem(m_file->path); }
+std::string Shape::Module() const {
+    if (IsBuiltin()) return "sdf.primitives";
+    return IsSeal(m_file->path) ? Stem(m_file->path) + "_seal" : Stem(m_file->path);
+}
 
 const std::vector<std::string>& ObjectLibraryFolders() {
     static const std::vector<std::string> folders = [] {
@@ -90,8 +114,7 @@ std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, co
     std::vector<ShapeModule> modules;
     std::unordered_map<std::string, std::pair<std::string, State>> seen;  // module name to its file and state
 
-    auto visit = [&](auto& self, const std::string& path, const std::string& source) -> void {
-        std::string name = Stem(path);
+    auto visit = [&](auto& self, const std::string& name, const std::string& path, const std::string& source) -> void {
         auto [it, inserted] = seen.try_emplace(name, path, State::Visiting);
         if (!inserted) {
             if (it->second.first != path)
@@ -108,7 +131,7 @@ std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, co
                 std::error_code error;
                 if (!std::filesystem::is_regular_file(imported, error)) continue;
                 std::string importedPath = Canonical(imported.string());
-                self(self, importedPath, ReadText(importedPath));
+                self(self, Stem(importedPath), importedPath, ReadText(importedPath));
                 break;
             }
         }
@@ -116,7 +139,7 @@ std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, co
         modules.push_back({name, path, source});
     };
     for (const Shape& file : files)
-        if (!file.IsBuiltin()) visit(visit, file.Path(), file.Source());
+        if (!file.IsBuiltin()) visit(visit, file.Module(), file.Path(), file.Source());
     return modules;
 }
 

@@ -1,12 +1,14 @@
 // seal.exe: prints a SEAL file's evaluated output, or its error; or writes the docs.
 //
 //     seal crate.seal [--width N]
+//     seal crate.seal --slang          the Slang shape the engine compiles from it
 //     seal --docs DIR [--check]     seal.txt and seal.html in DIR; --check writes nothing and fails if they differ
 
 #include "seal/Docs.h"
 #include "seal/Error.h"
 #include "seal/Evaluator.h"
 #include "seal/Printer.h"
+#include "seal/SlangShape.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -51,12 +53,15 @@ int main(int argc, char** argv) {
     std::string path;
     std::string docs;
     bool check = false;
+    bool slang = false;
     size_t width = 100;
     bool usage = argc < 2;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--docs" && i + 1 < argc) {
             docs = argv[++i];
+        } else if (arg == "--slang") {
+            slang = true;
         } else if (arg == "--check") {
             check = true;
         } else if (arg == "--width" && i + 1 < argc) {
@@ -68,12 +73,14 @@ int main(int argc, char** argv) {
         }
     }
     if (usage || docs.empty() == path.empty()) {
-        fprintf(stderr, "usage: seal <file.seal> [--width N]\n       seal --docs DIR [--check]\n");
+        fprintf(stderr, "usage: seal <file.seal> [--width N | --slang]\n       seal --docs DIR [--check]\n");
         return 2;
     }
     try {
         if (!docs.empty()) return Docs(docs, check);
-        printf("%s\n", seal::Print(seal::Evaluate(path), width).c_str());
+        seal::Form output = seal::Evaluate(path);
+        if (slang) printf("%s", seal::GenerateSlang(output, path).source.c_str());
+        else printf("%s\n", seal::Print(output, width).c_str());
     } catch (const seal::Error& e) {
         fprintf(stderr, "%s\n", e.what());
         return 1;

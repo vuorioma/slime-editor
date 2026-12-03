@@ -1,9 +1,10 @@
 #pragma once
 
 // Shapes: what an Object looks like. A shape is written in Slang (see README.md): one .slang file that declares a
-// struct with Params, bounds and eval (IShape in slang/sdf/core.slang). C++ names the file, places Objects that
-// show it, gives each slot its material and sets the values of Params per Object. Nothing here evaluates a shape:
-// that only happens on the GPU.
+// struct with Params, bounds and eval (IShape in slang/sdf/core.slang). Or it is written in SEAL (seal/docs/seal.txt):
+// a .seal file, which loading evaluates and turns into such a Slang file, with its bounds worked out and its
+// material slots named. C++ names the file, places Objects that show it, gives each slot its material and sets the
+// values of Params per Object. Nothing here evaluates a shape: that only happens on the GPU.
 //
 // This is the part that needs no compiler: the file and the files it imports (ShapeModule), the values of an
 // Object's Params and how they are packed for the params buffer (ShapeLayout, which Slang reflection fills in:
@@ -55,7 +56,7 @@ using BoneBindings = std::map<std::string, std::string, std::less<>>;
 // (slang/sdf/primitives.slang). Copies share it.
 class Shape {
 public:
-    // Throws ShapeError when the file cannot be read.
+    // Throws ShapeError when the file cannot be read, or a .seal file has an error.
     static Shape Load(const std::string& path);
     // A shape from text; path is what errors call it and where its imports are looked for.
     static Shape FromSource(std::string path, std::string source);
@@ -66,8 +67,12 @@ public:
     const std::string& Path() const { return m_file->path; }
     const std::string& Source() const { return m_file->source; }  // empty for a built-in one
     bool IsBuiltin() const { return !m_file->type.empty(); }
-    // The Slang module the shape is in: a file's name without the folder and the extension, or sdf.primitives.
+    // The Slang module the shape is in: a file's name without the folder and the extension, or sdf.primitives. A
+    // .seal file's module has _seal after the name, so chair.seal and chair.slang can be in one scene.
     std::string Module() const;
+    // The name of each material slot of a .seal file's shape, which the scene gives a material by name
+    // (Object::materialNames); empty for a Slang one, whose slots are numbers.
+    const std::vector<std::string>& MaterialSlots() const { return m_file->materials; }
     // The struct that is the shape: empty for a file, which holds one.
     const std::string& Type() const { return m_file->type; }
 
@@ -76,6 +81,7 @@ private:
         std::string path;
         std::string source;
         std::string type;
+        std::vector<std::string> materials;
     };
     std::shared_ptr<const File> m_file;
 };

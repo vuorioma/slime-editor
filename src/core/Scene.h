@@ -90,6 +90,16 @@ struct Collider {
     }
 };
 
+// The material of each named slot of a SEAL shape (Shape::MaterialSlots): {{"wood", wood}, {"iron", iron}}. A type
+// of its own, which braces of names and materials alone make, so that {wood, iron} stays a list of slots.
+struct MaterialNames {
+    std::map<std::string, uint32_t, std::less<>> byName;
+
+    MaterialNames() = default;
+    MaterialNames(std::initializer_list<std::pair<const std::string, uint32_t>> names) : byName(names) {}
+    bool empty() const { return byName.empty(); }
+};
+
 // A shape, its materials and its transform. The update function may change the values of the shape's Params, which
 // takes effect the next frame without a compile.
 struct Object {
@@ -101,6 +111,9 @@ struct Object {
     Object(std::string name, Shape shape, std::vector<uint32_t> materials = {});
     Object(std::string name, Shape shape, ShapeParams params, std::vector<uint32_t> materials);
     Object(std::string name, ShapeWithParams shape, std::vector<uint32_t> materials = {});
+    // An Object showing a SEAL shape (a .seal file), with a material for each name its materialize and paint give.
+    Object(std::string name, Shape shape, MaterialNames materials);
+    Object(std::string name, Shape shape, ShapeParams params, MaterialNames materials);
 
     // A copy at position, turned yawDegrees about +Y. Copies share the shape, so build an Object
     // once and place it many times.
@@ -113,6 +126,9 @@ struct Object {
     ShapeParams params;               // a value for every field of the shape's Params but its Bones
     BoneBindings bones;               // the joint of the Object's rig that each Bone field follows
     std::vector<uint32_t> materials;  // material ID per material slot of the shape
+    // Of a SEAL shape: the material ID of each slot's name, which Scene::Add (and ReloadFiles, as the names may change)
+    // turns into materials.
+    MaterialNames materialNames;
     uint32_t shapeIndex = 0;          // index into Scene::shapes, set by Scene::Add
     // The shape's bone parts follow this rig's clip: the Bone fields of its Params are bound to the rig's joints
     // (Bind). Needs dynamic.
@@ -167,6 +183,7 @@ public:
     Environment environment;
 
     uint32_t AddMaterial(Material material);
+    // Throws ShapeError when an Object of a SEAL shape leaves out a material the shape names, or names one it does not.
     uint32_t Add(Object object);
     // A shape no Object shows at the start, compiled with the scene so that Objects spawned at run time may show it
     // (Frame::Spawn). Returns its index into shapes; one already there is not added again.
@@ -193,6 +210,7 @@ public:
     // The Slang modules of the shapes: each file and the files it imports, from its folder or the object library
     // (CollectShapeModules). Built-in shapes are the engine's and have none.
     std::vector<ShapeModule> ShapeModules() const { return CollectShapeModules(shapes, ObjectLibraryFolders()); }
-    // Reads every shape file again. Throws ShapeError when one cannot be read.
+    // Reads every shape file again, and gives each Object of a SEAL shape its materials by name again. Throws ShapeError
+    // when a file cannot be read, a SEAL file has an error, or a material name no longer matches.
     void ReloadFiles();
 };

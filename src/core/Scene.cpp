@@ -25,6 +25,36 @@ Object::Object(std::string name, Shape shape, ShapeParams params, std::vector<ui
 Object::Object(std::string name, ShapeWithParams shape, std::vector<uint32_t> materials)
     : Object(std::move(name), std::move(shape.shape), std::move(shape.params), std::move(materials)) {}
 
+Object::Object(std::string name, Shape shape, MaterialNames materials)
+    : name(std::move(name)), shape(std::move(shape)), materialNames(std::move(materials)) {}
+
+Object::Object(std::string name, Shape shape, ShapeParams params, MaterialNames materials)
+    : name(std::move(name)), shape(std::move(shape)), params(std::move(params)), materialNames(std::move(materials)) {}
+
+namespace {
+
+// An Object's materials by slot, from the names its SEAL shape gives its slots.
+void NameMaterials(Object& object) {
+    if (object.materialNames.empty() || !object.shape) return;
+    const std::vector<std::string>& slots = object.shape->MaterialSlots();
+    if (slots.empty())
+        throw ShapeError(std::format("{}: {} names no material slots, so its materials are a list, not names", object.name,
+                                     object.shape->Path()));
+    object.materials.clear();
+    for (const std::string& slot : slots) {
+        auto it = object.materialNames.byName.find(slot);
+        if (it == object.materialNames.byName.end())
+            throw ShapeError(std::format("{}: {} paints with \"{}\", which the Object gives no material", object.name,
+                                         object.shape->Path(), slot));
+        object.materials.push_back(it->second);
+    }
+    for (const auto& [slot, material] : object.materialNames.byName)
+        if (std::find(slots.begin(), slots.end(), slot) == slots.end())
+            throw ShapeError(std::format("{}: a material for \"{}\", which {} does not paint with", object.name, slot, object.shape->Path()));
+}
+
+}  // namespace
+
 Object Object::At(float3 position, float yawDegrees) const {
     Object placed = *this;
     placed.local = {position, AxisAngle({0, 1, 0}, Radians(yawDegrees)), 1.0f};
@@ -43,6 +73,7 @@ float3 Scene::ShadowTint(const Object& object) const {
 }
 
 uint32_t Scene::Add(Object object) {
+    NameMaterials(object);
     objects.push_back(std::move(object));
     uint32_t index = (uint32_t)objects.size() - 1;
     if (objects[index].shape) objects[index].shapeIndex = AddShape(*objects[index].shape);
@@ -140,6 +171,9 @@ std::vector<std::string> Scene::Validate() const {
 void Scene::ReloadFiles() {
     for (Shape& shape : shapes)
         if (!shape.IsBuiltin()) shape = Shape::Load(shape.Path());
-    for (Object& object : objects)
-        if (object.shape) object.shape = shapes[object.shapeIndex];
+    for (Object& object : objects) {
+        if (!object.shape) continue;
+        object.shape = shapes[object.shapeIndex];
+        NameMaterials(object);
+    }
 }

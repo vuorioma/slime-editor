@@ -18,6 +18,8 @@ namespace Objects {
 
 // The shape in content/objects/<name>/shapes/<name>.slang, for the builders.
 inline Shape LoadShape(const std::string& name) { return Shape::Load(ContentPath("content/objects/" + name + "/shapes/" + name + ".slang")); }
+// The object's shape written in SEAL: content/objects/<name>/shapes/<name>.seal.
+inline Shape LoadSealShape(const std::string& name) { return Shape::Load(ContentPath("content/objects/" + name + "/shapes/" + name + ".seal")); }
 
 // How bright the bulbs of the lamps glow: warm by default.
 constexpr float3 kWarmBulb = {4.0f, 3.4f, 2.4f};

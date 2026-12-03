@@ -148,6 +148,12 @@ public struct Blob : IShape {
   shapes from before until it is done. An error shows on screen with Slang's file, line and column, and leaves the
   shapes as they were. A static Object's baked light stays as it was until the next start.
 
+A shape can also be written in SEAL (`seal/docs/seal.txt`), a small S-expression language of primitives,
+operations and modifiers: a `.seal` file loads like a `.slang` one, and the engine generates its Slang, its bounds and
+its parts. Its material slots have names, which the Object gives materials:
+`Object("Chair", Objects::LoadSealShape("chair"), MaterialNames{{"wood", wood}})`. `seal chair.seal --slang` prints
+what the engine compiles.
+
 ## A shape in parts
 
 A shape with many parts costs every ray that comes near it the whole shape, and a hit evaluates it four times more

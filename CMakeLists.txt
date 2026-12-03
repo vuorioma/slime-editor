@@ -271,8 +271,9 @@ set(ENGINE_DIRS
     ENGINE_CACHE_DIR="${CMAKE_BINARY_DIR}/cache"
     ENGINE_OBJECT_TEXTURE_DIR="${OBJECT_TEXTURE_DIR}")
 target_compile_definitions(engine_core PRIVATE ${ENGINE_DIRS})
-# Jolt's headers are only included by core/Physics.cpp, so they stay out of the public include path.
-target_link_libraries(engine_core PRIVATE Jolt)
+# Jolt's headers are only included by core/Physics.cpp, so they stay out of the public include path. SEAL turns .seal
+# shape files into Slang ones (core/Shape.cpp).
+target_link_libraries(engine_core PRIVATE Jolt seal)
 target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}" "${cgltf_SOURCE_DIR}"
     "${tinyexr_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}/deps/nanozlib")
 
@@ -350,7 +351,7 @@ endfunction()
 
 # precompile: every example's shaders, one program at a time (each compiles on every core and holds a GPU device).
 set_property(GLOBAL APPEND PROPERTY JOB_POOLS gpu=1)
-file(GLOB_RECURSE SHAPE_FILES CONFIGURE_DEPENDS examples/*.slang content/*.slang)
+file(GLOB_RECURSE SHAPE_FILES CONFIGURE_DEPENDS examples/*.slang content/*.slang examples/*.seal content/*.seal)
 add_custom_target(precompile)
 
 # packages: every example's package. A package ships the MSVC runtime's DLLs, as the engine links it dynamically.

@@ -268,6 +268,8 @@ public interface ISdfValue : IDifferentiable {
     [Differentiable] This withDistance(float d);
     [Differentiable] This withMotion(no_diff float3 motion);
     [Differentiable] This turnMotion(no_diff float3x3 m);
+    // The same value painted with another material slot: its distance, UV and motion kept.
+    [Differentiable] This withSlot(no_diff uint slot);
 
     [Differentiable] static This opUnion(This a, This b);
     [Differentiable] static This opSmoothUnion(This a, This b, float k);
@@ -284,6 +286,7 @@ public extension float : ISdfValue {
     [Differentiable] public float withDistance(float d) { return d; }
     [Differentiable] public float withMotion(no_diff float3 motion) { return this; }
     [Differentiable] public float turnMotion(no_diff float3x3 m) { return this; }
+    [Differentiable] public float withSlot(no_diff uint slot) { return this; }
 
     [Differentiable] public static float opUnion(float a, float b) { return min(a, b); }
     [Differentiable] public static float opSmoothUnion(float a, float b, float k) { return smoothMin(a, b, k); }
@@ -322,6 +325,12 @@ public struct SdfSample : ISdfValue {
     }
     [TreatAsDifferentiable]
     public SdfSample turnMotion(no_diff float3x3 m) { return withMotion(mul(m, motion)); }
+    [TreatAsDifferentiable]
+    public SdfSample withSlot(no_diff uint slot) {
+        SdfSample s = this;
+        s.m = MaterialSet.single(slot);
+        return s;
+    }
     [TreatAsDifferentiable]
     public float distance() { return d; }
     [TreatAsDifferentiable]

@@ -1,0 +1,16 @@
+; toaster.seal
+; A two-slice toaster 28 cm long along X, 16 cm wide and 19 cm tall, standing on Y = 0, two slices of toast in it.
+
+(defshape toaster []
+  "A rounded chrome body with two slots, a lever on the +Z side and a browning dial, and two slices of toast peeking
+   out of the slots."
+  (materialize "chrome"
+    (subtract
+      (translate [0 0.095 0] (box [0.28 0.19 0.16] :round 0.04))
+      (translate [0 0.19 0] (repeat [0 0 0.05] [1 1 2] (box [0.2 0.12 0.022] :round 0.004)))))
+  (materialize "black"
+    (translate [0 0.005 0] (box [0.26 0.01 0.14] :round 0.004))
+    (translate [0.08 0.12 0.085] (box [0.04 0.015 0.03] :round 0.005))
+    (translate [-0.07 0.08 0.082] (rotate [1 0 0] 90 (cylinder 0.014 0.012 :round 0.003))))
+  (materialize "toast"
+    (translate [0 0.17 0] (repeat [0 0 0.05] [1 1 2] (box [0.17 0.11 0.012] :round 0.005)))))

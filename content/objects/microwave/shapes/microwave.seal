@@ -1,0 +1,14 @@
+; microwave.seal
+; A microwave oven 50 cm wide along X, 38 cm deep and 29 cm tall, its door toward +Z, standing on Y = 0.
+
+(defshape microwave []
+  "A cabinet on four feet, a dark glass door with a recessed handle on the right, and a control panel with a glowing
+   display and a dial."
+  (materialize "white"
+    (translate [0 0.15 0] (box [0.5 0.28 0.38] :round 0.012))
+    (mirror [1 0 0] [0 0 1] (translate [0.2 0.005 0.15] (cylinder 0.015 0.01))))
+  (materialize "glass" (translate [-0.06 0.15 0.19] (box [0.34 0.22 0.006] :round 0.003)))
+  (materialize "dark"
+    (translate [0.18 0.15 0.19] (box [0.1 0.24 0.004] :round 0.002))
+    (translate [0.18 0.1 0.195] (rotate [1 0 0] 90 (cylinder 0.022 0.014 :round 0.004))))
+  (materialize "display" (translate [0.18 0.22 0.193] (box [0.07 0.025 0.002]))))

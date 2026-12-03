@@ -381,6 +381,36 @@ Object Wheelbarrow(Scene& scene);
 // A steel milk churn 32 cm across and 70 cm tall to its lid, standing on the floor.
 Object MilkChurn(Scene& scene);
 
+// A white fridge-freezer 70 cm wide, 70 cm deep and 1.8 m tall, its doors toward +Z, standing on the floor.
+Object Refrigerator(Scene& scene);
+
+// A gas cooker 60 cm square and 90 cm tall with four burners and an oven, its door toward +Z, on the floor.
+Object Stove(Scene& scene);
+
+// A microwave oven 50 cm wide and 29 cm tall with a glowing display, its door toward +Z, on the floor.
+Object Microwave(Scene& scene);
+
+// A chrome two-slice toaster 28 cm long along X with two slices of toast in it, standing on the floor.
+Object Toaster(Scene& scene);
+
+// A countertop blender 42 cm tall, its glass jug half full of smoothie, its handle toward +X, on the floor.
+Object Blender(Scene& scene);
+
+// A drip coffee maker 36 cm tall with a glass jug of coffee on its hot plate, the jug toward +Z, on the floor.
+Object CoffeeMaker(Scene& scene);
+
+// A porcelain teapot 26 cm from spout to handle along X and 17 cm tall, a blue band round it, on the floor.
+Object Teapot(Scene& scene);
+
+// A wooden spice rack 42 cm wide and 34 cm tall with two shelves of glass spice jars, facing +Z, on the floor.
+Object SpiceRack(Scene& scene);
+
+// A glass jar of honey 13 cm tall, a cloth tied over its mouth and a dipper leaning on it, on the floor.
+Object HoneyJar(Scene& scene);
+
+// A floury loaf of crusty bread 28 cm long along X on a small wooden board, lying on the floor.
+Object BreadLoaf(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

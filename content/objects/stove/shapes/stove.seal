@@ -1,0 +1,19 @@
+; stove.seal
+; A gas cooker 60 cm wide along X, 60 cm deep and 90 cm tall, its oven door toward +Z, standing on Y = 0.
+
+(defshape stove []
+  "A cabinet with four burners under cast-iron grates, a row of five knobs, and an oven door with a glass window and
+   a long handle."
+  (materialize "enamel" (translate [0 0.45 0] (box [0.6 0.9 0.6] :round 0.01)))
+  (materialize "dark"
+    (translate [0 0.47 0.3] (box [0.5 0.36 0.012] :round 0.005))
+    (translate [0 0.905 0] (box [0.58 0.01 0.58] :round 0.004)))
+  (materialize "glass" (translate [0 0.47 0.307] (box [0.42 0.26 0.004] :round 0.002)))
+  (materialize "steel"
+    (cylinder 0.012 :from [-0.24 0.7 0.33] :to [0.24 0.7 0.33] :round 0.004)
+    (mirror [1 0 0] (cylinder 0.01 :from [0.22 0.7 0.3] :to [0.22 0.7 0.33]))
+    (translate [0 0.83 0.305] (repeat [0.1 0 0] [5 1 1] (rotate [1 0 0] 90 (cylinder 0.02 0.02 :round 0.005))))
+    (translate [0 0.915 0]
+      (repeat [0.26 0 0.26] [2 1 2]
+        (cylinder 0.05 0.02 :round 0.006)
+        (translate [0 0.025 0] (repeat-polar 4 (translate [0.07 0 0] (box [0.12 0.012 0.012] :round 0.003))))))))

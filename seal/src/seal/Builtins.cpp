@@ -332,7 +332,9 @@ std::vector<NodeSpec> MakeNodes() {
     {
         NodeSpec& n = curve(Primitive(
             "polyline",
-            {closed, Arg("round", ArgType::Float, Limit::NonNegative, "0", "rounds every corner with an arc of this radius"),
+            {closed, Arg("round", ArgType::Float, Limit::NonNegative, "0",
+                         "rounds every corner: cuts it back this far along both segments and bends round by way of the "
+                         "corner, a quadratic curve tangent to both"),
              Arg("points", ArgType::Point, Limit::Any, "[[0 0] [1 0]]", "the points it runs through, in order")},
             "(polyline closed round points...)", "Straight segments through the points, in order."));
         n.variadic = true;

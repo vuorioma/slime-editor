@@ -525,7 +525,8 @@ nearest point, and every sample visits every segment: keep a curve to a few doze
 `(polyline :closed :round :points)`
     Straight segments through the points, in order.
     `:closed` bool, default false: whether the last point joins back to the first
-    `:round` float, >= 0, default 0: rounds every corner with an arc of this radius
+    `:round` float, >= 0, default 0: rounds every corner: cuts it back this far along both segments
+      and bends round by way of the corner, a quadratic curve tangent to both
     `:points` a vec2 or vec3, or a list of them [[...] [...]], default [[0 0] [1 0]]: the points it
       runs through, in order
 

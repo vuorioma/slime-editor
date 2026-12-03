@@ -1,17 +1,14 @@
 ; xylophone.seal
 ; A toy xylophone 50 cm long along X, its bars getting shorter toward +X, two mallets on it, resting on Y = 0.
 
-(defshape bar [i color]
-  "Bar `i` of the eight, counting from -X, painted `color`, each 1.7 cm shorter than the last."
-  (materialize color
-    (translate (vec3 (- (* i 0.058) 0.2) 0.04 0) (box (vec3 0.045 0.012 (- 0.24 (* i 0.017))) :round 0.004))))
-
 (defshape xylophone []
   "A wooden frame of two rails, eight colored bars resting across them, each shorter than the last, and two mallets."
   (materialize "frame"
     (mirror [0 0 1] (beam [-0.23 0.015 0.08] [0.23 0.015 0.05] [0.025 0.03] :round 0.005)))
-  (bar 0 "red") (bar 1 "orange") (bar 2 "yellow") (bar 3 "green")
-  (bar 4 "teal") (bar 5 "blue") (bar 6 "violet") (bar 7 "red")
+  ; The bars, counting from -X, each 1.7 cm shorter than the last.
+  (for [i (range 8)]
+    (materialize (pick i "red" "orange" "yellow" "green" "teal" "blue" "violet" "red")
+      (translate (vec3 (- (* i 0.058) 0.2) 0.04 0) (box (vec3 0.045 0.012 (- 0.24 (* i 0.017))) :round 0.004))))
   (materialize "frame"
     (rotate [0 1 0] 20 (cylinder 0.005 :from [-0.15 0.055 -0.02] :to [0.12 0.05 -0.03]))
     (rotate [0 1 0] -10 (cylinder 0.005 :from [-0.1 0.055 0.03] :to [0.18 0.05 0.05])))

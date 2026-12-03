@@ -71,7 +71,7 @@ bool IsNodeName(std::string_view name) { return !FindNodes(name).empty(); }
 bool IsSpecialForm(std::string_view name) {
     return name == "defshape" || name == "defproxy" || name == "def" || name == "defconst" || name == "let" ||
            name == "for" ||
-           name == "if" || name == "range";
+           name == "if" || name == "pick" || name == "range";
 }
 
 size_t EditDistance(std::string_view a, std::string_view b) {
@@ -474,6 +474,7 @@ private:
         if (head == "let") return Let(form, scope);
         if (head == "for") return For(form, scope);
         if (head == "if") return If(form, scope);
+        if (head == "pick") return Pick(form, scope);
         if (head == "range") Throw(ErrorKind::Argument, form, "range goes only in a for: (for [i (range 3)] ...)");
         if (IsMathFunction(head)) {
             std::vector<Value> args;
@@ -590,6 +591,19 @@ private:
         if (type == Type::String || type == Type::Bone) Throw(ErrorKind::Type, form, "a run-time if picks numbers, vectors, bools or shapes");
         Form node = Form::List({Form::Symbol("if", form.at), condition.ToForm(), a.ToForm(), b.ToForm()}, form.at);
         return IsGeometry(type) ? Value::Geometry(type, std::move(node)) : Value::Runtime(type, std::move(node));
+    }
+
+    // (pick i a b ...): the item at a constant index, counting from 0; only that one is evaluated.
+    Value Pick(const Form& form, const Scope& scope) {
+        if (form.items.size() < 3) Throw(ErrorKind::Argument, form, "pick takes an index and the items: (pick i a b ...)");
+        Value index = Evaluate(form.items[1], scope);
+        if (index.runtime) Throw(ErrorKind::Constant, form.items[1], "pick's index must be constant");
+        if (index.type != Type::Int && !(index.type == Type::Float && index.v[0] == std::floor(index.v[0])))
+            Throw(ErrorKind::Type, form.items[1], std::format("pick's index is a whole number, got {}", TypeName(index.type)));
+        size_t count = form.items.size() - 2;
+        if (index.v[0] < 0 || index.v[0] >= (double)count)
+            Throw(ErrorKind::Argument, form.items[1], std::format("pick's index is {:g}, but it has {} items, from 0", index.v[0], count));
+        return Evaluate(form.items[2 + (size_t)index.v[0]], scope);
     }
 
     // --- Helpers

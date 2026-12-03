@@ -61,6 +61,16 @@ Caught ErrorOf(const std::string& text, const std::string& path = "test.seal", F
 
 }  // namespace
 
+TEST_CASE("pick takes the item at a constant index, any kind of value") {
+    std::string out = Output(R"((defshape row []
+        (for [i (range 3)] (materialize (pick i "red" "green" "blue") (translate (vec3 (pick i 0 1 2.5) 0 0) (sphere 0.1))))))", "row.seal");
+    CHECK(out.find("(materialize \"green\" (translate [1 0 0]") != std::string::npos);
+    CHECK(out.find("(materialize \"blue\" (translate [2.5 0 0]") != std::string::npos);
+    CHECK_THROWS_WITH_AS(Output("(defshape row [] (pick 3 (sphere 1) (sphere 2)))", "row.seal"), doctest::Contains("2 items"), Error);
+    CHECK_THROWS_WITH_AS(Output("(defshape row [(i 0.0)] (pick i (sphere 1) (sphere 2)))", "row.seal"),
+                         doctest::Contains("must be constant"), Error);
+}
+
 TEST_CASE("no built-in shares its name with a math function, which would shadow it") {
     for (const NodeSpec& node : Nodes()) CHECK_MESSAGE(!IsMathFunction(node.name), node.name);
 }

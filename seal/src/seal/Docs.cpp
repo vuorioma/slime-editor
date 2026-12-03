@@ -253,10 +253,13 @@ void Language(Builder& d) {
 (for [i (range -1 2 2)] body)     ; i = -1, 1: from, to (not included), step
 (for [i [-1 1]] body)             ; each element of a constant vector
 (if condition then else)          ; then or else, two values of one type
+(pick i a b c)                    ; the item at a constant index, from 0
 )seal");
     d.Paragraph(R"(`if` picks a number, a vector, a shape or a profile, wherever one goes. On a run-time condition both
         branches are kept, and the condition picks one as the object runs. Inside an operation, the copies of `for`
-        become separate arguments: `(smooth-union 0.01 (for [i (range 3)] ...))` blends the three copies.)");
+        become separate arguments: `(smooth-union 0.01 (for [i (range 3)] ...))` blends the three copies. `pick`
+        takes any kind of value, strings too, by an index known when the file compiles, such as a loop's counter:
+        `(materialize (pick i "red" "green" "blue") ...)`.)");
 
     d.Heading(2, "Math");
     d.Paragraph("Math works on numbers and vectors, per component, as in GLSL: `(* 0.5 size)`, `(- radius 0.003)`.");

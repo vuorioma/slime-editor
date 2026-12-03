@@ -1,0 +1,421 @@
+#include "seal/Docs.h"
+
+#include "seal/Builtins.h"
+#include "seal/Error.h"
+#include "seal/Evaluator.h"
+#include "seal/Math.h"
+#include "seal/Printer.h"
+
+#include <algorithm>
+#include <cctype>
+#include <format>
+
+namespace seal {
+
+namespace {
+
+// --- Building blocks
+
+// Prose as written in a raw string: its lines joined, its spaces collapsed.
+std::string Prose(std::string_view text) {
+    std::string out;
+    bool space = false;
+    for (char c : text) {
+        if (c == ' ' || c == '\n' || c == '\r' || c == '\t') {
+            space = !out.empty();
+            continue;
+        }
+        if (space) out += ' ';
+        space = false;
+        out += c;
+    }
+    return out;
+}
+
+// Code as written in a raw string: without the line break after the opening quote and the one before the closing.
+std::string Code(std::string_view text) {
+    if (!text.empty() && text.front() == '\n') text.remove_prefix(1);
+    while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.remove_suffix(1);
+    return std::string(text);
+}
+
+class Builder {
+public:
+    std::vector<DocBlock> blocks;
+
+    void Heading(int level, std::string text) {
+        DocBlock b;
+        b.kind = DocBlock::Kind::Heading;
+        b.level = level;
+        b.text = std::move(text);
+        blocks.push_back(std::move(b));
+    }
+    void Paragraph(std::string_view text) {
+        DocBlock b;
+        b.text = Prose(text);
+        blocks.push_back(std::move(b));
+    }
+    void List(std::initializer_list<std::string_view> items) {
+        DocBlock b;
+        b.kind = DocBlock::Kind::List;
+        for (std::string_view item : items) b.items.push_back(Prose(item));
+        blocks.push_back(std::move(b));
+    }
+    void CodeBlock(std::string_view text) {
+        DocBlock b;
+        b.kind = DocBlock::Kind::Code;
+        b.text = Code(text);
+        blocks.push_back(std::move(b));
+    }
+    void Table(std::vector<std::vector<std::string>> rows) {
+        DocBlock b;
+        b.kind = DocBlock::Kind::Table;
+        b.rows = std::move(rows);
+        blocks.push_back(std::move(b));
+    }
+};
+
+// --- The tables
+
+std::string DescribeArg(const ArgSpec& a, bool keyword, bool repeats) {
+    std::string facts = ArgTypeName(a.type);
+    if (a.limit != Limit::Any) facts += std::format(", {}", LimitName(a.limit));
+    if (a.constant) facts += ", constant";
+    if (a.defaultValue) facts += std::format(", default {}", PrintNumber(*a.defaultValue));
+    return std::format("`{}{}{}` {}: {}", keyword ? ":" : "", a.name, repeats ? "..." : "", facts, a.doc);
+}
+
+std::vector<std::string> ArgLines(const NodeSpec& n) {
+    std::vector<std::string> lines;
+    for (size_t i = 0; i < n.args.size(); ++i) lines.push_back(DescribeArg(n.args[i], false, n.variadic && i + 1 == n.args.size()));
+    for (const ArgSpec& o : n.options) lines.push_back(DescribeArg(o, true, false));
+    if (n.fromTo) lines.push_back("`:from`, `:to` vec3: the two ends, in place of the height");
+    if (n.children != Children::None) {
+        std::string what = ChildrenName(n.children);
+        if (n.maxChildren == 2) what = "two shapes";
+        lines.push_back("then " + what);
+    }
+    return lines;
+}
+
+std::string Join(const std::vector<std::string>& lines, const char* separator) {
+    std::string out;
+    for (size_t i = 0; i < lines.size(); ++i) out += (i ? separator : "") + lines[i];
+    return out;
+}
+
+// The rows of the built-ins of these categories, in the registry's order; a modifier's form for profiles shares the
+// row of its form for shapes.
+std::vector<std::vector<std::string>> NodeTable(std::initializer_list<Category> categories) {
+    std::vector<std::vector<std::string>> rows = {{"Form", "What it is", "Arguments"}};
+    for (const NodeSpec& n : Nodes()) {
+        if (std::find(categories.begin(), categories.end(), n.category) == categories.end()) continue;
+        std::vector<const NodeSpec*> forms = FindNodes(n.name);
+        if (forms.size() > 1 && &n == forms[1]) continue;
+        std::string usage = "`" + n.usage + "`";
+        std::string doc = n.doc;
+        std::vector<std::string> args = ArgLines(n);
+        if (forms.size() > 1) {
+            const NodeSpec& profile = *forms[1];
+            usage += "\n`" + profile.usage + "`";
+            doc += " On a profile: " + std::string(1, (char)std::tolower(profile.doc[0])) + profile.doc.substr(1);
+            std::vector<std::string> profileArgs = ArgLines(profile);
+            profileArgs.pop_back();  // "then profiles"
+            args.push_back("on a profile: " + Join(profileArgs, "; "));
+        }
+        rows.push_back({usage, doc, Join(args, "\n")});
+    }
+    return rows;
+}
+
+std::vector<std::vector<std::string>> MathTable() {
+    std::vector<std::vector<std::string>> rows = {{"Group", "Functions", "Notes"}};
+    for (const MathGroup& g : MathGroups()) {
+        std::vector<std::string> names;
+        for (const std::string& f : g.functions) names.push_back("`" + f + "`");
+        rows.push_back({g.name, Join(names, " "), g.note});
+    }
+    return rows;
+}
+
+// The output of an example, evaluated.
+std::string ExampleOutput(const std::string& file, const std::string& source) {
+    FileReader read = [&](const std::string& path) {
+        if (path != file) throw Error(ErrorKind::File, {path}, "not in the docs");
+        return source;
+    };
+    return Print(Evaluate(file, read));
+}
+
+// --- The spec
+
+constexpr std::string_view kMushroom = R"seal(
+; mushroom.seal
+(defshape mushroom []
+  "A mushroom, 0.3 m tall, standing on the floor."
+  (materialize "stem"
+    (translate [0 0.1 0] (cylinder 0.03 0.2)))
+  (materialize "cap"
+    (subtract (translate [0 0.18 0] (sphere 0.12))
+              (half-space [0 1 0] :offset 0.18))))
+)seal";
+
+void Language(Builder& d) {
+    d.Heading(1, "Part 1: The language");
+
+    d.Heading(2, "Syntax");
+    d.Paragraph("A file is a list of S-expressions: forms that are both code and data.");
+    d.List({
+        R"(**Calls.** `(name args...)` calls a built-in or a `defshape`. Its arguments come in a fixed order: the
+        required ones, by position; then the optional ones, by keyword; then the shapes the call works on:
+        `(cylinder 0.1 0.5 :round 0.01)`, `(smooth-union 0.02 a b)`, `(rotate [0 1 0] 90 s)`.)",
+        R"(**Keywords only for what is optional.** A required argument is always written in its place, with no keyword.
+        An optional one is written with its keyword, or left out to take its default.)",
+        R"(**Values.** `3` is an int, `0.5` a float, `[1 2 3]` a vector, `"steel"` a string, `true` a bool. `;` starts a
+        comment.)",
+        R"(**Shapes add up.** Shapes listed one after another make one shape, their union: a `defshape`'s body, or any
+        list of shapes, `((helm) (gorget) plate)`.)",
+    });
+
+    d.Heading(2, "Data types");
+    d.Table({
+        {"Type", "Written", "Holds"},
+        {"`int`", "`3`, `-1`", "a whole number: counts, `for` indices"},
+        {"`float`", "`0.5`, `1.`, `1e3`", "a number: sizes, positions, angles"},
+        {"`bool`", "`true`, `false`, `(> a b)`", "a condition, for `if`"},
+        {"`vec2`, `vec3`, `vec4`", "`[1 2 3]`, `(vec3 1)`", "2 to 4 floats: points, sizes, directions"},
+        {"`string`", "`\"steel\"`", "a material name"},
+        {"`shape`", "`(sphere 0.1)`", "a 3D solid"},
+        {"`profile`", "`(circle 0.1)`", "a 2D outline, made 3D by `extrude` or `revolve`"},
+        {"`bone`", "a parameter", "a joint of the object's rig, given at run time"},
+    });
+    d.Paragraph(R"(Values convert as in GLSL: an int becomes a float where one is needed, math between a float and a
+        vector applies to every component, and nothing else converts on its own. `/` on two ints divides as ints. A
+        direction (an axis to turn about, a plane's normal) is a vector, normalized: `[0 1 0]` is up.)");
+
+    d.Heading(2, "Definitions");
+    d.CodeBlock(R"seal(
+(defshape name [params] "doc"? body+)   ; a shape; its body is the union of its forms
+(defproxy name [params] body+)          ; a cheap stand-in for shape name, used for its shadows
+(def name value)                        ; a named value or shape for the whole file
+(let [a 1.0  b (* a 2)] body)           ; named values for body
+(import "file")                         ; the definitions of another file
+)seal");
+    d.Paragraph(R"(The file's **main shape** is the `defshape` named like the file: `crate.seal` defines `crate`, and
+        `desk_lamp.seal` defines `desk-lamp`. Every other `defshape` is a helper. SEAL has no side effects: using a
+        `def`, a `let` or a helper call twice is the same as writing its form out twice.)");
+    d.Paragraph(R"(A parameter is a name, or a name and its default in a list: `[center (radius 0.05)]`. Types are never
+        declared: a parameter's type comes from its default, or from how it is used (`s` is a shape if `onion` takes
+        it).)");
+    d.Paragraph(R"(A helper is called like a built-in: parameters without a default by position, those with one by
+        keyword or left out: `(fan [0 1 0])`, `(fan [0 1 0] :radius 0.08)`.)");
+    d.List({
+        R"(**Main shape:** its parameters are set by each object at run time. Each needs a default, so the shape can be
+        shown on its own, except a bone.)",
+        R"(**`defproxy`:** lists the same names as its `defshape`, in the same order, with no defaults.)",
+    });
+
+    d.Heading(2, "Run-time parameters");
+    d.Paragraph(R"(Each object that uses a shape gives the main shape's parameters their values, which can change while it
+        runs: two crates can have different sizes, and a crate can grow, without compiling the file again. The shape's
+        bounds follow.)");
+    d.List({
+        R"(**Run time is contagious.** A value computed from a run-time parameter is run time too: `(* 0.5 size)`
+        changes when `size` does. It can go anywhere a number or vector goes.)",
+        R"(**What decides how many shapes there are must be constant:** `for` ranges, the corners of `polygon`, the
+        counts of `repeat` and `repeat-polar`, and the `octaves` of `noise`.)",
+    });
+
+    d.Heading(2, "Repetition and conditions");
+    d.CodeBlock(R"seal(
+(for [i (range 3)] body)          ; one copy per i = 0, 1, 2: their union
+(for [i (range 1 4)] body)        ; i = 1, 2, 3
+(for [i (range -1 2 2)] body)     ; i = -1, 1: from, to (not included), step
+(for [i [-1 1]] body)             ; each element of a constant vector
+(if condition then else)          ; then or else, two values of one type
+)seal");
+    d.Paragraph(R"(`if` picks a number, a vector, a shape or a profile, wherever one goes. On a run-time condition both
+        branches are kept, and the condition picks one as the object runs. Inside an operation, the copies of `for`
+        become separate arguments: `(smooth-union 0.01 (for [i (range 3)] ...))` blends the three copies.)");
+
+    d.Heading(2, "Math");
+    d.Paragraph("Math works on numbers and vectors, per component, as in GLSL: `(* 0.5 size)`, `(- radius 0.003)`.");
+    d.Table(MathTable());
+    d.Paragraph("Every error is found when the file compiles, and names the file, the line, the `defshape` and the form.");
+
+    d.Heading(2, "Output");
+    d.Paragraph(R"(Evaluating a file gives its **output**: the main shape as a plain tree of built-in nodes, which is what
+        the engine reads. It is S-expressions too, `(shape name (params ...) body (proxy body)?)`, with every `def`,
+        `let`, `for`, helper call and `import` expanded, every optional argument written out and constants folded. Only
+        what depends on a run-time parameter stays an expression, naming the parameter: `(* 0.5 (y size))`. `split`
+        stays. Any program can make shapes by writing output directly. The mushroom above is:)");
+    d.CodeBlock(ExampleOutput("mushroom.seal", Code(kMushroom)));
+}
+
+void Shapes(Builder& d) {
+    d.Heading(1, "Part 2: Shapes");
+
+    d.Heading(2, "Conventions");
+    d.Paragraph(R"(A shape is a tree. Its leaves are **primitives**: a sphere, a box, a cylinder. **Modifiers** move, turn,
+        copy and paint what is under them. **Operations** combine shapes: add them, cut one from another, blend
+        them.)");
+    d.List({
+        R"(**Meters, full sizes.** A `size`, `height`, `width`, `length`, `depth` or `thickness` is the whole extent,
+        end to end: `(box [1 2 3])` is 1 m wide, 2 m tall and 3 m deep. Only `r`, `radius` and `radii` are radii.)",
+        R"(**Axes.** Right-handed, Y up. +X is the shape's left, +Y up, +Z forward, the way it faces. The floor is
+        Y = 0.)",
+        R"(**A shape stands on the floor at its origin**, facing +Z.)",
+        R"(**Primitives are centered on the origin and stand upright**, along Y: a cylinder is a post, a torus lies flat
+        like a ring on a table.)",
+        R"(**Profiles** are 2D, drawn in the XY plane as if on the shape's front.)",
+        R"(**Angles are degrees**, and turn by the right-hand rule: `(rotate [0 1 0] 90 ...)` turns +Z to +X. Only the
+        math functions take radians.)",
+    });
+
+    d.Heading(2, "Primitives");
+    d.Paragraph(R"(Positional arguments follow one order: radii, then lengths, then angles. So `cone` and `round-cone`
+        both take `bottom top height`. Those with `:from` and `:to` can instead be placed between two points, which
+        replace the height: `(capsule 0.05 :from a :to b)`.)");
+    d.Paragraph(R"(**Limits.** Sizes are never negative, and greater than 0 unless the table says otherwise. A constant
+        outside the limits is an error; a run-time value is clamped.)");
+    d.Paragraph(R"(**Rounding** (`:round`, default 0) rounds the edges with that radius, inside the size, at most half the
+        smallest size.)");
+    d.Table(NodeTable({Category::Primitive}));
+
+    d.Heading(3, "Profiles");
+    d.Paragraph(R"(2D shapes in the XY plane, centered on the origin. Points and sizes are vec2. `extrude` and `revolve`
+        make them 3D.)");
+    d.Table(NodeTable({Category::Profile, Category::Solid}));
+    d.Paragraph(R"(**Revolve** reads the profile at `(d - offset, y)` for a point `d` from the Y axis at height `y`. A
+        solid (a column, a vase): offset 0, the profile drawn on +X. A ring: a profile centered on X = 0, offset the
+        ring's radius.)");
+    d.CodeBlock(R"seal(
+(revolve 0 (trapezoid 0.14 0.08 0.34))      ; a solid column, 0.14 wide at the foot and 0.08 at the top
+(revolve 0.3 (circle 0.02))                 ; a ring of radius 0.3, 0.04 thick
+)seal");
+    d.Paragraph(R"(Operations, `round` and `onion` take profiles as well as shapes, but not both at once. `translate`,
+        `rotate`, `scale` and `mirror` move profiles too, in their plane (see **Modifiers**); the other modifiers take
+        shapes only.)");
+
+    d.Heading(2, "Operations");
+    d.Paragraph("The smooth ones take `k` first, the size of the blend.");
+    d.Table(NodeTable({Category::Operation}));
+    d.Paragraph(R"(**Split** marks how a shape breaks into parts, which the engine culls one by one: a ray near the shape
+        evaluates only the parts it comes near. Nested splits make a hierarchy. Split where pieces meet with a plain
+        union, into parts that overlap little; anything that blends, cuts or paints across two pieces goes in one part.
+        A `split` directly under a modifier, a union or another `split` makes parts; anywhere else it is a plain
+        union.)");
+
+    d.Heading(2, "Modifiers");
+    d.Paragraph("Each takes one or more shapes after its arguments. Those that move space act about the origin.");
+    d.Table(NodeTable({Category::Modifier}));
+    d.Paragraph(R"(`mirror`, `repeat` and `repeat-polar` cost the same as one copy, because they fold space: each point is
+        moved into one region of space and the shape is evaluated there. So **each copy must stay inside its own region
+        of space**, or it is cut where it crosses into the next. For copies that overlap, differ or blend, use
+        `for`.)");
+
+    d.Heading(2, "Bones");
+    d.Paragraph(R"(A bone parameter is a joint of the object's rig. `(on-bone b s...)` makes its shapes follow that joint,
+        rigidly. Model them where they are in the rest pose, in the main shape's coordinates: `(rest b)` is where the
+        joint is.)");
+    d.CodeBlock("(on-bone head (translate (+ (rest head) [0 0.1 0]) (sphere 0.12)))");
+    d.Paragraph(R"(Nothing that moves space goes around `on-bone`: not `translate`, `rotate`, `scale`, `mirror`, `repeat`
+        or the other modifiers, nor a helper called from inside one. Operations, `split` and `materialize` may enclose
+        it; any modifier may go inside it. A rigged shape is not scaled as a whole.)");
+}
+
+void Examples(Builder& d) {
+    d.Heading(2, "Examples");
+
+    d.Heading(3, "A crate");
+    d.CodeBlock(R"seal(
+; crate.seal
+(defshape crate [(size [1 1 1])]
+  "A wooden crate standing on the floor, with dark bands across its planks and iron at the edges."
+  (translate (vec3 0 (* 0.5 (y size)) 0)
+    (materialize "wood"
+      (paint "dark-wood"
+        (for [i (range -2 3)]
+          (translate (vec3 0 (* 0.2 i (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)))))
+        (box size)))
+    (materialize "iron"
+      (box-frame (+ size 0.01) 0.04))))
+
+(defproxy crate [size]
+  (translate (vec3 0 (* 0.5 (y size)) 0) (box size)))
+)seal");
+
+    d.Heading(3, "A rigged desk lamp");
+    d.Paragraph(R"(Turned and extruded parts, a painted switch and band, smooth joints, and arms on the bones of a rig,
+        split into parts. The rig has three joints: `lower-arm` on top of the base, `upper-arm` at the elbow and `head`
+        where the shade hangs.)");
+    d.CodeBlock(R"seal(
+; desk_lamp.seal
+
+(defshape base []
+  "A turned base, 0.32 m across and 0.05 m tall, standing on the floor."
+  (materialize "cast-iron"
+    (revolve 0 (polygon [0 0] [0.16 0] [0.16 0.015] [0.11 0.04] [0.03 0.05] [0 0.05]))))
+
+(defshape switch []
+  "A rocker switch facing +Z: a black plate with a red rocker on its face."
+  (materialize "black-plastic"
+    (paint "switch-red" (translate [0 0 0.006] (box [0.02 0.012 0.01]))
+      (extrude 0.012 (rectangle [0.05 0.03] :round 0.006)))))
+
+(defshape arm-bar [a b]
+  "One arm from a to b, in the YZ plane: twin rods and a knuckle at each end."
+  (materialize "aluminium"
+    (smooth-union 0.01
+      (mirror [1 0 0] (capsule 0.006 :from (+ a [0.018 0 0]) :to (+ b [0.018 0 0])))
+      (translate a (sphere 0.02))
+      (translate b (sphere 0.02)))))
+
+(defshape shade []
+  "A conical shade, its pivot at its middle, open at the bottom, with a cream band and a bulb inside."
+  (materialize "green-enamel"
+    (paint "cream" (translate [0 -0.03 0] (box [0.3 0.012 0.3]))
+      (subtract (onion 0.004 (revolve 0 (trapezoid 0.24 0.08 0.16)))
+                (half-space [0 1 0] :offset -0.075))))
+  (materialize "bulb" (translate [0 -0.04 0] (sphere 0.035))))
+
+(defshape desk-lamp [lower-arm upper-arm head]
+  "A desk lamp, about 0.7 m tall at rest, its arms bending at the rig's joints."
+  (split
+    (base)
+    (translate [0 0.03 0.13] (rotate [1 0 0] -60 (switch)))
+    (smooth-union 0.015
+      (on-bone lower-arm (arm-bar (rest lower-arm) (rest upper-arm)))
+      (on-bone upper-arm (arm-bar (rest upper-arm) (rest head))))
+    (on-bone head
+      (translate (rest head) (rotate [1 0 0] 30 (shade))))))
+)seal");
+    d.Paragraph("The two arms blend, so they are one part; the base, the switch and the head are three more.");
+}
+
+}  // namespace
+
+std::vector<DocBlock> Documentation() {
+    Builder d;
+    d.Heading(1, "SEAL: Slime Engine Authoring Language");
+    d.Paragraph(R"(SEAL describes shapes as signed distance fields, written as S-expressions: a tree of primitives,
+        operations and modifiers, each painted with a material.)");
+    d.CodeBlock(kMushroom);
+    Language(d);
+    Shapes(d);
+    Examples(d);
+    return d.blocks;
+}
+
+std::vector<std::pair<std::string, std::string>> DocExamples(const std::vector<DocBlock>& doc) {
+    std::vector<std::pair<std::string, std::string>> examples;
+    for (const DocBlock& b : doc) {
+        if (b.kind != DocBlock::Kind::Code || !b.text.starts_with("; ")) continue;
+        size_t end = b.text.find('\n');
+        std::string name = b.text.substr(2, end == std::string::npos ? std::string::npos : end - 2);
+        if (name.ends_with(".seal")) examples.push_back({name, b.text});
+    }
+    return examples;
+}
+
+}  // namespace seal

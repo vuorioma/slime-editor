@@ -322,6 +322,23 @@ const std::vector<std::string>& MathFunctionNames() {
     return names;
 }
 
+const std::vector<MathGroup>& MathGroups() {
+    static const std::vector<MathGroup> groups = {
+        {"Arithmetic", {"+", "-", "*", "/", "mod"}, "`+ - * /` take any number of arguments, left to right; `(- x)` negates"},
+        {"Comparison", {"<", "<=", ">", ">=", "=", "!="}, "two numbers, to a bool"},
+        {"Logic", {"and", "or", "not"}, "bools"},
+        {"Basic", {"abs", "sign", "min", "max", "clamp", "saturate", "floor", "ceil", "fract"}, "`min` and `max` take two or more"},
+        {"Powers", {"sqrt", "pow", "exp", "log"}, ""},
+        {"Trigonometry", {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "radians", "degrees"},
+         "in radians, except `radians` takes degrees; `pi` is a constant"},
+        {"Interpolation", {"lerp", "step", "smoothstep"}, ""},
+        {"Vectors", {"vec2", "vec3", "vec4", "x", "y", "z", "w", "length", "distance", "dot", "cross", "normalize"},
+         "`(vec3 x y z)` from numbers or shorter vectors, `(vec3 a)` fills every component; `(y v)` reads a component"},
+        {"Bones", {"rest"}, "`(rest b)`: where bone `b`'s joint is at rest, a vec3"},
+    };
+    return groups;
+}
+
 Value ApplyMath(const std::string& name, const std::vector<Value>& args, const Location& at) {
     const Function& f = Functions().find(name)->second;
     if (args.size() < f.minArgs || args.size() > f.maxArgs) {

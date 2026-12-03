@@ -1,10 +1,5 @@
 #include "seal/Builtins.h"
 
-#include "seal/Math.h"
-#include "seal/Printer.h"
-
-#include <format>
-
 namespace seal {
 
 bool NodeSpec::MakesProfile(bool childrenAreProfiles) const {
@@ -331,50 +326,6 @@ std::vector<const NodeSpec*> FindNodes(std::string_view name) {
     for (const NodeSpec& n : Nodes())
         if (n.name == name) found.push_back(&n);
     return found;
-}
-
-namespace {
-
-std::string Json(const std::string& text) {
-    std::string out = "\"";
-    for (char c : text) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            default: out += c;
-        }
-    }
-    return out + "\"";
-}
-
-std::string Json(const ArgSpec& a) {
-    std::string out = std::format("{{\"name\": {}, \"type\": {}, \"limit\": {}, \"constant\": {}, \"doc\": {}", Json(a.name),
-                                  Json(ArgTypeName(a.type)), Json(LimitName(a.limit)), a.constant ? "true" : "false", Json(a.doc));
-    if (a.defaultValue) out += std::format(", \"default\": {}", Json(PrintNumber(*a.defaultValue)));
-    return out + "}";
-}
-
-template <typename T, typename F>
-std::string JsonList(const std::vector<T>& items, F each) {
-    std::string out = "[";
-    for (size_t i = 0; i < items.size(); ++i) out += (i ? ", " : "") + each(items[i]);
-    return out + "]";
-}
-
-}  // namespace
-
-std::string RegistryJson() {
-    std::string nodes = JsonList(Nodes(), [](const NodeSpec& n) {
-        return std::format("{{\"name\": {}, \"category\": {}, \"usage\": {}, \"doc\": {}, \"args\": {}, \"options\": {}, "
-                           "\"variadic\": {}, \"fromTo\": {}, \"children\": {}, \"minChildren\": {}, \"maxChildren\": {}}}",
-                           Json(n.name), Json(CategoryName(n.category)), Json(n.usage), Json(n.doc),
-                           JsonList(n.args, [](const ArgSpec& a) { return Json(a); }),
-                           JsonList(n.options, [](const ArgSpec& a) { return Json(a); }), n.variadic ? "true" : "false",
-                           n.fromTo ? "true" : "false", Json(ChildrenName(n.children)), n.minChildren, n.maxChildren);
-    });
-    std::string math = JsonList(MathFunctionNames(), [](const std::string& name) { return Json(name); });
-    return std::format("{{\"nodes\": {}, \"math\": {}}}\n", nodes, math);
 }
 
 }  // namespace seal

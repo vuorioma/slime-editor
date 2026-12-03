@@ -78,9 +78,4 @@ const std::vector<NodeSpec>& Nodes();
 // The built-ins of a name: none, one, or the shape form and then the profile form.
 std::vector<const NodeSpec*> FindNodes(std::string_view name);
 
-// The built-ins and the math functions' names as JSON, for the docs (seal/docs/gen_docs.py):
-// {"nodes": [{"name", "category", "usage", "doc", "args": [{"name", "type", "limit", "constant", "doc"}],
-//   "options": [{... "default"}], "variadic", "fromTo", "children", "minChildren", "maxChildren"}], "math": [names]}
-std::string RegistryJson();
-
 }  // namespace seal

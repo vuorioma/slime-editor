@@ -1,12 +1,13 @@
 #include <doctest/doctest.h>
 
+#include "seal/Docs.h"
 #include "seal/Error.h"
 #include "seal/Evaluator.h"
+#include "seal/Math.h"
 #include "seal/Printer.h"
 #include "seal/Reader.h"
 
 #include <map>
-#include <regex>
 
 using namespace seal;
 
@@ -55,16 +56,6 @@ Caught ErrorOf(const std::string& text, const std::string& path = "test.seal", F
     }
     FAIL("no error");
     return {};
-}
-
-std::string ReadText(const std::string& path) { return ReadFile(path); }
-
-// The ```lisp blocks of a markdown file whose first line names a file: "; crate.seal".
-std::map<std::string, std::string> Examples(const std::string& markdown) {
-    std::map<std::string, std::string> examples;
-    std::regex block("```lisp\\n; ([a-z_]+\\.seal)\\n([\\s\\S]*?)```");
-    for (std::sregex_iterator it(markdown.begin(), markdown.end(), block), end; it != end; ++it) examples[(*it)[1]] = (*it)[2];
-    return examples;
 }
 
 }  // namespace
@@ -206,8 +197,10 @@ TEST_CASE("errors name their kind, place, shape and form") {
     CHECK(ErrorOf("(import \"b\") (defshape test [] (sphere 1))", "test.seal", files).kind == ErrorKind::Definition);
 }
 
-TEST_CASE("the examples in SEAL.md evaluate") {
-    std::map<std::string, std::string> examples = Examples(ReadText(SEAL_SPEC));
+TEST_CASE("the examples in the docs evaluate") {
+    std::vector<DocBlock> doc = Documentation();
+    std::map<std::string, std::string> examples;
+    for (const auto& [name, text] : DocExamples(doc)) examples[name] = text;
     REQUIRE(examples.contains("crate.seal"));
     REQUIRE(examples.contains("desk_lamp.seal"));
     REQUIRE(examples.contains("mushroom.seal"));
@@ -217,12 +210,40 @@ TEST_CASE("the examples in SEAL.md evaluate") {
     }
 }
 
-TEST_CASE("the crate evaluates to the output in SEAL-OUTPUT.md") {
-    std::map<std::string, std::string> examples = Examples(ReadText(SEAL_SPEC));
-    std::string outputDoc = ReadText(SEAL_OUTPUT_SPEC);
-    std::smatch match;
-    REQUIRE(std::regex_search(outputDoc, match, std::regex("```lisp\\n(\\(shape \"crate\"[\\s\\S]*?)```")));
-    std::vector<Form> expected = Read(match[1].str(), "SEAL-OUTPUT.md");
-    REQUIRE(expected.size() == 1);
-    CHECK(Output(examples["crate.seal"], "crate.seal") == Flat(expected[0]));
+TEST_CASE("the crate's output") {
+    std::map<std::string, std::string> examples;
+    for (const auto& [name, text] : DocExamples(Documentation())) examples[name] = text;
+    // The for's five bands, each offset folded; the middle one's to a constant.
+    const char* expected = R"seal(
+        (shape "crate"
+          (params (size [1 1 1]))
+          (translate (vec3 0 (* 0.5 (y size)) 0)
+            (union
+              (materialize "wood"
+                (paint "dark-wood"
+                  (union
+                    (translate (vec3 0 (* -0.4 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
+                    (translate (vec3 0 (* -0.2 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
+                    (translate [0 0 0] (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
+                    (translate (vec3 0 (* 0.2 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0))
+                    (translate (vec3 0 (* 0.4 (y size)) 0) (box (vec3 (+ (x size) 0.1) 0.006 (+ (z size) 0.1)) :round 0)))
+                  (box size :round 0)))
+              (materialize "iron" (box-frame (+ size 0.01) 0.04))))
+          (proxy (translate (vec3 0 (* 0.5 (y size)) 0) (box size :round 0))))
+    )seal";
+    std::vector<Form> forms = Read(expected, "expected");
+    REQUIRE(forms.size() == 1);
+    CHECK(Output(examples["crate.seal"], "crate.seal") == Flat(forms[0]));
+}
+
+TEST_CASE("every math function is in one group of the docs") {
+    std::map<std::string, int> seen;
+    for (const MathGroup& g : MathGroups())
+        for (const std::string& f : g.functions) ++seen[f];
+    for (const std::string& f : MathFunctionNames()) {
+        INFO(f);
+        CHECK(seen[f] == 1);
+        seen.erase(f);
+    }
+    CHECK(seen.empty());
 }

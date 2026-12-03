@@ -20,8 +20,17 @@ struct Failure {
 };
 
 bool IsMathFunction(std::string_view name);
-// The names, for the docs and for suggesting a name.
+// The names, for suggesting a name.
 const std::vector<std::string>& MathFunctionNames();
+
+// The functions in groups, for the docs: each function is in one.
+struct MathGroup {
+    std::string name;
+    std::vector<std::string> functions;
+    std::string note;
+};
+const std::vector<MathGroup>& MathGroups();
+
 // Throws Failure: a wrong number of arguments (argument), arguments of the wrong type or vectors of different
 // sizes (type), or an int divided by zero (limit).
 Value ApplyMath(const std::string& name, const std::vector<Value>& args, const Location& at);

@@ -468,6 +468,33 @@ Object ToyRocket(Scene& scene);
 // A blue four-door car 4.5 m long along X, its front at +X, 1.45 m tall, standing on its wheels on the floor.
 Object Sedan(Scene& scene);
 
+// A wire coat hanger 42 cm wide along X, lying flat on the floor, its hook toward +Z.
+Object CoatHanger(Scene& scene);
+
+// A bentwood coat stand 1.8 m tall on four curved feet, a hat and a scarf hung on it, standing on the floor.
+Object CoatRack(Scene& scene);
+
+// A wooden studio easel 1.75 m tall holding a painted landscape canvas facing +Z, standing on the floor.
+Object Easel(Scene& scene);
+
+// A black wire music stand 1.2 m tall with sheet music on its tilted desk, facing +Z, standing on the floor.
+Object MusicStand(Scene& scene);
+
+// A domed brass birdcage 35 cm across and 55 cm tall with a yellow bird on its perch, standing on the floor.
+Object Birdcage(Scene& scene);
+
+// A green metal bistro chair 45 cm wide and 85 cm tall, facing +Z, standing on the floor.
+Object BistroChair(Scene& scene);
+
+// A desk fan 45 cm tall in a wire guard, its blades facing +Z, standing on the floor.
+Object DeskFan(Scene& scene);
+
+// An ironing board 1.3 m long along X and 85 cm tall, a steam iron standing on its rest, on the floor.
+Object IroningBoard(Scene& scene);
+
+// A rolling clothes rail 1.2 m long along X and 1.6 m tall with five shirts hanging on it, on the floor.
+Object ClothesRack(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

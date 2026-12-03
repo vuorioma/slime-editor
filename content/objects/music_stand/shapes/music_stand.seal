@@ -1,0 +1,22 @@
+; music_stand.seal
+; A folding wire music stand 1.2 m tall, its desk facing +Z and tilted back, standing on its tripod on Y = 0.
+
+(defshape music-stand []
+  "A tripod of three legs, a telescoping shaft, and a desk of wire rails with a ledge at its foot, sheet music on it."
+  (materialize "black"
+    (repeat-polar 3 (wire 0.006 [0.0 0.3 0] [0.3 0.0 0]))
+    (cylinder 0.01 :from [0 0.3 0] :to [0 1.05 0])
+    (cylinder 0.014 :from [0 0.25 0] :to [0 0.6 0])
+    (translate [0 1.12 0]
+      (rotate [1 0 0] -20
+        (wire 0.005 [-0.24 -0.12 0] [0.24 -0.12 0] [0.24 0.12 0] [-0.24 0.12 0] [-0.24 -0.12 0])
+        (repeat [0.06 0 0] [9 1 1] (cylinder 0.003 :from [0 -0.12 0] :to [0 0.12 0]))
+        (translate [0 -0.13 0.025] (box [0.48 0.008 0.05] :round 0.003)))))
+  (materialize "paper"
+    (translate [0 1.12 0]
+      (rotate [1 0 0] -20
+        (mirror [1 0 0] (translate [0.11 0.0 0.007] (rotate [0 1 0] -4 (box [0.21 0.28 0.002])))))))
+  (materialize "ink"
+    (translate [0 1.12 0]
+      (rotate [1 0 0] -20
+        (mirror [1 0 0] (translate [0.11 0.0 0.0085] (rotate [0 1 0] -4 (repeat [0 0.045 0] [1 5 1] (box [0.17 0.012 0.001])))))))))

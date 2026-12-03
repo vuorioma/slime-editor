@@ -1,0 +1,27 @@
+; clothes_rack.seal
+; A rolling clothes rail 1.2 m long along X and 1.6 m tall, five shirts hanging on it, standing on its castors on
+; Y = 0.
+
+(defshape shirt []
+  "A shirt on a wire hanger, its shoulders along Z, hanging from a hook at its top, the middle of its collar at the
+   origin."
+  (materialize "wire" (wire 0.002 [0 0.07 0] [0 0.1 0] [0.0 0.1 0.03] [0 0.02 0.0] [0 -0.03 0.2] [0 -0.03 -0.2] [0 0.02 0]))
+  (translate [0 -0.36 0]
+    (box [0.04 0.66 0.42] :round 0.018)
+    (mirror [0 0 1] (beam [0 0.3 0.19] [0 -0.05 0.28] [0.04 0.1] :round 0.018))))
+
+(defshape clothes-rack []
+  "Two uprights on feet with castors, the rail across their tops, and five shirts of different colors hung on it."
+  (materialize "chrome"
+    (mirror [1 0 0]
+      (cylinder 0.014 :from [0.6 0.08 0] :to [0.6 1.6 0])
+      (cylinder 0.014 :from [0.6 0.08 -0.25] :to [0.6 0.08 0.25]))
+    (cylinder 0.014 :from [-0.62 1.6 0] :to [0.62 1.6 0] :round 0.007))
+  (materialize "rubber"
+    (mirror [1 0 0] [0 0 1] (translate [0.6 0.035 0.24] (rotate [1 0 0] 90 (cylinder 0.035 0.025 :round 0.008)))))
+  (translate [0 1.5 0]
+    (materialize "white" (translate [-0.4 0 0] (shirt)))
+    (materialize "blue" (translate [-0.2 0 0] (shirt)))
+    (materialize "red" (shirt))
+    (materialize "green" (translate [0.2 0 0] (shirt)))
+    (materialize "yellow" (translate [0.4 0 0] (shirt)))))

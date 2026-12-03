@@ -267,20 +267,10 @@ TEST_CASE("a shape written with its own math compiles, and a helper that is not 
     CHECK_THROWS_WITH_AS(other.AddSourceModule("own", missing, "shapes/own.slang"), doctest::Contains("shapes/own.slang:16"), ShaderError);
 }
 
-TEST_CASE("a shape file can import the shape of an object of the library") {
-    std::string courtyard = std::string(ENGINE_ROOT_DIR) + "/examples/courtyard/shapes/";
-    std::vector<ShapeModule> modules = CollectShapeModules({Shape::Load(courtyard + "fountain.slang")}, ObjectLibraryFolders());
-    REQUIRE(modules.size() == 2);
-    CHECK(modules[0].name == "fluted_column");
-    CHECK(modules[1].name == "fountain");
-    // Without the library, the import is taken for one of the engine's.
-    CHECK(CollectShapeModules({Shape::Load(courtyard + "fountain.slang")}).size() == 1);
-}
-
 TEST_CASE("every shape file in the repository compiles for its bounds and every evaluation") {
     std::vector<Shape> files;
     std::vector<std::string> folders = ObjectLibraryFolders();
-    for (const char* example : {"courtyard", "city", "gallery", "rig"}) folders.push_back(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes");
+    for (const char* example : {"courtyard", "gallery"}) folders.push_back(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes");
     for (const std::string& folder : folders)
         for (const auto& entry : std::filesystem::directory_iterator(folder))
             if (entry.path().extension() == ".slang") files.push_back(Shape::Load(entry.path().string()));

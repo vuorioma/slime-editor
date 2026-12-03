@@ -86,10 +86,10 @@ TEST_CASE("an Object's defconsts make a variant of its SEAL shape, compiled on i
     // Two shapes: the default, and the variant both six-sided Objects share.
     REQUIRE(scene.shapes.size() == 2);
     CHECK(scene.shapes[0].Module() == "post");
-    CHECK(scene.shapes[1].Module() == "post_SIDES6");
+    CHECK(scene.shapes[1].Module() == "post_sides6");
     CHECK(scene.objects[1].shapeIndex == scene.objects[2].shapeIndex);
     CHECK(scene.shapes[1].Source().find("repeatedPolar(p, 6)") != std::string::npos);
-    CHECK(std::filesystem::exists(folder / "post_SIDES6.slang"));
+    CHECK(std::filesystem::exists(folder / "post_sides6.slang"));
     // A defconst the file does not have, or one for a Slang shape, is an error.
     Object wrong = four;
     wrong.constants = {{"color", 1}};

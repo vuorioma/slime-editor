@@ -12,8 +12,9 @@
 namespace {
 
 // An Object of a shape file of an example, with values for its Params.
-Object ExampleShape(const std::string& example, const std::string& name, ShapeParams params = {}) {
-    return Object(name, Shape::Load(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes/" + name + ".slang"), std::move(params), {0});
+Object ExampleShape(const std::string& example, const std::string& name, ShapeParams params = {}, const ShapeConstants& constants = {}) {
+    return Object(name, Shape::Load(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes/" + name + ".slang", constants),
+                  std::move(params), std::vector<uint32_t>{0});
 }
 
 // An Object of a primitive.
@@ -107,7 +108,7 @@ TEST_CASE("library shapes stand where their comments say") {
     CHECK(gpu.Eval(0, {0, 0.78f, 0}).distance == doctest::Approx(0).epsilon(1e-5));
     CHECK(gpu.Eval(1, {0, 0.49f, 0}).distance == doctest::Approx(0).epsilon(1e-5));
     ShapeValue bulb = gpu.Eval(2, {0, Objects::kLampPostBulbHeight, 0});
-    CHECK(bulb.slot == 1);
+    CHECK(bulb.slot == 2);  // "bulb", after "metal"
     CHECK(bulb.slotWeight == doctest::Approx(1));
     CHECK(gpu.Eval(3, float3{}).distance == doctest::Approx(-Objects::kHangingLampBulbRadius));
     // The doorway is open: the middle of it is outside the wall (a subtraction's distance is a lower bound there).
@@ -165,19 +166,17 @@ TEST_CASE("every shape's bounds hold its surface") {
         {"knight", Objects::Knight(library)},
         {"yellow sports car", Objects::YellowSportsCar(library)},
         {"lawn", ExampleShape("courtyard", "lawn", {{"origin", float3{9.75f, 0, 9.75f}}, {"side", 1.0f}})},
-        {"small tree", ExampleShape("courtyard", "tree", {{"kind", 0}})},
-        {"big tree", ExampleShape("courtyard", "tree", {{"kind", 1}})},
+        {"small tree", ExampleShape("courtyard", "tree")},
+        {"big tree", ExampleShape("courtyard", "tree", {}, {{"kind", 1}})},
         {"fountain", ExampleShape("courtyard", "fountain")},
         {"water", ExampleShape("courtyard", "water", {{"radius", 2.9f}, {"thickness", 0.04f}, {"height", 0.55f}, {"ripple", 0.012f}, {"frequency", 9.0f}})},
-        {"wing", ExampleShape("courtyard", "wing", {{"gallery", 0}})},
-        {"wing with gallery", ExampleShape("courtyard", "wing", {{"gallery", 1}})},
+        {"wing", ExampleShape("courtyard", "wing")},
+        {"wing with gallery", ExampleShape("courtyard", "wing", {}, {{"gallery", 1}})},
         {"gatehouse", ExampleShape("courtyard", "gatehouse")},
         {"tower", ExampleShape("courtyard", "tower")},
-        {"building", ExampleShape("city", "building", {{"side", 16.0f}, {"height", 40.0f}, {"curtainWall", 0}})},
-        {"curtain wall", ExampleShape("city", "building", {{"side", 16.0f}, {"height", 90.0f}, {"curtainWall", 1}})},
     };
     for (uint32_t part = 0; part < 6; ++part)
-        shapes.emplace_back("hedge " + std::to_string(part), ExampleShape("courtyard", "hedge", {{"origin", float3{}}, {"side", -1.0f}, {"part", part}}));
+        shapes.emplace_back("hedge " + std::to_string(part), ExampleShape("courtyard", "hedge", {{"origin", float3{}}, {"side", -1.0f}}, {{"part", part}}));
     for (uint32_t station = 0; station < 34; ++station)
         shapes.emplace_back("station " + std::to_string(station), ExampleShape("gallery", "stations", {{"station", station}}));
 

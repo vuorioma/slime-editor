@@ -43,7 +43,7 @@ TEST_CASE("world transforms apply the parent after the child") {
 TEST_CASE("validation finds missing materials and bad parents") {
     Scene scene;
     scene.AddMaterial({});
-    scene.Add(Object("None", Primitives::Box(1, 1, 1), {}));
+    scene.Add(Object("None", Primitives::Box(1, 1, 1)));
     scene.Add(Object("Missing", Primitives::Box(1, 1, 1), {0, 5}));
     Object orphan;
     orphan.parent = 7;
@@ -70,8 +70,9 @@ TEST_CASE("the hall builds and is consistent") {
     CHECK(suns == 0);  // the sun comes from the sky image
     CHECK(!hall.environment.sky.empty());
     CHECK(cameras == 1);
-    // A shape is its file, whatever values the Objects give it: the hall's boxes are all one shape.
-    CHECK(hall.shapes.size() == 12);
+    // A shape is its file, whatever values the Objects give it: the hall's boxes are all one shape. Its defconsts are
+    // another matter: the second bookshelf's seed makes a variant of its own.
+    CHECK(hall.shapes.size() == 13);
     CHECK(std::any_of(uses.begin(), uses.end(), [](auto& use) { return use.second == 8; }));
 }
 

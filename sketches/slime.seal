@@ -29,16 +29,16 @@
       (round-cone 0.04 0.07 :from (vec3 0.4 (+ 0.07 (* 0.5 bob)) 0) :to [0.2 0.14 0])
       (translate (vec3 0.46 (+ 0.1 bob) 0) (sphere 0.05)))))
 
-(defshape eye [side look open squash (grow :default 0.0) (sink :default 0.0)]
+(defshape eye [side look open squash (grow 0.0) (sink 0.0)]
   "An oval eye on side (1 left, -1 right), on the body sphere's surface, glancing look meters aside, opened by open."
   (let [cx (+ (* 0.075 side) look)
         across (vec2 cx 0.03)
         cz (- (sqrt (- (* body-r body-r) (dot across across))) sink)]
     (translate (* squash (vec3 cx 0.3 cz))
-      (stretch (vec3 1 open 1)
+      (scale (vec3 1 open 1)
         (capsule (+ 0.03 grow) (+ 0.116 (* 2 grow)))))))
 
-(defshape slime [(time :default 0.0)]
+(defshape slime [(time 0.0)]
   "A green slime 3.8 m across the arms and 2 m tall: a bell on stubby legs, two curling arms, two blinking eyes on +Z."
   (let [t time
         h (+ 1 (* 0.05 (sin (* 2.2 t))))
@@ -55,11 +55,11 @@
             ; APPROXIMATED: the Slang moves the ripples and lumps with time; displace and noise have no offset.
             (noise 0.03 6 2
               (displace 0.01 2
-                (stretch squash
+                (scale squash
                   (smooth-union 0.05
                     (smooth-union 0.04 (bell) (legs t))
-                    (mirror :x (arm t))))))
-            (half-space :+y))
+                    (mirror [1 0 0] (arm t))))))
+            (half-space [0 1 0]))
           (for [side [1 -1]] (eye side look open squash :grow 0.006 :sink 0.012))))
       (materialize "eyes"
         (for [side [1 -1]] (eye side look open squash :sink 0.022))))))
@@ -68,4 +68,4 @@
   (scale k-scale
     (translate [0 0.31 0] (round-cone 0.26 0.11 0.22))
     (translate [0 0.1 0] (sphere 0.25))
-    (mirror :x (capsule 0.055 :from [0.2 0.13 0] :to [0.46 0.1 0]))))
+    (mirror [1 0 0] (capsule 0.055 :from [0.2 0.13 0] :to [0.46 0.1 0]))))

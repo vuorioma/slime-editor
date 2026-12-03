@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <functional>
 #include <map>
 #include <optional>
 
@@ -676,23 +677,49 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "repeat" || h == "scatter") {
         // A translate just inside, by more than half a cell along a repeated axis, moves each copy out of the cell it is
         // measured in: the copies come out broken. Moving the copies all together is a translate outside.
+        // The translate is found through what keeps shapes where they are: all of a union's or a material's parts,
+        // the shape a paint or a subtract starts from, and an intersection only when every part of it is moved.
         const Form& spacing = *a.args[0];
         const Form& counts = *a.args[1];
-        for (const Form* c : a.children) {
-            if (c->Head() != "translate" || !spacing.IsVector() || !counts.IsVector()) continue;
-            const Form& offset = *Split(*c).args[0];
-            if (!offset.IsVector()) continue;
-            for (size_t i = 0; i < 3 && i < offset.items.size(); ++i) {
-                const Form& o = offset.items[i];
+        std::function<const Form*(const Form&, size_t, double)> movedOut = [&](const Form& f, size_t axis, double half) -> const Form* {
+            const std::string& head = f.Head();
+            if (head == "if" || head.empty()) return nullptr;
+            NodeArgs parts = Split(f);
+            if (head == "translate") {
+                const Form& offset = *parts.args[0];
+                if (!offset.IsVector() || axis >= offset.items.size() || !offset.items[axis].IsNumber()) return nullptr;
+                return std::abs(offset.items[axis].number) > half ? &f : nullptr;
+            }
+            if (head == "materialize" || head == "union" || head == "smooth-union" || head == "chamfer-union" || head == "split" ||
+                head == "xor") {
+                for (const Form* c : parts.children)
+                    if (const Form* found = movedOut(*c, axis, half)) return found;
+                return nullptr;
+            }
+            if (head == "paint") return movedOut(*parts.children[1], axis, half);
+            if (head == "subtract" || head == "smooth-subtract" || head == "chamfer-subtract") return movedOut(*parts.children[0], axis, half);
+            if (head == "intersect" || head == "smooth-intersect" || head == "chamfer-intersect") {
+                const Form* first = nullptr;
+                for (const Form* c : parts.children) {
+                    const Form* found = movedOut(*c, axis, half);
+                    if (!found) return nullptr;
+                    if (!first) first = found;
+                }
+                return first;
+            }
+            return nullptr;
+        };
+        if (spacing.IsVector() && counts.IsVector())
+            for (size_t i = 0; i < 3 && i < spacing.items.size() && i < counts.items.size(); ++i) {
                 const Form& s = spacing.items[i];
                 const Form& n = counts.items[i];
-                if (!o.IsNumber() || !s.IsNumber() || !n.IsNumber() || n.number <= 1.0) continue;
-                if (std::abs(o.number) > s.number * 0.5)
-                    g.Fail(*c, std::format("this translate moves every copy of the {} {:g} along {}, out of its own cell, "
-                                           "{:g} wide: put the translate outside the {} to move them all",
-                                           h, o.number, "XYZ"[i], s.number, h));
+                if (!s.IsNumber() || !n.IsNumber() || n.number <= 1.0) continue;
+                for (const Form* c : a.children)
+                    if (const Form* t = movedOut(*c, i, s.number * 0.5))
+                        g.Fail(*t, std::format("this translate moves every copy of the {} {:g} along {}, out of its own "
+                                               "cell, {:g} wide: put the translate outside the {} to move them all",
+                                               h, Split(*t).args[0]->items[i].number, "XYZ"[i], s.number, h));
             }
-        }
     }
     if (h == "repeat") return moved(std::format("repeatCentered({}, {}, {})", p, arg(0), arg(1)));
     if (h == "repeat-polar") return framed("Frame", std::format("repeatedPolar({}, {})", p, arg(0)));

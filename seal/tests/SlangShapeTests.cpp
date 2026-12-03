@@ -81,6 +81,12 @@ TEST_CASE("a translate that moves a repeat's copies out of their cells is an err
     // Within half a cell, or along an axis not repeated, a copy stays in its cell.
     CHECK_NOTHROW(Generate(R"((defshape row [] (repeat [0.2 0 0] [5 1 1] (translate [0.05 0.5 0] (sphere 0.05)))))", "row.seal"));
     CHECK_NOTHROW(Generate(R"((defshape row [] (translate [0.3 0 0] (repeat [0.2 0 0] [5 1 1] (sphere 0.05)))))", "row.seal"));
+    // Through a material and an intersection whose every part is moved; not through one with a part left in place.
+    CHECK_THROWS_WITH_AS(Generate(R"((defshape row [] (repeat [0 0.1 0] [1 3 1]
+        (materialize "oak" (intersect (translate [0 0.6 0] (sphere 0.2)) (translate [0 0.6 0] (box [0.1 0.1 0.1])))))))", "row.seal"),
+                         doctest::Contains("put the translate outside the repeat"), Error);
+    CHECK_NOTHROW(Generate(R"((defshape row [] (repeat [0 0.1 0] [1 3 1]
+        (intersect (translate [0 0.6 0] (sphere 0.7)) (box [0.1 0.05 0.1])))))", "row.seal"));
 }
 
 TEST_CASE("a variant's struct is named by the defconsts set") {

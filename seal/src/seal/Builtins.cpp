@@ -192,6 +192,11 @@ std::vector<NodeSpec> MakeNodes() {
                    Arg("length", ArgType::Float, Limit::NonNegative, "of the straight sides, along Y"),
                    Arg("thickness", ArgType::Float, Limit::Positive, "the bar's thickness")},
                   "(link r length thickness)", "A chain link standing in XY: a ring pulled apart along Y."));
+    add(Primitive("tube",
+                  {Arg("r", ArgType::Float, Limit::Positive, "from the axis to the middle of the wall"),
+                   Arg("thickness", ArgType::Float, Limit::Positive, "the wall's thickness"),
+                   Arg("height", ArgType::Float, Limit::Positive, "bottom to top")},
+                  "(tube r thickness height)", "A pipe along Y, open at both ends: a ring, a sleeve, a can without its lids."));
     add(Primitive("bowl",
                   {Arg("r", ArgType::Float, Limit::Positive, "the sphere's radius, to the middle of the wall"),
                    Arg("cut", ArgType::Float, Limit::Any, "the rim's height above the sphere's center, from -r to r"),
@@ -262,6 +267,12 @@ std::vector<NodeSpec> MakeNodes() {
                  Arg("inner", ArgType::Float, Limit::Positive, "from the center to each corner between two tips"),
                  Constant("points", ArgType::Int, Limit::Positive, "how many tips, at least 2")},
                 "(star r inner points)", "A star, a tip on +Y."));
+    add(Profile("stairs",
+                {Arg("step", ArgType::Vec2, Limit::Positive, "each step's depth along X and height"),
+                 Arg("count", ArgType::Float, Limit::Positive, "how many steps")},
+                "(stairs step count)",
+                "A flight of steps rising toward +X from the origin, solid underneath down to y = 0 and back to its top "
+                "step. Extrude it for a staircase."));
     add(Profile("lens",
                 {Arg("width", ArgType::Float, Limit::Positive, "across, along X"),
                  Arg("height", ArgType::Float, Limit::Positive, "tip to tip, along Y")},

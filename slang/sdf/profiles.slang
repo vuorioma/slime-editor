@@ -211,6 +211,31 @@ float starDistance(float2 p, float radius, float inner, no_diff uint points) {
     return edge.x * w.y - edge.y * w.x > 0.0 ? -d : d;
 }
 
+// A flight of count steps rising toward +X from the origin, each step.x deep and step.y tall, solid down to y = 0
+// and back to x = count * step.x. Inigo Quilez's: the distance to the floor and the back, and to the nearest step,
+// found by turning the point onto the flight's slope.
+[Differentiable]
+float stairsDistance(float2 p, float2 step, float count) {
+    float2 total = step * count;
+    float2 toFloor = p - float2(clamp(p.x, 0.0, total.x), 0.0);
+    float2 toBack = p - float2(total.x, clamp(p.y, 0.0, total.y));
+    float d = min(dot(toFloor, toFloor), dot(toBack, toBack));
+    float s = signOf(max(-p.y, p.x - total.x));
+    float diagonal = length(step);
+    p = float2(step.x * p.x + step.y * p.y, -step.y * p.x + step.x * p.y) / diagonal;
+    float id = clamp(round(p.x / diagonal), 0.0, count - 1.0);
+    p.x -= id * diagonal;
+    p = float2(step.x * p.x - step.y * p.y, step.y * p.x + step.x * p.y) / diagonal;
+    float half = step.y * 0.5;
+    p.y -= half;
+    if (p.y > half * signOf(p.x)) s = 1.0;
+    p = (id < 0.5 || p.x > 0.0) ? p : -p;
+    float2 toRiser = p - float2(0.0, clamp(p.y, -half, half));
+    float2 toTread = p - float2(clamp(p.x, 0.0, step.x), half);
+    d = min(d, min(dot(toRiser, toRiser), dot(toTread, toTread)));
+    return sqrt(d) * s;
+}
+
 // A lens, pointed at both ends: width across X, height along Y, the meeting of two circles. Inigo Quilez's vesica.
 [Differentiable]
 float lensDistance(float2 p, float halfWidth, float halfHeight) {
@@ -306,6 +331,11 @@ public R sdfEllipse<R : ISdfValue>(float3 p, float2 radii, uint slot) {
 [Differentiable]
 public R sdfStar<R : ISdfValue>(float3 p, float radius, float inner, no_diff uint points, uint slot) {
     return R.leafUv(starDistance(p.xy, radius, inner, points), slot, SurfaceUv.planar(p.xy));
+}
+
+[Differentiable]
+public R sdfStairs<R : ISdfValue>(float3 p, float2 step, float count, uint slot) {
+    return R.leafUv(stairsDistance(p.xy, step, count), slot, SurfaceUv.planar(p.xy));
 }
 
 [Differentiable]

@@ -574,6 +574,16 @@ public R sdfBeam<R : ISdfValue>(float3 p, float3 a, float3 b, float2 halfSection
     return Box.eval<R>(alongSegment(p, a, b), { float3(halfSection.x, distance(a, b) * 0.5, halfSection.y) * 2.0, rounding }, slot);
 }
 
+// A pipe along Y, open at both ends: a wall halfThickness * 2 thick round the circle of radius (to the wall's middle),
+// halfHeight * 2 tall. The wall's cross section is a rectangle, so its distance is exact. UV: u around the axis as
+// arc length, v the height.
+[Differentiable]
+public R sdfTube<R : ISdfValue>(float3 p, float radius, float halfThickness, float halfHeight, uint slot) {
+    float2 d = float2(abs(length(p.xz) - radius) - halfThickness, abs(p.y) - halfHeight);
+    float distance = min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+    return R.leafUv(distance, slot, SurfaceUv.wrapped(float2(atan2(p.z, p.x) * radius, p.y), float2(2.0 * 3.14159265 * radius, 0)));
+}
+
 // halfThickness is half the wall's.
 [Differentiable]
 public R sdfBowl<R : ISdfValue>(float3 p, float radius, float cut, float halfThickness, uint slot) {

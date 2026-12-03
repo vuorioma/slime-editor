@@ -550,6 +550,7 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "capped-torus")
         return leaf(std::format("sdfCappedTorus<{}>({}, {}, {}, {}, {})", R, p, arg(0), g.Half(*a.args[1]), g.Half(*a.args[2]), s));
     if (h == "link") return leaf(std::format("sdfLink<{}>({}, {}, {}, {}, {})", R, p, arg(0), g.Half(*a.args[1]), g.Half(*a.args[2]), s));
+    if (h == "tube") return leaf(std::format("sdfTube<{}>({}, {}, {}, {}, {})", R, p, arg(0), g.Half(*a.args[1]), g.Half(*a.args[2]), s));
     if (h == "bowl") return leaf(std::format("sdfBowl<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), s));
     if (h == "helix")
         return leaf(std::format("sdfHelix<{}>({}, {}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), g.Half(*a.args[3]), s));
@@ -569,6 +570,7 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "regular-polygon") return leaf(std::format("sdfRegularPolygon<{}>({}, {}, uint({}), {})", R, p, arg(0), arg(1), s));
     if (h == "ellipse") return leaf(std::format("sdfEllipse<{}>({}, {}, {})", R, p, arg(0), s));
     if (h == "star") return leaf(std::format("sdfStar<{}>({}, {}, {}, uint({}), {})", R, p, arg(0), arg(1), arg(2), s));
+    if (h == "stairs") return leaf(std::format("sdfStairs<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
     if (h == "lens") return leaf(std::format("sdfLens<{}>({}, {}, {}, {})", R, p, g.Half(*a.args[0]), g.Half(*a.args[1]), s));
     if (h == "egg") return leaf(std::format("sdfEgg<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
     if (h == "pie") return leaf(std::format("sdfPie<{}>({}, {}, {}, {})", R, p, arg(0), arg(1), s));
@@ -733,6 +735,7 @@ std::string Code::Box(const Form& node) {
     if (h == "capped-torus") return centered(std::format("float3({0} + {1}, {1}, {0} + {1})", arg(0), g.Half(*a.args[1])));
     if (h == "link")
         return centered(std::format("float3({0} + {2}, {1} + {0} + {2}, {2})", arg(0), g.Half(*a.args[1]), g.Half(*a.args[2])));
+    if (h == "tube") return centered(std::format("float3({0} + {1}, {2}, {0} + {1})", arg(0), g.Half(*a.args[1]), g.Half(*a.args[2])));
     if (h == "bowl") {
         std::string r = std::format("({} + {})", arg(0), g.Half(*a.args[2]));
         return box(std::format("Aabb(float3(-{0}), float3({0}, min({1} + {2}, {0}), {0}))", r, arg(1), g.Half(*a.args[2])));
@@ -754,6 +757,7 @@ std::string Code::Box(const Form& node) {
     if (h == "arc") return flat(std::format("float2({} + {})", arg(0), g.Half(*a.args[1])));
     if (h == "regular-polygon" || h == "star" || h == "pie") return flat(std::format("float2({})", arg(0)));
     if (h == "ellipse") return flat(arg(0));
+    if (h == "stairs") return box(std::format("Aabb(float3(0.0), float3({0} * {1}, 0.0))", arg(0), arg(1)));
     if (h == "lens") return flat(std::format("float2({}, {})", g.Half(*a.args[0]), g.Half(*a.args[1])));
     if (h == "egg")
         return box(std::format("Aabb(float3(-{0}, -{0}, 0.0), float3({0}, 1.7320508 * ({0} - {1}) + {1}, 0.0))", arg(0), arg(1)));

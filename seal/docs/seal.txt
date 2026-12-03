@@ -307,6 +307,16 @@ smallest size.
     `height` float, > 0: bottom to top, the ends cut flat
     `thickness` float, > 0: the bar's thickness, less than the pitch
 
+`(curve a control b r end)`
+    A tube along a smooth curve from `a` to `b`, bending toward `control` (a quadratic Bezier
+      curve), its radius going from `r` to `end`: a handle, a stem, a horn, a cable, a tail. Close
+      to exact while the radius changes gently.
+    `a` vec3: where it starts
+    `control` vec3: the point it bends toward
+    `b` vec3: where it ends
+    `r` float, >= 0: the radius at `a`
+    `end` float, >= 0: the radius at `b`
+
 `(half-space normal)`
     Everything on the side of a plane through the origin that `normal` points away from; `:offset`
       moves the plane along `normal`. Infinite: use it to cut or paint.

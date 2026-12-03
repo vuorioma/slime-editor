@@ -205,6 +205,16 @@ std::vector<NodeSpec> MakeNodes() {
                    Arg("height", ArgType::Float, Limit::Positive, "bottom to top, the ends cut flat"),
                    Arg("thickness", ArgType::Float, Limit::Positive, "the bar's thickness, less than the pitch")},
                   "(helix r pitch height thickness)", "A coil spring along Y. Close to exact while `pitch` is small next to `r`."));
+    add(Primitive("curve",
+                  {Arg("a", ArgType::Vec3, Limit::Any, "where it starts"),
+                   Arg("control", ArgType::Vec3, Limit::Any, "the point it bends toward"),
+                   Arg("b", ArgType::Vec3, Limit::Any, "where it ends"),
+                   Arg("r", ArgType::Float, Limit::NonNegative, "the radius at `a`"),
+                   Arg("end", ArgType::Float, Limit::NonNegative, "the radius at `b`")},
+                  "(curve a control b r end)",
+                  "A tube along a smooth curve from `a` to `b`, bending toward `control` (a quadratic Bezier curve), its "
+                  "radius going from `r` to `end`: a handle, a stem, a horn, a cable, a tail. Close to exact while the "
+                  "radius changes gently."));
     add(Primitive("half-space", {Arg("normal", ArgType::Direction3, Limit::Any, "the plane's normal")}, "(half-space normal)",
                   "Everything on the side of a plane through the origin that `normal` points away from; `:offset` moves the "
                   "plane along `normal`. Infinite: use it to cut or paint."))

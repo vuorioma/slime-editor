@@ -578,6 +578,55 @@ public R sdfHelix<R : ISdfValue>(float3 p, float radius, float pitch, float half
     return Helix.eval<R>(p, { radius, pitch, halfHeight * 2.0, halfThickness * 2.0 }, slot);
 }
 
+// Where along the quadratic Bezier curve from a by way of control to b (0 at a, 1 at b) the point nearest p is:
+// Inigo Quilez's closed form, the cubic for the nearest point solved by Cardano. A curve whose control point is on the
+// line from a to b is a straight segment, measured as one.
+float bezierNearest(float3 p, float3 a, float3 control, float3 b) {
+    float3 u = control - a;
+    float3 v = a - 2.0 * control + b;
+    float3 w = a - p;
+    if (dot(v, v) < 1e-12) {
+        float3 ab = b - a;
+        return clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
+    }
+    float kk = 1.0 / dot(v, v);
+    float kx = kk * dot(u, v);
+    float ky = kk * (2.0 * dot(u, u) + dot(w, v)) / 3.0;
+    float kz = kk * dot(w, u);
+    float q0 = ky - kx * kx;
+    float q = kx * (2.0 * kx * kx - 3.0 * ky) + kz;
+    float h = q * q + 4.0 * q0 * q0 * q0;
+    float3 c = 2.0 * u;
+    if (h >= 0.0) {
+        h = sqrt(h);
+        float2 x = (float2(h, -h) - q) * 0.5;
+        float2 roots = sign(x) * pow(abs(x), float2(1.0 / 3.0));
+        return clamp(roots.x + roots.y - kx, 0.0, 1.0);
+    }
+    float z = sqrt(-q0);
+    float angle = acos(clamp(q / (q0 * z * 2.0), -1.0, 1.0)) / 3.0;
+    float m = cos(angle);
+    float n = sin(angle) * 1.7320508;
+    float2 t = clamp(float2(m + m, -n - m) * z - kx, 0.0, 1.0);
+    float3 d0 = w + (c + v * t.x) * t.x;
+    float3 d1 = w + (c + v * t.y) * t.y;
+    return dot(d0, d0) <= dot(d1, d1) ? t.x : t.y;
+}
+
+// A tube along the quadratic Bezier curve from a by way of control to b, its radius going from radiusA at a to
+// radiusB at b. The nearest point's place along the curve is found without differentiating it: at the nearest
+// point, the distance's gradient does not depend on how that place moves. Where the radius changes, the distance is
+// to the tube's radius at the nearest point of the curve, close to the true one while the taper is gentle. UV: u
+// along the curve, as its fraction times the chord's length, v the radius.
+[Differentiable]
+public R sdfCurve<R : ISdfValue>(float3 p, no_diff float3 a, no_diff float3 control, no_diff float3 b, no_diff float radiusA,
+                                 no_diff float radiusB, uint slot) {
+    float t = no_diff(bezierNearest(p, a, control, b));
+    float3 onCurve = lerp(lerp(a, control, t), lerp(control, b, t), t);
+    float d = length(p - onCurve) - lerp(radiusA, radiusB, t);
+    return R.leafUv(d, slot, SurfaceUv.planar(float2(t * distance(a, b), lerp(radiusA, radiusB, t))));
+}
+
 // Infinite, so not a shape of its own: dot(p, normal) = height, the half-space on the side the normal points away
 // from. normal has unit length. UV: the plane's own two axes, so a bounded piece of it maps flat.
 [Differentiable]

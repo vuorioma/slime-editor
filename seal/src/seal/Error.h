@@ -1,0 +1,44 @@
+#pragma once
+
+// SEAL's errors: every one is found when a file compiles, and names its kind, the file and line, the defshape it is
+// in and the form (SEAL.md, Math):
+//
+//     crate.seal:12: argument error in crate, (cylinder 0.1 0.5 :round ...): :round given twice
+
+#include "seal/Form.h"
+
+#include <stdexcept>
+#include <string>
+
+namespace seal {
+
+enum class ErrorKind {
+    Syntax,      // the text does not read as forms
+    Name,        // a name not defined, or defined twice; no main shape
+    Argument,    // an argument missing, extra, repeated or out of place
+    Type,        // a value of the wrong type
+    Limit,       // a constant outside its limits
+    Constant,    // a run-time value where a constant is required
+    Definition,  // a definition that refers to itself; a defproxy without its defshape
+    Material,    // part of the main shape inside no materialize
+    File,        // a file that cannot be read
+};
+
+const char* ErrorKindName(ErrorKind kind);
+
+class Error : public std::runtime_error {
+public:
+    // shape: the defshape the error is in, or empty; form: the form, as printed (shortened), or empty.
+    Error(ErrorKind kind, Location at, std::string message, std::string shape = {}, std::string form = {});
+
+    ErrorKind Kind() const { return m_kind; }
+    const Location& At() const { return m_at; }
+    const std::string& Message() const { return m_message; }
+
+private:
+    ErrorKind m_kind;
+    Location m_at;
+    std::string m_message;
+};
+
+}  // namespace seal

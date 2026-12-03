@@ -1,0 +1,57 @@
+#pragma once
+
+// Forms: what a SEAL file reads as (SEAL.md, Syntax), and what its evaluated output is written in (SEAL-OUTPUT.md).
+// Both are S-expressions, so one tree serves for both: the reader makes forms from text, the evaluator makes the
+// output from forms, and the printer writes either back as text.
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace seal {
+
+// Where a form starts in its file: line and column from 1.
+struct Location {
+    std::string file;
+    uint32_t line = 0;
+    uint32_t column = 0;
+};
+
+enum class FormKind {
+    List,     // (a b c)
+    Vector,   // [a b c]
+    Symbol,   // name
+    Keyword,  // :name; text holds the name without the colon
+    Int,      // 3
+    Float,    // 0.5
+    String,   // "steel"; text holds the contents, unescaped
+    Bool,     // true, false
+};
+
+struct Form {
+    FormKind kind = FormKind::List;
+    std::string text;         // a symbol's or keyword's name, a string's contents
+    double number = 0.0;      // an int's, float's or bool's value
+    std::vector<Form> items;  // a list's or vector's elements
+    Location at;
+
+    static Form List(std::vector<Form> items, Location at = {});
+    static Form Vector(std::vector<Form> items, Location at = {});
+    static Form Symbol(std::string name, Location at = {});
+    static Form Keyword(std::string name, Location at = {});
+    static Form Int(int64_t value, Location at = {});
+    static Form Float(double value, Location at = {});
+    static Form String(std::string text, Location at = {});
+    static Form Bool(bool value, Location at = {});
+
+    bool IsList() const { return kind == FormKind::List; }
+    bool IsVector() const { return kind == FormKind::Vector; }
+    bool IsSymbol() const { return kind == FormKind::Symbol; }
+    bool IsSymbol(const std::string& name) const { return kind == FormKind::Symbol && text == name; }
+    bool IsKeyword() const { return kind == FormKind::Keyword; }
+    bool IsNumber() const { return kind == FormKind::Int || kind == FormKind::Float; }
+    // The name a list starts with, or empty when its head is not a symbol (or it is empty).
+    const std::string& Head() const;
+};
+
+}  // namespace seal

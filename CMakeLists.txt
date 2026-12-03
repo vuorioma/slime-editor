@@ -276,6 +276,10 @@ target_link_libraries(engine_core PRIVATE Jolt)
 target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}" "${cgltf_SOURCE_DIR}"
     "${tinyexr_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}/deps/nanozlib")
 
+# --- SEAL ---------------------------------------------------------------------
+# The shape language (SEAL.md): its reader and evaluator, seal.exe and its tests.
+add_subdirectory(seal)
+
 # --- Engine -------------------------------------------------------------------
 # The renderer and the window and game loop behind RunApp (src/Engine.h), as a library that the
 # programs in examples/ link.

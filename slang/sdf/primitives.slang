@@ -566,6 +566,14 @@ public R sdfLink<R : ISdfValue>(float3 p, float radius, float halfLength, float 
     return Link.eval<R>(p, { radius, halfLength * 2.0, halfThickness * 2.0 }, slot);
 }
 
+// A box from a to b, halfSection.x across and halfSection.y the other way, at a right angle to the segment: across
+// lies level (unless the segment is upright, when across is along X), the other way in the plane of the segment and
+// the vertical. Its edges rounded by rounding.
+[Differentiable]
+public R sdfBeam<R : ISdfValue>(float3 p, float3 a, float3 b, float2 halfSection, float rounding, uint slot) {
+    return Box.eval<R>(alongSegment(p, a, b), { float3(halfSection.x, distance(a, b) * 0.5, halfSection.y) * 2.0, rounding }, slot);
+}
+
 // halfThickness is half the wall's.
 [Differentiable]
 public R sdfBowl<R : ISdfValue>(float3 p, float radius, float cut, float halfThickness, uint slot) {

@@ -307,6 +307,14 @@ smallest size.
     `height` float, > 0: bottom to top, the ends cut flat
     `thickness` float, > 0: the bar's thickness, less than the pitch
 
+`(beam a b section)`
+    A box from `a` to `b`, `section` its cross section: a leg, a rafter, a brace, a plank at an
+      angle; `:round` rounds its edges. Upright, `section` is along X and Z.
+    `a` vec3: one end's middle
+    `b` vec3: the other end's middle
+    `section` vec2, > 0: across, level, and the other way, in the plane of the beam and the vertical
+    `:round` float, >= 0, default 0: rounds the edges with this radius, inside the size
+
 `(curve a control b r end)`
     A tube along a smooth curve from `a` to `b`, bending toward `control` (a quadratic Bezier
       curve), its radius going from `r` to `end`: a handle, a stem, a horn, a cable, a tail. Close

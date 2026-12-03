@@ -205,6 +205,14 @@ std::vector<NodeSpec> MakeNodes() {
                    Arg("height", ArgType::Float, Limit::Positive, "bottom to top, the ends cut flat"),
                    Arg("thickness", ArgType::Float, Limit::Positive, "the bar's thickness, less than the pitch")},
                   "(helix r pitch height thickness)", "A coil spring along Y. Close to exact while `pitch` is small next to `r`."));
+    add(Primitive("beam",
+                  {Arg("a", ArgType::Vec3, Limit::Any, "one end's middle"), Arg("b", ArgType::Vec3, Limit::Any, "the other end's middle"),
+                   Arg("section", ArgType::Vec2, Limit::Positive,
+                       "across, level, and the other way, in the plane of the beam and the vertical")},
+                  "(beam a b section)",
+                  "A box from `a` to `b`, `section` its cross section: a leg, a rafter, a brace, a plank at an angle; "
+                  "`:round` rounds its edges. Upright, `section` is along X and Z."))
+        .options = {kRound};
     add(Primitive("curve",
                   {Arg("a", ArgType::Vec3, Limit::Any, "where it starts"),
                    Arg("control", ArgType::Vec3, Limit::Any, "the point it bends toward"),

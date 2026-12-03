@@ -553,6 +553,7 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "bowl") return leaf(std::format("sdfBowl<{}>({}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), s));
     if (h == "helix")
         return leaf(std::format("sdfHelix<{}>({}, {}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), g.Half(*a.args[3]), s));
+    if (h == "beam") return leaf(std::format("sdfBeam<{}>({}, {}, {}, {}, {}, {})", R, p, arg(0), arg(1), g.Half(*a.args[2]), option("round"), s));
     if (h == "curve") return leaf(std::format("sdfCurve<{}>({}, {}, {}, {}, {}, {}, {})", R, p, arg(0), arg(1), arg(2), arg(3), arg(4), s));
     if (h == "half-space") return leaf(std::format("sdfPlane<{}>({}, {}, {}, {})", R, p, arg(0), option("offset"), s));
 
@@ -737,6 +738,7 @@ std::string Code::Box(const Form& node) {
         return box(std::format("Aabb(float3(-{0}), float3({0}, min({1} + {2}, {0}), {0}))", r, arg(1), g.Half(*a.args[2])));
     }
     if (h == "helix") return centered(std::format("float3({0} + {2}, {1}, {0} + {2})", arg(0), g.Half(*a.args[2]), g.Half(*a.args[3])));
+    if (h == "beam") return box(std::format("Aabb.around({}, {}, length({}))", arg(0), arg(1), g.Half(*a.args[2])));
     // The curve stays within the triangle of its three points.
     if (h == "curve")
         return box(std::format("Aabb(min(min({0}, {1}), {2}), max(max({0}, {1}), {2})).grown(float3(max({3}, {4})))", arg(0), arg(1),

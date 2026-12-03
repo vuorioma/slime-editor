@@ -1,0 +1,28 @@
+; upright_piano.seal
+; An upright piano 1.5 m wide along X, 60 cm deep and 1.25 m tall, its keys toward +Z, standing on Y = 0, with its
+; bench in front.
+
+(defshape upright-piano []
+  "A tall case with a lid, the key bed sticking out at the front with 52 white keys and the black keys in their groups
+   of two and three, two legs under the key bed, pedals, a music desk, and a bench."
+  (materialize "case"
+    (translate [0 0.625 -0.1] (box [1.5 1.25 0.4] :round 0.01))
+    (translate [0 1.26 -0.1] (box [1.52 0.03 0.42] :round 0.008))
+    (translate [0 0.69 0.17] (box [1.5 0.07 0.25] :round 0.006))
+    (mirror [1 0 0] (translate [0.72 0.33 0.25] (box [0.06 0.66 0.06] :round 0.01)))
+    (translate [0 0.95 0.13] (rotate [1 0 0] -12 (box [0.7 0.25 0.02] :round 0.004)))
+    (translate [0 0.48 0.2] (box [0.8 0.25 0.02])))
+  (materialize "ivory"
+    (translate [0 0.735 0.2] (repeat [0.0255 0 0] [52 1 1] (box [0.0235 0.02 0.15] :round 0.002))))
+  (materialize "ebony"
+    (translate [0 0.75 0.17]
+      (repeat [0.1785 0 0] [7 1 1]
+        (translate [-0.0765 0 0] (box [0.014 0.02 0.09] :round 0.002))
+        (translate [-0.051 0 0] (box [0.014 0.02 0.09] :round 0.002))
+        (translate [0.0 0 0] (box [0.014 0.02 0.09] :round 0.002))
+        (translate [0.0255 0 0] (box [0.014 0.02 0.09] :round 0.002))
+        (translate [0.051 0 0] (box [0.014 0.02 0.09] :round 0.002)))))
+  (materialize "brass" (translate [0 0.06 0.18] (repeat [0.07 0 0] [3 1 1] (box [0.03 0.015 0.08] :round 0.005))))
+  (materialize "case"
+    (translate [0 0.48 0.65] (box [0.8 0.05 0.35] :round 0.01))
+    (mirror [1 0 0] [0 0 1] (translate [0.36 0.23 0.8] (box [0.05 0.46 0.05] :round 0.006)))))

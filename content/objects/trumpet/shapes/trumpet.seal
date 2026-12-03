@@ -1,0 +1,21 @@
+; trumpet.seal
+; A brass trumpet 48 cm long along X, its bell toward +X, lying on its side on Y = 0.
+
+(defshape trumpet []
+  "A mouthpiece, a lead pipe into three valves, a looped tube back round them, and a flaring bell; modeled with the
+   valves upright, the tubes in the XY plane, then laid on its side."
+  (translate [0 0.065 0]
+    (rotate [1 0 0] 90
+      (materialize "brass"
+        (wire 0.006 [-0.24 0.0 0] [0.05 0.0 0])
+        (translate [-0.245 0 0] (rotate [0 0 1] 90 (cone 0.012 0.006 0.02)))
+        (curve [0.05 0.0 0] [0.14 0.0 0] [0.14 -0.04 0] 0.006 0.006)
+        (curve [0.14 -0.04 0] [0.14 -0.08 0] [0.05 -0.08 0] 0.006 0.006)
+        (wire 0.006 [0.05 -0.08 0] [-0.1 -0.08 0])
+        (curve [-0.1 -0.08 0] [-0.16 -0.08 0] [-0.16 -0.04 0] 0.006 0.007)
+        (curve [-0.16 -0.04 0] [-0.16 0.04 0] [-0.08 0.04 0] 0.007 0.008)
+        (wire 0.008 [-0.08 0.04 0] [0.12 0.04 0])
+        (translate [0.17 0.04 0] (rotate [0 0 1] -90 (subtract (cone 0.01 0.06 0.12) (cone 0.006 0.057 0.13))))
+        (translate [-0.04 -0.02 0] (repeat [0.025 0 0] [3 1 1] (cylinder 0.009 0.09 :round 0.002)))
+        (translate [-0.04 0.035 0] (repeat [0.025 0 0] [3 1 1] (cylinder 0.006 0.02))))
+      (materialize "pearl" (translate [-0.04 0.048 0] (repeat [0.025 0 0] [3 1 1] (cylinder 0.008 0.006 :round 0.002)))))))

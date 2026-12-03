@@ -525,6 +525,30 @@ Object Cupcake(Scene& scene);
 // An ice cream cone of two scoops, 20 cm tall, standing in a little wire holder on the floor.
 Object IceCreamCone(Scene& scene);
 
+// A black upright piano 1.5 m wide and 1.25 m tall, its keys toward +Z, its bench in front, on the floor.
+Object UprightPiano(Scene& scene);
+
+// A violin 60 cm long lying on its back on the floor, its scroll toward -Z, its bow beside it at +X.
+Object Violin(Scene& scene);
+
+// A brass trumpet 48 cm long along X, its bell toward +X, lying on its side on the floor.
+Object Trumpet(Scene& scene);
+
+// A toy xylophone of eight colored bars 50 cm long along X, two mallets on it, resting on the floor.
+Object Xylophone(Scene& scene);
+
+// A wooden floor harp 1.7 m tall with gold strings in the XY plane, standing on the floor.
+Object Harp(Scene& scene);
+
+// A tambourine 25 cm across with brass jingles, lying flat on the floor, its head up.
+Object Tambourine(Scene& scene);
+
+// A pair of painted maracas 25 cm long, one red and one green, lying crossed on the floor.
+Object Maracas(Scene& scene);
+
+// A pyramid metronome 22 cm tall, its face toward +Z, its pendulum swinging with the time Param, on the floor.
+Object Metronome(Scene& scene);
+
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
 // sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.

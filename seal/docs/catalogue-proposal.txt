@@ -3,108 +3,121 @@ SEAL CATALOGUE: PROPOSAL
 
 A redesign of the catalogue around three kinds of geometry, each made from the one before:
 
-    points --> PATH ------------------> SHAPE      wire, follow, repeat-along, place
+    points --> CURVE -----------------> SHAPE      wire, follow, repeat-along, place
                  |                        ^
                  | fill, stroke           | extrude, revolve, loft, sweep
                  v                        |
                PROFILE -------------------+
 
-- A path is a line: open or closed, 2D (in the XY plane) or 3D. It has no inside and is never
+- A curve is a line: open or closed, 2D (in the XY plane) or 3D. It has no inside and is never
   drawn on its own: a shape or a profile is made from it.
 - A profile is a 2D area with an inside, in the XY plane, as today.
 - A shape is a 3D solid with an inside, as today.
 
 Every node that can be drawn has an inside. There are no open surfaces: a sheet is a thin profile
-swept along a path, or an `onion` of a solid. That keeps every field signed, which the march, the
+swept along a curve, or an `onion` of a solid. That keeps every field signed, which the march, the
 brick bake and the normals all need.
 
 Design rules
 ------------
 
-- Paths compile to three kinds of segment: straight lines, circular arcs and quadratic Bezier
-  curves. Each has an exact closed-form closest point. Splines and cubic Beziers are converted to
-  quadratics when the file compiles, within 0.1 mm, so the runtime never solves a quintic.
-- The compiler stores each segment's bounds, so a sample skips the segments it is far from. A
-  path's cost grows with its segment count, but slowly once the bounds are tight.
-- Path points are constant, with one exception: a `polyline` without `:round` may take run-time
-  points where nothing needs the path's frame (`wire`, `stroke`, `fill`). `sweep`, `follow`,
-  `repeat-along` and `place` turn things to the path's frame, which the compiler precomputes, so
-  they take constant paths.
+- The compiler stays simple: it writes curves out as their points and the shader does the rest,
+  per sample. Nothing is converted (no fitting one kind of curve with another) and nothing is
+  precomputed (no tables of bounds, lengths or frames).
+- Nothing expensive per sample. A curve is made of three kinds of segment, each with a cheap
+  closest point: straight lines and circular arcs (closed form), and quadratic Bezier curves (one
+  cubic, as today's `curve` solves). No cubic Beziers or Catmull-Rom splines: their closest point is
+  a quintic.
+- A curve's cost is its segment count: every sample visits every segment. Keep curves short; a
+  curve of a few dozen segments is fine, hundreds are not.
+- Lengths along a curve, where an entry needs them, are summed segment by segment in the same pass,
+  in closed form (a quadratic's length is a square root and a log).
+- A frame along a curve is worked out where it is needed, from the tangent at the closest point and
+  an `:up` direction. So every curve may take run-time points: a tail on bones, a cable between two
+  moving parts. Only the number of points must be constant.
 - Each entry gives its cost and how good its distance is:
   exact   the true distance.
   bound   never more than the true distance: correct, marches a little slower.
   approx  can be more than the true distance where the entry says: the march may step through
           thin parts there.
 
-PART 1: PATHS
-=============
+Definitions
+-----------
 
-A path's points are vec2 for a 2D path, in the XY plane, or vec3 for a 3D one. A path runs from its
-first point to its last; `:closed true` joins the last back to the first.
+Each kind of geometry has its own definition, so a name's type is plain where it is defined and an
+error names the wrong kind where it is used:
+
+    (defshape name [params] "doc"? body+)     ; a shape, as today
+    (defprofile name [params] "doc"? body+)   ; a profile: its body is a profile
+    (defcurve name [params] "doc"? body+)     ; a curve: its body is a curve
+    (def name value)                          ; a number, vector, bool or string, nothing else
+
+Parameters and calls are as `defshape`'s: every parameter has a default, every argument is named.
+The main shape is still the `defshape` named like the file. A shape or profile in a `def` is an
+error that points to `defshape` or `defprofile`; no file today puts one there.
+
+    (defcurve rail [(height 0.5)]
+      (spline :points [[0 height 0] [1 (+ height 0.1) 0.3] [2 height 0]]))
+
+A list of points is written in brackets, its points literals or expressions, as `polygon :corners`
+takes them today.
+
+PART 1: CURVES
+==============
+
+A curve's points are vec2 for a 2D curve, in the XY plane, or vec3 for a 3D one. A curve runs from
+its first point to its last; `:closed true` joins the last back to the first.
 
 `(polyline :points :closed :round)`
     Straight segments through the points, in order.
     `:points` a list of vec2 or vec3, default [[0 0] [1 0]]
     `:closed` bool, default false
-    `:round` float, >= 0, constant, default 0: rounds every corner with an arc of this radius
-    Cost: per segment.
+    `:round` float, >= 0, default 0: rounds every corner with an arc of this radius, found per
+      sample from the two segments that meet there
+    Cost: per segment, exact.
 
 `(spline :points :closed)`
-    A smooth path through every point (centripetal Catmull-Rom): a garden hose, a tail, the
-      outline of a leaf. Points constant.
-    `:points` a list of vec2 or vec3, default [[0 0] [0.5 0.5] [1 0]]
+    A smooth curve guided by its points: a garden hose, a tail, the outline of a leaf. It runs
+      through the midpoint between each two points, bending toward each point between (a quadratic
+      B-spline), and starts and ends on the first and last points. It passes near the points, not
+      through them: through them would need a fit when the file compiles.
+    `:points` a list of vec2 or vec3, at least 3, default [[0 0] [0.5 0.5] [1 0]]
     `:closed` bool, default false
-    Cost: per quadratic it converts to, about two per point.
+    Cost: one quadratic per point, exact.
 
 `(bezier :points :closed)`
-    Cubic Bezier segments, as in a drawing program: anchor, handle, handle, anchor, handle,
-      handle, anchor... (3n + 1 points). Points constant.
-    `:points` a list of vec2 or vec3, default [[0 0] [0.3 0.5] [0.7 0.5] [1 0]]
+    Quadratic Bezier segments: anchor, control, anchor, control, anchor... (2n + 1 points), so
+      each segment bends toward its control point. Today's `curve` is one segment.
+    `:points` a list of vec2 or vec3, default [[0 0] [0.5 0.5] [1 0]]
     `:closed` bool, default false
-    Cost: per quadratic it converts to, two to four per cubic.
+    Cost: one quadratic per segment, exact.
 
-`(arc-path :r :from-deg :to-deg)`
+`(arc-curve :r :from-deg :to-deg)`
     Part of a circle about the origin, in the XY plane, counterclockwise from `from-deg` to
       `to-deg`, measured from +X. 0 to 360 is a full circle.
     `:r` float, > 0, default 0.5
     `:from-deg` float, default 0
     `:to-deg` float, default 180
-    Cost: one arc.
+    Cost: one arc, exact.
 
-`(helix-path :r :pitch :height)`
-    A coil about Y, centered on the origin, starting on +X.
-    `:r` float, > 0, default 0.3
-    `:pitch` float, > 0, default 0.1: how far it rises per turn
-    `:height` float, > 0, default 1
-    Cost: per quadratic, about eight per turn. For a plain spring, the `helix` primitive is
-      cheaper.
-
-`(join path ...)`
-    The paths one after another. A gap between one's end and the next's start is bridged by a
+`(join curve ...)`
+    The curves one after another. A gap between one's end and the next's start is bridged by a
       straight segment.
 
-`(reverse path)`
-    The same path, run from its end to its start. This matters only for `sweep`, `follow`,
-      `repeat-along` and `place`, which work from the start.
+`(reverse curve)`
+    The same curve, run from its end to its start. It matters only where the direction does:
+      `sweep`'s `:twist` and `:scale`, `repeat-along`, `place` and `trim`.
 
-`(trim :start :end path)`
-    The part of the path between two fractions of its length. May be run time: a vine that grows,
+`(trim :start :end curve)`
+    The part of the curve between two fractions of its length. May be run time: a vine that grows,
       a fuse that burns down.
     `:start` float, 0 to 1, default 0
     `:end` float, 0 to 1, default 1
+    Cost: the curve's, plus its length summed per sample.
 
-`translate`, `rotate`, `scale` and `mirror` work on paths as on profiles, in 3D for a 3D path.
-`mirror` on a path appends the path's mirror image, reversed, so half an outline drawn on +X
-becomes the whole outline: `(mirror :normal [1 0] (spline ...))`.
-
-Path values
-
-These read a constant path when the file compiles. They give numbers and points, not geometry.
-
-    (length-of p)                 ; its length, in meters
-    (point-at p t)                ; the point a fraction t along it
-    (tangent-at p t)              ; its direction there, normalized
-    (points-along p :count n)     ; n points evenly spaced along it, a list for `for`
+`translate`, `rotate` and `scale` work on curves as on profiles, in 3D for a 3D curve: the shader
+moves the sample point, not the curve's points. `mirror` does not take curves: mirror the profile or
+shape made from one instead, as the leaf below does.
 
 PART 2: PROFILES
 ================
@@ -115,17 +128,18 @@ Kept as they are: `circle`, `rectangle`, `triangle`, `polygon`, `trapezoid`, `re
 
 New
 
-`(fill path ...)`
-    The inside of one or more 2D paths. An open path is closed by a straight line from its end
-      back to its start, so a lathe outline can be drawn from the axis, around, and back to the
-      axis. With several paths, a point is inside when an odd number of them surround it: a path
-      inside another cuts a hole, as in the letter O.
-    Cost: per segment, exact.
+`(fill curve ...)`
+    The inside of one or more 2D curves. An open curve is closed by a straight line from its end
+      back to its start, so a lathe outline can be drawn from the axis, around, and back to it.
+      With several curves, a point is inside when an odd number of them surround it: a curve inside
+      another cuts a hole, as in the letter O.
+    Cost: per segment, exact. The inside is counted per sample, from where a ray crosses each
+      segment.
 
-`(stroke :thickness :end path)`
-    A band along a 2D path, its ends round: a line drawn with a pen. Open or closed.
+`(stroke :thickness :end curve)`
+    A band along a 2D curve, its ends round: a line drawn with a pen. Open or closed.
     `:thickness` float, > 0, default 0.02
-    `:end` float, >= 0, default the thickness: the thickness at the path's end, changing evenly
+    `:end` float, >= 0, default the thickness: the thickness at the curve's end, changing evenly
       along it
     Cost: per segment. Exact for an even thickness, approx when it changes quickly.
 
@@ -139,108 +153,122 @@ Changed
 PART 3: SHAPES FROM PROFILES
 ============================
 
-`(extrude :depth :round profile)`
+`(extrude :depth :round :axis profile)`
     As today, plus `:round`, which rounds the edges where the sides meet the faces.
     `:round` float, >= 0, default 0
     Cost: the profile's, exact.
 
-`(revolve :offset :aperture profile)`
+`(revolve :offset :aperture :axis profile)`
     As today, plus `:aperture`, for part of a turn: an arch, a bracket, a cut-away model.
       Centered on +Z, the ends flat.
     `:aperture` float, > 0, default 360: in degrees
     Cost: the profile's, exact.
 
-`(loft :length :at profile profile ...)`
+`(loft :length :at :axis profile profile ...)`
     Profiles placed along Z and blended from one to the next: a bottle neck from square to round,
       a blade from its tang to its point, a column with a swelling shaft. The ends flat.
     `:length` float, > 0, default 1: centered on Z = 0, like `extrude`
     `:at` a list of floats, 0 to 1, default evenly spaced: where each profile sits, as a fraction
       of the length
     `:axis` vec3 direction, constant, default [0 0 1], as `extrude`'s
-    Cost: two profiles per sample. Approx where neighbouring profiles differ a lot.
+    Cost: the two profiles either side of the sample. Approx where neighbouring profiles differ a
+      lot.
 
-`(sweep :path :up :twist :scale :at :mitre profile ...)`
-    A profile moved along a path: a picture frame's moulding, a handrail, a road, a gutter, a
-      bent sheet. The profile's X runs to the path's side, its Y up, and the path's start is where
-      it begins. With several profiles, each sits at its `:at` and they blend, as in `loft`.
-    `:path` a constant path
-    `:up` vec3 direction, or none, default none: keep the profile's Y as close to this as the path
-      allows (a road that stays level); none turns it as little as possible along the path
-    `:twist` float, default 0: degrees it turns about the path from start to end
+`(sweep :curve :up :twist :scale :at :mitre profile ...)`
+    A profile moved along a curve: a picture frame's moulding, a handrail, a road, a gutter, a bent
+      sheet. The profile's X runs to the curve's side, its Y as near `:up` as the curve allows, and
+      the curve's start is where it begins. With several profiles, each sits at its `:at` and they
+      blend, as in `loft`.
+    `:curve` a curve
+    `:up` vec3 direction, default [0 1 0]. The frame is turned from the tangent and this at each
+      sample, so a curve that runs along `:up` has no frame there: keep such curves away from it.
+    `:twist` float, default 0: degrees it turns about the curve from start to end
     `:scale` vec2, > 0, default [1 1]: its scale at the start and at the end
     `:at` a list of floats, 0 to 1, default evenly spaced
-    `:mitre` bool, default false: cut the corners of a polyline path square, as in a frame,
-      instead of rounding them
-    Cost: per segment, then the profile's. Exact for one profile while the path bends more gently
-      than the profile is wide; the compiler warns where it does not.
+    `:mitre` bool, default false: cut the corners of a polyline square, as in a frame, instead of
+      rounding them
+    Cost: per segment, then the profile's. Exact for one profile while the curve bends more gently
+      than the profile is wide; approx where it does not. `:twist`, `:scale` and `:at` sum the
+      length per sample.
 
-PART 4: SHAPES FROM PATHS
-=========================
+PART 4: SHAPES FROM CURVES
+==========================
 
-`(wire :r :end :path)`
-    A round tube along a path, its ends round: a cable, a hose, a bent pipe, a tail. Its section is
-      round, so it needs no frame, and it can take a run-time polyline. Replaces today's `wire
-      :points` and `curve`, which stay as short forms.
+`(wire :r :end :curve)`
+    A round tube along a curve, its ends round: a cable, a hose, a bent pipe, a tail. Its section
+      is round, so it needs no frame. Replaces today's `wire :points` (a polyline with `:round`)
+      and `curve` (one `bezier` segment).
     `:r` float, >= 0, default 0.02: the radius at the start
     `:end` float, >= 0, default the radius: the radius at the end
-    `:path` a path, default a straight one along Y
+    `:curve` a curve, default a straight one along Y
     Cost: per segment. Exact for an even radius, approx when it changes quickly.
 
-`(follow :path ...)`
-    Bends shapes along a path: a shape modelled along +Z from Z = 0 is laid along the path, its
-      X to the path's side and Y up. A snake, a train of carriages on a curved track, lettering
+`(follow :curve :up ...)`
+    Bends shapes along a curve: a shape modelled along +Z from Z = 0 is laid along the curve, its X
+      to the curve's side and Y up. A snake, a train of carriages on a curved track, lettering
       around a ring.
-    `:path` a constant path
+    `:curve` a curve
     `:up` as `sweep`'s
     then shapes
-    Cost: per segment, then the shapes'. Approx: the field stretches on the outside of each bend.
+    Cost: per segment, the length summed, then the shapes'. Approx: the field stretches on the
+      outside of each bend.
 
-`(repeat-along :path :count ...)`
-    Copies spaced evenly along a path, each turned to it: fence posts, rivets, the links of a
-      chain, beads on a string. Model one copy at the origin, facing +Z. Folds space like
-      `repeat`, so it costs one copy, and each copy must stay inside its own stretch of path.
-    `:path` a constant path
+`(repeat-along :curve :count :up ...)`
+    Copies spaced along a curve, each turned to it: fence posts, rivets, the links of a chain,
+      beads on a string. Model one copy at the origin, facing +Z. Folds space like `repeat`, so it
+      costs one copy, and each copy must stay inside its own stretch of curve. Evenly spaced by
+      length along lines and arcs; along a quadratic, evenly by its own parameter, which is close
+      when its control point sits near the middle.
+    `:curve` a curve
     `:count` int, > 0, constant, default 8
     `:up` as `sweep`'s
     then shapes
     Cost: per segment, then one copy's.
 
-`(place :path :at ...)`
-    Shapes moved to a point along a path and turned to it: a car on a track, a bead slid along a
-      wire. Model them at the origin, facing +Z.
-    `:path` a constant path
+`(place :curve :at :up ...)`
+    Shapes moved to a point along a curve and turned to it: a car on a track, a bead slid along a
+      wire. Model them at the origin, facing +Z. Spaced as `repeat-along`'s copies are.
+    `:curve` a curve
     `:at` float, 0 to 1, default 0: may be run time
     `:up` as `sweep`'s
     then shapes
-    Cost: one rigid move, exact.
+    Cost: one pass over the curve to find the point, then a rigid move, exact.
 
 PART 5: OTHER CHANGES
 =====================
 
-`(hull :points :round)`
-    The convex hull of the points, worked out when the file compiles: a cut gem, a faceted rock, a
-      low-poly crystal, a wedge.
-    `:points` a list of vec3, constant
-    `:round` float, >= 0, default 0
-    Cost: per face, bound.
-
 - `onion` takes `:side`, -1, 0 or 1: the shell inside the surface, centered on it (today's) or
   outside it. A hollowed solid keeps its outer size with -1.
 - `round` takes a negative radius, which shrinks. Exact only on an exact field.
+- `def` holds numbers, vectors, bools and strings only (see Definitions).
+- Today's `curve` primitive goes: its name is the type's now. Its 47 uses become
+  `(wire :r :end :curve (bezier :points [a control b]))`, by the same kind of migration as the
+  keyword arguments.
 
 Every other primitive, operation and modifier stays as it is.
 
 PART 6: LEFT OUT
 ================
 
-From the list the catalogue was drawn from:
+From the list the catalogue was drawn from, and from the first version of this proposal:
 
 Proposed                                  Here
 ----------------------------------------  ----------------------------------------------------
-`polyline`, `bezier`, `catmull-rom`,      `polyline`, `bezier`, `spline`
-  `bspline`
+`polyline`, `bezier`, `catmull-rom`,      `polyline`, `bezier` (quadratic), `spline` (quadratic
+  `bspline`                                 B-spline): cubics and Catmull-Rom left out, their
+                                            closest point is a quintic
+cubics fitted with quadratics             left out: no converting when the file compiles
+`helix-path`                              left out: it was quadratics fitted to a helix. The
+                                            `helix` primitive stays for springs
+segment bounds stored by the compiler     left out: every sample visits every segment
+frames precomputed along the path         left out: each frame is turned from the tangent and
+                                            `:up` where it is needed
+`length-of`, `point-at`, `tangent-at`,    left out: they would compute geometry when the file
+  `points-along`                            compiles
+`hull`                                    left out: the hull is worked out when the file compiles
+`mirror` of a curve                       mirror the profile or shape made from it
 `reverse`, `close`                        `reverse`, `:closed`
-`resample`                                `points-along`, for `for`
+`resample`                                left out
 curve `offset`                            `stroke`, or `round` on a profile
 `extrude-curve`, `revolve-curve`,         left out: open surfaces have no inside. A thin
   `ruled-surface`, `loft-surface`,          profile swept, extruded or revolved makes the same
@@ -251,53 +279,71 @@ curve `offset`                            `stroke`, or `round` on a profile
 `shell`                                   `onion :side -1`
 `bridge`                                  `smooth-union`, `chamfer-union`, or a `loft`
 solid `offset`                            `round`, negative to shrink
+rotation-minimizing frames (`:up` none)   left out: they need the frame carried along the
+                                            curve, which is a precomputed table
 
 PART 7: EXAMPLES
 ================
 
-A vase, drawn as half an outline and turned
+A vase, half its outline drawn from the axis and turned
+
+    (defprofile vase-outline []
+      (fill (join (polyline :points [[0 0.3] [0 0] [0.07 0]])
+                  (spline :points [[0.07 0] [0.11 0.06] [0.06 0.2] [0.04 0.27] [0.05 0.3]]))))
 
     (defshape vase []
       (materialize :material "glaze"
         (subtract
-          (onion :thickness 0.006 :side -1
-            (revolve (fill (join (polyline :points [[0 0.3] [0 0] [0.07 0]])
-                                 (spline :points [[0.07 0] [0.1 0.06] [0.06 0.2] [0.04 0.27] [0.05 0.3]])))))
+          (onion :thickness 0.006 :side -1 (revolve (vase-outline)))
           (half-space :normal [0 -1 0] :offset -0.296))))   ; opens the top
 
-A leaf, half its outline mirrored
+A leaf: half its outline, closed along the midrib by `fill`, mirrored as a profile
 
-    (extrude :depth 0.002
-      (fill (mirror :normal [1 0] (spline :points [[0 0] [0.03 0.04] [0.025 0.1] [0 0.14]]))))
+    (defprofile leaf-outline []
+      (mirror :normal [1 0]
+        (fill (spline :points [[0 0] [0.03 0.04] [0.025 0.1] [0 0.14]]))))
+
+    (defshape leaf [] (extrude :depth 0.002 (leaf-outline)))
 
 A picture frame
 
-    (sweep :mitre true
-      :path (polyline :closed true :points [[-0.3 -0.2] [0.3 -0.2] [0.3 0.2] [-0.3 0.2]])
-      (polygon :corners [[-0.03 0] [0.03 0] [0.03 0.01] [0 0.025] [-0.03 0.02]]))
+    (defshape picture-frame []
+      (sweep :mitre true
+        :curve (polyline :closed true :points [[-0.3 -0.2] [0.3 -0.2] [0.3 0.2] [-0.3 0.2]])
+        :up [0 0 1]
+        (polygon :corners [[-0.03 0] [0.03 0] [0.03 0.01] [0 0.025] [-0.03 0.02]])))
 
 A bottle neck, square to round
 
-    (loft :length 0.1 :axis [0 1 0]
-      (rectangle :size [0.08 0.08] :round 0.01)
-      (circle :r 0.015))
+    (defshape bottle-neck []
+      (loft :length 0.1 :axis [0 1 0]
+        (rectangle :size [0.08 0.08] :round 0.01)
+        (circle :r 0.015)))
 
 A rail with rivets
 
-    (def rail (spline :points [[0 0.5 0] [1 0.6 0.3] [2 0.5 0]]))
+    (defcurve rail []
+      (spline :points [[0 0.5 0] [1 0.6 0.3] [2 0.5 0]]))
+
     (defshape fence []
-      (sweep :path rail :up [0 1 0] (rectangle :size [0.06 0.02]))
-      (repeat-along :path rail :count 10 :up [0 1 0]
+      (sweep :curve (rail) (rectangle :size [0.06 0.02]))
+      (repeat-along :curve (rail) :count 10
         (translate :offset [0 0.012 0] (sphere :r 0.006))))
+
+A tail on two bones: a run-time curve
+
+    (defshape tail [root tip]
+      (wire :r 0.03 :end 0.005
+        :curve (spline :points [(rest root) (* 0.5 (+ (rest root) (rest tip))) (rest tip)])))
 
 OPEN QUESTIONS
 ==============
 
-1. Run-time paths. Should paths driven by bones (a tail, a cable between two moving parts) be
-   allowed in `sweep` and `follow`? Their frames would be computed per sample, which is much
-   slower.
-2. A sampled volume, `(volume :file "rock.vol")`, read from a 3D texture. It is the only honest
-   way to "any shape": scans, sculpts and meshes. The brick bake already samples to bricks, so
-   the reading side may be mostly there.
-3. Should `segment`, `arc`, `curve` and `wire :points` stay as short forms, or go, now that
-   `stroke` and `wire :path` cover them?
+1. `spline` passes near its points, through the midpoints between them. A curve through the points
+   themselves needs a fit when the file compiles, which the design rules leave out. Is near
+   enough, with `bezier` for exact control?
+2. A sampled volume, `(volume :file "rock.vol")`, read from a 3D texture. It is the only honest way
+   to "any shape": scans, sculpts and meshes. The brick bake already samples to bricks, so the
+   reading side may be mostly there. It reads a file, but computes nothing when SEAL compiles.
+3. Should `segment`, `arc` and `wire :points` stay as short forms, or go, now that `stroke` and
+   `wire :curve` cover them?

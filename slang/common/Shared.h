@@ -59,6 +59,7 @@ struct FrameConstants {
     uint objectsIndex;  // StructuredBuffer<GpuObject>
     uint skyIndex;      // Texture2D<float4>, equirectangular sky radiance with mips (core/SkyMap.h)
     float4 skyIrradiance[9];  // diffuse sky light as spherical harmonics (SkyIrradiance), rgb
+    float4 background;  // drawn where no Object is, in place of the sky, when a is 1 (Environment::background)
 
     // The scene: bounds of every Object, and its buffers.
     float3 sceneMin;
@@ -132,7 +133,7 @@ struct FrameConstants {
     uint emitterGroupsIndex;
     uint emitterGroupCount;
 };
-SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 25 * 16);
+SHARED_CHECK_SIZE(FrameConstants, 6 * 64 + 32 + 26 * 16);
 
 // An Object with a shape. local -> world: position + rotate(rotation, p * scale).
 struct GpuObject {

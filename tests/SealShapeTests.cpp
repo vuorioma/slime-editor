@@ -297,3 +297,50 @@ TEST_CASE(":align puts the point of a node's box it names at the origin") {
     // A run-time anchor.
     CHECK(gpu.Eval(0, {10, 0.5f, 0}).distance == doctest::Approx(-0.5f).epsilon(1e-4));
 }
+
+TEST_CASE("parts written once from a table are the shapes each would be written out") {
+    // Four twigs of their own sizes and places, turned by time: as parts, written once from a table; as one part,
+    // each written out.
+    const char* twigs = R"((for [i [2.0 3.0 4.0 5.0]]
+          (rotate :axis [0 0 1] :deg (* i 3 time)
+            (wire :r (* 0.02 i) :curve (bezier :points [(vec3 i 0.5 0.5) (vec3 (+ i 0.3) 0.6 0.2) (vec3 (+ i 0.1) 1.2 (* 0.1 i))])))))";
+    std::filesystem::path folder = Folder("instances");
+    std::ofstream(folder / "parted.seal") << "(defshape parted [(time 0.0)] (split " << twigs << "))";
+    std::ofstream(folder / "whole.seal") << "(defshape whole [(time 0.0)] " << twigs << ")";
+    Shape parted = Shape::Load((folder / "parted.seal").string());
+    REQUIRE(parted.Source().find("parts alike") != std::string::npos);
+    GpuShapes gpu({Object("Parted", parted, {{"time", 0.8f}}, std::vector<uint32_t>{0}),
+                   Object("Whole", Shape::Load((folder / "whole.seal").string()), {{"time", 0.8f}}, std::vector<uint32_t>{0})});
+    REQUIRE(gpu.PartCount(0) == 4);
+    std::vector<float3> points;
+    for (int i = 0; i < 40; ++i) points.push_back({1.5f + 0.13f * i, 0.4f + 0.023f * i, 0.05f * (i % 7) - 0.1f});
+    std::vector<ShapeValue> a = gpu.Eval(0, points), b = gpu.Eval(1, points);
+    for (size_t i = 0; i < points.size(); ++i) {
+        CAPTURE(i);
+        CHECK(a[i].distance == doctest::Approx(b[i].distance).epsilon(1e-5));
+    }
+    // Each part's box is its own: the twig of i = 2 is near x = 2 and turned 4.8 degrees about Z.
+    Aabb first = gpu.PartBounds(0, 0), last = gpu.PartBounds(0, 3);
+    CHECK(first.max.x < 3.0f);
+    CHECK(last.min.x > 3.5f);
+}
+
+TEST_CASE("noise is not evaluated beyond the shell it reaches: there the distance is the part's less the amplitude") {
+    // A ball of radius 1, its surface moved in and out by up to 0.1.
+    std::filesystem::path folder = Folder("noise_shell");
+    std::ofstream(folder / "lumpy.seal") << "(defshape lumpy [] (noise :amplitude 0.1 :frequency 2 :octaves 2 (sphere :r 1)))";
+    GpuShapes gpu({Object("Lumpy", Shape::Load((folder / "lumpy.seal").string()), std::vector<uint32_t>{0})});
+    // Far away, a ray steps the whole way to the shell: 4 to the ball, less 0.1.
+    CHECK(gpu.Eval(0, {5, 0, 0}).distance == doctest::Approx(3.9f).epsilon(1e-4));
+    CHECK(gpu.Eval(0, {0, -3, 0}).distance == doctest::Approx(1.9f).epsilon(1e-4));
+    // The surface is where the noise puts it, within 0.1 of the ball's: inside, and outside past the shell.
+    CHECK(gpu.Eval(0, {0, 0, 0}).distance < 0.0f);
+    CHECK(gpu.Eval(0, {0.85f, 0, 0}).distance < 0.0f);
+    CHECK(gpu.Eval(0, {1.15f, 0, 0}).distance > 0.0f);
+    // Never more than the distance to the shell around it.
+    for (int i = 0; i < 20; ++i) {
+        float3 p = {1.0f + 0.05f * i, 0.3f, 0.1f};
+        CAPTURE(i);
+        CHECK(gpu.Eval(0, p).distance <= Length(p) - 0.9f + 1e-4f);
+    }
+}

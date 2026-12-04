@@ -19,6 +19,8 @@ const std::vector<LibraryEntry>& Library() {
         {"wall_light", [](Scene& scene) { return WallLight(scene); }, 1.5f, 1.5f, 1.5f},
         {"knight", Knight, 0, 3.5f, 1.0f},
         {"walking_knight", WalkingKnight, 0, 3.5f, 1.0f},
+        {"apple_tree", AppleTree, 0, 20, 6},
+        {"apple_forest", nullptr, 0, 90, 6, [](Scene& scene) { return AppleForest(scene, 5); }},
     };
     return entries;
 }

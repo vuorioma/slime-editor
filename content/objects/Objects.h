@@ -83,6 +83,18 @@ Object Knight(Scene& scene);
 // as the knight's.
 Object WalkingKnight(Scene& scene);
 
+// A massive old apple tree, 12 m tall with a crown 16 m across, gnarled bonsai-like limbs and apples hanging under
+// its clumps of leaves, standing on a grass disc 20 m across whose top is at Y = 0. Origin on the ground at the foot
+// of the trunk.
+Object AppleTree(Scene& scene);
+
+// A forest of trees x trees apple trees, one in each kAppleForestCell square cell, each moved by up to 2 m and turned
+// any way, on a square of grass kAppleForestCell * trees across whose top is at Y = 0: its first Object, then a tree
+// per cell. Its origin is at the middle of the square. The trees are one shape, the tree without its grass disc,
+// placed as Objects of their own, so that each tree's parts are culled where it stands.
+constexpr float kAppleForestCell = 24.0f;
+std::vector<Object> AppleForest(Scene& scene, uint32_t trees);
+
 // The walking knight's rig (walking_knight/Armature.glb), scaled to the knight. Its clips, by name (FindClip):
 // idle, unarmed_idle, move (a run, its feet pushing back at about 4.5 m/s), light_attack, heavy_attack,
 // ranged_attack, catalyst_attack and unarmed_attack. Throws std::runtime_error when the file cannot be read.
@@ -95,13 +107,15 @@ Sound WalkingKnightStep(uint32_t variant);
 
 // An object of the library as the viewer (examples/viewer) shows it: a name for the command line, how to build it
 // (with example arguments), where its origin stands (lift: some are built around their center) and how far away the
-// camera orbits it, looking at a point look meters up.
+// camera orbits it, looking at a point look meters up. An entry of several Objects (a forest) builds them with
+// buildAll in place of build; the first is the one the viewer animates.
 struct LibraryEntry {
     const char* name;
     Object (*build)(Scene& scene);
     float lift;
     float distance;
     float look;
+    std::vector<Object> (*buildAll)(Scene& scene) = nullptr;
 };
 
 // Every object of the library, in Objects.cpp: a new object adds its entry there.

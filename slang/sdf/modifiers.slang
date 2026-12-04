@@ -287,7 +287,14 @@ public float noiseFactor(float amplitude, float frequency, uint octaves) {
 }
 [Differentiable]
 public R withNoise<R : ISdfValue>(R r, float3 p, no_diff float amplitude, no_diff float frequency, no_diff uint octaves, no_diff float factor) {
-    return r.withDistance((r.distance() + amplitude * noiseFractal(p.x, p.z, frequency, octaves)) * factor);
+    // The noise moves the surface by amplitude at most, so d - amplitude is a distance to it as well as the noisy
+    // distance scaled by factor is: the larger of the two, which keeps a ray from creeping by factor's steps across
+    // the empty space around a noisy part, and is the noisy one at the surface. Where d - amplitude is the larger
+    // whatever the noise is, the noise is not evaluated: the same value, so the field stays continuous.
+    float d = r.distance();
+    float a = abs(amplitude);
+    if (d * (1.0 - factor) >= a * (1.0 + factor)) return r.withDistance(d - a);
+    return r.withDistance(max(d - a, (d + amplitude * noiseFractal(p.x, p.z, frequency, octaves)) * factor));
 }
 
 // Solid noise: value noise of all three coordinates, as the terrain noise above but on a 3D lattice.
@@ -347,7 +354,11 @@ public float noise3Factor(float amplitude, float frequency, uint octaves) {
 }
 [Differentiable]
 public R withNoise3<R : ISdfValue>(R r, float3 p, no_diff float amplitude, no_diff float frequency, no_diff uint octaves, no_diff float factor) {
-    return r.withDistance((r.distance() + amplitude * noiseFractal3(p, frequency, octaves)) * factor);
+    // As withNoise: beyond the shell the noise reaches, the distance less amplitude, without the noise.
+    float d = r.distance();
+    float a = abs(amplitude);
+    if (d * (1.0 - factor) >= a * (1.0 + factor)) return r.withDistance(d - a);
+    return r.withDistance(max(d - a, (d + amplitude * noiseFractal3(p, frequency, octaves)) * factor));
 }
 
 // r inflated by radius.

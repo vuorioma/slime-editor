@@ -174,6 +174,9 @@ struct Environment {
     // reflects ambient. It is not drawn where the sky shows, nor in reflections, which see the sky alone.
     float3 ambient = {};
     float fogDensity = 0.0002f;
+    // A color drawn where no Object is, in place of the sky, which still lights the scene and shows in reflections:
+    // an object shown on its own, on black. Unset, the sky is drawn.
+    std::optional<float3> background;
 };
 
 class Scene {

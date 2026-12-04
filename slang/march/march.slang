@@ -1256,7 +1256,7 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
     RWTexture2D<float> reactiveOut = ResourceDescriptorHeap[g_pass.reactiveIndex];
     float3 origin = g_frame.cameraPosition;
 
-    float3 color = sky(direction);
+    float3 color = g_frame.background.a > 0.0 ? g_frame.background.rgb : sky(direction);
     float4 mirrorWeight = 0.0;
     float4 mirrorNormal = float4(0.0, 0.0, 0.0, -1.0);
     float depth = 0.0;

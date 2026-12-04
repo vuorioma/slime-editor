@@ -123,6 +123,27 @@ TEST_CASE("a split makes parts, and a proxy a shadow shape") {
     CHECK(Has(crate.source, "public static float shadow(float3 p, Params prm) {"));
 }
 
+TEST_CASE("parts alike but for their numbers are written once, their numbers read from a table") {
+    SlangShape shape = Generate(R"((defshape twigs [(time 0.0)]
+        (split (for [i [2.0 3.0 4.0 5.0]]
+          (rotate :axis [0 0 1] :deg (* i 3 time)
+            (wire :r (* 0.02 i) :curve (bezier :points [(vec3 i 0.5 0.5) (vec3 (+ i 0.3) 0.6 0.2) (vec3 (+ i 0.1) 1.2 (* 0.1 i))])))))
+        (translate :offset [0 -1 0] (sphere :r 0.5))))", "twigs.seal");
+    CHECK(shape.parts == 5);
+    // The four twigs: one case for parts 0 to 3, each reading its row; the ball alone after them.
+    CHECK(Has(shape.source, "// The numbers of 4 parts alike, a row each."));
+    CHECK(Has(shape.source, "static const float kSealTwigsRows0[] = {"));
+    CHECK(Has(shape.source, "if (part < 4) {"));
+    CHECK(Has(shape.source, "uint row = part - 0;"));
+    CHECK(Has(shape.source, "no_diff(kSealTwigsRows0At(row * "));
+    // Where the shape the generator writes depends on a number, its value keeps parts apart: a sharp corner and a
+    // rounded one are two bodies.
+    SlangShape corners = Generate(R"((defshape corners []
+        (split (for [r [0 0.1]] (wire :curve (polyline :round r :points [[0 0 0] [1 0 0] [1 1 0]]))))))", "corners.seal");
+    CHECK(corners.parts == 2);
+    CHECK(!Has(corners.source, "parts alike"));
+}
+
 TEST_CASE("a translate that moves a repeat's copies out of their cells is an error that says to move it outside") {
     CHECK_THROWS_WITH_AS(Generate(R"((defshape row [] (repeat :spacing [0.2 0 0] :counts [5 1 1] (translate :offset [0.3 0 0] (sphere :r 0.05)))))", "row.seal"),
                          doctest::Contains("put the translate outside the repeat"), Error);

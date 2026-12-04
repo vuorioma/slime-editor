@@ -1,8 +1,8 @@
-// One object of the library (content/objects) on a checkered floor of 1 m cells. The object is named on the command
+// One object of the library (content/objects) on black, lit by the sky. The object is named on the command
 // line (viewer yellow_sports_car); when none is, a dialog asks for its name first. Only its shape is compiled. The
 // dropdown at the top right, or Left and Right, start the viewer again with another object, named on its command line
-// so the dialog does not ask again: the mouse starts released, and Escape captures it to look around (F1 to F3 choose
-// how the camera moves). An object whose shape has a time Param is animated by it.
+// so the dialog does not ask again: the mouse starts released, and Escape captures it to look around. The camera
+// starts in free fly, F3 (F1 and F2 walk, and with no floor fall). An object whose shape has a time Param is animated by it.
 
 #include "Engine.h"
 
@@ -135,12 +135,17 @@ int main(int argc, char** argv) {
     const Objects::LibraryEntry& entry = library[shown];
 
     Scene scene;
-    // The checker texture holds 2 x 2 cells, so one repeat every 2 m makes them 1 m.
-    uint32_t checker = scene.AddMaterial(Textured("Checker", "Checker", 2.0f, 0.9f));
-    Object floor("Floor", Primitives::Box({30, 1, 30}), {checker});
-    floor.colliders = {Collider::Box({30, 1, 30})};
-    scene.Add(floor.At({0, -0.5f, 0}));
-    uint32_t shownObject = scene.Add(entry.build(scene).At({0, entry.lift, 0}));
+    // On black, with neither fog nor haze over it; the sky still lights it.
+    scene.environment.background = float3{0, 0, 0};
+    scene.environment.fogDensity = 0.0f;
+    // An entry of several Objects places each where its builder put it, lifted; the first is the one animated.
+    std::vector<Object> built = entry.buildAll ? entry.buildAll(scene) : std::vector<Object>{entry.build(scene).At({0, 0, 0})};
+    uint32_t shownObject = 0;
+    for (size_t i = 0; i < built.size(); ++i) {
+        built[i].local.position.y += entry.lift;
+        uint32_t index = scene.Add(built[i]);
+        if (i == 0) shownObject = index;
+    }
     // In front of the object at its viewing distance, 15 degrees above it.
     float pitch = Radians(15);
     scene.AddCamera({0, entry.look + entry.distance * std::sin(pitch), entry.distance * std::cos(pitch)}, {0, entry.look, 0});
@@ -164,7 +169,8 @@ int main(int argc, char** argv) {
             if (argv[i] == "--" + place.first) shots.push_back(place);
 
     int next = shown;
-    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f));
+    // There is no floor to stand on, so the camera flies (F1 and F2 still walk, and fall).
+    PlayerController player(scene.Add(PlayerAvatar(scene)), Collider::Capsule(0.3f, 1.8f), PlayerMode::FreeFly);
     auto update = [&](Frame& frame) {
         player.Update(frame);
         // An animated object (the slime) moves with a time Param.
@@ -196,14 +202,11 @@ int main(int argc, char** argv) {
         }
     };
 
-    // Rays reach past the object to its far side, however far away it is framed. An object framed from farther than
-    // that would be lost in fog and haze, so it is shown without them.
-    bool distant = entry.distance > 100.0f;
+    // Rays reach past the object to its far side, however far away it is framed.
     float reach = std::max(100.0f, 2.0f * entry.distance);
-    if (distant) scene.environment.fogDensity = 0.0f;
     int result = RunApp(argc, argv, scene,
-                        {.title = std::string("Viewer: ") + entry.name, .captureMouse = false, .maxDistance = reach,
-                         .haze = distant ? 0.0f : AppSettings{}.haze, .shots = shots},
+                        {.title = std::string("Viewer: ") + entry.name, .captureMouse = false, .maxDistance = reach, .haze = 0.0f,
+                         .shots = shots},
                         update);
     if (next != shown) Relaunch(argc, argv, argument, library[next].name);
     return result;

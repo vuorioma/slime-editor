@@ -1305,6 +1305,7 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.sunColor = m_sunColor;
     constants.fogDensity = m_environment.fogDensity;
     constants.skyIndex = m_skySrv;
+    constants.background = m_environment.background ? float4{m_environment.background->x, m_environment.background->y, m_environment.background->z, 1.0f} : float4{};
     for (int i = 0; i < 9; ++i) constants.skyIrradiance[i] = {m_skyIrradiance[i].x, m_skyIrradiance[i].y, m_skyIrradiance[i].z, 0.0f};
     constants.lightCount = m_lightCount;
     constants.objectCount = m_bvhCount;

@@ -211,6 +211,8 @@ public:
         shape.defaults = m_defaults;
         std::vector<Form> parts = Parts(m_body);
         shape.parts = parts.size() > 1 ? (uint32_t)parts.size() : 0;
+        std::vector<Instances> units = shape.parts ? Group(parts) : std::vector<Instances>{};
+        // What grouping wrote, to try the bodies, is not kept.
 
         std::string& s = shape.source;
         s += std::format("// Generated from {} by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.\n", m_source);
@@ -218,6 +220,17 @@ public:
         for (size_t i = 0; i < m_materials.size(); ++i) s += std::format(" {} \"{}\"", i, m_materials[i]);
         s += shape.fallback ? ".\n" : " (0 unused).\n";
         s += "import sdf;\n\n";
+        for (size_t u = 0; u < units.size(); ++u) {
+            if (!units[u].columns) continue;
+            s += std::format("// The numbers of {} parts alike, a row each.\nstatic const float {}[] = {{\n", units[u].parts.size(), TableName(shape.type, u));
+            for (size_t r = 0; r < units[u].parts.size(); ++r) {
+                s += "    ";
+                for (size_t c = 0; c < units[u].columns; ++c) s += (c ? ", " : "") + Number(Form::Float(units[u].rows[r * units[u].columns + c]));
+                s += ",\n";
+            }
+            // Read through a call, which a differentiable function takes as no_diff.
+            s += std::format("}};\nfloat {0}At(uint i) {{ return {0}[i]; }}\n\n", TableName(shape.type, u));
+        }
         std::string interfaces = shape.parts ? "IShapeParts" : "IShape";
         if (m_proxy) interfaces += ", IShadowShape";
         s += std::format("public struct {} : {} {{\n", shape.type, interfaces);
@@ -230,10 +243,32 @@ public:
             s += "    public static Aabb bounds(Params prm) {\n" + BoxBody(m_body, 2) + "    }\n\n";
             s += "    [Differentiable]\n    public static R eval<R : ISdfValue>(float3 p, Params prm) {\n" + EvalBody(m_body, "R", 2) + "    }\n";
         } else {
+            // Each unit's parts are numbered on from the last's; a unit of instances is one case for them all.
+            auto cases = [&](const std::function<std::string(const Form&, int)>& body) {
+                std::string out;
+                size_t first = 0;
+                for (size_t u = 0; u < units.size(); ++u) {
+                    const Instances& unit = units[u];
+                    bool last = u + 1 == units.size();
+                    m_rows = TableName(shape.type, u);
+                    m_columns = unit.columns;
+                    if (unit.parts.size() == 1) {
+                        if (last) out += body(unit.body, 2);
+                        else out += std::format("        if (part == {}) {{\n{}        }}\n", first, body(unit.body, 3));
+                    } else {
+                        int indent = last ? 2 : 3;
+                        std::string row = std::string((size_t)indent * 4, ' ') + std::format("uint {} = part - {};\n", kRow, first);
+                        if (last) out += row + body(unit.body, indent);
+                        else out += std::format("        if (part < {}) {{\n{}{}        }}\n", first + unit.parts.size(), row, body(unit.body, indent));
+                    }
+                    first += unit.parts.size();
+                }
+                return out;
+            };
             s += "    public static Aabb partBounds(uint part, Params prm) {\n";
-            for (size_t i = 0; i < parts.size(); ++i) s += Case(i, parts.size(), BoxBody(parts[i], i + 1 < parts.size() ? 3 : 2));
+            s += cases([&](const Form& f, int indent) { return BoxBody(f, indent); });
             s += "    }\n\n    [Differentiable]\n    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {\n";
-            for (size_t i = 0; i < parts.size(); ++i) s += Case(i, parts.size(), EvalBody(parts[i], "R", i + 1 < parts.size() ? 3 : 2));
+            s += cases([&](const Form& f, int indent) { return EvalBody(f, "R", indent); });
             s += "    }\n";
         }
         if (m_proxy) {
@@ -265,6 +300,9 @@ public:
                 return out + ")";
             }
             case FormKind::Symbol: {
+                // A column of the table of the instances being written (Instances): the value in the part's row.
+                if (f.text.starts_with('%'))
+                    return NoDiff(std::format("{}At({} * {} + {})", m_rows, kRow, m_columns, f.text.substr(1)));
                 auto it = m_params.find(f.text);
                 if (it == m_params.end()) Fail(f, std::format("`{}` is not a parameter", f.text));
                 std::string field = "prm." + FieldName(f.text);
@@ -300,7 +338,7 @@ public:
     // Half of a size: folded for a constant.
     std::string Half(const Form& f) const {
         if (f.IsNumber()) return Number(Form::Float(f.number * 0.5));
-        if (f.IsVector()) {
+        if (f.IsVector() && std::all_of(f.items.begin(), f.items.end(), [](const Form& c) { return c.IsNumber(); })) {
             Form half = f;
             for (Form& item : half.items) item = Form::Float(item.number * 0.5);
             return Expr(half);
@@ -345,6 +383,8 @@ private:
     std::optional<Form> m_proxy;
     std::vector<std::string> m_materials = {"default"};
     mutable bool m_differentiable = false;  // whether the function being written is
+    mutable std::string m_rows;             // the table of the instances being written, and its columns per row
+    mutable size_t m_columns = 0;
 
     static constexpr const char* kHelpers = R"slang(
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
@@ -505,11 +545,119 @@ private:
         return code.text;
     }
 
-    // One part's body in a function that switches on part, written a level deeper but for the last part's, which
-    // needs no test.
-    static std::string Case(size_t i, size_t count, const std::string& body) {
-        if (i + 1 == count) return body;
-        return std::format("        if (part == {}) {{\n{}        }}\n", i, body);
+    // --- Instances: parts alike but for their numbers, written once
+    //
+    // A tree's twigs are as many parts, each the same nodes with its own numbers: where its branch puts it, how far
+    // it turns. Parts alike but for their numbers share one body, each number that differs between them a column of a
+    // table with a row per part, which the body reads by the part's row; the engine still culls each part by its own
+    // box. A number whose value decides what is written stays as it is and keeps parts apart: an int, a 0 or a 1 (an
+    // option left off, a :paint of 1, a corner left sharp), and the arguments of mirror and arc-curve, which the
+    // generator reads.
+
+    static constexpr const char* kRow = "row";
+
+    struct Instances {
+        std::vector<Form> parts;
+        Form body;           // the first part, each column's number a symbol %c
+        size_t columns = 0;
+        std::vector<double> rows;  // the columns' values, row by row
+    };
+
+    static std::string TableName(const std::string& type, size_t unit) { return std::format("k{}Rows{}", type, unit); }
+
+    // Whether the numbers an item of node holds are read by the generator, and so stay as they are.
+    static bool Exact(const Form& node, const Form& item) {
+        return (node.Head() == "mirror" || node.Head() == "arc-curve") && !IsGeometry(item);
+    }
+
+    // A text equal for parts alike but for the numbers that may differ.
+    static void Key(const Form& f, bool exact, std::string& out) {
+        switch (f.kind) {
+            case FormKind::Float:
+                if (exact) out += PrintNumber(f.number);
+                else out += f.number == 0.0 ? "#0" : f.number == 1.0 ? "#1" : "#";
+                break;
+            case FormKind::Int: out += std::format("{}i", (int64_t)f.number); break;
+            case FormKind::Bool: out += f.number != 0.0 ? "true" : "false"; break;
+            case FormKind::String: out += "\"" + f.text + "\""; break;
+            case FormKind::Keyword: out += ":" + f.text; break;
+            case FormKind::Symbol: out += f.text; break;
+            case FormKind::List:
+            case FormKind::Vector:
+                out += f.IsList() ? "(" : "[";
+                for (const Form& item : f.items) {
+                    Key(item, exact || Exact(f, item), out);
+                    out += " ";
+                }
+                out += f.IsList() ? ")" : "]";
+                break;
+        }
+    }
+
+    // The floats of a part that may differ from another's, in order.
+    static void Numbers(Form& f, bool exact, std::vector<Form*>& out) {
+        if (f.kind == FormKind::Float && !exact && f.number != 0.0 && f.number != 1.0) out.push_back(&f);
+        if (f.IsList() || f.IsVector())
+            for (Form& item : f.items) Numbers(item, exact || Exact(f, item), out);
+    }
+
+    // The parts in units: each part alone, or with those alike, in the order of each unit's first part.
+    std::vector<Instances> Group(const std::vector<Form>& parts) const {
+        std::vector<Instances> units;
+        std::map<std::string, size_t> byKey;
+        for (const Form& part : parts) {
+            std::string key;
+            Key(part, false, key);
+            auto [it, added] = byKey.try_emplace(key, units.size());
+            if (added) units.emplace_back();
+            units[it->second].parts.push_back(part);
+        }
+        for (Instances& unit : units) {
+            unit.body = unit.parts[0];
+            if (unit.parts.size() == 1) continue;
+            // Each part written alone first, so that what it would warn of or fail on is found as before.
+            for (const Form& part : unit.parts) {
+                BoxBody(part, 0);
+                EvalBody(part, "R", 0);
+            }
+            std::vector<std::vector<Form*>> numbers(unit.parts.size());
+            for (size_t i = 0; i < unit.parts.size(); ++i) Numbers(unit.parts[i], false, numbers[i]);
+            std::vector<Form*> template_;
+            Numbers(unit.body, false, template_);
+            for (size_t n = 0; n < template_.size(); ++n) {
+                bool same = true;
+                for (size_t i = 1; i < unit.parts.size(); ++i) same = same && numbers[i][n]->number == numbers[0][n]->number;
+                if (same) continue;
+                for (size_t i = 0; i < unit.parts.size(); ++i) unit.rows.push_back(numbers[i][n]->number);
+                *template_[n] = Form::Symbol(std::format("%{}", unit.columns++), template_[n]->at);
+            }
+            // rows went column by column: turned to row by row.
+            std::vector<double> rows(unit.rows.size());
+            for (size_t c = 0; c < unit.columns; ++c)
+                for (size_t r = 0; r < unit.parts.size(); ++r) rows[r * unit.columns + c] = unit.rows[c * unit.parts.size() + r];
+            unit.rows = std::move(rows);
+        }
+        // A body the generator cannot write with its numbers in a table (an arc-curve turned by a number from one)
+        // leaves its parts each alone.
+        std::vector<Instances> out;
+        for (Instances& unit : units) {
+            bool shared = unit.parts.size() == 1;
+            if (!shared) {
+                m_columns = unit.columns;
+                try {
+                    BoxBody(unit.body, 0);
+                    EvalBody(unit.body, "R", 0);
+                    shared = true;
+                } catch (const Error&) {
+                }
+            }
+            if (shared) {
+                out.push_back(std::move(unit));
+                continue;
+            }
+            for (Form& part : unit.parts) out.push_back(Instances{{part}, part});
+        }
+        return out;
     }
 
     friend class Code;

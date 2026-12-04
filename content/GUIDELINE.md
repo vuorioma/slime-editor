@@ -24,6 +24,6 @@ An object's files:
 - Ask follow-up questions until you have a clear idea of what to create. This includes the overall shape, parts, detailing, materials, image textures, and animation.
 - You are allowed to request for reference data: for example images, ortographic top-side-front-back views or 3d models.
 - Use textures for fine detail: this includes color patterns, paintings, text, edge wear.  
-- Work in quick sessions: spend at most a few minutes on each iteration. Do not test the scene yourself unless the
-  user asks you to.
+- Work in quick sessions: spend at most a few minutes on each iteration. 
+- Use the viewer example to render top, left, right, front back views.
 - Ask for feedback after each iteration. Keep going until the user says it is complete.

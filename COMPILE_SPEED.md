@@ -76,3 +76,28 @@ build\release\bin\editor.exe examples\hall\hall.json --frames 2 --hidden
 
 Timing mode skips the cache, compiles one kernel at a time, prints each stage, and writes each kernel's HLSL to the
 working directory.
+
+## Spike: each part as a DXR callable shader (2026-12-09)
+
+`spike/CallableSpike.cpp` (target `callable_spike`, on branch `spike/callable-shaders`) splits a generated Slime module
+into one module per part and compiles each part's distance and material code as its own callable shader. It then marches
+one view of `street.slime` (32 parts, RTX 4070, 1280×720) two ways: with every part inlined into one compute kernel (the
+engine's way), and with a ray generation shader that calls a part's callable for each evaluation. The march is simplified:
+box culling, tetrahedral normals and plain lighting, with no shadows or AO.
+
+| What | Time |
+|---|---|
+| One edited part, both callables, Slang session with `sdf` already loaded | **0.6 s** (distance alone 0.3 s) |
+| Adding the recompiled part to the existing state object (`AddToStateObject`) | **0.02 s** |
+| All 32 parts' callables, 12 threads, fresh sessions (an edit that touches every part) | 6.0–6.3 s |
+| Creating the full state object (65 libraries) | 4.3–5.7 s |
+| Ray generation shader (holds no shape code) | 0.09 s |
+| Inline kernel for comparison: compile, all parts, two call sites | 17–21 s |
+| GPU frame: inline vs callables | 205 ms vs 321 ms (**1.6×** slower) |
+
+- Images match except 1,123 scattered single pixels (≤ 26/255), where rounding differs between inlined and separately
+  compiled code.
+- Emitting each part as its own module is required. One callable that calls `evalPart(6, …)` on the full generated
+  module still takes 4.4 s, because Slang emits every part's code and DXC compiles all of it before removing the unused parts.
+- Conclusion: an edit to one part should take well under 1 s plus Slime evaluation. An edit to every part takes about
+  6 s on fresh sessions, and less if each worker thread keeps its session warm.

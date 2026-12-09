@@ -375,3 +375,13 @@ target_sources(sdf_engine_tests PRIVATE editor/SceneFile.cpp)
 target_include_directories(sdf_engine_tests PRIVATE editor)
 target_include_directories(sdf_engine_tests SYSTEM PRIVATE "${JSON_DIR}/single_include")
 add_test(NAME sdf_engine_tests COMMAND sdf_engine_tests)
+
+# --- Spike: Slime parts as DXR callable shaders (spike/CallableSpike.cpp) ---------------------------------------
+add_executable(callable_spike spike/CallableSpike.cpp src/entry/AgilitySdk.cpp)
+add_dependencies(callable_spike runtime_dlls)
+target_include_directories(callable_spike BEFORE PRIVATE "${AGILITY_SDK_DIR}/build/native/include")
+target_include_directories(callable_spike PRIVATE "${slang_SOURCE_DIR}/include")
+target_compile_definitions(callable_spike PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION}
+    ENGINE_SHADER_DIR="${CMAKE_SOURCE_DIR}/slang")
+target_compile_options(callable_spike PRIVATE /utf-8 /Zc:__cplusplus)
+target_link_libraries(callable_spike PRIVATE d3d12 dxgi dxguid "${slang_SOURCE_DIR}/lib/slang.lib")

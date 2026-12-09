@@ -36,6 +36,8 @@ struct AppSettings {
     bool confirmClose = false;
     // Whether a dev run shows the engine's stats window (timings and render settings) at the top left.
     bool stats = true;
+    // What the frame shows at first (kView* in slang/common/Shared.h), unless --view says.
+    uint32_t view = kViewLit;
     // What the renderer starts with, as the stats window shows them: the march's most steps and farthest distance (m),
     // the exposure, and the haze's density (per meter, 0 for none) and color (linear HDR): the present pass fades the
     // image toward it with distance, apart from the scene's fog.

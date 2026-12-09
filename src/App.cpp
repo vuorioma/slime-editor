@@ -270,7 +270,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     uint32_t frameLimit = 0;  // 0: run until closed
     // With --frames, every upscaler with every skip setting (kSkip* flags) and every view in turn, each for that many
     // frames; with --capture, the last frame of each is saved there.
-    std::vector<uint32_t> views = {kViewLit};
+    std::vector<uint32_t> views = {appSettings.view};
     std::vector<uint32_t> skips = {RenderSettings().skip};
     std::string captureDir;
     // With --frames and --capture-frames, every frame is saved there, numbered across the run, to be made into a

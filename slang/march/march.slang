@@ -1039,6 +1039,12 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
             color = idColor(o.part);
         } else if (g_pass.view == kViewUv) {
             color = uvChecker(uv, local * o.scale, localNormal, footprint, saturate(dot(n, v)));
+        } else if (g_pass.view == kViewPreview) {
+            // The base color, metals' too, lit by the sun without shadows and by the sky without occlusion; fogged.
+            float sun = saturate(dot(shadingNormal, g_frame.sunDirection));
+            color = s.emissive + s.baseColor * (g_frame.sunColor * sun * 0.31830989 + skyIrradiance(shadingNormal));
+            float fog = 1.0 - exp(-g_frame.fogDensity * t * t);
+            color = lerp(color, skyIrradiance(direction) * 0.31830989, fog);
         } else {
             bool mirror = g_pass.mirrors != 0 && s.roughness <= kMirrorRoughness;
             float4 reflection;

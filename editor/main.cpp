@@ -1639,7 +1639,8 @@ private:
         }
     }
 
-    // What the view shows, in its top right corner: the lit image, or one of the renderer's debug views.
+    // What the view shows, in its top right corner: the quick preview, the rendered image, or one of the renderer's
+    // debug views.
     void ViewWindow(Frame& frame) {
         ImGui::SetNextWindowPos({ImGui::GetIO().DisplaySize.x - 10.0f, m_menuHeight + 10.0f}, ImGuiCond_Always, {1.0f, 0.0f});
         ImGui::SetNextWindowBgAlpha(0.75f);
@@ -1648,8 +1649,15 @@ private:
                          ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
         ImGui::SetNextItemWidth(160.0f);
         if (ImGui::BeginCombo("##view", ViewName(frame.view))) {
+            // Preview and Rendered first, then the debug views.
+            auto item = [&](uint32_t view) {
+                if (ImGui::Selectable(ViewName(view), view == frame.view)) frame.view = view;
+            };
+            item(kViewPreview);
+            item(kViewLit);
+            ImGui::Separator();
             for (uint32_t i = 0; i < kViewCount; ++i)
-                if (ImGui::Selectable(ViewName(i), i == frame.view)) frame.view = i;
+                if (i != kViewPreview && i != kViewLit) item(i);
             ImGui::EndCombo();
         }
         ImGui::End();
@@ -1883,7 +1891,8 @@ int main(int argc, char** argv) {
     }
     Scene scene = editor.BuildScene();
     AppSettings settings = {.title = "Slime editor", .width = 1536, .height = 1024, .captureMouse = false, .watchFiles = false,
-                            .showCompiles = false, .confirmClose = preview.empty(), .stats = false, .maxDistance = 200.0f, .haze = 0.0f};
+                            .showCompiles = false, .confirmClose = preview.empty(), .stats = false,
+                            .view = preview.empty() ? kViewPreview : kViewLit, .maxDistance = 200.0f, .haze = 0.0f};
     auto update = [&](Frame& frame) { editor.Update(frame); };
     if (preview.empty()) return RunApp(argc, argv, scene, settings, update);
 

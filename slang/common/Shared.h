@@ -267,7 +267,9 @@ SHARED_CHECK_SIZE(TileConstants, 32);
 
 // --- Sphere tracing (slang/march/march.slang) ---------------------------
 
-// What the frame shows. The march pass writes display colors for the normal and material views.
+// What the frame shows. The march pass writes display colors for the normal and material views. Rendered (kViewLit)
+// is the scene as it looks; Preview is quicker to draw: each surface's base color under the sun and the sky, with no
+// shadows, occlusion, reflections or transparency.
 static const uint kViewLit = 0;
 static const uint kViewSteps = 1;      // step-count heatmap, 0 to maxSteps
 static const uint kViewDistance = 2;   // hit distance, 0 to maxDistance
@@ -286,14 +288,15 @@ static const uint kViewReactive = 8;        // upscaler input: reactive mask
 static const uint kViewObjects = 9;         // a color per Object (its index among the Objects with shapes)
 static const uint kViewParts = 10;           // a color per part of the shape (the part's number, 0 for a whole shape)
 static const uint kViewUv = 11;              // a checkerboard where textures are read: orange on a primitive's own UV
-static const uint kViewCount = 12;
+static const uint kViewPreview = 12;
+static const uint kViewCount = 13;
 
 #ifdef __cplusplus
 // A view's name, as the stats window and a program's own UI list them.
 inline const char* ViewName(uint view) {
-    static const char* names[kViewCount] = {"Lit",           "Step count", "Hit distance",   "Normals",
+    static const char* names[kViewCount] = {"Rendered",      "Step count", "Hit distance",   "Normals",
                                             "Material IDs",  "Tile objects", "Depth",        "Motion vectors",
-                                            "Reactive mask", "Object IDs", "Part IDs",      "UV"};
+                                            "Reactive mask", "Object IDs", "Part IDs",      "UV", "Preview"};
     return view < kViewCount ? names[view] : "?";
 }
 #endif

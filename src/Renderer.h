@@ -241,6 +241,8 @@ private:
     // Upscalers, each null when unavailable, and the one in use.
     std::unique_ptr<Upscaler> m_dlss;
     std::unique_ptr<Upscaler> m_fsr;
+    bool m_dlssMade = false;  // whether m_dlss was tried: null after that when the GPU or driver has no DLSS
+    bool m_fsrMade = false;
     Upscaler* m_upscaler = nullptr;
     UpscalerChoice m_appliedUpscaler = UpscalerChoice::Count;
     UpscalerQuality m_appliedQuality = UpscalerQuality::Count;

@@ -170,13 +170,7 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
     m_profiler.Init(m_device.Get(), m_queue.Get(), kFramesInFlight);
     m_gui.Init(hwnd, m_device.Get(), m_queue.Get(), &m_srvHeap, kFramesInFlight, kBackBufferFormat);
     m_loadingScreen.Init(m_device.Get(), m_uploader, m_srvHeap, ResourceDir() + "/splash.png", ResourceDir() + "/fonts/ProggyClean.ttf");
-
-    // NGX writes its logs to the cache folder, so it must exist.
-    std::error_code ignored;
-    std::filesystem::create_directories(CacheDir(), ignored);
-    m_dlss = CreateDlssUpscaler(m_device.Get(), m_uploader);
-    m_fsr = CreateFsr3Upscaler(m_device.Get());
-    ConfigureUpscaler();
+    // The upscaler and the render targets are made for the settings the first frame has (ConfigureUpscaler).
 }
 
 void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool precompile) {
@@ -509,6 +503,20 @@ void Renderer::ConfigureUpscaler() {
     WaitForGpu();
     m_appliedUpscaler = settings.upscaler;
     m_appliedQuality = settings.quality;
+
+    // Each upscaler is made the first time it is chosen, or is DLSS's fallback: making DLSS takes over a second, which
+    // a run without upscaling does not wait for.
+    if (settings.upscaler == UpscalerChoice::Dlss && !m_dlssMade) {
+        m_dlssMade = true;
+        // NGX writes its logs to the cache folder, so it must exist.
+        std::error_code ignored;
+        std::filesystem::create_directories(CacheDir(), ignored);
+        m_dlss = CreateDlssUpscaler(m_device.Get(), m_uploader);
+    }
+    if (settings.upscaler != UpscalerChoice::Off && !m_fsrMade) {
+        m_fsrMade = true;
+        m_fsr = CreateFsr3Upscaler(m_device.Get());
+    }
 
     // The chosen upscaler, then the fallbacks.
     std::vector<Upscaler*> candidates;
@@ -926,7 +934,8 @@ void Renderer::DrawStatsWindow() {
     ImGui::SliderInt("Cone list size", &settings.tileListSize, 1, (int)kMaxTileObjects);
 
     ImGui::SeparatorText("Upscaling");
-    const char* upscalers[] = {"Off", m_dlss ? "DLSS" : "DLSS (unavailable: FSR 3.1)", m_fsr ? "FSR 3.1" : "FSR 3.1 (unavailable)"};
+    const char* upscalers[] = {"Off", m_dlss || !m_dlssMade ? "DLSS" : "DLSS (unavailable: FSR 3.1)",
+                               m_fsr || !m_fsrMade ? "FSR 3.1" : "FSR 3.1 (unavailable)"};
     int upscaler = (int)settings.upscaler;
     if (ImGui::Combo("Upscaler", &upscaler, upscalers, (int)UpscalerChoice::Count)) settings.upscaler = (UpscalerChoice)upscaler;
     ImGui::Text("In use: %s", m_upscaler ? m_upscaler->Name() : "none");

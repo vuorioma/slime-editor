@@ -2,18 +2,19 @@
   "version": 1,
   "camera": {
     "target": [
-      0,
+      -7.5,
       1.2,
-      -1
+      4.0
     ],
-    "distance": 6,
-    "yaw": 35,
-    "pitch": 15,
+    "distance": 4.5,
+    "yaw": -13,
+    "pitch": 8,
     "fov": 60
   },
   "selected": 0,
   "objects": [
     {
+      "type": "shape",
       "name": "shell",
       "file": "shapes/shell.slime",
       "position": [
@@ -27,7 +28,7 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
       "type": "shape",
@@ -35,12 +36,12 @@
       "file": "shapes/walls.slime",
       "position": [
         0,
-        0,
+        0.0,
         0
       ],
       "rotation": [
         0,
-        0,
+        0.0,
         0
       ],
       "scale": 1,
@@ -52,8 +53,552 @@
       "file": "shapes/ceiling.slime",
       "position": [
         0,
-        0,
+        0.0,
         0
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "cart 1",
+      "file": "shapes/shopping-cart.slime",
+      "position": [
+        -11.2,
+        0.0,
+        6.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "cart 2",
+      "file": "shapes/shopping-cart.slime",
+      "position": [
+        -11.2,
+        0.0,
+        6.82
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "cart 3",
+      "file": "shapes/shopping-cart.slime",
+      "position": [
+        -11.2,
+        0.0,
+        7.14
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "cart 4",
+      "file": "shapes/shopping-cart.slime",
+      "position": [
+        -11.2,
+        0.0,
+        7.46
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "cart 5",
+      "file": "shapes/shopping-cart.slime",
+      "position": [
+        -11.2,
+        0.0,
+        7.78
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "baskets 1",
+      "file": "shapes/basket-stack.slime",
+      "position": [
+        -10.3,
+        0.0,
+        6.5
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "baskets 2",
+      "file": "shapes/basket-stack.slime",
+      "position": [
+        -7.9,
+        0.0,
+        6.5
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "entry gate",
+      "file": "shapes/entry-gate.slime",
+      "position": [
+        -9.4,
+        0.0,
+        5.9
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "railing 1",
+      "file": "shapes/railing.slime",
+      "position": [
+        -11.0,
+        0.0,
+        5.9
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "railing 2",
+      "file": "shapes/railing.slime",
+      "position": [
+        -7.75,
+        0.0,
+        5.9
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "railing 3",
+      "file": "shapes/railing.slime",
+      "position": [
+        -5.75,
+        0.0,
+        5.9
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "railing 4",
+      "file": "shapes/railing.slime",
+      "position": [
+        7.0,
+        0.0,
+        5.9
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "railing 5",
+      "file": "shapes/railing.slime",
+      "position": [
+        9.0,
+        0.0,
+        5.9
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "railing 6",
+      "file": "shapes/railing.slime",
+      "position": [
+        11.0,
+        0.0,
+        5.9
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "checkout 1",
+      "file": "shapes/checkout.slime",
+      "position": [
+        -4.0,
+        0.0,
+        4.9
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "checkout 2",
+      "file": "shapes/checkout.slime",
+      "position": [
+        -1.0,
+        0.0,
+        4.9
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "checkout 3",
+      "file": "shapes/checkout.slime",
+      "position": [
+        2.0,
+        0.0,
+        4.9
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "checkout 4",
+      "file": "shapes/checkout.slime",
+      "position": [
+        5.0,
+        0.0,
+        4.9
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "produce wall 1",
+      "file": "shapes/produce-stand.slime",
+      "position": [
+        -11.3,
+        0.0,
+        3.0
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "produce island 1",
+      "file": "shapes/produce-stand.slime",
+      "position": [
+        -8.0,
+        0.0,
+        3.0
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "produce wall 2",
+      "file": "shapes/produce-stand.slime",
+      "position": [
+        -11.3,
+        0.0,
+        0.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "produce island 2",
+      "file": "shapes/produce-stand.slime",
+      "position": [
+        -8.0,
+        0.0,
+        0.4
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "bakery 1",
+      "file": "shapes/bakery-rack.slime",
+      "position": [
+        -11.7,
+        0.0,
+        -2.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "bakery 2",
+      "file": "shapes/bakery-rack.slime",
+      "position": [
+        -11.7,
+        0.0,
+        -4.8
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "fridges 1",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        -9.0,
+        0.0,
+        -8.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "fridges 2",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        -6.0,
+        0.0,
+        -8.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "fridges 3",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        -3.0,
+        0.0,
+        -8.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "fridges 4",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        0.0,
+        0.0,
+        -8.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "fridges 5",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        3.0,
+        0.0,
+        -8.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "fridges 6",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        6.0,
+        0.0,
+        -8.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "fridges 7",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        9.0,
+        0.0,
+        -8.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "banner left",
+      "file": "shapes/wall-banner.slime",
+      "position": [
+        -6.0,
+        2.55,
+        -9.0
       ],
       "rotation": [
         0,
@@ -64,76 +609,13 @@
       "params": {}
     },
     {
-      "name": "fridges 1",
-      "file": "shapes/fridge-wall.slime",
-      "position": [
-        -4.5,
-        0.0,
-        -5.6
-      ],
-      "rotation": [
-        0,
-        0.0,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "fridges 2",
-      "file": "shapes/fridge-wall.slime",
-      "position": [
-        -1.5,
-        0.0,
-        -5.6
-      ],
-      "rotation": [
-        0,
-        0.0,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "fridges 3",
-      "file": "shapes/fridge-wall.slime",
-      "position": [
-        1.5,
-        0.0,
-        -5.6
-      ],
-      "rotation": [
-        0,
-        0.0,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "fridges 4",
-      "file": "shapes/fridge-wall.slime",
-      "position": [
-        4.5,
-        0.0,
-        -5.6
-      ],
-      "rotation": [
-        0,
-        0.0,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "banner",
+      "type": "shape",
+      "name": "banner right",
       "file": "shapes/wall-banner.slime",
       "position": [
-        0,
+        6.0,
         2.55,
-        -6.0
+        -9.0
       ],
       "rotation": [
         0,
@@ -141,79 +623,16 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "bakery",
-      "file": "shapes/bakery-rack.slime",
-      "position": [
-        -7.7,
-        0.0,
-        -3.6
-      ],
-      "rotation": [
-        0,
-        90,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "bakery 2",
-      "file": "shapes/bakery-rack.slime",
-      "position": [
-        -7.7,
-        0.0,
-        -1.4
-      ],
-      "rotation": [
-        0,
-        90,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "produce 1",
-      "file": "shapes/produce-stand.slime",
-      "position": [
-        -7.3,
-        0.0,
-        1.2
-      ],
-      "rotation": [
-        0,
-        90,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "produce 2",
-      "file": "shapes/produce-stand.slime",
-      "position": [
-        -5.2,
-        0.0,
-        1.2
-      ],
-      "rotation": [
-        0,
-        90,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "aisle 1",
+      "type": "shape",
+      "name": "aisle 1 back",
       "file": "shapes/aisle-groceries.slime",
       "position": [
-        -3.0,
+        -5.4,
         0.0,
-        -1.4
+        -5.1
       ],
       "rotation": [
         0,
@@ -221,15 +640,33 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
+      "type": "shape",
+      "name": "aisle 1 front",
+      "file": "shapes/aisle-groceries.slime",
+      "position": [
+        -5.4,
+        0.0,
+        -0.3
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
       "name": "aisle 1 sign",
       "file": "shapes/aisle-sign.slime",
       "position": [
-        -3.0,
+        -5.4,
         3.5,
-        -1.4
+        -2.7
       ],
       "rotation": [
         0,
@@ -237,15 +674,16 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "aisle 2",
+      "type": "shape",
+      "name": "aisle 2 back",
       "file": "shapes/aisle-groceries.slime",
       "position": [
-        -0.6,
+        -3.0,
         0.0,
-        -1.4
+        -5.1
       ],
       "rotation": [
         0,
@@ -253,15 +691,33 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
+      "type": "shape",
+      "name": "aisle 2 front",
+      "file": "shapes/aisle-drinks.slime",
+      "position": [
+        -3.0,
+        0.0,
+        -0.3
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
       "name": "aisle 2 sign",
       "file": "shapes/aisle-sign.slime",
       "position": [
-        -0.6,
+        -3.0,
         3.5,
-        -1.4
+        -2.7
       ],
       "rotation": [
         0,
@@ -269,15 +725,67 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "aisle 3",
+      "type": "shape",
+      "name": "aisle 3 back",
       "file": "shapes/aisle-drinks.slime",
+      "position": [
+        -0.6,
+        0.0,
+        -5.1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "aisle 3 front",
+      "file": "shapes/aisle-drinks.slime",
+      "position": [
+        -0.6,
+        0.0,
+        -0.3
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "aisle 3 sign",
+      "file": "shapes/aisle-sign.slime",
+      "position": [
+        -0.6,
+        3.5,
+        -2.7
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "aisle 4 back",
+      "file": "shapes/aisle-household.slime",
       "position": [
         1.8,
         0.0,
-        -1.4
+        -5.1
       ],
       "rotation": [
         0,
@@ -285,15 +793,33 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "aisle 3 sign",
+      "type": "shape",
+      "name": "aisle 4 front",
+      "file": "shapes/aisle-household.slime",
+      "position": [
+        1.8,
+        0.0,
+        -0.3
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "aisle 4 sign",
       "file": "shapes/aisle-sign.slime",
       "position": [
         1.8,
         3.5,
-        -1.4
+        -2.7
       ],
       "rotation": [
         0,
@@ -301,15 +827,33 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "aisle 4",
+      "type": "shape",
+      "name": "aisle 5 back",
+      "file": "shapes/aisle-groceries.slime",
+      "position": [
+        4.2,
+        0.0,
+        -5.1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "aisle 5 front",
       "file": "shapes/aisle-household.slime",
       "position": [
         4.2,
         0.0,
-        -1.4
+        -0.3
       ],
       "rotation": [
         0,
@@ -317,15 +861,16 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "aisle 4 sign",
+      "type": "shape",
+      "name": "aisle 5 sign",
       "file": "shapes/aisle-sign.slime",
       "position": [
         4.2,
         3.5,
-        -1.4
+        -2.7
       ],
       "rotation": [
         0,
@@ -333,15 +878,67 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "promo 1",
+      "type": "shape",
+      "name": "aisle 6 back",
+      "file": "shapes/aisle-drinks.slime",
+      "position": [
+        6.6,
+        0.0,
+        -5.1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "aisle 6 front",
+      "file": "shapes/aisle-groceries.slime",
+      "position": [
+        6.6,
+        0.0,
+        -0.3
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "aisle 6 sign",
+      "file": "shapes/aisle-sign.slime",
+      "position": [
+        6.6,
+        3.5,
+        -2.7
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "promo -5.4",
       "file": "shapes/promo-display.slime",
       "position": [
-        -3.0,
+        -5.4,
         0.0,
-        1.15
+        2.5
       ],
       "rotation": [
         0,
@@ -349,15 +946,16 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "promo 2",
+      "type": "shape",
+      "name": "promo -0.6",
       "file": "shapes/promo-display.slime",
       "position": [
-        1.8,
+        -0.6,
         0.0,
-        1.15
+        2.5
       ],
       "rotation": [
         0,
@@ -365,15 +963,33 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
+      "type": "shape",
+      "name": "promo 4.2",
+      "file": "shapes/promo-display.slime",
+      "position": [
+        4.2,
+        0.0,
+        2.5
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
       "name": "freezer 1",
       "file": "shapes/freezer-chest.slime",
       "position": [
-        6.6,
+        10.8,
         0.0,
-        -2.4
+        -5.5
       ],
       "rotation": [
         0,
@@ -381,15 +997,16 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
+      "type": "shape",
       "name": "freezer 2",
       "file": "shapes/freezer-chest.slime",
       "position": [
-        6.6,
+        10.8,
         0.0,
-        0.3
+        -2.7
       ],
       "rotation": [
         0,
@@ -397,15 +1014,16 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "checkout 1",
-      "file": "shapes/checkout.slime",
+      "type": "shape",
+      "name": "freezer 3",
+      "file": "shapes/freezer-chest.slime",
       "position": [
-        -0.8,
+        10.8,
         0.0,
-        3.8
+        0.1
       ],
       "rotation": [
         0,
@@ -413,15 +1031,33 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "checkout 2",
-      "file": "shapes/checkout.slime",
+      "type": "shape",
+      "name": "water 1",
+      "file": "shapes/water-pallet.slime",
       "position": [
-        1.8,
+        10.6,
         0.0,
-        3.8
+        2.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "water 2",
+      "file": "shapes/water-pallet.slime",
+      "position": [
+        8.9,
+        0.0,
+        2.6
       ],
       "rotation": [
         0,
@@ -429,95 +1065,16 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "checkout 3",
-      "file": "shapes/checkout.slime",
-      "position": [
-        4.4,
-        0.0,
-        3.8
-      ],
-      "rotation": [
-        0,
-        90,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "cart 1",
-      "file": "shapes/shopping-cart.slime",
-      "position": [
-        -6.6,
-        0.0,
-        4.4
-      ],
-      "rotation": [
-        0,
-        180,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "cart 2",
-      "file": "shapes/shopping-cart.slime",
-      "position": [
-        -6.6,
-        0.0,
-        4.08
-      ],
-      "rotation": [
-        0,
-        180,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "cart 3",
-      "file": "shapes/shopping-cart.slime",
-      "position": [
-        -6.6,
-        0.0,
-        3.7600000000000002
-      ],
-      "rotation": [
-        0,
-        180,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "cart 4",
-      "file": "shapes/shopping-cart.slime",
-      "position": [
-        -6.6,
-        0.0,
-        3.4400000000000004
-      ],
-      "rotation": [
-        0,
-        180,
-        0
-      ],
-      "scale": 1,
-      "type": "shape"
-    },
-    {
-      "name": "cart in aisle",
+      "type": "shape",
+      "name": "cart in aisle 2",
       "file": "shapes/shopping-cart.slime",
       "position": [
         -1.8,
         0.0,
-        -0.6
+        -1.0
       ],
       "rotation": [
         0,
@@ -525,63 +1082,134 @@
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "baskets 1",
-      "file": "shapes/basket-stack.slime",
+      "type": "shape",
+      "name": "cart in produce",
+      "file": "shapes/shopping-cart.slime",
       "position": [
-        -5.4,
+        -9.4,
         0.0,
-        4.6
+        1.8
       ],
       "rotation": [
         0,
-        0.0,
+        170,
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "baskets 2",
-      "file": "shapes/basket-stack.slime",
+      "type": "shape",
+      "name": "wet floor 1",
+      "file": "shapes/wet-floor-sign.slime",
       "position": [
-        -2.2,
+        -1.8,
         0.0,
-        4.4
+        -4.5
       ],
       "rotation": [
         0,
-        0.0,
+        20,
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
     },
     {
-      "name": "water",
-      "file": "shapes/water-pallet.slime",
+      "type": "shape",
+      "name": "wet floor 2",
+      "file": "shapes/wet-floor-sign.slime",
       "position": [
-        6.6,
+        -9.6,
         0.0,
-        3.4
+        -1.2
       ],
       "rotation": [
         0,
-        0.0,
+        -35,
         0
       ],
       "scale": 1,
-      "type": "shape"
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "boxes to unpack",
+      "file": "shapes/cardboard-boxes.slime",
+      "position": [
+        3.0,
+        0.0,
+        -1.2
+      ],
+      "rotation": [
+        0,
+        10,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "pallet jack",
+      "file": "shapes/pallet-jack.slime",
+      "position": [
+        2.4,
+        0.0,
+        -7.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "dropped 1",
+      "file": "shapes/dropped-goods.slime",
+      "position": [
+        -4.2,
+        0.0,
+        2.6
+      ],
+      "rotation": [
+        0,
+        40,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "dropped 2",
+      "file": "shapes/dropped-goods.slime",
+      "position": [
+        5.4,
+        0.0,
+        -5.8
+      ],
+      "rotation": [
+        0,
+        -70,
+        0
+      ],
+      "scale": 1,
+      "params": {}
     },
     {
       "type": "light",
       "name": "ceiling light 1",
       "position": [
-        -4.5,
+        -9.6,
         3.2,
-        -3.6
+        -6.6
       ],
       "rotation": [
         0,
@@ -596,8 +1224,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -606,9 +1234,9 @@
       "type": "light",
       "name": "ceiling light 2",
       "position": [
-        -1.5,
+        -4.8,
         3.2,
-        -3.6
+        -6.6
       ],
       "rotation": [
         0,
@@ -623,8 +1251,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -633,9 +1261,9 @@
       "type": "light",
       "name": "ceiling light 3",
       "position": [
-        1.5,
+        0.0,
         3.2,
-        -3.6
+        -6.6
       ],
       "rotation": [
         0,
@@ -650,8 +1278,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -660,9 +1288,9 @@
       "type": "light",
       "name": "ceiling light 4",
       "position": [
-        4.5,
+        4.8,
         3.2,
-        -3.6
+        -6.6
       ],
       "rotation": [
         0,
@@ -677,8 +1305,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -687,9 +1315,9 @@
       "type": "light",
       "name": "ceiling light 5",
       "position": [
-        -4.5,
+        9.6,
         3.2,
-        0.0
+        -6.6
       ],
       "rotation": [
         0,
@@ -704,8 +1332,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -714,9 +1342,9 @@
       "type": "light",
       "name": "ceiling light 6",
       "position": [
-        -1.5,
+        -9.6,
         3.2,
-        0.0
+        -2.4
       ],
       "rotation": [
         0,
@@ -731,8 +1359,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -741,9 +1369,9 @@
       "type": "light",
       "name": "ceiling light 7",
       "position": [
-        1.5,
+        -4.8,
         3.2,
-        0.0
+        -2.4
       ],
       "rotation": [
         0,
@@ -758,8 +1386,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -768,9 +1396,9 @@
       "type": "light",
       "name": "ceiling light 8",
       "position": [
-        4.5,
+        0.0,
         3.2,
-        0.0
+        -2.4
       ],
       "rotation": [
         0,
@@ -785,8 +1413,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -795,9 +1423,9 @@
       "type": "light",
       "name": "ceiling light 9",
       "position": [
-        -4.5,
+        4.8,
         3.2,
-        3.6
+        -2.4
       ],
       "rotation": [
         0,
@@ -812,8 +1440,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -822,9 +1450,9 @@
       "type": "light",
       "name": "ceiling light 10",
       "position": [
-        -1.5,
+        9.6,
         3.2,
-        3.6
+        -2.4
       ],
       "rotation": [
         0,
@@ -839,8 +1467,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -849,9 +1477,9 @@
       "type": "light",
       "name": "ceiling light 11",
       "position": [
-        1.5,
+        -9.6,
         3.2,
-        3.6
+        1.8
       ],
       "rotation": [
         0,
@@ -866,8 +1494,8 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }
@@ -876,9 +1504,9 @@
       "type": "light",
       "name": "ceiling light 12",
       "position": [
-        4.5,
+        -4.8,
         3.2,
-        3.6
+        1.8
       ],
       "rotation": [
         0,
@@ -893,8 +1521,224 @@
           0.95,
           0.88
         ],
-        "intensity": 5,
-        "range": 7,
+        "intensity": 4.5,
+        "range": 6,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 13",
+      "position": [
+        0.0,
+        3.2,
+        1.8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 4.5,
+        "range": 6,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 14",
+      "position": [
+        4.8,
+        3.2,
+        1.8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 4.5,
+        "range": 6,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 15",
+      "position": [
+        9.6,
+        3.2,
+        1.8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 4.5,
+        "range": 6,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 16",
+      "position": [
+        -9.6,
+        3.2,
+        7.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 4.5,
+        "range": 6,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 17",
+      "position": [
+        -4.8,
+        3.2,
+        7.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 4.5,
+        "range": 6,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 18",
+      "position": [
+        0.0,
+        3.2,
+        7.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 4.5,
+        "range": 6,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 19",
+      "position": [
+        4.8,
+        3.2,
+        7.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 4.5,
+        "range": 6,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 20",
+      "position": [
+        9.6,
+        3.2,
+        7.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 4.5,
+        "range": 6,
         "radius": 0.1,
         "shadows": true
       }

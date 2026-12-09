@@ -1,0 +1,19 @@
+; wet-floor-sign.slime
+; A yellow A-frame "wet floor" sign, 0.6 m tall, with a black warning triangle on both faces (no text). Its feet on
+; the floor around the origin, its faces toward +Z and -Z.
+
+(def yellow {:color [0.95 0.75 0.05] :orm [1 0.45 0]})
+(def black {:color [0.03 0.03 0.03] :orm [1 0.5 0]})
+
+(defn wet-floor-sign []
+  "The A-frame sign."
+  (mirror :normal [0 0 1]
+    (translate :offset [0 0 0.08]
+      (rotate :axis [1 0 0] :deg 9
+        (paint yellow (box :size [0.3 0.62 0.015] :align [0 -1 -1] :round 0.006))
+        (paint black
+          (translate :offset [0 0.38 0.016]
+            (subtract (rotate :axis [0 0 1] :deg 0 (cylinder :axis [0 0 1] :r 0.1 :height 0.002))
+                      (translate :offset [0 -0.1 0] (box :size [0.3 0.1 0.01])))
+            (translate :offset [0 -0.06 0] (box :size [0.2 0.012 0.002])))))))
+  (paint yellow (translate :offset [0 0.61 0] (box :size [0.3 0.03 0.06] :round 0.01))))

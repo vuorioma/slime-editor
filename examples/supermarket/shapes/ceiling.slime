@@ -1,7 +1,6 @@
 ; ceiling.slime
-; The store's ceiling at 3.5 m: white tiles in a grey grid, with rows of glowing light panels running front to back
-; over the aisles and the walkways. It covers the shell's floor and walls. Origin in the middle of the floor; the
-; ceiling's underside is at y = 3.5.
+; The store's ceiling at 3.5 m: white tiles in a grey grid, with rows of glowing light panels. It covers the shell's
+; 24 by 18 m floor and walls. Origin in the middle of the floor; the ceiling's underside is at y = 3.5.
 
 (def tile {:color [0.9 0.9 0.88] :orm [1 0.9 0]})
 (def grid {:color [0.55 0.56 0.57] :orm [1 0.5 0.4]})
@@ -11,12 +10,12 @@
 
 (defn ceiling []
   "The ceiling, its grid and light panels."
-  (paint tile (translate :offset [0.1 (+ h 0.08) 0.1] (box :size [16.4 0.16 12.4])))
+  (paint tile (translate :offset [0 (+ h 0.08) 0] (box :size [24.4 0.16 18.4])))
   ; the tile grid, 0.6 m, just below the tiles
   (paint grid
-    (repeat :spacing [0.6 0 0] :counts [27 1 1] (translate :offset [0 (- h 0.008) 0] (box :size [0.025 0.016 12])))
-    (repeat :spacing [0 0 0.6] :counts [1 1 21] (translate :offset [0 (- h 0.008) 0] (box :size [16 0.016 0.025]))))
-  ; light panels, 0.6 by 1.2 m, in five rows front to back
+    (repeat :spacing [0.6 0 0] :counts [41 1 1] (translate :offset [0 (- h 0.008) 0] (box :size [0.025 0.016 18])))
+    (repeat :spacing [0 0 0.6] :counts [1 1 31] (translate :offset [0 (- h 0.008) 0] (box :size [24 0.016 0.025]))))
+  ; light panels, 0.6 by 1.2 m, eight across and seven front to back
   (paint panel
-    (repeat :spacing [3.0 0 2.4] :counts [5 1 4]
+    (repeat :spacing [3.0 0 2.4] :counts [8 1 7]
       (translate :offset [0 (- h 0.02) 0] (box :size [0.6 0.02 1.2])))))

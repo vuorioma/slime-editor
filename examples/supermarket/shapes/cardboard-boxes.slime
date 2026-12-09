@@ -1,0 +1,24 @@
+; cardboard-boxes.slime
+; A stack of three shipping boxes waiting to be unpacked, the top one open with its flaps up and cans showing; brown
+; cardboard with tape strips. About 0.7 by 0.5 m, 0.9 m tall, standing on the floor around the origin.
+
+(def cardboard {:color [0.55 0.4 0.24] :orm [1 0.9 0]})
+(def tape {:color [0.75 0.62 0.42] :orm [1 0.5 0]})
+(def can {:color [0.75 0.12 0.1] :orm [1 0.35 0.7]})
+
+(defn carton [w h d]
+  "A closed carton w x h x d on the floor, with a tape strip over its top."
+  (paint cardboard (box :size [w h d] :align [0 -1 0] :round 0.006))
+  (paint tape (translate :offset [0 h 0] (box :size [0.06 0.004 (+ d 0.004)]))))
+
+(defn cardboard-boxes []
+  "Three boxes, the top one open."
+  (carton 0.7 0.35 0.5)
+  (translate :offset [0.03 0.35 0.02] (rotate :axis [0 1 0] :deg 8 (carton 0.6 0.3 0.45)))
+  (translate :offset [-0.02 0.65 0] (rotate :axis [0 1 0] :deg -6
+    (paint cardboard
+      (subtract (box :size [0.5 0.25 0.4] :align [0 -1 0])
+                (translate :offset [0 0.03 0] (box :size [0.48 0.3 0.38] :align [0 -1 0])))
+      (mirror :normal [1 0 0] (translate :offset [0.25 0.25 0] (rotate :axis [0 0 1] :deg -60 (box :size [0.2 0.005 0.4] :align [-1 0 0]))))
+      (mirror :normal [0 0 1] (translate :offset [0 0.25 0.2] (rotate :axis [1 0 0] :deg 70 (box :size [0.5 0.005 0.15] :align [0 0 -1])))))
+    (paint can (repeat :spacing [0.09 0 0.09] :counts [5 1 4] (translate :offset [0 0.03 0] (cylinder :r 0.04 :height 0.2 :align [0 -1 0])))))))

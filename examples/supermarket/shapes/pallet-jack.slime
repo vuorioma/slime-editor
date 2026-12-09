@@ -1,0 +1,21 @@
+; pallet-jack.slime
+; A hand pallet jack left in the aisle: two long forks along +Z, a red pump body over small wheels at the back, and
+; its tiller handle leaning back. About 0.55 by 1.5 m, 1.2 m tall; on the floor, the forks' middle at the origin.
+
+(def red {:color [0.7 0.08 0.05] :orm [1 0.45 0.3]})
+(def steel {:color [0.25 0.26 0.27] :orm [1 0.4 0.8]})
+(def rubber {:color [0.04 0.04 0.04] :orm [1 0.8 0]})
+
+(defn pallet-jack []
+  "The pallet jack."
+  (paint red
+    (mirror :normal [1 0 0] (translate :offset [0.17 0.04 0.15] (box :size [0.16 0.06 1.15] :round 0.01)))
+    (translate :offset [0 0.15 -0.5] (box :size [0.55 0.22 0.16] :round 0.03))
+    (translate :offset [0 0.42 -0.52] (cylinder :r 0.07 :height 0.4)))
+  (paint steel
+    (capsule :r 0.018 :from [0 0.6 -0.52] :to [0 1.15 -0.75])
+    (translate :offset [0 1.15 -0.75] (cylinder :axis [1 0 0] :r 0.02 :height 0.3)))
+  (paint rubber
+    (mirror :normal [1 0 0]
+      (translate :offset [0.17 0.035 0.66] (cylinder :axis [1 0 0] :r 0.035 :height 0.06))
+      (translate :offset [0.12 0.08 -0.52] (cylinder :axis [1 0 0] :r 0.08 :height 0.05)))))

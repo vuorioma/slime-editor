@@ -1,5 +1,5 @@
 ; shell.slime
-; The store's shell: a tiled floor 16 by 12 m (top at Y = 0), a back wall along -Z and a left wall along -X,
+; The store's shell: a tiled floor 24 by 18 m (top at Y = 0), a back wall along -Z and a left wall along -X,
 ; 3.5 m tall, outside the floor area, open on the +Z and +X sides. Origin in the middle of the floor. No ceiling.
 
 (def tile {:color [0.78 0.78 0.76] :orm [1 0.35 0]})
@@ -10,16 +10,16 @@
 (def cap {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
 
 (defn tiled-floor []
-  "The floor slab 16 x 12 m, top at Y = 0, with 0.6 m tiles and thin grout grooves."
+  "The floor slab 24 x 18 m, top at Y = 0, with 0.6 m tiles and thin grout grooves."
   (let [groove (fn [w] (union
-                        (repeat :spacing [0.6 1 1] :counts [27 1 1]
-                          (box :size [w w 12.4]))
-                        (repeat :spacing [1 1 0.6] :counts [1 1 21]
-                          (box :size [16.4 w w]))))]
+                        (repeat :spacing [0.6 1 1] :counts [41 1 1]
+                          (box :size [w w 18.4]))
+                        (repeat :spacing [1 1 0.6] :counts [1 1 31]
+                          (box :size [24.4 w w]))))]
     (paint tile
       (paint :region (groove 0.012) grout
         (subtract
-          (box :size [16 0.1 12] :align [0 1 0])
+          (box :size [24 0.1 18] :align [0 1 0])
           (groove 0.006))))))
 
 (defn wall-strip [len]
@@ -34,9 +34,9 @@
       (translate :offset [0 2.5 0] (box :size [len 0.012 0.03] :align [0 -1 -1])))))
 
 (defn shell []
-  "The store's shell: a tiled floor 16 x 12 m with its top at Y = 0, a back wall (inner face z = -6) and a left wall
-   (inner face x = -8), 3.5 m tall above the floor with a dark skirting and a green band at 2.3-2.5 m, open on +Z and +X."
+  "The store's shell: a tiled floor 24 x 18 m with its top at Y = 0, a back wall (inner face z = -9) and a left wall
+   (inner face x = -12), 3.5 m tall above the floor with a dark skirting and a green band at 2.3-2.5 m, open on +Z and +X."
   (tiled-floor)
   (smooth-union :k 0.001
-    (translate :offset [0 0 -6] (wall-strip 16.4))
-    (translate :offset [-8 0 0] (rotate :axis [0 1 0] :deg 90 (wall-strip 12.4)))))
+    (translate :offset [0 0 -9] (wall-strip 24.4))
+    (translate :offset [-12 0 0] (rotate :axis [0 1 0] :deg 90 (wall-strip 18.4)))))

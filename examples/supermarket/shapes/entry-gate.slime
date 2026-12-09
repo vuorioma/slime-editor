@@ -1,0 +1,33 @@
+; entry-gate.slime
+; The store's entry gate from the lobby into the produce section: two chrome posts 1.2 m apart with a green header
+; reading as the way in (an arrow), and a pair of half-open swing arms that open one way, toward -Z, into the store.
+; Along X, centered on the origin, standing on the floor; the store is on its -Z side.
+
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def store-green {:color [0.1 0.5 0.3] :orm [1 0.6 0]})
+(def white {:color [0.92 0.92 0.9] :orm [1 0.5 0]})
+(def dark {:color [0.2 0.21 0.22] :orm [1 0.6 0]})
+
+(defn arm []
+  "A swing arm 0.55 m long from its hinge at the origin along +X, with a green paddle."
+  (paint chrome
+    (translate :offset [0.27 0.9 0] (cylinder :axis [1 0 0] :r 0.02 :height 0.55))
+    (translate :offset [0.27 0.6 0] (cylinder :axis [1 0 0] :r 0.015 :height 0.55)))
+  (paint store-green (translate :offset [0.3 0.75 0] (box :size [0.4 0.22 0.02] :round 0.01))))
+
+(defn entry-gate []
+  "The entry gate, 1.2 m between its posts, 2.2 m tall with its header."
+  (paint chrome
+    (mirror :normal [1 0 0]
+      (translate :offset [0.65 0 0] (cylinder :r 0.045 :height 2.2 :align [0 -1 0]))))
+  (paint dark (mirror :normal [1 0 0] (translate :offset [0.65 0 0] (cylinder :r 0.11 :height 0.02 :align [0 -1 0]))))
+  (paint store-green (translate :offset [0 2.1 0] (box :size [1.5 0.3 0.06] :round 0.02)))
+  ; an arrow on both faces of the header, pointing the way in (down, into the store)
+  (paint white
+    (mirror :normal [0 0 1]
+      (translate :offset [0 2.1 0.032]
+        (box :size [0.08 0.12 0.004] :align [0 -1 0])
+        (translate :offset [0 -0.02 0] (rotate :axis [0 0 1] :deg 45 (box :size [0.12 0.12 0.004]))))))
+  ; the arms, swung 35 degrees open into the store
+  (translate :offset [-0.6 0 0] (rotate :axis [0 1 0] :deg 35 (arm)))
+  (translate :offset [0.6 0 0] (rotate :axis [0 1 0] :deg 145 (arm))))

@@ -1,0 +1,19 @@
+; railing.slime
+; A 2 m stretch of chrome barrier rail between the store and its entrance lobby: posts at both ends on round feet, two
+; rails, and a green kick plate. Along X, centered on the origin, standing on the floor.
+
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def store-green {:color [0.1 0.5 0.3] :orm [1 0.6 0]})
+(def dark {:color [0.2 0.21 0.22] :orm [1 0.6 0]})
+
+(defn railing []
+  "A 2 m stretch of barrier rail, 1.0 m tall."
+  (paint chrome
+    (mirror :normal [1 0 0]
+      (translate :offset [1.0 0 0]
+        (cylinder :r 0.03 :height 1.0 :align [0 -1 0])
+        (sphere :r 0.035 :align [0 -1 0])))
+    (translate :offset [0 0.98 0] (cylinder :axis [1 0 0] :r 0.025 :height 2.0))
+    (translate :offset [0 0.55 0] (cylinder :axis [1 0 0] :r 0.018 :height 2.0)))
+  (paint dark (mirror :normal [1 0 0] (translate :offset [1.0 0 0] (cylinder :r 0.09 :height 0.02 :align [0 -1 0]))))
+  (paint store-green (translate :offset [0 0.12 0] (box :size [1.94 0.18 0.02]))))

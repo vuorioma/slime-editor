@@ -62,52 +62,6 @@ void PipelineCache::PrecompileCompute(const ShaderCompiler::Entries& entries) {
     }
 }
 
-void PipelineCache::StartRebuild(const ShaderCompiler::Modules& files, const ShaderCompiler::Generator& generate,
-                                 const std::vector<std::string>& modules) {
-    m_rebuildEntries.clear();
-    for (const std::string& module : modules) {
-        std::string prefix = "cs:" + module + ":";
-        for (const auto& [key, pipeline] : m_pipelines)
-            if (pipeline && key.starts_with(prefix)) m_rebuildEntries.emplace_back(module, key.substr(prefix.size()));
-    }
-    // The pipelines are created on the compile's thread too, as creating one can take a second.
-    std::future<ShaderCompiler::Rebuilt> compile = m_compiler.StartRebuild(files, generate, m_rebuildEntries);
-    m_rebuild = std::async(std::launch::async, [this, compile = std::move(compile)]() mutable {
-        Rebuild rebuild;
-        rebuild.compiled = compile.get();
-        for (const std::vector<uint8_t>& code : rebuild.compiled.codes) {
-            D3D12_COMPUTE_PIPELINE_STATE_DESC desc = {};
-            desc.pRootSignature = m_rootSignature.Get();
-            desc.CS = {code.data(), code.size()};
-            CHECK_HR(m_device->CreateComputePipelineState(&desc, IID_PPV_ARGS(&rebuild.pipelines.emplace_back())));
-        }
-        return rebuild;
-    });
-}
-
-bool PipelineCache::RebuildReady() const {
-    return m_rebuild.valid() && m_rebuild.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-}
-
-std::string PipelineCache::FinishRebuild() {
-    Rebuild rebuild = m_rebuild.get();
-    if (!rebuild.compiled.error.empty()) return rebuild.compiled.error;
-    for (size_t i = 0; i < m_rebuildEntries.size(); ++i)
-        m_pipelines["cs:" + m_rebuildEntries[i].first + ":" + m_rebuildEntries[i].second] = rebuild.pipelines[i];
-    m_compiler.Adopt(std::move(rebuild.compiled));
-    return {};
-}
-
-void PipelineCache::ClearSourceModules(const std::vector<std::string>& modules) {
-    // A rebuild's compile reads the compiler's settings on its own threads, and was for the modules dropped.
-    if (m_rebuild.valid()) m_rebuild.get();
-    m_rebuildEntries.clear();
-    std::erase_if(m_pipelines, [&](const auto& entry) {
-        return std::any_of(modules.begin(), modules.end(), [&](const std::string& module) { return entry.first.starts_with("cs:" + module + ":"); });
-    });
-    m_compiler.ClearSourceModules();
-}
-
 ID3D12PipelineState* PipelineCache::Graphics(const char* module, const char* vsEntry, const char* psEntry, DXGI_FORMAT rtvFormat) {
     std::string key = std::string("gfx:") + module + ":" + vsEntry + ":" + psEntry + ":" + std::to_string(rtvFormat);
     auto& pipeline = m_pipelines[key];

@@ -264,13 +264,6 @@ void ShaderCompiler::AddSourceModule(const std::string& moduleName, const std::s
     m_inputsHash = InputsHash(m_sourceModules);
 }
 
-void ShaderCompiler::ClearSourceModules() {
-    // A session keeps the modules loaded into it, so a new one starts without them.
-    m_sourceModules.clear();
-    m_main = CreateSession(m_sourceModules);
-    m_inputsHash = InputsHash(m_sourceModules);
-}
-
 ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::string& moduleName, const std::string& type) {
     Slang::ComPtr<slang::IBlob> diagnostics;
     // A module of the shader directory is named as it is imported (sdf.primitives) and found by its path (sdf/primitives).
@@ -382,31 +375,6 @@ std::vector<uint8_t> ShaderCompiler::Compile(const char* moduleName, const char*
 
 std::vector<std::vector<uint8_t>> ShaderCompiler::CompileAll(const Entries& entries) {
     return CompileEntries(entries, m_sourceModules, m_inputsHash, m_main.session);
-}
-
-std::future<ShaderCompiler::Rebuilt> ShaderCompiler::StartRebuild(const Modules& files, const Generator& generate, const Entries& entries) const {
-    return std::async(std::launch::async, [this, files, generate, entries] {
-        Rebuilt rebuilt;
-        try {
-            rebuilt.main = CreateSession(files);
-            rebuilt.modules = files;
-            for (Module& module : generate(rebuilt.main.session)) {
-                LoadSourceModule(rebuilt.main.session, module);
-                rebuilt.modules.push_back(std::move(module));
-            }
-            rebuilt.inputsHash = InputsHash(rebuilt.modules);
-            rebuilt.codes = CompileEntries(entries, rebuilt.modules, rebuilt.inputsHash, rebuilt.main.session);
-        } catch (const std::exception& error) {
-            rebuilt.error = error.what();
-        }
-        return rebuilt;
-    });
-}
-
-void ShaderCompiler::Adopt(Rebuilt rebuilt) {
-    m_sourceModules = std::move(rebuilt.modules);
-    m_inputsHash = rebuilt.inputsHash;
-    m_main = std::move(rebuilt.main);
 }
 
 std::vector<std::vector<uint8_t>> ShaderCompiler::CompileEntries(const Entries& entries, const Modules& modules, uint64_t inputsHash,

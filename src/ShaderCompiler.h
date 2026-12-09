@@ -6,8 +6,6 @@
 #include <slang-com-ptr.h>
 #include <slang.h>
 
-#include <functional>
-#include <future>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -52,19 +50,12 @@ public:
 
     // Adds a source module; other modules can then import it by name, so a module goes in after the ones it imports.
     void AddSourceModule(const std::string& moduleName, const std::string& source, const std::string& path = {});
-    // Drops every source module, for another scene's: later compiles see only the shader directory until more are added.
-    void ClearSourceModules();
 
     // What a shape's module declares: its struct and the fields of its Params (see IShape in
     // slang/sdf/core.slang). A shape file's module must have been added, and holds one shape; a module of the
     // shader directory, such as sdf.primitives, may hold several, and type picks one.
     ShapeLayout ReflectShape(const std::string& moduleName, const std::string& type = {}) const {
         return ReflectShape(m_main.session, moduleName, type);
-    }
-    // Runs reflect with the session that holds the source modules added so far, and returns what it does.
-    template <class Reflect>
-    auto ReflectScene(const Reflect& reflect) const {
-        return reflect(m_main.session.get());
     }
     static ShapeLayout ReflectShape(slang::ISession* session, const std::string& moduleName, const std::string& type = {});
     static ShapeLayout ReflectShape(slang::ISession* session, const Shape& shape) { return ReflectShape(session, shape.Module(), shape.Type()); }
@@ -77,22 +68,6 @@ public:
     // Compile for several entry points (module, entry point) at once: those not cached each on a
     // thread of their own, with a Slang session of their own (a session is not thread-safe).
     std::vector<std::vector<uint8_t>> CompileAll(const Entries& entries);
-
-    // A compile of entries with other source modules, for when the shapes change while the program runs: files,
-    // and then the modules generate makes from a session that holds them (it reflects the files there; it runs on
-    // the compile's thread). StartRebuild runs it on threads of its own and leaves the compiler as it was, so the
-    // old code stays in use; Adopt then makes the new modules the compiler's, for every later compile. A rebuild
-    // that failed has its error, which Adopt must not be given.
-    using Generator = std::function<Modules(slang::ISession* session)>;
-    struct Rebuilt {
-        std::string error;  // empty when it compiled
-        Modules modules;
-        uint64_t inputsHash = 0;
-        Session main;
-        std::vector<std::vector<uint8_t>> codes;  // per entry
-    };
-    std::future<Rebuilt> StartRebuild(const Modules& files, const Generator& generate, const Entries& entries) const;
-    void Adopt(Rebuilt rebuilt);
 
     // A DXIL library (lib_6_6) of one entry point, for a ray tracing pipeline: the entry's module, a source module of
     // modules or one of the shader directory, after modules (each after the ones it imports).

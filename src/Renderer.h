@@ -19,6 +19,7 @@
 #include <dxgi1_6.h>
 
 #include <functional>
+#include <future>
 #include <memory>
 #include <optional>
 

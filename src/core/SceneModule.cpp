@@ -3,12 +3,9 @@
 #include <algorithm>
 #include <format>
 
-namespace {
-
-// The function that reads an Object's values of a shape file's Params from its span of the params buffer, in the
-// order of the layout: one 32-bit value per component, floats as their bits.
-std::string LoadParams(const ShapeLayout& layout, size_t shape) {
-    std::string source = std::format("{}.Params loadParams{}() {{\n    {}.Params prm = {{}};\n", layout.type, shape, layout.type);
+// The values of the Params in the order of the layout: one 32-bit value per component, floats as their bits.
+std::string GenerateLoadParams(const ShapeLayout& layout, const std::string& paramsType, const std::string& name) {
+    std::string source = std::format("{} {}() {{\n    {} prm = {{}};\n", paramsType, name, paramsType);
     if (!layout.fields.empty())
         source += "    Pose pose = Pose.bound();\n"
                   "    StructuredBuffer<uint> values = ResourceDescriptorHeap[pose.params];\n"
@@ -32,7 +29,6 @@ std::string LoadParams(const ShapeLayout& layout, size_t shape) {
     return source + "    return prm;\n}\n";
 }
 
-}  // namespace
 
 std::string GenerateSceneModule(const std::vector<ShapeLayout>& shapes) {
     std::string source =
@@ -45,7 +41,7 @@ std::string GenerateSceneModule(const std::vector<ShapeLayout>& shapes) {
         imported.push_back(shape.module);
         source += std::format("import {};\n", shape.module);
     }
-    for (size_t i = 0; i < shapes.size(); ++i) source += "\n" + LoadParams(shapes[i], i);
+    for (size_t i = 0; i < shapes.size(); ++i) source += "\n" + GenerateLoadParams(shapes[i], shapes[i].type + ".Params", std::format("loadParams{}", i));
 
     // What each function does with shape i: bind the Object's pose and values, then call the shape with them, and
     // with the part for a shape in parts (whole names the function of a shape that is one, partwise of one in parts).

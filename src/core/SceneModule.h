@@ -19,3 +19,7 @@
 
 // shapes holds what reflection found in each shape file (ShaderCompiler::ReflectShape), in the order of Scene::shapes.
 std::string GenerateSceneModule(const std::vector<ShapeLayout>& shapes);
+
+// A function `paramsType name()` that reads the Params of layout from the bound pose's span of the params buffer (the
+// Object's), for code that calls the shape: the scene module, and the shape callables (src/ShapeCalls.cpp).
+std::string GenerateLoadParams(const ShapeLayout& layout, const std::string& paramsType, const std::string& name);

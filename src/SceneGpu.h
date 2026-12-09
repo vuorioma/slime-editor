@@ -151,7 +151,7 @@ private:
     // The bounds pass: the object table as the pass writes it, each entry's box in its shape's space as the pass
     // gives it and as last read back, and the readbacks: one of every box for ComputeBounds, and per frame in
     // flight one of the dynamic Objects' boxes.
-    void DispatchBounds(ID3D12GraphicsCommandList* cmd, ID3D12PipelineState* pipeline, uint32_t first, uint32_t count);
+    void DispatchBounds(ID3D12GraphicsCommandList* cmd, const ShapeCalls& calls, uint32_t first, uint32_t count);
     void ReadLocalBounds(ID3D12Resource* readback, uint32_t first, uint32_t count);
     // The static Objects' boxes as the BVH has them, the scene's bounds and the Morton frame, from the object table.
     void RebuildStaticBounds();
@@ -182,6 +182,11 @@ private:
     // whether the offsets differ from the ones m_params holds. Throws ShapeError for values that do not fit.
     bool LayOutParams(const Scene& scene);
     std::vector<ShapeLayout> m_layouts;  // per shape of the Scene
+    std::vector<uint32_t> m_shapeSlots;  // per shape of the Scene: its first slot among the shape callables (ShapeCalls)
+    // The slot of an Object's entry for part (kShadowPart for its shadow entry), which its GpuObject names.
+    uint32_t Slot(uint32_t shape, uint32_t part) const {
+        return m_shapeSlots[shape] + (part == kShadowPart ? m_layouts[shape].PartCount() : part);
+    }
     ComPtr<ID3D12Resource> m_params;
     uint32_t m_paramsSrv = 0;
     ComPtr<ID3D12Resource> m_previousParams;  // the params buffer as last frame had it, for motion vectors

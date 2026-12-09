@@ -1,5 +1,5 @@
-// The Objects' boxes: one thread per entry (an Object's, or a part's of one) calls its shape's bounds
-// function (mapBounds in the generated `scene` module) with the Object's Params and pose bound, and writes the box
+// The Objects' boxes: one thread per entry (an Object's, or a part's of one) calls its part's bounds
+// callable (mapBounds in march/shapes.slang; this is a ray generation shader) with the Object's Params and pose bound, and writes the box
 // in the shape's space to the local bounds buffer and the box around it in the world into the Object's entry.
 //
 // It runs when the scene loads and after the values of a static Object's Params change, and the CPU reads the local
@@ -9,7 +9,7 @@
 
 #include "common/Shared.h"
 
-import scene;
+import march.shapes;
 import sdf;
 
 ConstantBuffer<BoundsConstants> g_pass : register(b0);
@@ -18,9 +18,9 @@ float3 rotate(float4 q, float3 v) {
     return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
 }
 
-[shader("compute")]
-[numthreads(64, 1, 1)]
-void csMain(uint3 id : SV_DispatchThreadID) {
+[shader("raygeneration")]
+void rgBounds() {
+    uint3 id = DispatchRaysIndex();
     if (id.x >= g_pass.count) return;
     uint index = g_pass.first + id.x;
     RWStructuredBuffer<GpuObject> objects = ResourceDescriptorHeap[g_pass.objectsIndex];
@@ -36,7 +36,7 @@ void csMain(uint3 id : SV_DispatchThreadID) {
         pose.params = g_pass.paramsIndex;
         pose.paramsOffset = o.paramsOffset;
     }
-    Aabb box = mapBounds(o.shape, o.part, pose);
+    Aabb box = mapBounds(o.callable, pose);
 
     RWStructuredBuffer<GpuLocalBounds> local = ResourceDescriptorHeap[g_pass.localBoundsIndex];
     GpuLocalBounds bounds;

@@ -1,8 +1,8 @@
 // Sphere traces the scene, one thread per pixel, and shades the hit.
 //
-// The scene is every Object in the objects buffer, each a shape from the generated `scene`
-// module placed by its transform. A thread group is one tile: its primary rays step by the nearest
-// Object in the tile's list (slang/accel/tiles.slang), held in group shared memory. Shadow rays
+// The scene is every Object in the objects buffer, each a shape placed by its transform, whose parts are callable
+// shaders (march/shapes.slang): these passes are ray generation shaders that call them, and hold no shape code of
+// their own. A pixel's primary ray steps by the nearest Object in its tile's list (slang/accel/tiles.slang). Shadow rays
 // leave the tile's frustum: each walks the Object BVH once against its segment for a short list of
 // its own (RayList), and occlusion samples search the BVH. Either way, Objects
 // whose bounds are no nearer than the best so far are skipped. Shadows and ambient occlusion are traced live, through
@@ -10,11 +10,11 @@
 // Shading follows sdf-demo's shader: sun and point lights with soft shadows, sky light with
 // ambient occlusion, fog; plus PBR materials, blended by MaterialSet, textured triplanar. The
 // sky is an HDR image: diffuse light from its spherical harmonics, reflections from its mips. Mirrors
-// (kMirrorRoughness) reflect the scene instead, traced by csReflect.
+// (kMirrorRoughness) reflect the scene instead, traced by rgReflect.
 
 #include "common/Shared.h"
 
-import scene;
+import march.shapes;
 import sdf.core;
 import shade.brdf;
 
@@ -65,7 +65,7 @@ Pose previousObjectPose(GpuObject o) {
 }
 
 float objectDistance(GpuObject o, float3 p) {
-    return mapDist(o.shape, o.part, toLocal(o, p), objectPose(o)) * o.scale;
+    return mapDist(o.callable, toLocal(o, p), objectPose(o)) * o.scale;
 }
 
 float boxDistance(float3 p, float3 lo, float3 hi) {
@@ -74,62 +74,27 @@ float boxDistance(float3 p, float3 lo, float3 hi) {
 
 // --- Tile lists ------------------------------------------------------------------
 
-// The tile's Objects and start depth, loaded by the group at the start of csMain and csTransmit. Its rays see these
-// alone. gs_tileTruncated: the tile saw more Objects than it kept. With g_pass.seeThrough, the transparent Objects
-// (shadowTint) are listed apart, up to kMaxTileGlass of them (more are listed as opaque): csMain's rays pass straight
-// through them, and csTransmit draws them over what csMain drew. gs_glassCount may count past kMaxTileGlass.
-static const uint kMaxTileGlass = 16;
-groupshared uint gs_tileCount;
-groupshared bool gs_tileTruncated;
-groupshared float gs_tileStart;
-groupshared uint gs_tileIndices[kMaxTileObjects];
-groupshared GpuObject gs_tileObjects[kMaxTileObjects];
-groupshared uint gs_glassCount;
-groupshared uint gs_glassIndices[kMaxTileGlass];
-groupshared GpuObject gs_glassObjects[kMaxTileGlass];
+// The pixel's tile: where its list is, its count and start depth, read by loadTile at the start of rgMain and
+// rgTransmit. Its rays see the list's Objects alone. s_tileTruncated: the tile saw more Objects than it kept. With
+// g_pass.seeThrough, the transparent Objects (shadowTint) are left out of the tile's march: rgMain's rays pass straight
+// through them, and rgTransmit draws them over what rgMain drew. s_glassCount is how many the list holds then.
+static uint s_tileBase;
+static uint s_tileCount;
+static bool s_tileTruncated;
+static float s_tileStart;
+static uint s_glassCount;
 
-void loadTile(uint2 tile, uint thread) {
+void loadTile(uint2 tile) {
     StructuredBuffer<uint> lists = ResourceDescriptorHeap[g_pass.tileListsIndex];
-    uint base = (tile.y * g_pass.tilesPerRow + tile.x) * kTileListStride;
-    uint header = lists[base];
-    uint count = header & ~kTileTruncated;
-    if (g_pass.seeThrough == 0) {
-        if (thread == 0) {
-            gs_tileStart = asfloat(lists[base + 1]);
-            gs_tileCount = count;
-            gs_tileTruncated = (header & kTileTruncated) != 0;
-            gs_glassCount = 0;
-        }
-        for (uint i = thread; i < count; i += kTileSize * kTileSize) {
-            uint index = lists[base + kTileListHeader + i];
-            gs_tileIndices[i] = index;
-            gs_tileObjects[i] = loadObject(index);
-        }
-        return;
-    }
-    if (thread == 0) {
-        gs_tileStart = asfloat(lists[base + 1]);
-        gs_tileCount = 0;
-        gs_tileTruncated = (header & kTileTruncated) != 0;
-        gs_glassCount = 0;
-    }
-    GroupMemoryBarrierWithGroupSync();
-    for (uint i = thread; i < count; i += kTileSize * kTileSize) {
-        uint index = lists[base + kTileListHeader + i];
-        GpuObject o = loadObject(index);
-        uint at;
-        if (o.shadowTint != 0) {
-            InterlockedAdd(gs_glassCount, 1, at);
-            if (at < kMaxTileGlass) {
-                gs_glassIndices[at] = index;
-                gs_glassObjects[at] = o;
-                continue;
-            }
-        }
-        InterlockedAdd(gs_tileCount, 1, at);
-        gs_tileIndices[at] = index;
-        gs_tileObjects[at] = o;
-    }
+    s_tileBase = (tile.y * g_pass.tilesPerRow + tile.x) * kTileListStride;
+    uint header = lists[s_tileBase];
+    s_tileCount = header & ~kTileTruncated;
+    s_tileTruncated = (header & kTileTruncated) != 0;
+    s_tileStart = asfloat(lists[s_tileBase + 1]);
+    s_glassCount = 0;
+    if (g_pass.seeThrough != 0)
+        for (uint i = 0; i < s_tileCount; ++i)
+            if (loadObject(lists[s_tileBase + kTileListHeader + i]).shadowTint != 0) ++s_glassCount;
 }
 
 // Where a distance query looks for Objects (objectsDistance).
@@ -139,7 +104,7 @@ static const uint kSourceTile = 4;     // the tile's list in group shared memory
 static const uint kSourceShadows = 5;     // what the dynamic Objects cast shadows with (shadow entries, or parts), through their BVH
 static const uint kSourceAllShadows = 6;  // the static BVH, then kSourceShadows
 static const uint kSourceSingle = 7;      // one entry (objectsDistance's single): inside a transparent Object
-static const uint kSourceTileGlass = 8;   // the tile's transparent Objects (csTransmit)
+static const uint kSourceTileGlass = 8;   // the tile's transparent Objects (rgTransmit)
 
 // Which Objects a shadow ray sees: every one, the dynamic ones as they cast shadows (kSourceShadows).
 static const uint kShadowAll = kSourceAllShadows;
@@ -250,12 +215,14 @@ float objectsDistance(float3 p, uint source, RayList rays, out uint nearest, out
     bool searchBvh = source == kSourceAll || source == kSourceAllShadows;
     bool dynamicTree = searchBvh || source == kSourceShadows;
     uint dynamicLeaves = !dynamicTree ? 0 : shadows ? g_frame.shadowObjectCount : g_frame.dynamicObjectCount;
-    uint count = dynamicTree                    ? 0
-                 : source == kSourceRayList     ? rays.count
-                 : source == kSourceTile        ? gs_tileCount
-                 : source == kSourceSingle      ? 1
-                 : source == kSourceTileGlass   ? min(gs_glassCount, kMaxTileGlass)
-                                                : 0;
+    uint count = dynamicTree                                                ? 0
+                 : source == kSourceRayList                                 ? rays.count
+                 : source == kSourceTile || source == kSourceTileGlass      ? s_tileCount
+                 : source == kSourceSingle                                  ? 1
+                                                                            : 0;
+    // The tile's march sees its opaque Objects, rgTransmit's its transparent ones (loadTile).
+    bool tileOpaque = source == kSourceTile && g_pass.seeThrough != 0;
+    bool tileGlass = source == kSourceTileGlass;
     uint next = 0;
 
     // The trees, the static one first, each the nearer child first. inDynamic says which is walked. Children still
@@ -324,20 +291,18 @@ float objectsDistance(float3 p, uint source, RayList rays, out uint nearest, out
         }
         if (candidate == kInvalidIndex) {
             if (next >= count) break;
-            if (source == kSourceTile) {
-                candidate = gs_tileIndices[next];
-                o = gs_tileObjects[next];
-            } else if (source == kSourceTileGlass) {
-                candidate = gs_glassIndices[next];
-                o = gs_glassObjects[next];
+            if (source == kSourceTile || source == kSourceTileGlass) {
+                StructuredBuffer<uint> lists = ResourceDescriptorHeap[g_pass.tileListsIndex];
+                candidate = lists[s_tileBase + kTileListHeader + next];
             } else {
                 candidate = source == kSourceRayList ? rays.indices[next] : single;
-                o = loadObject(candidate);
             }
+            o = loadObject(candidate);
             ++next;
         }
 
-        if (sdBox(p - o.boundsCenter, o.boundsHalfSize) >= best || ownShadowEntry(o, self) || (skipTransparent && o.shadowTint != 0))
+        if (sdBox(p - o.boundsCenter, o.boundsHalfSize) >= best || ownShadowEntry(o, self) || (skipTransparent && o.shadowTint != 0) ||
+            (tileOpaque && o.shadowTint != 0) || (tileGlass && o.shadowTint == 0))
             continue;
         float d = objectDistance(o, p);
         if (d < best) {
@@ -373,8 +338,8 @@ struct Hit {
     uint object;  // the Object hit, kInvalidIndex on a miss
 };
 
-// From tStart to tEnd through source's Objects (the tile's rays are free of surfaces before gs_tileStart,
-// csTileDepth). travelled is how far the ray came before origin, which the hit tolerance grows with. With
+// From tStart to tEnd through source's Objects (the tile's rays are free of surfaces before s_tileStart,
+// rgTileDepth). travelled is how far the ray came before origin, which the hit tolerance grows with. With
 // kSourceSingle, the ray is inside entry single and looks for where it leaves it, coarsely: only the length of the way
 // through is wanted (for absorption), and each step evaluates the whole shape, so the ray takes at least kInsideStep at
 // a time and kInsideSteps steps at most, and the leaving is where it first finds itself outside. A ray still inside
@@ -429,12 +394,12 @@ float4 shapeGradient(GpuObject o, float3 local, float h, Pose pose) {
     [loop]
     for (uint i = 0; i < 4; ++i) {
         float3 k = tetrahedronCorner(i);
-        float d = mapDist(o.shape, o.part, local + k * h, pose);
+        float d = mapDist(o.callable, local + k * h, pose);
         sum += float4(k * d, d);
     }
     return float4(sum.xyz / (4.0 * h), 0.25 * sum.w);
 #else
-    return mapGradient(o.shape, o.part, local, pose);
+    return mapGradient(o.callable, local, pose);
 #endif
 }
 
@@ -699,7 +664,7 @@ LiveShadow directionalLight(GpuDirectionalLight light, float3 p, float3 geometri
 // the map: shadows and occlusion use it, since they sample along it and the map's bumps would read as
 // occluding the surface itself. self is the Object p is on (its first entry).
 //
-// With mirror, the surface's reflection is left out, for csReflect to trace: reflection is what csReflect multiplies the
+// With mirror, the surface's reflection is left out, for rgReflect to trace: reflection is what rgReflect multiplies the
 // scene's reflection by (rgb), and the sky's by besides (a: ambient occlusion and the sun's shadow on its glow).
 float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, uint self, bool mirror, out float4 reflection) {
     float3 color = s.emissive;
@@ -766,7 +731,7 @@ float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, uint sel
 // had the surface last frame, relative to local (zero off a rig).
 MaterialSet surfaceMaterials(GpuObject o, float3 local, out SurfaceUv uv, out float3 motion) {
     MaterialSet slots;
-    mapMaterial(o.shape, o.part, local, objectPose(o), slots, uv, motion);
+    mapMaterial(o.callable, local, objectPose(o), slots, uv, motion);
     StructuredBuffer<uint> table = ResourceDescriptorHeap[g_frame.objectMaterialsIndex];
     MaterialSet ids = MaterialSet.empty();
     // A slot the Object gives no material shows its last one.
@@ -966,14 +931,14 @@ float3 pixelRay(float2 pixel) {
 
 // Tile depth: one thread per tile sphere traces a cone around the tile's pixel rays until it comes
 // near a surface. Every pixel ray of the tile is free of the listed Objects up to that depth, so
-// csMain starts them there, and listed Objects whose boxes lie wholly nearer than it are dropped:
+// rgMain starts them there, and listed Objects whose boxes lie wholly nearer than it are dropped:
 // no ray reaches them from there on. The step: at depth t along the cone's axis a, a pixel ray u
 // of the tile is at most t * |u - a| from the axis point, so its next s stays inside the axis
 // point's free sphere of radius d while s <= d - t * |u - a|; |u - a| is largest at a corner pixel.
 // The cone stops once that leaves less than half of d. With kSkipTileDepth the pass is not run.
 static const uint kTileDepthMaxSteps = 16;
 
-// The tile's Objects' distance from the list in the buffer, for csTileDepth.
+// The tile's Objects' distance from the list in the buffer, for rgTileDepth.
 float bufferTileDistance(RWStructuredBuffer<uint> lists, uint base, uint count, float3 p) {
     float best = kSdfFar;
     for (uint i = 0; i < count; ++i) {
@@ -984,9 +949,9 @@ float bufferTileDistance(RWStructuredBuffer<uint> lists, uint base, uint count, 
     return best;
 }
 
-[shader("compute")]
-[numthreads(64, 1, 1)]
-void csTileDepth(uint3 id : SV_DispatchThreadID) {
+[shader("raygeneration")]
+void rgTileDepth() {
+    uint3 id = DispatchRaysIndex();
     uint tilesPerColumn = (uint(g_frame.renderSize.y) + kTileSize - 1) / kTileSize;
     if (id.x >= g_pass.tilesPerRow * tilesPerColumn) return;
     uint2 tile = uint2(id.x % g_pass.tilesPerRow, id.x / g_pass.tilesPerRow);
@@ -1083,7 +1048,7 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
             float fog = 1.0 - exp(-g_frame.fogDensity * t * t);
             color = lerp(color, skyIrradiance(direction) * 0.31830989, fog);
             if (mirror) {
-                // csReflect adds the reflection, which the fog before the mirror fades as it does the rest.
+                // rgReflect adds the reflection, which the fog before the mirror fades as it does the rest.
                 mirrorWeight = float4(reflection.rgb * (1.0 - fog), reflection.a);
                 mirrorNormal = float4(shadingNormal, 0.0);
             }
@@ -1106,39 +1071,38 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
     }
 }
 
-// With g_pass.seeThrough, the tile's transparent Objects are left out of its list (loadTile): the rays pass straight
-// through them, and csTransmit draws them afterwards.
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void csMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint thread : SV_GroupIndex) {
-    loadTile(group.xy, thread);
-    GroupMemoryBarrierWithGroupSync();
+// With g_pass.seeThrough, the tile's transparent Objects are left out of its march (loadTile): the rays pass straight
+// through them, and rgTransmit draws them afterwards. One ray per pixel (DispatchRays over the render size).
+[shader("raygeneration")]
+void rgMain() {
+    uint3 id = DispatchRaysIndex();
     if (any(id.xy >= uint2(g_frame.renderSize))) return;
+    loadTile(id.xy / kTileSize);
 
     RWTexture2D<float> distanceOut = ResourceDescriptorHeap[g_pass.distanceIndex];
     RWTexture2D<uint> stepsOut = ResourceDescriptorHeap[g_pass.stepsIndex];
 
     float3 origin = g_frame.cameraPosition;
     float3 direction = pixelRay(float2(id.xy) + 0.5);
-    Hit hit = march(origin, direction, gs_tileStart, g_pass.maxDistance, kSourceTile, kInvalidIndex, 0.0);
+    Hit hit = march(origin, direction, s_tileStart, g_pass.maxDistance, kSourceTile, kInvalidIndex, 0.0);
     uint nearest = hit.object;
 
     distanceOut[id.xy] = nearest != kInvalidIndex ? hit.t : asfloat(0x7F800000u);
-    stepsOut[id.xy] = g_pass.view == kViewTileObjects ? (gs_tileTruncated ? kMaxTileObjects + 1 : gs_tileCount) : hit.steps;
+    stepsOut[id.xy] = g_pass.view == kViewTileObjects ? (s_tileTruncated ? kMaxTileObjects + 1 : s_tileCount) : hit.steps;
     shadePixel(id.xy, direction, hit.t, nearest);
 }
 
 // --- Reflections --------------------------------------------------------------------------
 
-// After csMain, and before csTransmit: the mirrors' reflections (kMirrorRoughness). csMain left them out and wrote what
+// After rgMain, and before rgTransmit: the mirrors' reflections (kMirrorRoughness). rgMain left them out and wrote what
 // they are multiplied by; here a pixel on a mirror marches the reflected ray through every Object (the BVHs: it leaves
-// the tile's frustum), shades what it meets as csMain would, that surface's reflection of the sky included, and adds it.
-// A ray that meets nothing, or runs out of steps, reflects the sky, as csMain would have. One bounce: a mirror seen in a
-// mirror reflects only the sky. The transparent Objects that csTransmit draws are not seen in a mirror (light goes
+// the tile's frustum), shades what it meets as rgMain would, that surface's reflection of the sky included, and adds it.
+// A ray that meets nothing, or runs out of steps, reflects the sky, as rgMain would have. One bounce: a mirror seen in a
+// mirror reflects only the sky. The transparent Objects that rgTransmit draws are not seen in a mirror (light goes
 // straight through them).
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void csReflect(uint3 id : SV_DispatchThreadID) {
+[shader("raygeneration")]
+void rgReflect() {
+    uint3 id = DispatchRaysIndex();
     if (any(id.xy >= uint2(g_frame.renderSize))) return;
     RWTexture2D<float4> mirrorNormals = ResourceDescriptorHeap[g_pass.mirrorNormalIndex];
     float4 mirror = mirrorNormals[id.xy];
@@ -1190,18 +1154,18 @@ void csReflect(uint3 id : SV_DispatchThreadID) {
 
 // --- Transparency -------------------------------------------------------------------------
 
-// After csMain, which drew what is behind them: the tile's transparent Objects (loadTile), seen straight through. A
-// pixel's ray marches them up to csMain's hit; at the nearest one's surface, the color behind keeps what the surface
+// After rgMain, which drew what is behind them: the tile's transparent Objects (loadTile), seen straight through. A
+// pixel's ray marches them up to rgMain's hit; at the nearest one's surface, the color behind keeps what the surface
 // does not reflect (envBrdf), tinted by the material's transmission and darkened by its absorption over the length of
 // the ray inside the Object, which marches it alone from there; and the surface's own light (its reflections, and what
 // it scatters back) is added. One layer: a transparent Object behind another is not drawn. A part of the surface with
-// an opaque material is drawn over what is behind, as csMain would draw it. Light does not bend.
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint thread : SV_GroupIndex) {
-    loadTile(group.xy, thread);
-    GroupMemoryBarrierWithGroupSync();
-    if (gs_glassCount == 0 || any(id.xy >= uint2(g_frame.renderSize))) return;
+// an opaque material is drawn over what is behind, as rgMain would draw it. Light does not bend.
+[shader("raygeneration")]
+void rgTransmit() {
+    uint3 id = DispatchRaysIndex();
+    if (any(id.xy >= uint2(g_frame.renderSize))) return;
+    loadTile(id.xy / kTileSize);
+    if (s_glassCount == 0) return;
 
     RWTexture2D<float> distanceOut = ResourceDescriptorHeap[g_pass.distanceIndex];
     float3 origin = g_frame.cameraPosition;
@@ -1211,7 +1175,7 @@ void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint t
     // surface through the tile's transparent Objects, then on through its Object alone to where the ray leaves it, from
     // a little way in along the ray (a grazing ray that is out again there is taken as having crossed nothing).
     float3 from = origin;
-    float tStart = gs_tileStart;
+    float tStart = s_tileStart;
     float tEnd = behind;
     uint source = kSourceTileGlass;
     uint glass = kInvalidIndex;
@@ -1260,17 +1224,17 @@ void csTransmit(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint t
     RWTexture2D<float> reactiveOut = ResourceDescriptorHeap[g_pass.reactiveIndex];
     float3 color;
     if (any(s.transmission > 0.0)) {
-        // The fog before the surface is in csMain's color already: the surface's own light fades into it.
+        // The fog before the surface is in rgMain's color already: the surface's own light fades into it.
         light *= 1.0 - fog;
         color = light;
-        // Through the Object to where the ray leaves it, or to what csMain met inside it.
+        // Through the Object to where the ray leaves it, or to what rgMain met inside it.
 
         float3 kept = s.transmission * exp(-s.absorption * thickness) * (1.0 - envBrdf(s, saturate(dot(shadingNormal, v))));
         color += kept * colorOut[id.xy].rgb;
         // What is seen through moves unlike the surface, whose motion the upscaler is not given.
         reactiveOut[id.xy] = max(reactiveOut[id.xy], saturate(luminance(light) / max(luminance(color), 1e-4)));
     } else {
-        // Opaque paint on a transparent Object: drawn as csMain draws, over what is behind.
+        // Opaque paint on a transparent Object: drawn as rgMain draws, over what is behind.
         color = lerp(light, skyIrradiance(direction) * 0.31830989, fog);
         RWTexture2D<float> depthOut = ResourceDescriptorHeap[g_pass.depthIndex];
         RWTexture2D<float2> motionOut = ResourceDescriptorHeap[g_pass.motionVectorsIndex];

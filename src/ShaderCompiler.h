@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <future>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -43,6 +44,9 @@ public:
         Slang::ComPtr<slang::ISession> session;
     };
 
+    ShaderCompiler();
+    ~ShaderCompiler();
+
     // Without cacheDir, every Compile compiles.
     void Init(const char* shaderDir, const std::string& cacheDir = {}, const Defines& defines = {});
 
@@ -64,6 +68,8 @@ public:
     }
     static ShapeLayout ReflectShape(slang::ISession* session, const std::string& moduleName, const std::string& type = {});
     static ShapeLayout ReflectShape(slang::ISession* session, const Shape& shape) { return ReflectShape(session, shape.Module(), shape.Type()); }
+    // What reflection finds in each of shapes, in a session of its own that holds files: any thread.
+    std::vector<ShapeLayout> ReflectShapes(const Modules& files, const std::vector<const Shape*>& shapes) const;
 
     // Returns DXIL bytecode for one entry point of a module (e.g. "march/march", "csMain").
     std::vector<uint8_t> Compile(const char* moduleName, const char* entryPoint);
@@ -88,13 +94,27 @@ public:
     std::future<Rebuilt> StartRebuild(const Modules& files, const Generator& generate, const Entries& entries) const;
     void Adopt(Rebuilt rebuilt);
 
+    // A DXIL library (lib_6_6) of one entry point, for a ray tracing pipeline: the entry's module, a source module of
+    // modules or one of the shader directory, after modules (each after the ones it imports).
+    struct LibraryJob {
+        Modules modules;
+        std::string module;
+        std::string entry;
+    };
+    // Starts the threads CompileLibraries runs on, each with a session of its own that loads the shape library (sdf)
+    // and the shape calls (march/shapes) as it starts, so that a library compiles without that setup.
+    void StartLibraryWorkers();
+    // Every job's library, from the cache or compiled on the library threads. Throws ShaderError, with the first
+    // job's error, when one does not compile. One call at a time; any thread.
+    std::vector<std::vector<uint8_t>> CompileLibraries(const std::vector<LibraryJob>& jobs);
+
     // With the environment variable ENGINE_SHADER_TIMING set, compiles skip the cache and run one at a time, and
     // each prints the time of every stage: module loading, linking, code generation and, within it, DXC.
     bool Timing() const { return m_timing; }
 
 private:
-    // A session over the shader directory, with these source modules.
-    Session CreateSession(const Modules& modules) const;
+    // A session over the shader directory, with these source modules, for profile (lib_6_6 for libraries).
+    Session CreateSession(const Modules& modules, const char* profile = "sm_6_6") const;
     // Every entry, from the cache or compiled: the first missing one with main, the others each on a thread with a
     // session of its own (a session is not thread-safe).
     std::vector<std::vector<uint8_t>> CompileEntries(const Entries& entries, const Modules& modules, uint64_t inputsHash,
@@ -116,4 +136,10 @@ private:
     uint64_t m_baseHash = 0;    // the shader directory, the defines and the Slang version
     uint64_t m_inputsHash = 0;  // and the source modules so far
     bool m_timing = false;
+
+    struct LibraryPool;
+    struct LibraryWorker;
+    void RunLibraryWorker();
+    std::vector<uint8_t> CompileLibrary(LibraryWorker& worker, const LibraryJob& job) const;
+    std::unique_ptr<LibraryPool> m_pool;
 };

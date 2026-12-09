@@ -146,7 +146,8 @@ Shape Shape::FromSlimeText(const std::string& path, const std::string& text, std
     auto definitions = DefinitionsOf(generated, path);
     Shape shape;
     shape.m_file = std::make_shared<const File>(File{Canonical(path), std::move(generated.source), {}, std::move(generated.materials),
-                                                     generated.fallback, DefaultsOf(generated), generated.types, std::move(definitions)});
+                                                     generated.fallback, DefaultsOf(generated), generated.types, std::move(definitions),
+                                                     std::move(generated.partSources)});
     return shape;
 }
 
@@ -170,7 +171,8 @@ Shape Shape::Load(const std::string& path) {
     auto definitions = DefinitionsOf(generated, slimePath);
     Shape shape;
     shape.m_file = std::make_shared<const File>(File{Canonical(slimePath), std::move(generated.source), {}, std::move(generated.materials),
-                                                     generated.fallback, DefaultsOf(generated), generated.types, std::move(definitions)});
+                                                     generated.fallback, DefaultsOf(generated), generated.types, std::move(definitions),
+                                                     std::move(generated.partSources)});
     return shape;
 }
 

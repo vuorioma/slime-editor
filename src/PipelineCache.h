@@ -2,6 +2,7 @@
 
 #include "Common.h"
 #include "ShaderCompiler.h"
+#include "ShapeCalls.h"
 
 #include <d3d12.h>
 
@@ -21,6 +22,11 @@ public:
 
     ID3D12RootSignature* RootSignature() const { return m_rootSignature.Get(); }
     ShaderCompiler& Compiler() { return m_compiler; }
+
+    // The passes that call the scene's shapes, and the shapes' callables (ShapeCalls), for a renderer: after Init,
+    // once. gradients: with each part's analytic gradient, for analytic normals. Throws ShaderError.
+    void InitShapeCalls(bool gradients) { m_calls.Init(m_device, m_rootSignature.Get(), m_compiler, gradients); }
+    ShapeCalls& Calls() { return m_calls; }
 
     ID3D12PipelineState* Compute(const char* module, const char* entryPoint);
     // Creates the compute pipelines for several entry points (module, entry point) ahead of Compute, compiling
@@ -49,6 +55,7 @@ private:
     ID3D12Device* m_device = nullptr;
     ShaderCompiler m_compiler;
     ComPtr<ID3D12RootSignature> m_rootSignature;
+    ShapeCalls m_calls;
     std::unordered_map<std::string, ComPtr<ID3D12PipelineState>> m_pipelines;
     struct Rebuild {
         ShaderCompiler::Rebuilt compiled;

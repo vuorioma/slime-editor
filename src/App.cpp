@@ -258,6 +258,8 @@ struct RunningScene {
 }  // namespace
 
 int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSettings, const UpdateFunction& update) {
+    // What the program prints shows as it happens, also when a script reads it through a pipe.
+    setvbuf(stdout, nullptr, _IONBF, 0);
     bool debugLayer = false;
 #ifdef _DEBUG
     debugLayer = true;
@@ -655,6 +657,8 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
 
     window.captured = false;
     ApplyCursor(hwnd, &window);
+    // Gone at once: what follows can wait seconds on a shape compile still running.
+    ShowWindow(hwnd, SW_HIDE);
     if (frameTimer) CloseHandle(frameTimer);
     renderer.Shutdown();
     return 0;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <exception>
 #include <format>
 #include <cstdio>
@@ -9,6 +10,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <mutex>
 #include <thread>
 
 namespace {
@@ -63,6 +66,129 @@ uint64_t HashDirectory(const std::filesystem::path& dir, uint64_t hash) {
 
 }  // namespace
 
+// The library threads: each takes the next job of the batch under way, with a session of its own.
+struct ShaderCompiler::LibraryWorker {
+    Session session;
+    std::map<std::string, uint64_t> loaded;  // source modules loaded into the session, by name: their source's hash
+};
+
+struct ShaderCompiler::LibraryPool {
+    struct Batch {
+        const std::vector<LibraryJob>* jobs = nullptr;
+        std::vector<size_t> missing;  // the jobs to compile
+        size_t next = 0;
+        size_t remaining = 0;
+        std::vector<std::vector<uint8_t>>* codes = nullptr;
+        std::vector<std::string> errors;  // per job of missing
+    };
+    std::vector<std::thread> threads;
+    std::mutex lock;
+    std::condition_variable wake;
+    std::condition_variable done;
+    Batch* batch = nullptr;
+    bool stopping = false;
+    std::mutex calls;  // one CompileLibraries at a time
+};
+
+ShaderCompiler::ShaderCompiler() = default;
+
+ShaderCompiler::~ShaderCompiler() {
+    if (!m_pool) return;
+    {
+        std::lock_guard lock(m_pool->lock);
+        m_pool->stopping = true;
+    }
+    m_pool->wake.notify_all();
+    for (std::thread& thread : m_pool->threads) thread.join();
+}
+
+void ShaderCompiler::StartLibraryWorkers() {
+    if (m_pool) return;
+    m_pool = std::make_unique<LibraryPool>();
+    // A session holds the Slang core module and the shape library: a thread costs memory as well as time to start.
+    unsigned count = std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
+    for (unsigned i = 0; i < count; ++i) m_pool->threads.emplace_back([this] { RunLibraryWorker(); });
+}
+
+void ShaderCompiler::RunLibraryWorker() {
+    LibraryWorker worker;
+    auto warm = [&] {
+        worker.session = CreateSession({}, "lib_6_6");
+        worker.loaded.clear();
+        Slang::ComPtr<slang::IBlob> diagnostics;
+        worker.session.session->loadModule("march/shapes", diagnostics.writeRef());
+    };
+    try {
+        warm();
+    } catch (const std::exception& error) {
+        fprintf(stderr, "%s\n", error.what());
+    }
+    LibraryPool& pool = *m_pool;
+    std::unique_lock lock(pool.lock);
+    while (true) {
+        pool.wake.wait(lock, [&] { return pool.stopping || (pool.batch && pool.batch->next < pool.batch->missing.size()); });
+        if (pool.stopping) return;
+        LibraryPool::Batch& batch = *pool.batch;
+        size_t m = batch.next++;
+        lock.unlock();
+        size_t i = batch.missing[m];
+        try {
+            const LibraryJob& job = (*batch.jobs)[i];
+            // A module loaded before with other source (a shape file that changed) makes the session again.
+            for (const Module& module : job.modules) {
+                auto found = worker.loaded.find(module.name);
+                if (found != worker.loaded.end() && found->second != Fnv1a(module.source, 0)) {
+                    warm();
+                    break;
+                }
+            }
+            (*batch.codes)[i] = CompileLibrary(worker, job);
+        } catch (const std::exception& error) {
+            batch.errors[m] = error.what();
+        }
+        lock.lock();
+        if (--batch.remaining == 0) pool.done.notify_all();
+    }
+}
+
+std::vector<uint8_t> ShaderCompiler::CompileLibrary(LibraryWorker& worker, const LibraryJob& job) const {
+    auto start = std::chrono::steady_clock::now();
+    for (const Module& module : job.modules) {
+        if (worker.loaded.contains(module.name)) continue;
+        LoadSourceModule(worker.session.session, module);
+        worker.loaded[module.name] = Fnv1a(module.source, 0);
+    }
+    std::vector<uint8_t> code = CompileWith(worker.session.session, job.module.c_str(), job.entry.c_str());
+    WriteCached(CachePath(job.module.c_str(), job.entry.c_str(), InputsHash(job.modules)), code);
+    if (m_timing) printf("Timing: library %s:%s compiled in %.2f s\n", job.module.c_str(), job.entry.c_str(), SecondsSince(start));
+    return code;
+}
+
+std::vector<std::vector<uint8_t>> ShaderCompiler::CompileLibraries(const std::vector<LibraryJob>& jobs) {
+    StartLibraryWorkers();
+    std::lock_guard calls(m_pool->calls);
+    std::vector<std::vector<uint8_t>> codes(jobs.size());
+    LibraryPool::Batch batch;
+    batch.jobs = &jobs;
+    batch.codes = &codes;
+    for (size_t i = 0; i < jobs.size(); ++i)
+        if (m_timing || !ReadCached(CachePath(jobs[i].module.c_str(), jobs[i].entry.c_str(), InputsHash(jobs[i].modules)), codes[i]))
+            batch.missing.push_back(i);
+    if (batch.missing.empty()) return codes;
+    batch.remaining = batch.missing.size();
+    batch.errors.resize(batch.missing.size());
+    {
+        std::unique_lock lock(m_pool->lock);
+        m_pool->batch = &batch;
+        m_pool->wake.notify_all();
+        m_pool->done.wait(lock, [&] { return batch.remaining == 0; });
+        m_pool->batch = nullptr;
+    }
+    for (const std::string& error : batch.errors)
+        if (!error.empty()) throw ShaderError(error);
+    return codes;
+}
+
 void ShaderCompiler::Init(const char* shaderDir, const std::string& cacheDir, const Defines& defines) {
     m_shaderDir = shaderDir;
     m_defines = defines;
@@ -85,14 +211,14 @@ uint64_t ShaderCompiler::InputsHash(const Modules& modules) const {
     return hash;
 }
 
-ShaderCompiler::Session ShaderCompiler::CreateSession(const Modules& modules) const {
+ShaderCompiler::Session ShaderCompiler::CreateSession(const Modules& modules, const char* profile) const {
     Session s;
     if (SLANG_FAILED(slang::createGlobalSession(s.global.writeRef()))) Fatal("Failed to create Slang global session");
 
     // Target 0 is DXIL. In timing mode target 1 is HLSL: the same code generation without DXC, timed apart.
     slang::TargetDesc targets[2] = {};
     targets[0].format = SLANG_DXIL;
-    targets[0].profile = s.global->findProfile("sm_6_6");
+    targets[0].profile = s.global->findProfile(profile);
     targets[1].format = SLANG_HLSL;
     targets[1].profile = targets[0].profile;
 
@@ -121,6 +247,14 @@ void ShaderCompiler::LoadSourceModule(slang::ISession* session, const Module& mo
     if (m_timing) printf("Timing: source module %s (%zu bytes) loaded in %.2f s\n", module.name.c_str(), module.source.size(), SecondsSince(start));
     if (!loaded) Fail(std::format("{} does not compile", path), diagnostics);
     PrintDiagnostics(diagnostics);
+}
+
+std::vector<ShapeLayout> ShaderCompiler::ReflectShapes(const Modules& files, const std::vector<const Shape*>& shapes) const {
+    if (shapes.empty()) return {};
+    Session session = CreateSession(files);
+    std::vector<ShapeLayout> layouts;
+    for (const Shape* shape : shapes) layouts.push_back(ReflectShape(session.session, *shape));
+    return layouts;
 }
 
 void ShaderCompiler::AddSourceModule(const std::string& moduleName, const std::string& source, const std::string& path) {

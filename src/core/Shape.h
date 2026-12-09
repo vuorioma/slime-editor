@@ -111,6 +111,9 @@ public:
     const std::vector<std::pair<std::string, std::string>>& ParamTypes() const { return m_file->paramTypes; }
     // The struct that is the shape: empty for a file, which holds one.
     const std::string& Type() const { return m_file->type; }
+    // A .slime file's shape's parts, each a module of its own (slime::SlangShape::partSources), which the renderer
+    // compiles apart; one for a shape that is one. Empty for a Slang shape.
+    const std::vector<std::string>& PartSources() const { return m_file->partSources; }
 
 private:
     struct File {
@@ -122,6 +125,7 @@ private:
         ShapeParams paramDefaults;
         std::vector<std::pair<std::string, std::string>> paramTypes;
         std::map<std::string, ShapeMaterial, std::less<>> definitions;
+        std::vector<std::string> partSources;
     };
     std::shared_ptr<const File> m_file;
 };

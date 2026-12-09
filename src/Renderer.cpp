@@ -2,12 +2,11 @@
 
 #include "common/Shared.h"
 #include "core/Paths.h"
-#include "core/SceneModule.h"
 
 #include <imgui.h>
 
 #include <algorithm>
-
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -22,18 +21,51 @@ namespace {
 // The march's images between the march and the end of the frame: read by the upscaler and the present pass.
 constexpr D3D12_RESOURCE_STATES kImageRead = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
-// The shape files of a scene as source modules, each after the ones it imports.
-ShaderCompiler::Modules FileModules(const Scene& scene) {
-    ShaderCompiler::Modules modules;
-    for (ShapeModule& module : scene.ShapeModules()) modules.push_back({std::move(module.name), std::move(module.source), std::move(module.path)});
-    return modules;
+// What a .slime file's shape declares, from its parameters: no compile needed. The callables call its parts as
+// PartShape (ShapeCalls).
+ShapeLayout SlimeLayout(const Shape& shape) {
+    ShapeLayout layout;
+    layout.module = shape.Module();
+    layout.type = "PartShape";
+    for (const auto& [name, type] : shape.ParamTypes()) {
+        ParamField field;
+        field.name = name;
+        field.type = type == "int" ? ParamField::Type::Int : type == "uint" ? ParamField::Type::Uint : ParamField::Type::Float;
+        field.components = type.size() == 6 && type.starts_with("float") ? (uint32_t)(type[5] - '0') : 1;
+        field.offset = layout.Size();
+        layout.fields.push_back(std::move(field));
+    }
+    size_t parts = shape.PartSources().size();
+    layout.parts = parts > 1 ? (uint32_t)parts : 0;
+    return layout;
 }
 
-// What reflection finds in each shape file of a scene, in a session that holds their modules. Throws ShaderError
-// when a file holds no shape, or the values an Object gives do not fit its shape's Params.
-std::vector<ShapeLayout> ReflectLayouts(slang::ISession* session, const Scene& scene) {
-    std::vector<ShapeLayout> layouts;
-    for (const Shape& shape : scene.shapes) layouts.push_back(ShaderCompiler::ReflectShape(session, shape));
+// What each shape of a scene declares: a .slime file's from its parameters, a Slang file's by reflection, in a session
+// of its own that holds the Slang files. Any thread. Throws ShaderError when a file holds no shape, or the values an
+// Object gives do not fit its shape's Params.
+std::vector<ShapeLayout> SceneLayouts(const ShaderCompiler& compiler, const Scene& scene) {
+    std::vector<ShapeLayout> layouts(scene.shapes.size());
+    std::vector<const Shape*> reflected;
+    std::vector<size_t> reflectedAt;
+    std::vector<std::string> slime;
+    for (size_t i = 0; i < scene.shapes.size(); ++i) {
+        const Shape& shape = scene.shapes[i];
+        if (!shape.PartSources().empty()) {
+            layouts[i] = SlimeLayout(shape);
+            slime.push_back(shape.Module());
+        } else {
+            reflected.push_back(&shape);
+            reflectedAt.push_back(i);
+        }
+    }
+    if (!reflected.empty()) {
+        ShaderCompiler::Modules files;
+        for (ShapeModule& module : scene.ShapeModules())
+            if (std::find(slime.begin(), slime.end(), module.name) == slime.end())
+                files.push_back({std::move(module.name), std::move(module.source), std::move(module.path)});
+        std::vector<ShapeLayout> found = compiler.ReflectShapes(files, reflected);
+        for (size_t i = 0; i < found.size(); ++i) layouts[reflectedAt[i]] = std::move(found[i]);
+    }
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const Object& object = scene.objects[i];
         if (!object.shape) continue;
@@ -47,29 +79,27 @@ std::vector<ShapeLayout> ReflectLayouts(slang::ISession* session, const Scene& s
     return layouts;
 }
 
-// Every compute pass of the renderer and SceneGpu, for a precompile (LoadScene).
+// Every compute pass of the renderer and SceneGpu, for a precompile (LoadScene). The passes that call shapes are
+// ShapeCalls'.
 const ShaderCompiler::Entries kComputePasses = {
-    {"march/march", "csTileDepth"}, {"march/march", "csMain"},
-    {"accel/bounds", "csMain"},     {"accel/tiles", "csMain"},      {"accel/bvh", "csMortonCodes"},
-    {"accel/bvh", "csSortStep"},    {"accel/bvh", "csHierarchy"},   {"accel/bvh", "csRefit"},
+    {"accel/tiles", "csMain"}, {"accel/bvh", "csMortonCodes"}, {"accel/bvh", "csSortStep"},
+    {"accel/bvh", "csHierarchy"}, {"accel/bvh", "csRefit"},
 };
 
-// Whether a material of the scene is transparent, which csTransmit draws.
+// Whether a material of the scene is transparent, which rgTransmit draws.
 bool HasTransparency(const Scene& scene) {
     for (const Material& material : scene.materials)
         if (material.transmission > 0.0f) return true;
     return false;
 }
 
-// Whether a material of the scene is a mirror (kMirrorRoughness), whose reflections csReflect traces.
+// Whether a material of the scene is a mirror (kMirrorRoughness), whose reflections rgReflect traces.
 bool HasMirrors(const Scene& scene) {
     for (const Material& material : scene.materials)
         if (material.roughness <= kMirrorRoughness) return true;
     return false;
 }
 
-// Every module of passes that the scene module is compiled into.
-const std::vector<std::string> kSceneModules = {"march/march", "accel/bounds"};
 
 bool SameMaterial(const Material& a, const Material& b) {
     return a.name == b.name && a.baseColor == b.baseColor && a.baseColorTexture == b.baseColorTexture && a.ormTexture == b.ormTexture &&
@@ -132,6 +162,11 @@ void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer)
     m_uploader.Init(m_device.Get(), m_queue.Get());
     m_pipelines.Init(m_device.Get(), ShaderDir().c_str(), CacheDir(),
                      {{"NORMALS_TETRAHEDRAL", settings.normals == kNormalsTetrahedral ? "1" : "0"}});
+    try {
+        m_pipelines.InitShapeCalls(settings.normals == kNormalsAnalytic);
+    } catch (const std::exception& error) {
+        Fatal("%s", error.what());
+    }
     m_profiler.Init(m_device.Get(), m_queue.Get(), kFramesInFlight);
     m_gui.Init(hwnd, m_device.Get(), m_queue.Get(), &m_srvHeap, kFramesInFlight, kBackBufferFormat);
     m_loadingScreen.Init(m_device.Get(), m_uploader, m_srvHeap, ResourceDir() + "/splash.png", ResourceDir() + "/fonts/ProggyClean.ttf");
@@ -150,29 +185,25 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool 
         WaitForGpu();
         m_reloading.reset();
         m_nextReload.reset();
-        m_pipelines.ClearSourceModules(kSceneModules);
         m_scene.reset();
         m_resetHistory = true;
     }
     m_scene = std::make_unique<SceneGpu>();
 
-    // The shape files, what reflection finds in them, and the scene module generated from that.
+    // What the shapes declare, and their parts' callables, compiled where the cache does not have them.
     std::vector<ShapeLayout> layouts;
     try {
-        ShaderCompiler& compiler = m_pipelines.Compiler();
-        ShaderCompiler::Modules files = FileModules(scene);
-        for (const ShaderCompiler::Module& file : files) compiler.AddSourceModule(file.name, file.source, file.path);
-        layouts = compiler.ReflectScene([&](slang::ISession* session) { return ReflectLayouts(session, scene); });
-        compiler.AddSourceModule("scene", GenerateSceneModule(layouts));
+        layouts = SceneLayouts(m_pipelines.Compiler(), scene);
+        ShapeCalls& calls = m_pipelines.Calls();
+        if (progress) progress("Compiling shapes...");
+        calls.Adopt(calls.Prepare(calls.MakePlan(scene, layouts)));
     } catch (const std::exception& error) {
         Fatal("%s", error.what());
     }
     m_transparency = HasTransparency(scene);
     m_mirrors = HasMirrors(scene);
     if (precompile) {
-        ShaderCompiler::Entries passes = kComputePasses;
-        if (m_transparency) passes.emplace_back("march/march", "csTransmit");
-        if (m_mirrors) passes.emplace_back("march/march", "csReflect");
+        const ShaderCompiler::Entries& passes = kComputePasses;
         if (progress) progress(std::format("Compiling shaders... ({} at once)", passes.size()));
         m_pipelines.PrecompileCompute(passes);
         m_pipelines.Graphics("post/present", "vsMain", "psMain", kBackBufferFormat);
@@ -180,12 +211,6 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool 
     m_scene->Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, layouts, TextureDir(kTextureDir),
                  m_debugLayer, progress);
     m_loadedScene = scene;
-    // The passes that march the scene, which its shapes are compiled into, all at once.
-    ShaderCompiler::Entries marchPasses = {{"march/march", "csTileDepth"}, {"march/march", "csMain"}};
-    if (m_transparency) marchPasses.emplace_back("march/march", "csTransmit");
-    if (m_mirrors) marchPasses.emplace_back("march/march", "csReflect");
-    if (progress && !precompile) progress(std::format("Compiling shaders... ({} at once)", marchPasses.size()));
-    m_pipelines.PrecompileCompute(marchPasses);
     WaitForGpu();
 }
 
@@ -194,41 +219,55 @@ void Renderer::ReloadShapes(const Scene& scene) {
         m_nextReload = scene;
         return;
     }
-    Reload reload = {scene, std::make_shared<std::vector<ShapeLayout>>(), std::make_shared<bool>(!SameLayout(m_loadedScene, scene))};
-    // Runs on the compile's thread, with a session that holds the files' modules. An Object's entries are laid out
-    // when the scene loads, one per part, so a shape whose parts or shadow shape changed makes the scene again.
-    auto generate = [scene, layouts = reload.layouts, rebuild = reload.rebuild, loaded = m_scene->Layouts()](slang::ISession* session) {
-        *layouts = ReflectLayouts(session, scene);
-        if (layouts->size() != loaded.size()) *rebuild = true;
-        for (size_t i = 0; i < layouts->size() && i < loaded.size(); ++i)
-            if ((*layouts)[i].PartCount() != loaded[i].PartCount() || (*layouts)[i].shadow != loaded[i].shadow) *rebuild = true;
-        return ShaderCompiler::Modules{{"scene", GenerateSceneModule(*layouts), {}}};
-    };
-    m_pipelines.StartRebuild(FileModules(scene), generate, kSceneModules);
+    Reload reload;
+    reload.scene = scene;
+    // On a thread of its own: what the shapes declare, and the parts the state object lacks, compiled and added to a
+    // new one, while the frames draw with the old. An Object's entries are laid out when the scene loads, one per part,
+    // so a shape whose parts or shadow shape changed makes the scene again.
+    bool sameLayout = SameLayout(m_loadedScene, scene);
+    reload.compiled = std::async(std::launch::async, [this, scene, sameLayout, loaded = m_scene->Layouts()] {
+        Compiled compiled;
+        try {
+            auto start = std::chrono::steady_clock::now();
+            compiled.layouts = SceneLayouts(m_pipelines.Compiler(), scene);
+            compiled.rebuild = !sameLayout || compiled.layouts.size() != loaded.size();
+            for (size_t i = 0; i < compiled.layouts.size() && i < loaded.size(); ++i)
+                if (compiled.layouts[i].PartCount() != loaded[i].PartCount() || compiled.layouts[i].shadow != loaded[i].shadow)
+                    compiled.rebuild = true;
+            ShapeCalls& calls = m_pipelines.Calls();
+            compiled.prepared = calls.Prepare(calls.MakePlan(scene, compiled.layouts));
+            printf("Shapes reloaded in %.2f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+        } catch (const std::exception& error) {
+            compiled.error = error.what();
+        }
+        return compiled;
+    });
     m_reloading = std::move(reload);
 }
 
 std::optional<Scene> Renderer::FinishReload(std::string& error, bool* rebuilt) {
     error.clear();
     if (rebuilt) *rebuilt = false;
-    if (!m_reloading || !m_pipelines.RebuildReady()) return std::nullopt;
-    // The frames in flight still use the old pipelines.
-    WaitForGpu();
-    error = m_pipelines.FinishRebuild();
+    if (!m_reloading || m_reloading->compiled.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return std::nullopt;
+    Compiled compiled = m_reloading->compiled.get();
+    error = compiled.error;
     std::optional<Scene> done;
     if (error.empty()) {
+        // The frames in flight still use the old state object and tables.
+        WaitForGpu();
+        m_pipelines.Calls().Adopt(std::move(compiled.prepared));
         const Scene& scene = m_reloading->scene;
-        if (*m_reloading->rebuild) {
+        if (compiled.rebuild) {
             // Made again: the GPU is done with the old one, and the shaders were compiled for the new one's shapes.
             m_scene = std::make_unique<SceneGpu>();
-            m_scene->Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, *m_reloading->layouts,
+            m_scene->Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, compiled.layouts,
                           TextureDir(kTextureDir), m_debugLayer, {});
             m_transparency = HasTransparency(scene);
             m_mirrors = HasMirrors(scene);
             m_resetHistory = true;
             if (rebuilt) *rebuilt = true;
         } else {
-            m_scene->UpdateShapes(scene, *m_reloading->layouts, m_pipelines);
+            m_scene->UpdateShapes(scene, compiled.layouts, m_pipelines);
         }
         m_loadedScene = scene;
         done = std::move(m_reloading->scene);
@@ -589,9 +628,8 @@ void Renderer::Render(const FrameView& view) {
             pass.maxDistance = settings.maxDistance;
             pass.tileListsIndex = m_tileListsUav;
             pass.tilesPerRow = m_tilesX;
-            m_cmd->SetPipelineState(m_pipelines.Compute("march/march", "csTileDepth"));
             m_cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
-            m_cmd->Dispatch((m_tilesX * m_tilesY + 63) / 64, 1, 1);
+            m_pipelines.Calls().Dispatch(m_cmd.Get(), ShapeCalls::Pass::TileDepth, m_tilesX * m_tilesY);
         }
         Barriers()
             .Transition(m_tileLists.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)
@@ -625,10 +663,9 @@ void Renderer::Render(const FrameView& view) {
             pass.mirrorWeightIndex = m_mirrorWeight.uav;
             pass.mirrorNormalIndex = m_mirrorNormal.uav;
             pass.objectIdIndex = m_objectId.uav;
-            // One thread group per tile.
-            m_cmd->SetPipelineState(m_pipelines.Compute("march/march", "csMain"));
+            // One ray per pixel.
             m_cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
-            m_cmd->Dispatch(m_tilesX, m_tilesY, 1);
+            m_pipelines.Calls().Dispatch(m_cmd.Get(), ShapeCalls::Pass::March, m_width, m_height);
 
             // The mirrors' reflections, added to what csMain drew, before the transparent Objects go over it.
             if (mirrors) {
@@ -640,11 +677,10 @@ void Renderer::Render(const FrameView& view) {
                     .Uav(m_mirrorNormal.resource.Get())
                     .Flush(m_cmd.Get());
                 GpuScope reflectScope(m_profiler, m_cmd.Get(), "Reflections");
-                m_cmd->SetPipelineState(m_pipelines.Compute("march/march", "csReflect"));
-                m_cmd->Dispatch((m_width + 7) / 8, (m_height + 7) / 8, 1);
+                m_pipelines.Calls().Dispatch(m_cmd.Get(), ShapeCalls::Pass::Reflect, m_width, m_height);
             }
 
-            // The transparent Objects, over what csMain drew behind them: a group per tile again.
+            // The transparent Objects, over what rgMain drew behind them.
             if (seeThrough) {
                 Barriers()
                     .Uav(m_sceneColor.resource.Get())
@@ -654,8 +690,7 @@ void Renderer::Render(const FrameView& view) {
                     .Uav(m_reactive.resource.Get())
                     .Flush(m_cmd.Get());
                 GpuScope transmitScope(m_profiler, m_cmd.Get(), "Transparency");
-                m_cmd->SetPipelineState(m_pipelines.Compute("march/march", "csTransmit"));
-                m_cmd->Dispatch(m_tilesX, m_tilesY, 1);
+                m_pipelines.Calls().Dispatch(m_cmd.Get(), ShapeCalls::Pass::Transmit, m_width, m_height);
             }
         }
 

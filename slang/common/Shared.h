@@ -106,7 +106,7 @@ struct GpuObject {
     float scale;
     float4 rotation;  // quaternion (x, y, z, w)
     float3 boundsCenter;  // world space
-    uint shape;
+    uint callable;  // the slot of the entry's part among the shape callables (slang/march/shapes.slang)
     float3 boundsHalfSize;
     uint materialsOffset;  // objectMaterials[materialsOffset + slot] is the material ID of a slot
     // A rigged Object's bones in the poses buffer, jointCount GpuBoneMatrix each: this frame's from poseOffset,
@@ -128,7 +128,7 @@ struct GpuObject {
     uint paramsChanged;
     // A transparent Object (Scene::ShadowTint): the light it lets through in shadows, as RGB8 (red lowest). 0 for an
     // opaque Object, and for a shadow entry, which casts its shadow whole. The camera sees a transparent Object in
-    // csTransmit.
+    // rgTransmit.
     uint shadowTint;
 };
 SHARED_CHECK_SIZE(GpuObject, 96);
@@ -154,7 +154,7 @@ struct GpuMaterial {
     float roughness;     // a factor: multiplied by the ORM's green channel
     uint ormTexture;     // Texture2D: R occlusion, G roughness, B metalness; kInvalidIndex for none
     uint normalTexture;  // Texture2D: tangent-space normal, OpenGL convention; kInvalidIndex for none
-    // Transparency (csTransmit). baseColor above is what the surface scatters back, without what it lets through.
+    // Transparency (rgTransmit). baseColor above is what the surface scatters back, without what it lets through.
     float3 absorption;   // the light inside the material falls off as exp(-absorption * meters), per channel
     uint emissiveTexture;  // Texture2D, multiplies emissive; kInvalidIndex for none
     float3 transmission;  // the share of the light that is not reflected that passes through, per channel: 0 opaque
@@ -243,7 +243,7 @@ SHARED_CHECK_SIZE(BvhBuildConstants, 80);
 
 // Per-tile Object lists (slang/accel/tiles.slang). A tile is one 8x8 thread group of the march
 // pass. Its list is kTileListStride uints: the count, the depth its rays start at (asuint, 0 until
-// csTileDepth in slang/march/march.slang sets it), then that many Object indices, nearest first.
+// rgTileDepth in slang/march/march.slang sets it), then that many Object indices, nearest first.
 // A list holds at most TileConstants::listSize Objects (up to kMaxTileObjects): a tile that sees more keeps the
 // nearest boxes and drops the rest, and its count has kTileTruncated set. Its rays march the list alone, so an Object
 // that was dropped does not show in that tile.
@@ -307,7 +307,7 @@ static const uint kSkipTileDepth = 256;  // primary rays start at the camera, no
 static const uint kSkipTransparency = 1024;  // transparent materials are drawn opaque
 static const uint kSkipReflections = 2048;   // mirrors reflect the sky alone, as rougher surfaces do
 
-// A surface this smooth or smoother is a mirror: csReflect traces its reflection of the scene. Rougher ones reflect
+// A surface this smooth or smoother is a mirror: rgReflect traces its reflection of the scene. Rougher ones reflect
 // the sky alone, blurred by roughness.
 static const float kMirrorRoughness = 0.0f;
 
@@ -334,19 +334,19 @@ struct MarchConstants {
     uint sunShadowSteps;
     uint pointShadowSteps;
     uint aoSteps;  // ambient occlusion's distance samples along the normal
-    // csMain and csTransmit: nonzero when transparent Objects are seen through (the scene has a transparent material,
-    // and neither kSkipTransparency nor a debug view is on): csMain's rays pass through them, and csTransmit draws them.
+    // rgMain and rgTransmit: nonzero when transparent Objects are seen through (the scene has a transparent material,
+    // and neither kSkipTransparency nor a debug view is on): rgMain's rays pass through them, and rgTransmit draws them.
     // Zero: they are drawn as opaque.
     uint seeThrough;
-    // csMain and csReflect: nonzero when mirrors reflect the scene (the scene has a mirror material, and neither
-    // kSkipReflections nor a debug view is on). csMain leaves a mirror's reflection out and writes, for csReflect, what
+    // rgMain and rgReflect: nonzero when mirrors reflect the scene (the scene has a mirror material, and neither
+    // kSkipReflections nor a debug view is on). rgMain leaves a mirror's reflection out and writes, for rgReflect, what
     // the reflection is multiplied by (mirrorWeightIndex) and the mirror's normal (mirrorNormalIndex).
     uint mirrors;
     // RWTexture2D<float4>: rgb what the scene's reflection is multiplied by, a what the sky's is besides.
     uint mirrorWeightIndex;
     // RWTexture2D<float4>: xyz the mirror's shading normal; w is -1 where the pixel is no mirror.
     uint mirrorNormalIndex;
-    // csMain: RWTexture2D<uint>, the Object entry each pixel's ray hits first (GpuObject::object, its Object's first
+    // rgMain: RWTexture2D<uint>, the Object entry each pixel's ray hits first (GpuObject::object, its Object's first
     // entry), kInvalidIndex on a miss: what picking reads.
     uint objectIdIndex;
     uint pad1;

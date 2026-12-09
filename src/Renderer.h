@@ -199,14 +199,18 @@ private:
     LoadingScreen m_loadingScreen;
     std::unique_ptr<SceneGpu> m_scene;  // the loaded scene; LoadScene makes it again for another
     Scene m_loadedScene;                // what it was made from, or last reloaded with
-    // The Scene whose shapes compile now, with what reflection finds in its files (filled on the compile's thread),
-    // and the Scene asked for since, which compiles next.
+    // The Scene whose shapes compile now, on a thread of its own, and the Scene asked for since, which compiles next.
+    struct Compiled {
+        std::string error;  // empty when the shapes compiled
+        std::vector<ShapeLayout> layouts;
+        // Whether the scene is made again on the GPU: its Objects, materials, lights or sky differ from the loaded
+        // one's, or a shape's parts did.
+        bool rebuild = false;
+        ShapeCalls::Prepared prepared;
+    };
     struct Reload {
         Scene scene;
-        std::shared_ptr<std::vector<ShapeLayout>> layouts;
-        // Whether the scene is made again on the GPU: its Objects, materials, lights or sky differ from the loaded
-        // one's, or a shape's parts did (set on the compile's thread).
-        std::shared_ptr<bool> rebuild;
+        std::future<Compiled> compiled;
     };
     std::optional<Reload> m_reloading;
     std::optional<Scene> m_nextReload;
@@ -227,11 +231,11 @@ private:
     RenderTarget m_reactive;
     RenderTarget m_objectId;  // Object entries, for picking (MarchConstants::objectIdIndex)
     RenderTarget m_upscaled;  // display size, only with an upscaler
-    bool m_transparency = false;  // the scene has a transparent material: csTransmit runs after csMain
-    // Written by csMain for csReflect (MarchConstants), always in UNORDERED_ACCESS.
+    bool m_transparency = false;  // the scene has a transparent material: rgTransmit runs after rgMain
+    // Written by rgMain for rgReflect (MarchConstants), always in UNORDERED_ACCESS.
     RenderTarget m_mirrorWeight;
     RenderTarget m_mirrorNormal;
-    bool m_mirrors = false;  // the scene has a mirror material: csReflect runs after csMain
+    bool m_mirrors = false;  // the scene has a mirror material: rgReflect runs after rgMain
 
     // Upscalers, each null when unavailable, and the one in use.
     std::unique_ptr<Upscaler> m_dlss;

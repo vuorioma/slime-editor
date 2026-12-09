@@ -58,6 +58,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_environment = scene.environment;
     m_shapeCount = (uint32_t)scene.shapes.size();
     m_layouts = layouts;
+    m_shapeSlots = pipelines.Calls().ShapeSlots();
 
     std::vector<std::string> problems = scene.Validate();
     if (!problems.empty()) Fatal("Invalid scene: %s", problems[0].c_str());
@@ -142,8 +143,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             gpu.position = transform.position;
             gpu.scale = transform.scale;
             gpu.rotation = {transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w};
-            // Its box comes from the GPU, which calls the shape's bounds function (ComputeBounds).
-            gpu.shape = object.shapeIndex;
+            // Its box comes from the GPU, which calls the part's bounds callable (ComputeBounds).
             gpu.materialsOffset = (uint32_t)objectMaterials.size();
             gpu.materialCount = (uint32_t)object.materials.size();
             gpu.poseOffset = gpu.paramsOffset = kInvalidIndex;
@@ -167,6 +167,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             uint32_t tinted = gpu.shadowTint;
             for (uint32_t part = 0; part < m_partCount[i]; ++part) {
                 gpu.part = part < parts ? part : kShadowPart;
+                gpu.callable = Slot(object.shapeIndex, gpu.part);
                 // A shadow shape casts its shadow whole: it is the transparent Object's way to have a live shadow.
                 gpu.shadowTint = part < parts ? tinted : 0;
                 m_world[m_gpuIndex[i] + part] = transform;
@@ -321,7 +322,7 @@ bool SceneGpu::LayOutParams(const Scene& scene) {
         if (m_gpuIndex[i] == kInvalidIndex) continue;
         for (uint32_t part = 0; part < m_partCount[i]; ++part) {
             GpuObject& gpu = m_objectsCpu[m_gpuIndex[i] + part];
-            gpu.shape = object.shapeIndex;
+            gpu.callable = Slot(object.shapeIndex, gpu.part);
             gpu.paramsOffset = m_paramsOffset[i];
         }
     }
@@ -344,6 +345,7 @@ void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
 
 void SceneGpu::UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts, PipelineCache& pipelines) {
     m_layouts = layouts;
+    m_shapeSlots = pipelines.Calls().ShapeSlots();
     // A new layout needs a buffer of its own; the frames before still read the old one. Last frame's values in the
     // old layout mean nothing in the new one: the shapes start without motion.
     if (LayOutParams(scene)) {
@@ -374,7 +376,7 @@ void SceneGpu::RebuildStaticBounds() {
     m_bvhDirty = true;
 }
 
-void SceneGpu::DispatchBounds(ID3D12GraphicsCommandList* cmd, ID3D12PipelineState* pipeline, uint32_t first, uint32_t count) {
+void SceneGpu::DispatchBounds(ID3D12GraphicsCommandList* cmd, const ShapeCalls& calls, uint32_t first, uint32_t count) {
     Barriers()
         .Transition(m_objects.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
         .Transition(m_localBoundsBuffer.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
@@ -387,8 +389,7 @@ void SceneGpu::DispatchBounds(ID3D12GraphicsCommandList* cmd, ID3D12PipelineStat
     pass.first = first;
     pass.count = count;
     cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
-    cmd->SetPipelineState(pipeline);
-    cmd->Dispatch((count + 63) / 64, 1, 1);
+    calls.Dispatch(cmd, ShapeCalls::Pass::Bounds, count);
     Barriers()
         .Transition(m_objects.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON)
         .Transition(m_localBoundsBuffer.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE)
@@ -411,12 +412,11 @@ void SceneGpu::ComputeBounds(PipelineCache& pipelines) {
         m_uploader->UploadBuffer(m_objects.Get(), m_objectsCpu.data(), m_objectsCpu.size() * sizeof(GpuObject));
         if (!m_paramsCpu.empty()) m_uploader->UploadBuffer(m_params.Get(), m_paramsCpu.data(), m_paramsCpu.size() * sizeof(uint32_t));
         m_paramsChanged = false;
-        ID3D12PipelineState* pipeline = pipelines.Compute("accel/bounds", "csMain");
         m_uploader->Run([&](ID3D12GraphicsCommandList* cmd) {
             ID3D12DescriptorHeap* heaps[] = {m_heap->Get(), m_samplerHeap->Get()};
             cmd->SetDescriptorHeaps(2, heaps);
             cmd->SetComputeRootSignature(pipelines.RootSignature());
-            DispatchBounds(cmd, pipeline, 0, m_objectCount);
+            DispatchBounds(cmd, pipelines.Calls(), 0, m_objectCount);
             cmd->CopyBufferRegion(m_localBoundsReadback.Get(), 0, m_localBoundsBuffer.Get(), 0, (uint64_t)m_objectCount * sizeof(GpuLocalBounds));
         });
         ReadLocalBounds(m_localBoundsReadback.Get(), 0, m_objectCount);
@@ -441,7 +441,7 @@ void SceneGpu::RecordDynamicBounds(ID3D12GraphicsCommandList* cmd, PipelineCache
     uint32_t dynamic = m_objectCount - m_bvhCount;
     if (dynamic == 0) return;
     GpuScope scope(profiler, cmd, "Bounds");
-    DispatchBounds(cmd, pipelines.Compute("accel/bounds", "csMain"), m_bvhCount, dynamic);
+    DispatchBounds(cmd, pipelines.Calls(), m_bvhCount, dynamic);
 
     // Copied back for the CPU, which reads it once this frame is done on the GPU (ReadDynamicBounds).
     if (frameSlot >= m_dynamicReadback.size()) m_dynamicReadback.resize(frameSlot + 1);

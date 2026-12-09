@@ -43,6 +43,10 @@ struct SlangShape {
     std::vector<std::pair<std::string, std::string>> types;
     // How many parts it comes in (IShapeParts), the shapes its unions join; 0 for a shape that is one (IShape).
     uint32_t parts = 0;
+    // Each part as a module of its own, one for a shape that is one: struct PartShape with the shape's Params, bounds and
+    // eval (IShape). The text depends only on the part and the Params, so the renderer compiles a part apart and keeps
+    // the code of a part an edit leaves as it was.
+    std::vector<std::string> partSources;
 };
 
 // The shape of output, whose first form is (shape name (params ...) body (materials (slot {:key value ...}) ...)?), the

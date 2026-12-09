@@ -268,9 +268,16 @@ public:
         std::vector<Form> parts = Parts(m_body);
         shape.parts = parts.size() > 1 ? (uint32_t)parts.size() : 0;
         s += std::format("public struct {} : {} {{\n", shape.type, shape.parts ? "IShapeParts" : "IShape");
-        s += "    public struct Params {\n";
-        for (const std::string& name : m_order) s += std::format("        public {} {};\n", m_params.at(name).type, FieldName(name));
-        s += "    }\n\n";
+        std::string params = "    public struct Params {\n";
+        for (const std::string& name : m_order) params += std::format("        public {} {};\n", m_params.at(name).type, FieldName(name));
+        params += "    }\n\n";
+        s += params;
+        // Each part on its own, which the renderer compiles apart: the text depends on the part and the Params alone,
+        // so that a part an edit leaves alone keeps its code.
+        for (const Form& part : parts)
+            shape.partSources.push_back("import sdf;\n\npublic struct PartShape {\n" + params + "    public static Aabb bounds(Params prm) {\n" +
+                                        BoxBody(part, 2) + "    }\n\n    [Differentiable]\n    public static R eval<R : ISdfValue>(float3 p, Params prm) {\n" +
+                                        EvalBody(part, "R", 2) + "    }\n" + kHelpers + "}\n");
         if (!shape.parts) {
             s += "    public static Aabb bounds(Params prm) {\n" + BoxBody(m_body, 2) + "    }\n\n";
             s += "    [Differentiable]\n    public static R eval<R : ISdfValue>(float3 p, Params prm) {\n" + EvalBody(m_body, "R", 2) + "    }\n";

@@ -1,8 +1,8 @@
-// Generated from ironing_board.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from ironing_board.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "cover" 2 "steel" 3 "iron" (0 unused).
 import sdf;
 
-public struct SealIroningBoard : IShape {
+public struct SlimeIroningBoard : IShape {
     public struct Params {
     }
 

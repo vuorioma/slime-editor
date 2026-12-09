@@ -1,8 +1,8 @@
-// Generated from door.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from door.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "frame" 2 "paint" 3 "brass" (0 unused).
 import sdf;
 
-public struct SealDoor : IShape {
+public struct SlimeDoor : IShape {
     public struct Params {
     }
 

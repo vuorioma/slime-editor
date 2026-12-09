@@ -1,8 +1,8 @@
-// Generated from phone_booth.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from phone_booth.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "paint" 2 "glass" 3 "sign" 4 "phone" (0 unused).
 import sdf;
 
-public struct SealPhoneBooth : IShape {
+public struct SlimePhoneBooth : IShape {
     public struct Params {
     }
 

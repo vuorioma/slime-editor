@@ -1,8 +1,8 @@
-// Generated from pepper_mill.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from pepper_mill.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "steel" 3 "salt" (0 unused).
 import sdf;
 
-public struct SealPepperMill : IShape {
+public struct SlimePepperMill : IShape {
     public struct Params {
     }
 

@@ -1,9 +1,0 @@
-; hanging_lamp.seal: hanging_lamp.slang in SEAL.
-
-(def bulb-radius 0.1)  ; kHangingLampBulbRadius in content/objects/Objects.h
-
-(defshape hanging-lamp [(cord-length 0.75)]
-  "A bulb on a cord going straight up cord-length meters. Origin at the bulb's center."
-  (materialize :material "cord"
-    (translate :offset (vec3 0 (- (+ bulb-radius (* 0.5 cord-length)) 0.02) 0) (cylinder :r 0.012 :height cord-length)))
-  (materialize :material "bulb" (sphere :r bulb-radius)))

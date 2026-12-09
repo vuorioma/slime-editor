@@ -1,8 +1,8 @@
-// Generated from speaker.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from speaker.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "baffle" 3 "cone" 4 "surround" 5 "cap" (0 unused).
 import sdf;
 
-public struct SealSpeaker : IShape {
+public struct SlimeSpeaker : IShape {
     public struct Params {
     }
 

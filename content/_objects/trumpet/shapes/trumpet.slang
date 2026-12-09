@@ -1,8 +1,8 @@
-// Generated from trumpet.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from trumpet.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "brass" 2 "pearl" (0 unused).
 import sdf;
 
-public struct SealTrumpet : IShape {
+public struct SlimeTrumpet : IShape {
     public struct Params {
     }
 

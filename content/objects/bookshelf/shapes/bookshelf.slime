@@ -1,0 +1,158 @@
+; bookshelf.slime: a bookshelf filled with books, written by ../books.py for the seeds 1, 2, 3, 8.
+; The books were drawn from a hash of a seed, which Slime cannot compute: books.py computes them once.
+
+(def wood {:color "../textures/DarkWood_Albedo.jpg" :orm [1 0.6 0] :scale 1.5})
+(def book-red {:color [0.55 0.12 0.1] :orm [1 0.7 0]})
+(def book-blue {:color [0.12 0.25 0.5] :orm [1 0.7 0]})
+(def book-green {:color [0.15 0.4 0.2] :orm [1 0.7 0]})
+(def book-tan {:color [0.7 0.6 0.35] :orm [1 0.7 0]})
+(def book-purple {:color [0.35 0.2 0.4] :orm [1 0.7 0]})
+(def book-white {:color [0.75 0.75 0.7] :orm [1 0.7 0]})
+
+(defn shelf-frame []
+  "The back panel, the sides and five shelves, 0.49 m apart, from 0.02 to 1.98 m."
+  (paint wood
+    (translate :offset [-0.15 1 0] (box :size [0.05 2 1.6]))
+    (mirror :normal [0 0 1] (translate :offset [0 1 0.78] (box :size [0.35 2 0.04] :round 0.005)))
+    (translate :offset [0 1 0] (repeat :spacing [0 0.49 0] :counts [1 5 1] (box :size [0.35 0.04 1.52] :round 0.005)))))
+
+(defn book [(shelf-top 0.04) (z -0.668761432) (width 0.0502302945) (height 0.363209426)]
+  "A book standing on the shelf whose top is at shelf-top, its spine from z to z + width along the shelf."
+  (translate :offset (vec3 0.02 (+ shelf-top (* 0.5 height)) (+ z (* 0.5 width)))
+    (box :size (vec3 0.22 height width) :round 0.004)))
+
+(defn books-1 []
+  "The books of seed 1, a row on each shelf."
+  (union
+    ; shelf 0
+    (union (paint book-green (book :shelf-top 0.04 :z -0.668761432 :width 0.0502302945 :height 0.363209426))
+     (paint book-white (book :shelf-top 0.04 :z -0.613531113 :width 0.0404563174 :height 0.300459534))
+     (paint book-white (book :shelf-top 0.04 :z -0.568074822 :width 0.0452250466 :height 0.353599608))
+     (paint book-tan (book :shelf-top 0.04 :z -0.217849776 :width 0.0599277057 :height 0.364162236))
+     (paint book-green (book :shelf-top 0.04 :z -0.152922064 :width 0.0582250506 :height 0.27579245))
+     (paint book-red (book :shelf-top 0.04 :z -0.0896970108 :width 0.0486058481 :height 0.304007977)))
+    ; shelf 1
+    (union (paint book-red (book :shelf-top 0.53 :z -0.736536682 :width 0.0773034915 :height 0.269609183))
+     (paint book-white (book :shelf-top 0.53 :z -0.654233217 :width 0.0567394309 :height 0.351796567))
+     (paint book-purple (book :shelf-top 0.53 :z -0.592493773 :width 0.0534818769 :height 0.312628835))
+     (paint book-purple (book :shelf-top 0.53 :z -0.234011889 :width 0.0789471641 :height 0.244630292))
+     (paint book-blue (book :shelf-top 0.53 :z -0.150064722 :width 0.0651964843 :height 0.339569032))
+     (paint book-tan (book :shelf-top 0.53 :z -0.0798682347 :width 0.0645248219 :height 0.32350263)))
+    ; shelf 2
+    (union (paint book-blue (book :shelf-top 1.02 :z -0.681427956 :width 0.0728969127 :height 0.326871276))
+     (paint book-tan (book :shelf-top 1.02 :z -0.603531063 :width 0.0633970201 :height 0.370028675))
+     (paint book-purple (book :shelf-top 1.02 :z -0.535134017 :width 0.0520003252 :height 0.258638889))
+     (paint book-white (book :shelf-top 1.02 :z -0.178133696 :width 0.0753632784 :height 0.305783898))
+     (paint book-green (book :shelf-top 1.02 :z -0.0977704152 :width 0.075420782 :height 0.315180659))
+     (paint book-green (book :shelf-top 1.02 :z -0.0173496325 :width 0.0778104812 :height 0.35477677)))
+    ; shelf 3
+    (union (paint book-blue (book :shelf-top 1.51 :z -0.603975475 :width 0.0606723167 :height 0.323654562))
+     (paint book-purple (book :shelf-top 1.51 :z -0.538303137 :width 0.0774392933 :height 0.335177809))
+     (paint book-white (book :shelf-top 1.51 :z -0.455863833 :width 0.040768601 :height 0.264322221))
+     (paint book-red (book :shelf-top 1.51 :z -0.110095233 :width 0.0407915972 :height 0.362195641))
+     (paint book-white (book :shelf-top 1.51 :z -0.0643036366 :width 0.0436573662 :height 0.335791022))
+     (paint book-purple (book :shelf-top 1.51 :z -0.0156462695 :width 0.0599441044 :height 0.29619801)))))
+
+(defn books-2 []
+  "The books of seed 2, a row on each shelf."
+  (union
+    ; shelf 0
+    (union (paint book-blue (book :shelf-top 0.04 :z -0.72251755 :width 0.0455788411 :height 0.33401072))
+     (paint book-purple (book :shelf-top 0.04 :z -0.671938717 :width 0.0458342545 :height 0.329292983))
+     (paint book-tan (book :shelf-top 0.04 :z -0.621104479 :width 0.0552335605 :height 0.242299289))
+     (paint book-white (book :shelf-top 0.04 :z -0.260870904 :width 0.0796791986 :height 0.285917073))
+     (paint book-purple (book :shelf-top 0.04 :z -0.176191702 :width 0.0567678697 :height 0.271077454))
+     (paint book-tan (book :shelf-top 0.04 :z -0.114423834 :width 0.0525892191 :height 0.295595109)))
+    ; shelf 1
+    (union (paint book-tan (book :shelf-top 0.53 :z -0.681558788 :width 0.0619514547 :height 0.289939582))
+     (paint book-white (book :shelf-top 0.53 :z -0.614607334 :width 0.0431887843 :height 0.299038529))
+     (paint book-white (book :shelf-top 0.53 :z -0.566418529 :width 0.0783499032 :height 0.330037594))
+     (paint book-red (book :shelf-top 0.53 :z -0.183068618 :width 0.0679969564 :height 0.377015918))
+     (paint book-blue (book :shelf-top 0.53 :z -0.110071659 :width 0.0519473627 :height 0.242374346))
+     (paint book-green (book :shelf-top 0.53 :z -0.0531242974 :width 0.0497899614 :height 0.305764496)))
+    ; shelf 2
+    (union (paint book-purple (book :shelf-top 1.02 :z -0.719409466 :width 0.049250748 :height 0.258171469))
+     (paint book-blue (book :shelf-top 1.02 :z -0.665158689 :width 0.0496690981 :height 0.296323597))
+     (paint book-blue (book :shelf-top 1.02 :z -0.610489607 :width 0.0446022674 :height 0.340603799))
+     (paint book-red (book :shelf-top 1.02 :z -0.260887325 :width 0.0494172126 :height 0.295935243))
+     (paint book-blue (book :shelf-top 1.02 :z -0.206470117 :width 0.075762257 :height 0.358434707))
+     (paint book-purple (book :shelf-top 1.02 :z -0.125707865 :width 0.0568631105 :height 0.26801905)))
+    ; shelf 3
+    (union (paint book-red (book :shelf-top 1.51 :z -0.594417393 :width 0.0562340729 :height 0.275025368))
+     (paint book-white (book :shelf-top 1.51 :z -0.533183336 :width 0.0524446145 :height 0.283592641))
+     (paint book-purple (book :shelf-top 1.51 :z -0.475738734 :width 0.0742335021 :height 0.344458312))
+     (paint book-purple (book :shelf-top 1.51 :z -0.0965052322 :width 0.0784974247 :height 0.252819598))
+     (paint book-purple (book :shelf-top 1.51 :z -0.0130078075 :width 0.0678513274 :height 0.285988033))
+     (paint book-white (book :shelf-top 1.51 :z 0.0598435216 :width 0.0776381791 :height 0.302959144)))))
+
+(defn books-3 []
+  "The books of seed 3, a row on each shelf."
+  (union
+    ; shelf 0
+    (union (paint book-green (book :shelf-top 0.04 :z -0.5726735 :width 0.0775775611 :height 0.282475919))
+     (paint book-tan (book :shelf-top 0.04 :z -0.490095943 :width 0.0632298365 :height 0.349900723))
+     (paint book-purple (book :shelf-top 0.04 :z -0.421866119 :width 0.0726724938 :height 0.256713063))
+     (paint book-red (book :shelf-top 0.04 :z -0.0441936255 :width 0.0453351922 :height 0.352643937))
+     (paint book-tan (book :shelf-top 0.04 :z 0.00614156667 :width 0.066301994 :height 0.370168954))
+     (paint book-blue (book :shelf-top 0.04 :z 0.0774435624 :width 0.0544877723 :height 0.241115406)))
+    ; shelf 1
+    (union (paint book-blue (book :shelf-top 0.53 :z -0.551895797 :width 0.0654580072 :height 0.343318671))
+     (paint book-tan (book :shelf-top 0.53 :z -0.481437802 :width 0.0541192256 :height 0.356198847))
+     (paint book-red (book :shelf-top 0.53 :z -0.422318578 :width 0.0596512929 :height 0.360412687))
+     (paint book-green (book :shelf-top 0.53 :z -0.0576672852 :width 0.0714940578 :height 0.321890563))
+     (paint book-red (book :shelf-top 0.53 :z 0.0188267734 :width 0.0445299037 :height 0.379678249))
+     (paint book-red (book :shelf-top 0.53 :z 0.0683566779 :width 0.0445030034 :height 0.335174769)))
+    ; shelf 2
+    (union (paint book-purple (book :shelf-top 1.02 :z -0.690189719 :width 0.0790594369 :height 0.297630638))
+     (paint book-green (book :shelf-top 1.02 :z -0.606130302 :width 0.0650247484 :height 0.318715453))
+     (paint book-tan (book :shelf-top 1.02 :z -0.536105573 :width 0.0445303693 :height 0.329953343))
+     (paint book-white (book :shelf-top 1.02 :z -0.186575204 :width 0.0527657941 :height 0.240301147))
+     (paint book-tan (book :shelf-top 1.02 :z -0.128809407 :width 0.0515373051 :height 0.255332828))
+     (paint book-blue (book :shelf-top 1.02 :z -0.0722720996 :width 0.0567707494 :height 0.357802838)))
+    ; shelf 3
+    (union (paint book-white (book :shelf-top 1.51 :z -0.568559706 :width 0.041948542 :height 0.29571414))
+     (paint book-purple (book :shelf-top 1.51 :z -0.521611154 :width 0.0562664904 :height 0.268040478))
+     (paint book-purple (book :shelf-top 1.51 :z -0.460344672 :width 0.0633107498 :height 0.369786412))
+     (paint book-red (book :shelf-top 1.51 :z -0.0920339227 :width 0.0561506227 :height 0.368462801))
+     (paint book-tan (book :shelf-top 1.51 :z -0.0308832992 :width 0.0501153581 :height 0.292267233))
+     (paint book-tan (book :shelf-top 1.51 :z 0.0242320597 :width 0.0776296183 :height 0.267556489)))))
+
+(defn books-8 []
+  "The books of seed 8, a row on each shelf."
+  (union
+    ; shelf 0
+    (union (paint book-red (book :shelf-top 0.04 :z -0.691009104 :width 0.0414422192 :height 0.290715337))
+     (paint book-red (book :shelf-top 0.04 :z -0.644566894 :width 0.0513333715 :height 0.270237714))
+     (paint book-blue (book :shelf-top 0.04 :z -0.588233531 :width 0.0797780305 :height 0.244760916))
+     (paint book-blue (book :shelf-top 0.04 :z -0.203455493 :width 0.0608549342 :height 0.379417807))
+     (paint book-blue (book :shelf-top 0.04 :z -0.137600556 :width 0.0502540171 :height 0.348823875))
+     (paint book-tan (book :shelf-top 0.04 :z -0.0823465362 :width 0.0578505546 :height 0.343945295)))
+    ; shelf 1
+    (union (paint book-tan (book :shelf-top 0.53 :z -0.683897018 :width 0.0518914014 :height 0.246954083))
+     (paint book-blue (book :shelf-top 0.53 :z -0.627005637 :width 0.0494858734 :height 0.328661591))
+     (paint book-green (book :shelf-top 0.53 :z -0.572519779 :width 0.0553509481 :height 0.348787278))
+     (paint book-white (book :shelf-top 0.53 :z -0.212168828 :width 0.0591933765 :height 0.318703324))
+     (paint book-tan (book :shelf-top 0.53 :z -0.147975445 :width 0.0517124571 :height 0.264050633))
+     (paint book-white (book :shelf-top 0.53 :z -0.0912629887 :width 0.078216739 :height 0.367918193)))
+    ; shelf 2
+    (union (paint book-white (book :shelf-top 1.02 :z -0.580773294 :width 0.0712620541 :height 0.340697169))
+     (paint book-blue (book :shelf-top 1.02 :z -0.504511237 :width 0.0690783784 :height 0.263594151))
+     (paint book-red (book :shelf-top 1.02 :z -0.430432856 :width 0.0723351538 :height 0.262731522))
+     (paint book-red (book :shelf-top 1.02 :z -0.0530977026 :width 0.0502016954 :height 0.259647816))
+     (paint book-red (book :shelf-top 1.02 :z 0.00210399274 :width 0.0685339421 :height 0.304313719))
+     (paint book-white (book :shelf-top 1.02 :z 0.0756379366 :width 0.0655803382 :height 0.379372418)))
+    ; shelf 3
+    (union (paint book-purple (book :shelf-top 1.51 :z -0.629379034 :width 0.0460503995 :height 0.272673756))
+     (paint book-blue (book :shelf-top 1.51 :z -0.578328609 :width 0.069036603 :height 0.376033962))
+     (paint book-red (book :shelf-top 1.51 :z -0.504292011 :width 0.0747606307 :height 0.285732508))
+     (paint book-blue (book :shelf-top 1.51 :z -0.124531381 :width 0.0614622347 :height 0.275937468))
+     (paint book-green (book :shelf-top 1.51 :z -0.0580691472 :width 0.0679541901 :height 0.247722864))
+     (paint book-tan (book :shelf-top 1.51 :z 0.0148850428 :width 0.0710875094 :height 0.324642658)))))
+
+(defn bookshelf [(seed 1)]
+  "A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with the books of seed: 1, 2, 3 or 8, any
+   other is 1. Origin on the floor at
+   the center of its footprint; the back panel is on -X, so it stands against a wall facing +X."
+  (union
+    (shelf-frame)
+    (if (= seed 2) (books-2) (if (= seed 3) (books-3) (if (= seed 8) (books-8) (books-1))))))

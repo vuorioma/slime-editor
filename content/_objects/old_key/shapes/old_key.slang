@@ -1,8 +1,8 @@
-// Generated from old_key.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from old_key.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "iron" (0 unused).
 import sdf;
 
-public struct SealOldKey : IShape {
+public struct SlimeOldKey : IShape {
     public struct Params {
     }
 

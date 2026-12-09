@@ -1,0 +1,18 @@
+; harp.slime
+; A floor harp 1.7 m tall, its strings in the XY plane, standing on its base on Y = 0.
+
+(defshape harp []
+  "A soundboard rising at a slant from the base, a curved neck along the top, a column back down to the base, and
+   strings from the soundboard up to the neck."
+  (materialize :material "wood"
+    (translate :offset [0.05 0.04 0] (box :size [0.4 0.08 0.25] :round 0.02))
+    (beam :from [-0.1 0.08 0] :to [0.35 1.45 0] :section [0.14 0.08] :round 0.02)
+    (wire :r 0.04 :taper 0.875 :curve (bezier :points [[0.35 1.45 0] [0.0 1.75 0] [-0.25 1.55 0]]))
+    (cylinder :r 0.035 :from [-0.25 1.55 0] :to [-0.2 0.08 0] :round 0.01)
+    (translate :offset [-0.25 1.6 0] (sphere :r 0.05)))
+  (materialize :material "gold"
+    (for [i (range 15)]
+      (let [t (/ (+ i 0.5) 15)
+            foot (vec3 (+ -0.08 (* 0.43 t)) (+ 0.12 (* 1.3 t)) 0.04)
+            top (vec3 (+ -0.08 (* 0.43 t)) (- 1.62 (* 0.55 (* (- t 0.45) (- t 0.45)))) 0)]
+        (cylinder :r 0.0012 :from foot :to top)))))

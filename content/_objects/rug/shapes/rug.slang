@@ -1,8 +1,8 @@
-// Generated from rug.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from rug.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "medallion" 2 "blue" 3 "cream" 4 "red" (0 unused).
 import sdf;
 
-public struct SealRug : IShape {
+public struct SlimeRug : IShape {
     public struct Params {
     }
 

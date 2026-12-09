@@ -1,40 +1,50 @@
-// Generated from chair.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from chair.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" (0 unused).
 import sdf;
 
-public struct SealChair : IShape {
+public struct SlimeChair : IShapeParts {
     public struct Params {
     }
 
-    public static Aabb bounds(Params prm) {
-        Aabb b0 = Aabb.centered(float3(0.0), float3(0.22, 0.04, 0.22));
-        Aabb b1 = b0.moved(float3(0.0, 0.45, 0.0));
-        Aabb b2 = Aabb.centered(float3(0.0), float3(0.22, 0.28, 0.03));
-        Aabb b3 = b2.moved(float3(0.0, 0.75, 0.19));
-        Aabb b4 = Aabb.centered(float3(0.0), float3(0.03, 0.21, 0.03));
-        Aabb b5 = b4.moved(float3(0.18, 0.21, 0.18));
-        Aabb b6 = b5.mirrored(true, false, false);
-        Aabb b7 = b6.mirrored(false, false, true);
-        Aabb b8 = b1.join(b3);
-        Aabb b9 = b8.join(b7);
-        return b9;
+    public static const uint kParts = 3;
+
+    public static Aabb partBounds(uint part, Params prm) {
+        if (part == 0u) {
+            Aabb b0 = Aabb.centered(float3(0.0), float3(0.22, 0.04, 0.22));
+            Aabb b1 = b0.moved(float3(0.0, 0.45, 0.0));
+            return b1;
+        }
+        if (part == 1u) {
+            Aabb b0 = Aabb.centered(float3(0.0), float3(0.22, 0.28, 0.03));
+            Aabb b1 = b0.moved(float3(0.0, 0.75, 0.19));
+            return b1;
+        }
+        Aabb b0 = Aabb.centered(float3(0.0), float3(0.03, 0.21, 0.03));
+        Aabb b1 = b0.moved(float3(0.18, 0.21, 0.18));
+        Aabb b2 = b1.mirrored(true, false, false);
+        Aabb b3 = b2.mirrored(false, false, true);
+        return b3;
     }
 
     [Differentiable]
-    public static R eval<R : ISdfValue>(float3 p, Params prm) {
-        float3 p0 = p - float3(0.0, 0.45, 0.0);
-        R v1 = sdfBox<R>(p0, float3(0.22, 0.04, 0.22), 0.01, 1u);
-        float3 p2 = p - float3(0.0, 0.75, 0.19);
-        R v3 = sdfBox<R>(p2, float3(0.22, 0.28, 0.03), 0.01, 1u);
-        Frame f4 = mirrorAcross(p, float3(1.0, 0.0, 0.0));
-        Frame f5 = mirrorAcross(f4.p, float3(0.0, 0.0, 1.0));
-        float3 p6 = f5.p - float3(0.18, 0.21, 0.18);
-        R v7 = sdfCylinder<R>(p6, 0.03, 0.21, 0.0, 1u);
-        R v8 = f5.apply(v7);
-        R v9 = f4.apply(v8);
-        R v10 = R.opUnion(v1, v3);
-        R v11 = R.opUnion(v10, v9);
-        return v11;
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
+        if (part == 0u) {
+            float3 p0 = p - float3(0.0, 0.45, 0.0);
+            R v1 = sdfBox<R>(p0, float3(0.22, 0.04, 0.22), 0.01, 1u);
+            return v1;
+        }
+        if (part == 1u) {
+            float3 p0 = p - float3(0.0, 0.75, 0.19);
+            R v1 = sdfBox<R>(p0, float3(0.22, 0.28, 0.03), 0.01, 1u);
+            return v1;
+        }
+        Frame f0 = mirrorAcross(p, float3(1.0, 0.0, 0.0));
+        Frame f1 = mirrorAcross(f0.p, float3(0.0, 0.0, 1.0));
+        float3 p2 = f1.p - float3(0.18, 0.21, 0.18);
+        R v3 = sdfCylinder<R>(p2, 0.03, 0.21, 0.0, 1u);
+        R v4 = f1.apply(v3);
+        R v5 = f0.apply(v4);
+        return v5;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
@@ -65,14 +75,6 @@ public struct SealChair : IShape {
     [Differentiable]
     static Frame scaledUneven(float3 p, no_diff float3 k) {
         return Frame(p / k, float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1), min(k.x, min(k.y, k.z)));
-    }
-
-    // The box of a part on a bone, where the bone is now; at rest without a pose.
-    static Aabb boneBox(Bone bone, Aabb box) {
-        Pose pose = Pose.bound();
-        if (!pose.posed()) return box;
-        BoneMatrix m = pose.bone(bone.index);
-        return box.turned(m.linear()).moved(m.translation());
     }
 
     // The box of a part in the box overlap of two.

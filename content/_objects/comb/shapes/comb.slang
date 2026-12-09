@@ -1,8 +1,8 @@
-// Generated from comb.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from comb.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "shell" (0 unused).
 import sdf;
 
-public struct SealComb : IShape {
+public struct SlimeComb : IShape {
     public struct Params {
     }
 

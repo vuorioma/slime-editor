@@ -1,0 +1,13 @@
+; coconut.slime
+; A coconut 12 cm across and one half of another, cut open showing its white flesh, lying on Y = 0.
+
+(defshape coconut []
+  "A whole hairy brown coconut with three eyes at one end, and beside it a half shell, white flesh inside a thin
+   brown shell."
+  (materialize :material "husk" (translate :offset [0 0.058 0] (noise :amplitude 0.002 :frequency 45 :octaves 2 (scale :factor [1 0.95 1.05] (sphere :r 0.06)))))
+  (materialize :material "eye" (translate :offset [0.054 0.07 0] (repeat-polar :count 3 (translate :offset [0.01 0 0] (rotate :axis [0 0 1] :deg 90 (scale :factor [1 0.3 1] (sphere :r 0.006)))))))
+  (translate :offset [0.14 0.0 0]
+    (materialize :material "husk" (translate :offset [0 0.056 0] (rotate :axis [1 0 0] :deg 180 (bowl :r 0.056 :cut 0.0 :thickness 0.006))))
+    (materialize :material "flesh"
+      (translate :offset [0 0.056 0] (rotate :axis [1 0 0] :deg 180 (bowl :r 0.047 :cut 0.0 :thickness 0.012)))
+      (translate :offset [0 0.056 0] (tube :r 0.048 :thickness 0.014 :height 0.002)))))

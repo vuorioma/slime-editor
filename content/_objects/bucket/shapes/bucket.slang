@@ -1,8 +1,8 @@
-// Generated from bucket.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from bucket.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "steel" 2 "wood" (0 unused).
 import sdf;
 
-public struct SealBucket : IShape {
+public struct SlimeBucket : IShape {
     public struct Params {
     }
 

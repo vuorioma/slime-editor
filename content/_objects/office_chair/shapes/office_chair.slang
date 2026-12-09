@@ -1,8 +1,8 @@
-// Generated from office_chair.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from office_chair.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "plastic" 2 "chrome" 3 "fabric" (0 unused).
 import sdf;
 
-public struct SealOfficeChair : IShape {
+public struct SlimeOfficeChair : IShape {
     public struct Params {
     }
 

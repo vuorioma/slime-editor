@@ -1,8 +1,8 @@
-// Generated from tent.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from tent.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "canvas" 2 "flap" 3 "pole" 4 "rope" (0 unused).
 import sdf;
 
-public struct SealTent : IShape {
+public struct SlimeTent : IShape {
     public struct Params {
     }
 

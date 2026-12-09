@@ -1,8 +1,8 @@
-// Generated from bench_vise.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from bench_vise.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "paint" 2 "steel" (0 unused).
 import sdf;
 
-public struct SealBenchVise : IShape {
+public struct SlimeBenchVise : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from teacup.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from teacup.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "china" 2 "tea" 3 "gold" (0 unused).
 import sdf;
 
-public struct SealTeacup : IShape {
+public struct SlimeTeacup : IShape {
     public struct Params {
     }
 

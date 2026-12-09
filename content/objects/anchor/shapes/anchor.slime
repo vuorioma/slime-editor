@@ -1,0 +1,16 @@
+; anchor.slime
+; A ship's anchor 1.2 m tall standing upright on its crown on Y = 0, its arms along X, a ring at the top.
+
+(def iron {:color [0.22 0.22 0.23] :orm [1 0.6 1]})
+
+(defn anchor []
+  "A shank with a stock across its top and a ring above, and two curved arms ending in pointed flukes."
+  (paint iron
+    (cylinder :r 0.035 :from [0 0.08 0] :to [0 1.06 0] :round 0.01)
+    (cylinder :r 0.025 :from [-0.25 0.98 0] :to [0.25 0.98 0] :round 0.012)
+    (mirror :normal [1 0 0] (translate :offset [0.25 0.98 0] (sphere :r 0.04)))
+    (translate :offset [0 1.14 0] (rotate :axis [1 0 0] :deg 90 (torus :r 0.07 :thickness 0.03)))
+    ; The arms: half a ring under the shank, its ends turned up.
+    (translate :offset [0 0.38 0] (rotate :axis [1 0 0] :deg 90 (capped-torus :r 0.32 :thickness 0.06 :aperture 180)))
+    (mirror :normal [1 0 0]
+      (translate :offset [0.32 0.4 0] (rotate :axis [0 0 1] :deg -20 (scale :factor [1 1 0.35] (cone :bottom 0.09 :top 0.0 :height 0.24)))))))

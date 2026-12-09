@@ -1,0 +1,12 @@
+; chair.slime: the dining chair of chair.slang, in Slime.
+
+(def wood {:color "../textures/DarkWood_Albedo.jpg" :orm [1 0.6 0] :scale 1.5})
+
+(defn chair []
+  "A dining chair, seat at 0.49 m. Origin on the floor under the seat; the backrest is on +Z."
+  (paint wood
+    (translate :offset [0 0.45 0] (box :size [0.44 0.08 0.44] :round 0.01))
+    (translate :offset [0 0.75 0.19] (box :size [0.44 0.56 0.06] :round 0.01))
+    ; One leg, modeled at the +X +Z corner, mirrored to the other three.
+    (mirror :normal [[1 0 0] [0 0 1]]
+      (translate :offset [0.18 0.21 0.18] (cylinder :r 0.03 :height 0.42)))))

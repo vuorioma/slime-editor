@@ -1,8 +1,8 @@
-// Generated from rock.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from rock.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "moss" 2 "stone" (0 unused).
 import sdf;
 
-public struct SealRock : IShape {
+public struct SlimeRock : IShape {
     public struct Params {
     }
 

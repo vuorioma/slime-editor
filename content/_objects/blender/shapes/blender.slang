@@ -1,8 +1,8 @@
-// Generated from blender.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from blender.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "body" 2 "dark" 3 "glass" 4 "smoothie" 5 "steel" (0 unused).
 import sdf;
 
-public struct SealBlender : IShape {
+public struct SlimeBlender : IShape {
     public struct Params {
     }
 

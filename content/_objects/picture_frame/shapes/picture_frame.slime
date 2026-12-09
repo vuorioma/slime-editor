@@ -1,0 +1,19 @@
+; picture_frame.slime
+; A framed picture 60 cm wide and 45 cm tall leaning back on a little easel stand, facing +Z, standing on Y = 0.
+
+(defshape picture-frame []
+  "A moulded gilt frame round a painted sea at sunset: sky, sun, sea and a sailing boat, on a fold-out stand."
+  (translate :offset [0 0.23 0]
+    (rotate :axis [1 0 0] :deg -12
+      (materialize :material "gilt"
+        (subtract
+          (box :size [0.6 0.45 0.04] :round 0.01)
+          (translate :offset [0 0 0.02] (box :size [0.5 0.35 0.03]))))
+      (paint :material "sun"
+        (translate :offset [0.1 0.04 0.01] (sphere :r 0.04))
+        (paint :material "sea"
+          (translate :offset [0 -0.1 0.01] (box :size [0.52 0.2 0.04]))
+          (paint :material "boat"
+            (translate :offset [-0.08 -0.02 0.01] (extrude :depth 0.04 (triangle :a [0 0] :b [0.06 0] :c [0 0.08])))
+            (materialize :material "sky" (translate :offset [0 0 0.004] (box :size [0.5 0.35 0.01]))))))))
+  (materialize :material "gilt" (beam :from [0 0.33 -0.06] :to [0 0.0 -0.2] :section [0.03 0.01])))

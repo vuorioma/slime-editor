@@ -1,8 +1,8 @@
-// Generated from fishbowl.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from fishbowl.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "glass" (0 unused).
 import sdf;
 
-public struct SealFishbowl : IShape {
+public struct SlimeFishbowl : IShape {
     public struct Params {
     }
 

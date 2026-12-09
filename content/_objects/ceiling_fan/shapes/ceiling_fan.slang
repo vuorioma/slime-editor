@@ -1,8 +1,8 @@
-// Generated from ceiling_fan.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from ceiling_fan.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "brass" 2 "glass" 3 "bulb" 4 "blade" (0 unused).
 import sdf;
 
-public struct SealCeilingFan : IShape {
+public struct SlimeCeilingFan : IShape {
     public struct Params {
         public float time;
     }

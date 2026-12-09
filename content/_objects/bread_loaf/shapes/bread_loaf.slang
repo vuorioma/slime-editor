@@ -1,8 +1,8 @@
-// Generated from bread_loaf.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from bread_loaf.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "flour" 3 "crust" (0 unused).
 import sdf;
 
-public struct SealBreadLoaf : IShape {
+public struct SlimeBreadLoaf : IShape {
     public struct Params {
     }
 

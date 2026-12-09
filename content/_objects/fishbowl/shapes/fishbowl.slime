@@ -1,0 +1,11 @@
+; fishbowl.slime
+; An empty round glass fishbowl 26 cm across, standing on Y = 0. Its contents are a separate object, goldfish, placed
+; at the same origin: glass draws one layer and shows only other objects through it.
+
+(defshape fishbowl []
+  "A round bowl open at the top, its rim rolled into a lip."
+  (materialize :material "glass"
+    (intersect
+      (translate :offset [0 0.13 0] (skin :thickness 0.004 :side 0 (sphere :r 0.13)))
+      (translate :offset [0 0.115 0] (box :size [0.4 0.23 0.4])))
+    (translate :offset [0 0.23 0] (torus :r 0.065 :thickness 0.01))))

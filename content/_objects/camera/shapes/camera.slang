@@ -1,8 +1,8 @@
-// Generated from camera.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from camera.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "body" 2 "lens" 3 "ring" 4 "glass" (0 unused).
 import sdf;
 
-public struct SealCamera : IShape {
+public struct SlimeCamera : IShape {
     public struct Params {
     }
 

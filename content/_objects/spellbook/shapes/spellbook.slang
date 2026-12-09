@@ -1,8 +1,8 @@
-// Generated from spellbook.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from spellbook.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "leather" 2 "page" 3 "rune" 4 "brass" 5 "ribbon" (0 unused).
 import sdf;
 
-public struct SealSpellbook : IShape {
+public struct SlimeSpellbook : IShape {
     public struct Params {
     }
 

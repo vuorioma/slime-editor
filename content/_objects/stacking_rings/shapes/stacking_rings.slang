@@ -1,8 +1,8 @@
-// Generated from stacking_rings.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from stacking_rings.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "white" 2 "red" 3 "orange" 4 "yellow" 5 "green" 6 "blue" 7 "violet" (0 unused).
 import sdf;
 
-public struct SealStackingRings : IShape {
+public struct SlimeStackingRings : IShape {
     public struct Params {
     }
 

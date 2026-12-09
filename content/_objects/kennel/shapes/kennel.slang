@@ -1,8 +1,8 @@
-// Generated from kennel.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from kennel.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "roof" 3 "sign" 4 "steel" (0 unused).
 import sdf;
 
-public struct SealKennel : IShape {
+public struct SlimeKennel : IShape {
     public struct Params {
     }
 

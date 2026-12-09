@@ -26,7 +26,10 @@ if not defined VSPATH (
 
 call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 
-cmake --preset %PRESET% || exit /b 1
+rem Configure only a new build: after that Ninja reruns CMake itself when a CMakeLists.txt or a globbed folder changes.
+if not exist "%~dp0..\build\%PRESET%\build.ninja" (
+    cmake --preset %PRESET% || exit /b 1
+)
 if "%2"=="" (
     cmake --build --preset %PRESET% || exit /b 1
 ) else (

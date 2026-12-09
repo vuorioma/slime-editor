@@ -1,40 +1,54 @@
-// Generated from lamp_post.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from lamp_post.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "metal" 2 "bulb" (0 unused).
 import sdf;
 
-public struct SealLampPost : IShape {
+public struct SlimeLampPost : IShapeParts {
     public struct Params {
     }
 
-    public static Aabb bounds(Params prm) {
-        Aabb b0 = Aabb.centered(float3(0.0), float3(0.2, 0.05, 0.2));
-        Aabb b1 = b0.moved(float3(0.0, 0.05, 0.0));
-        Aabb b2 = Aabb.centered(float3(0.0), float3(0.05, 1.2, 0.05));
-        Aabb b3 = b2.moved(float3(0.0, 1.25, 0.0));
-        Aabb b4 = Aabb.centered(float3(0.0), float3(0.07 + 0.025, 0.025, 0.07 + 0.025));
-        Aabb b5 = b4.moved(float3(0.0, 2.42, 0.0));
-        Aabb b6 = b1.join(b3);
-        Aabb b7 = b6.join(b5);
-        Aabb b8 = Aabb.centered(float3(0.0), float3(0.12));
-        Aabb b9 = b8.moved(float3(0.0, 2.55, 0.0));
-        Aabb b10 = b7.join(b9);
-        return b10;
+    public static const uint kParts = 4;
+
+    public static Aabb partBounds(uint part, Params prm) {
+        if (part == 0u) {
+            Aabb b0 = Aabb.centered(float3(0.0), float3(0.2, 0.05, 0.2));
+            Aabb b1 = b0.moved(float3(0.0, 0.05, 0.0));
+            return b1;
+        }
+        if (part == 1u) {
+            Aabb b0 = Aabb.centered(float3(0.0), float3(0.05, 1.2, 0.05));
+            Aabb b1 = b0.moved(float3(0.0, 1.25, 0.0));
+            return b1;
+        }
+        if (part == 2u) {
+            Aabb b0 = Aabb.centered(float3(0.0), float3(0.07 + 0.025, 0.025, 0.07 + 0.025));
+            Aabb b1 = b0.moved(float3(0.0, 2.42, 0.0));
+            return b1;
+        }
+        Aabb b0 = Aabb.centered(float3(0.0), float3(0.12));
+        Aabb b1 = b0.moved(float3(0.0, 2.55, 0.0));
+        return b1;
     }
 
     [Differentiable]
-    public static R eval<R : ISdfValue>(float3 p, Params prm) {
-        float3 p0 = p - float3(0.0, 0.05, 0.0);
-        R v1 = sdfBox<R>(p0, float3(0.2, 0.05, 0.2), 0.01, 1u);
-        float3 p2 = p - float3(0.0, 1.25, 0.0);
-        R v3 = sdfCylinder<R>(p2, 0.05, 1.2, 0.0, 1u);
-        float3 p4 = p - float3(0.0, 2.42, 0.0);
-        R v5 = sdfTorus<R>(p4, 0.07, 0.025, 1u);
-        R v6 = R.opUnion(v1, v3);
-        R v7 = R.opUnion(v6, v5);
-        float3 p8 = p - float3(0.0, 2.55, 0.0);
-        R v9 = sdfSphere<R>(p8, 0.12, 2u);
-        R v10 = R.opUnion(v7, v9);
-        return v10;
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
+        if (part == 0u) {
+            float3 p0 = p - float3(0.0, 0.05, 0.0);
+            R v1 = sdfBox<R>(p0, float3(0.2, 0.05, 0.2), 0.01, 1u);
+            return v1;
+        }
+        if (part == 1u) {
+            float3 p0 = p - float3(0.0, 1.25, 0.0);
+            R v1 = sdfCylinder<R>(p0, 0.05, 1.2, 0.0, 1u);
+            return v1;
+        }
+        if (part == 2u) {
+            float3 p0 = p - float3(0.0, 2.42, 0.0);
+            R v1 = sdfTorus<R>(p0, 0.07, 0.025, 1u);
+            return v1;
+        }
+        float3 p0 = p - float3(0.0, 2.55, 0.0);
+        R v1 = sdfSphere<R>(p0, 0.12, 2u);
+        return v1;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
@@ -65,14 +79,6 @@ public struct SealLampPost : IShape {
     [Differentiable]
     static Frame scaledUneven(float3 p, no_diff float3 k) {
         return Frame(p / k, float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1), min(k.x, min(k.y, k.z)));
-    }
-
-    // The box of a part on a bone, where the bone is now; at rest without a pose.
-    static Aabb boneBox(Bone bone, Aabb box) {
-        Pose pose = Pose.bound();
-        if (!pose.posed()) return box;
-        BoneMatrix m = pose.bone(bone.index);
-        return box.turned(m.linear()).moved(m.translation());
     }
 
     // The box of a part in the box overlap of two.

@@ -1,8 +1,8 @@
-// Generated from yoga_mat.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from yoga_mat.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "mat" 2 "strap" (0 unused).
 import sdf;
 
-public struct SealYogaMat : IShape {
+public struct SlimeYogaMat : IShape {
     public struct Params {
     }
 

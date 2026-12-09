@@ -1,0 +1,25 @@
+; rocking_chair.slime
+; A rocking chair 60 cm wide along X and 1.05 m tall, facing +Z, its rockers along Z, resting on Y = 0.
+
+(defshape rocker []
+  "One rocker along Z: a strip curving up at both ends, its lowest point on Y = 0."
+  (translate :offset [0 1.22 0] (rotate :axis [0 1 0] :deg 90 (extrude :depth 0.03 (rotate :deg 180 (stroke :thickness 0.04 (arc-curve :r 1.2 :from-deg 69 :to-deg 111)))))))
+
+(defshape rocking-chair []
+  "Two rockers, four legs, a seat, arms, and a back of seven spindles under a curved top rail."
+  (materialize :material "wood"
+    (mirror :normal [1 0 0]
+      (translate :offset [0.26 0 0] (rocker))
+      ; The legs, from the rockers to the seat.
+      (cylinder :r 0.018 :from [0.26 0.03 0.22] :to [0.25 0.42 0.2] :round 0.004)
+      (cylinder :r 0.018 :from [0.26 0.03 -0.2] :to [0.25 0.42 -0.2] :round 0.004)
+      ; The arms, on posts from the front legs to the back.
+      (cylinder :r 0.015 :from [0.25 0.42 0.2] :to [0.26 0.64 0.2] :round 0.004)
+      (translate :offset [0.27 0.65 0.0] (box :size [0.06 0.025 0.5] :round 0.008))
+      ; The back's sides, leaning back.
+      (cylinder :r 0.02 :from [0.25 0.42 -0.2] :to [0.24 1.02 -0.34] :round 0.004))
+    (translate :offset [0 0.44 0] (box :size [0.52 0.035 0.46] :round 0.01))
+    ; The spindles, leaning with the back.
+    (translate :offset [0 0.73 -0.27]
+      (rotate :axis [1 0 0] :deg -13 (repeat :spacing [0.07 0 0] :counts [7 1 1] (cylinder :r 0.009 :height 0.58 :round 0.003))))
+    (translate :offset [0 1.02 -0.34] (rotate :axis [1 0 0] :deg -13 (box :size [0.52 0.06 0.03] :round 0.01)))))

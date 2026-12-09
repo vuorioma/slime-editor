@@ -1,8 +1,8 @@
-// Generated from spice_rack.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from spice_rack.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "glass" 3 "paprika" 4 "cap" 5 "turmeric" 6 "pepper" 7 "herbs" 8 "salt" (0 unused).
 import sdf;
 
-public struct SealSpiceRack : IShape {
+public struct SlimeSpiceRack : IShape {
     public struct Params {
     }
 

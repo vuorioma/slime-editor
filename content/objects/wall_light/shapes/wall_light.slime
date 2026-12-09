@@ -1,0 +1,9 @@
+; wall_light.slime: wall_light.slang in Slime.
+
+(def metal {:color [0.12 0.12 0.13] :orm [1 0.35 1]})
+(def bulb {:color [0 0 0] :emission [4 3.4 2.4]})
+
+(defn wall-light []
+  "A bracket with a bulb, for a wall facing +X. Origin on the wall face; the bulb's center is at (0.26, 0, 0)."
+  (paint metal (translate :offset [0.09 0 0] (box :size [0.18 0.05 0.05] :round 0.005)))
+  (paint bulb (translate :offset [0.26 0 0] (sphere :r 0.08))))

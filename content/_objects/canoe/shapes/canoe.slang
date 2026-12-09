@@ -1,8 +1,8 @@
-// Generated from canoe.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from canoe.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "hull" 2 "wood" (0 unused).
 import sdf;
 
-public struct SealCanoe : IShape {
+public struct SlimeCanoe : IShape {
     public struct Params {
     }
 

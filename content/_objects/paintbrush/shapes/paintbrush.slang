@@ -1,8 +1,8 @@
-// Generated from paintbrush.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from paintbrush.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "steel" 3 "paint" 4 "bristle" (0 unused).
 import sdf;
 
-public struct SealPaintbrush : IShape {
+public struct SlimePaintbrush : IShape {
     public struct Params {
     }
 

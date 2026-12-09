@@ -1,8 +1,8 @@
-// Generated from parking_meter.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from parking_meter.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "post" 2 "head" 3 "window" 4 "chrome" (0 unused).
 import sdf;
 
-public struct SealParkingMeter : IShape {
+public struct SlimeParkingMeter : IShape {
     public struct Params {
     }
 

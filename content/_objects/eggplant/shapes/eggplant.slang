@@ -1,8 +1,8 @@
-// Generated from eggplant.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from eggplant.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "skin" 2 "leaf" (0 unused).
 import sdf;
 
-public struct SealEggplant : IShape {
+public struct SlimeEggplant : IShape {
     public struct Params {
     }
 

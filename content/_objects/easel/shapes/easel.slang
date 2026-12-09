@@ -1,8 +1,8 @@
-// Generated from easel.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from easel.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "linen" 3 "sky" 4 "sun" 5 "hills" (0 unused).
 import sdf;
 
-public struct SealEasel : IShape {
+public struct SlimeEasel : IShape {
     public struct Params {
     }
 

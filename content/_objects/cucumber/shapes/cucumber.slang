@@ -1,8 +1,8 @@
-// Generated from cucumber.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from cucumber.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "skin" 2 "flesh" 3 "seed" (0 unused).
 import sdf;
 
-public struct SealCucumber : IShape {
+public struct SlimeCucumber : IShape {
     public struct Params {
     }
 

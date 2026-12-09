@@ -1,8 +1,8 @@
-// Generated from hurricane_lantern.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from hurricane_lantern.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "red" 2 "metal" 3 "glass" 4 "flame" (0 unused).
 import sdf;
 
-public struct SealHurricaneLantern : IShape {
+public struct SlimeHurricaneLantern : IShape {
     public struct Params {
     }
 

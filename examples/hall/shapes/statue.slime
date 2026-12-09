@@ -1,0 +1,5 @@
+(def surface {:color "../textures/Marble_Albedo.jpg" :orm [1 0.25 0] :scale 1})
+
+(defn statue [(r 0.5)]
+  "A ball r in radius. Origin at its center."
+  (paint surface (sphere :r r)))

@@ -1,0 +1,720 @@
+#include "slime/Docs.h"
+
+#include "slime/Builtins.h"
+#include "slime/Math.h"
+#include "slime/Version.h"
+
+#include <algorithm>
+#include <cctype>
+#include <format>
+#include <functional>
+
+namespace slime {
+
+namespace {
+
+// --- Building blocks
+
+// Prose as written in a raw string: its lines joined, its spaces collapsed.
+std::string Prose(std::string_view text) {
+    std::string out;
+    bool space = false;
+    for (char c : text) {
+        if (c == ' ' || c == '\n' || c == '\r' || c == '\t') {
+            space = !out.empty();
+            continue;
+        }
+        if (space) out += ' ';
+        space = false;
+        out += c;
+    }
+    return out;
+}
+
+// Code as written in a raw string: without the line break after the opening quote and the one before the closing.
+std::string Code(std::string_view text) {
+    if (!text.empty() && text.front() == '\n') text.remove_prefix(1);
+    while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.remove_suffix(1);
+    return std::string(text);
+}
+
+class Builder {
+public:
+    std::vector<DocBlock> blocks;
+
+    void Heading(int level, std::string text) {
+        DocBlock b;
+        b.kind = DocBlock::Kind::Heading;
+        b.level = level;
+        b.text = std::move(text);
+        blocks.push_back(std::move(b));
+    }
+    void Paragraph(std::string_view text) {
+        DocBlock b;
+        b.text = Prose(text);
+        blocks.push_back(std::move(b));
+    }
+    // A rule worth stopping for, set apart from the text around it.
+    void Note(std::string_view text) {
+        DocBlock b;
+        b.kind = DocBlock::Kind::Note;
+        b.text = Prose(text);
+        blocks.push_back(std::move(b));
+    }
+    void List(std::initializer_list<std::string_view> items) {
+        DocBlock b;
+        b.kind = DocBlock::Kind::List;
+        for (std::string_view item : items) b.items.push_back(Prose(item));
+        blocks.push_back(std::move(b));
+    }
+    void CodeBlock(std::string_view text) {
+        DocBlock b;
+        b.kind = DocBlock::Kind::Code;
+        b.text = Code(text);
+        blocks.push_back(std::move(b));
+    }
+    void Add(DocBlock b) { blocks.push_back(std::move(b)); }
+    void Table(std::vector<std::vector<std::string>> rows) {
+        DocBlock b;
+        b.kind = DocBlock::Kind::Table;
+        b.rows = std::move(rows);
+        blocks.push_back(std::move(b));
+    }
+};
+
+// --- The tables
+
+std::string Join(const std::vector<std::string>& lines, const char* separator) {
+    std::string out;
+    for (size_t i = 0; i < lines.size(); ++i) out += (i ? separator : "") + lines[i];
+    return out;
+}
+
+// An argument's row of its built-in's table: Argument, Type, Limits, Default, Meaning.
+std::vector<std::string> ArgRow(const ArgSpec& a, bool repeats) {
+    std::string type = ArgTypeName(a.type);
+    if (repeats) type = std::format("a {}, or a list of them [[...] [...]]", type);
+    std::vector<std::string> limits;
+    if (a.limit != Limit::Any) limits.push_back(LimitName(a.limit));
+    if (a.constant) limits.push_back("constant");
+    if (a.required) return {"`" + a.name + "`", type, Join(limits, ", "), "required", a.doc};
+    std::string fallback = a.defaultSource.empty() ? "none" : "`" + a.defaultSource + "`";
+    return {"`:" + a.name + "`", type, Join(limits, ", "), fallback, a.doc};
+}
+
+// What a built-in takes: its arguments, in the order the output writes them, then what it works on.
+// The options told once in the shared arguments, not in each built-in's table.
+bool Shared(const ArgSpec& o) { return o.name == "round" || o.name == "chamfer"; }
+
+DocArgs ArgTable(const NodeSpec& n, std::string caption = "") {
+    DocArgs t;
+    t.caption = std::move(caption);
+    t.rows = {{"Argument", "Type", "Limits", "Default", "Meaning"}};
+    for (size_t i = 0; i < n.args.size(); ++i) t.rows.push_back(ArgRow(n.args[i], n.variadic && i + 1 == n.args.size()));
+    std::vector<std::string> also;
+    for (const ArgSpec& o : n.options) {
+        if (Shared(o)) also.push_back("`:" + o.name + "`");
+        else t.rows.push_back(ArgRow(o, false));
+    }
+    if (n.axis) also.insert(also.begin(), std::format("`:axis` `{}`", n.axis->defaultSource));
+    if (n.up) t.rows.push_back(ArgRow(*n.up, false));
+    if (n.align) also.push_back("`:align`");
+    if (n.fromTo) also.push_back("`:from` and `:to`");
+    t.also = Join(also, ", ");
+    if (n.children != Children::None) {
+        std::string what = ChildrenName(n.children);
+        if (n.maxChildren == 2) what = "two shapes";
+        t.rows.push_back({"*then*", what, "", "", "what it works on, after its arguments"});
+    }
+    return t;
+}
+
+// How a built-in is written: its optional arguments as keywords, then its required ones, then what its usage says it
+// takes after them, as in (paint :region material ...).
+std::string Usage(const NodeSpec& n) {
+    std::string inner = n.usage.substr(1, n.usage.size() - 2);
+    std::vector<std::string> words;
+    for (size_t at = 0; at < inner.size();) {
+        size_t end = inner.find(' ', at);
+        if (end == std::string::npos) end = inner.size();
+        words.push_back(inner.substr(at, end - at));
+        at = end + 1;
+    }
+    std::string out = "(" + n.name;
+    for (const ArgSpec& a : n.args)
+        if (!a.required) out += " :" + a.name;
+    // A keyword the usage names, such as paint's :region, before the required arguments.
+    for (size_t i = 1; i < words.size(); ++i)
+        if (words[i].starts_with(":")) out += " " + words[i];
+    for (const ArgSpec& a : n.args)
+        if (a.required) out += " " + a.name;
+    for (size_t i = 1; i < words.size(); ++i) {
+        std::string word = words[i];
+        if (word.starts_with(":")) continue;
+        if (word.ends_with("...") && word.size() > 3) word = word.substr(0, word.size() - 3);
+        bool isArg = std::any_of(n.args.begin(), n.args.end(), [&](const ArgSpec& a) { return a.name == word; });
+        if (!isArg) out += " " + words[i];
+    }
+    return out + ")";
+}
+
+std::string Capitalized(std::string text) {
+    if (!text.empty()) text[0] = (char)std::toupper(text[0]);
+    return text;
+}
+
+// The groups the operations are listed in, by what they take.
+enum class Group { General, ProfilesAndShapes, Shapes, Curves, Conversions };
+
+Group GroupOf(const NodeSpec& n) {
+    if (n.category == Category::Solid) return Group::Conversions;
+    if (n.children == Children::Curves) return Group::Curves;
+    if (n.name == "translate" || n.name == "rotate" || n.name == "scale") return Group::General;
+    bool profiles = FindNodes(n.name).size() > 1 || n.children == Children::Geometry;
+    return profiles ? Group::ProfilesAndShapes : Group::Shapes;
+}
+
+bool InGroup(const NodeSpec& n, Group group) {
+    return (n.category == Category::Operation || n.category == Category::Solid) && GroupOf(n) == group;
+}
+
+// The table of the built-ins that belong, in the registry's order, each row with its arguments; an operation's form
+// for profiles shares the row of its form for shapes. An operation's description starts with its kind.
+DocBlock NodeTable(const std::function<bool(const NodeSpec&)>& belongs) {
+    DocBlock table;
+    table.kind = DocBlock::Kind::Table;
+    table.rows = {{"Form", "What it is"}};
+    table.args = {{}};
+    for (const NodeSpec& n : Nodes()) {
+        if (!belongs(n) || n.internal) continue;
+        std::vector<const NodeSpec*> forms = FindNodes(n.name);
+        if (forms.size() > 1 && &n == forms[1]) continue;
+        std::string usage = "`" + Usage(n) + "`";
+        std::string doc = n.kind == Kind::None ? n.doc : std::format("*{}.* {}", Capitalized(KindName(n.kind)), n.doc);
+        std::vector<DocArgs> args = {ArgTable(n)};
+        if (forms.size() > 1) {
+            const NodeSpec& profile = *forms[1];
+            usage += "\n`" + Usage(profile) + "`";
+            doc += " On a profile: " + std::string(1, (char)std::tolower(profile.doc[0])) + profile.doc.substr(1);
+            args.push_back(ArgTable(profile, "On a profile"));
+        }
+        table.rows.push_back({usage, doc});
+        table.args.push_back(std::move(args));
+    }
+    return table;
+}
+
+// The arguments that mean the same on many built-ins, and which take them.
+std::vector<std::vector<std::string>> SharedTable() {
+    auto on = [](const std::function<bool(const NodeSpec&)>& takes) {
+        std::vector<std::string> names;
+        for (const NodeSpec& n : Nodes())
+            if (!n.internal && takes(n) && std::find(names.begin(), names.end(), "`" + n.name + "`") == names.end())
+                names.push_back("`" + n.name + "`");
+        return Join(names, " ");
+    };
+    auto option = [](const char* name) {
+        return [name](const NodeSpec& n) {
+            return std::any_of(n.options.begin(), n.options.end(), [&](const ArgSpec& o) { return o.name == name; });
+        };
+    };
+    return {
+        {"Argument", "Type", "Meaning", "Taken by"},
+        {"`:axis`", "vec3 direction, constant; vec2 on a profile",
+         "Turns the node's own axis, its default, onto this direction by the shortest turn: `(cylinder :axis [1 0 0])` "
+         "lies along X, `(lens :axis [1 0])` points along X. An operation works about it instead: `(repeat-polar :axis "
+         "[0 0 1] ...)` copies about Z. Not with `:from` and `:to`.",
+         on([](const NodeSpec& n) { return n.axis.has_value(); })},
+        {"`:align`", "vec3, -1 to 1 on each axis; vec2 on a profile; default [0 0 0]",
+         "Places the node by a point of its box instead of its middle, from the box's low side (-1) to its high side "
+         "(1): `(box :size [1 2 1] :align [0 -1 0])` stands on the floor, `(rectangle :size [2 1] :align [-1 -1])` has "
+         "its lower left corner at the origin. The box is the node's exact extent but for `pie`, `star`, "
+         "`regular-polygon`, `capped-torus`, `bowl` and a `fill` or `stroke` of a curved outline, whose boxes may be "
+         "larger. Not with `:from` and `:to`.",
+         on([](const NodeSpec& n) { return n.align.has_value(); })},
+        {"`:round`", "float, >= 0, default 0",
+         "Rounds the edges with that radius, inside the size, at most half the smallest size.", on(option("round"))},
+        {"`:chamfer`", "float, >= 0, default 0",
+         "Bevels the edges flat at 45 degrees instead, cutting that far into each face, within the same limit: a crate, "
+         "an armour plate, a pillar's base. An edge takes `:round` or `:chamfer`, not both.",
+         on(option("chamfer"))},
+        {"`:from`, `:to`", "vec3",
+         "The two ends, in place of the height: `(capsule :r 0.05 :from a :to b)`. Not with `:axis` or `:align`.",
+         on([](const NodeSpec& n) { return n.fromTo; })},
+    };
+}
+
+// The keys of a material's dictionary, from their registry.
+std::vector<std::vector<std::string>> MaterialTable() {
+    std::vector<std::vector<std::string>> rows = {{"Key", "Type", "Default", "Meaning"}};
+    for (const MaterialKeySpec& k : MaterialKeys()) {
+        std::string type = MaterialValueName(k.value);
+        if (k.texture) type += ", or a texture";
+        rows.push_back({"`:" + k.name + "`", type, k.defaultSource.empty() ? "none" : "`" + k.defaultSource + "`", k.doc});
+    }
+    return rows;
+}
+
+std::vector<std::vector<std::string>> MathTable() {
+    std::vector<std::vector<std::string>> rows = {{"Group", "Functions", "Notes"}};
+    for (const MathGroup& g : MathGroups()) {
+        std::vector<std::string> names;
+        for (const std::string& f : g.functions) names.push_back("`" + f + "`");
+        rows.push_back({g.name, Join(names, " "), g.note});
+    }
+    return rows;
+}
+
+// --- The spec
+
+constexpr std::string_view kMushroom = R"slime(
+; mushroom.slime
+(def stalk {:color [0.85 0.8 0.7] :orm [1 0.8 0]})
+(def cap {:color [0.6 0.1 0.06] :orm [1 0.5 0]})
+
+(defn mushroom []
+  "A mushroom, 0.3 m tall, standing on the floor."
+  (paint stalk
+    (cylinder :r 0.03 :height 0.2 :align [0 -1 0]))
+  (paint cap
+    (subtract (translate :offset [0 0.18 0] (sphere :r 0.12))
+              (half-space :normal [0 1 0] :offset 0.18))))
+)slime";
+
+void Language(Builder& d) {
+    d.Heading(1, "Part 1: The language");
+    d.Paragraph(R"(Slime is written in S-expressions, like Lisp: a call is a list in parentheses, the function first. `(+ 1 2)`
+        is 3, and `(sphere :r 0.5)` is a ball 0.5 m in radius. There are no commas, and `;` starts a comment.)");
+
+    d.Heading(2, "Data types");
+    d.Table({
+        {"Type", "Written", "Holds"},
+        {"`int`", "`3`, `-1`", "a whole number: counts, `for` indices"},
+        {"`float`", "`0.5`, `1.`, `1e3`", "a number: sizes, positions, angles"},
+        {"`bool`", "`true`, `false`, `(> a b)`", "a condition, for `if`"},
+        {"`vec2`, `vec3`, `vec4`", "`[1 2 3]`, `(vec3 1)`", "2 to 4 floats: points, sizes, directions"},
+        {"`string`", "`\"../textures/Rock_Albedo.jpg\"`", "a texture's path, relative to the file"},
+        {"`dictionary`", "`{:color [1 0 0] :orm [1 0.4 0]}`", "keywords and their values: a material"},
+        {"`function`", "`(fn [s] (scale :factor 2 s))`", "a helper, or a curve of `t`"},
+    });
+    d.Paragraph(R"(Values convert as in GLSL: an int becomes a float where one is needed, and math between a number and a
+        vector applies to each component. `/` on two ints divides as ints, so write `(/ 1.0 3)` for a third. Directions
+        are normalized for you: `[0 1 0]` is up.)");
+
+    d.Heading(2, "Shapes, profiles and curves");
+    d.Paragraph(R"(A **shape** is a solid in 3D. A **profile** is a flat shape in the XY plane. A **curve** is a line with no
+        inside, from `t` = 0 to `t` = 1. The built-ins of Parts 2 and 3 make all three, and they are values like any
+        other: name them with `def` and `let`, and pass them to functions.)");
+    d.Table({
+        {"Kind", "What it is", "Made by"},
+        {"shape", "a solid in 3D", "`(sphere :r 0.1)`"},
+        {"profile", "a flat shape in the XY plane", "`(circle :r 0.1)`"},
+        {"curve", "a line from t = 0 to t = 1", "`(arc-curve :r 0.1)`, `(fn [t] [t (* t t) 0])`"},
+    });
+    d.Note(R"(Shapes and profiles are always made of built-ins: there are no hand-written distances. Only a curve can be
+        written by hand, as a function of `t` (Part 2).)");
+    d.Paragraph(R"(A built-in curve called at a constant `t` gives its point: `((arc-curve :r 1) 0.5)` is `[0 1 0]`.)");
+
+    d.Heading(2, "Definitions");
+    d.CodeBlock(R"slime(
+(def name value)                       ; binds a name, for the whole file, to any value
+(fn [params] body+)                    ; a function
+(defn name [params] "doc"? body+)      ; a named function, with its doc
+(let [a 1.0  b (* a 2)] body)          ; named values for body
+)slime");
+    d.Paragraph(R"(The **main shape** is the function named like the file: `desk_lamp.slime` defines `desk-lamp`. Every other
+        function is a **helper**, called like a built-in.)");
+    d.List({
+        R"(**Bodies.** A body of one form is that form's value. A body of several is their union, all shapes or all
+        profiles.)",
+        R"(**One file, one object.** There are no imports: copy in the helpers you need.)",
+        R"(**No side effects.** Using a `def`, a `let` or a call twice is the same as writing it out twice.)",
+        R"(**Functions are values.** Pass them as arguments: `(defn ring [(part (fn [] (sphere)))] ...)` calls `(part)`.
+        A `fn` sees the names around where it is made. A function never calls itself.)",
+        R"(**Main shape parameters** each need a default. Objects override them as they run (Part 4).)",
+    });
+
+    d.Heading(3, "Arguments");
+    d.Paragraph(R"(**Optional arguments have a keyword and a default. Required arguments have neither, and go in order.**
+        Keywords may go anywhere: `(rotate :axis [0 1 0] :deg 90 s)` is `(rotate s :axis [0 1 0] :deg 90)`. An
+        operation's shapes are required, and so is `paint`'s material; everything else a built-in takes is optional.
+        Math and the forms `let`, `for`, `if`, `pick`, `get`, `->` and `->>` take their arguments in order.)");
+    d.List({
+        R"(**Defaults.** A left-out argument takes its default: `(sphere)` is a ball of radius 0.5.)",
+        R"(**Points.** One point, or a list of them: `:normal [1 0 0]` or `:normal [[1 0 0] [0 0 1]]`.)",
+        R"(**Parameters.** `(radius 0.05)` is optional, with its default; a bare name is required.
+        `(defn rock [shape (wet 0.0)] ...)` is called `(rock s)` or `(rock :wet 0.5 s)`. Types are never declared.)",
+    });
+
+    d.Heading(2, "Repetition and conditions");
+    d.CodeBlock(R"slime(
+(for [i (range 3)] body)          ; one copy per i = 0, 1, 2: their union
+(for [i (range 1 4)] body)        ; i = 1, 2, 3
+(for [i (range -1 2 2)] body)     ; i = -1, 1: from, to (not included), step
+(for [i [-1 1]] body)             ; each element of a constant vector
+(for [p [[0 1 0] [2 1 0]]] body)  ; or of a list of points: p is a vec3
+(if condition then else)          ; then or else, two values of one type
+(pick i a b c)                    ; the item at a constant index, from 0
+)slime");
+    d.Paragraph(R"(Inside an operation, a `for`'s copies are separate arguments: `(smooth-union :k 0.01 (for ...))` blends
+        them. An `if` on a parameter keeps both branches and picks one as the object runs. `pick` takes any value,
+        materials too: `(paint (pick i red green blue) ...)`.)");
+
+    d.Heading(2, "Threading");
+    d.CodeBlock(R"slime(
+(-> (box :size [1 0.2 1])
+    (translate :offset [0 0.1 0])
+    (rotate :axis [0 1 0] :deg 30)
+    (paint wood))
+; is
+(paint (rotate (translate (box :size [1 0.2 1]) :offset [0 0.1 0]) :axis [0 1 0] :deg 30) wood)
+
+(->> 2 (* size) (- 1))           ; (- 1 (* size 2))
+)slime");
+    d.Paragraph(R"(`->` writes nesting as steps, top to bottom: each result becomes the next call's first argument. `->>`
+        makes it the last. A bare name is called with the value: `(-> s lift)` is `(lift s)`.)");
+
+    d.Heading(2, "Dictionaries");
+    d.CodeBlock(R"slime(
+{:color [0.8 0.2 0.1] :orm [1 0.4 0]}  ; keywords and their values, in pairs
+(get d :color)                         ; a key's value: an error when d has none
+(get d :color [1 1 1])                 ; or the default given
+(merge a b)                            ; every key of both, b's value where both have it
+)slime");
+    d.Paragraph(R"(A dictionary is a material: `(def dark-oak (merge oak {:color [0.3 0.2 0.1]}))` is oak, darker.)");
+
+    d.Heading(2, "Math");
+    d.Paragraph(R"(Math works per component, as in GLSL: `(* 0.5 size)`, `(- radius 0.003)`.)");
+    d.Table(MathTable());
+    d.Paragraph(R"(Every error names the file, the line, the function and the form.)");
+}
+
+void Shapes(Builder& d) {
+    d.Heading(1, "Part 2: Shapes");
+
+    d.Heading(2, "Conventions");
+    d.Paragraph(R"(Every built-in follows these rules.)");
+    d.List({
+        R"(**Meters, full sizes.** `size`, `height`, `width`, `length`, `depth` and `thickness` measure end to end:
+        `(box :size [1 2 3])` is 1 m wide, 2 m tall and 3 m deep. Only `r`, `radius` and `radii` are radii.)",
+        R"(**Y is up.** Right-handed: +X is the shape's left, +Z its front. A finished shape stands on Y = 0, facing
+        +Z.)",
+        R"(**Built-ins are centered** on the origin, upright along Y: a cylinder is a post, a torus lies flat. Stand one
+        on the floor with `:align [0 -1 0]`.)",
+        R"(**2D lies in the XY plane.** Profiles, 2D curves, and a vec2 where a 3D point goes, which is `[x y 0]`.)",
+        R"(**Degrees,** by the right-hand rule: `(rotate :axis [0 1 0] :deg 90 ...)` turns +Z to +X. Only the math
+        functions take radians.)",
+        R"(**Limits.** Sizes are greater than 0 unless a table says otherwise. A constant out of limits is an error; a
+        value from a parameter is not checked.)",
+    });
+
+    d.Heading(2, "Shared arguments");
+    d.Paragraph(R"(These mean the same on every built-in that takes them. Each entry below lists the ones it takes under
+        *also*.)");
+    d.Table(SharedTable());
+    d.Paragraph(R"(`:align` uses the finished node's box: `(revolve :offset 0.3 :align [0 -1 0] (circle :r 0.02))` is a ring
+        lying on the floor.)");
+
+    d.Heading(2, "Solids");
+    d.Paragraph(R"(3D shapes, centered on the origin.)");
+    d.Add(NodeTable([](const NodeSpec& n) { return n.category == Category::Primitive; }));
+
+    d.Heading(2, "Profiles");
+    d.Paragraph(R"(Flat shapes in the XY plane, centered on the origin; their points and sizes are vec2. `extrude`,
+        `revolve`, `loft` and `sweep` make them 3D.)");
+    d.Add(NodeTable([](const NodeSpec& n) { return n.category == Category::Profile; }));
+
+    d.Heading(2, "Curves");
+    d.Paragraph(R"(Lines with no inside, for `wire`, `fill`, `stroke`, `sweep` and the like. Their points are vec2, a **2D
+        curve**, or vec3, a **3D curve**, never mixed. `:closed true` joins the ends. Every sample visits every segment,
+        so keep a curve to a few dozen.)");
+    d.Add(NodeTable([](const NodeSpec& n) { return n.category == Category::Curve; }));
+
+    d.Heading(2, "Custom shapes");
+    d.Paragraph(R"(A shape of your own is a **helper**: a function that returns built-ins, with parameters to adjust it.
+        Most files are a main shape that calls a few helpers.)");
+    d.CodeBlock(R"slime(
+; lantern.slime
+(def brass {:color [0.75 0.55 0.25] :orm [1 0.35 1]})
+(def glass {:color [1 0.9 0.7] :orm [1 0.05 0] :alpha 0.2})
+
+(defn cage [(height 0.2) (r 0.06) (bars 6)]
+  "Bars round a circle, r in radius, height tall, standing on the floor."
+  (for [i (range bars)]
+    (rotate :axis [0 1 0] :deg (* i (/ 360.0 bars))
+      (cylinder :r 0.004 :from [r 0 0] :to [r height 0]))))
+
+(defn lantern [(height 0.3)]
+  "A brass lantern height tall, a glass pane inside a cage of bars, with a ring on top to hang it by."
+  (let [body (- height 0.06)]
+    (paint brass
+      (cylinder :r 0.075 :height 0.02 :align [0 -1 0])
+      (translate :offset [0 (- body 0.02) 0] (cone :bottom 0.08 :top 0.01 :height 0.05 :align [0 -1 0]))
+      (translate :offset [0 0.02 0] (cage :height (- body 0.04) :r 0.065))
+      (translate :offset [0 (+ body 0.04) 0]
+        (rotate :axis [1 0 0] :deg 90 (torus :r 0.02 :thickness 0.006))))
+    (paint glass
+      (translate :offset [0 0.02 0] (cylinder :r 0.055 :height (- body 0.04) :align [0 -1 0])))))
+)slime");
+    d.Note(R"(Because shapes are only made of built-ins, every shape has an exact distance, a tight box and its parts'
+        texture coordinates. For surface detail, use `displace`, `noise`, `twist`, `bend` or `taper`.)");
+
+    d.Heading(3, "Hand-written curves");
+    d.Paragraph(R"(Curves are the exception: a function of `t`, from 0 to 1, that gives a point.)");
+    d.CodeBlock(R"slime(
+; coil.slime
+(def steel {:color [0.6 0.6 0.62] :orm [1 0.3 1]})
+
+(defn coil [(turns 3)]
+  "A wire coiled turns times round Y, 0.2 m tall, on a disc."
+  (paint steel
+    (wire :r 0.008 :segments 96
+      :curve (fn [t] (let [a (* 2 pi turns t)]
+                       [(* 0.06 (cos a)) (* 0.2 t) (* 0.06 (sin a))])))
+    (cylinder :r 0.075 :height 0.01 :align [0 -1 0])))
+)slime");
+    d.Paragraph(R"(It is sampled at `:segments` + 1 points, 64 by default, joined by straight lines. With every z at 0 it is
+        a 2D curve; ending where it starts, it is closed.)");
+}
+
+void Operations(Builder& d) {
+    d.Heading(1, "Part 3: Operations");
+    d.Paragraph(R"(Operations make one shape from others. Each **combines** shapes, **moves space** (moves, turns, copies
+        or bends, about the origin), **changes the surface**, or **paints** (Part 5). Given several shapes where it
+        takes one, an operation takes their union: `(translate :offset v a b)` moves both.)");
+
+    d.Heading(2, "General");
+    d.Paragraph("For shapes, profiles and curves alike; a profile or 2D curve moves in its plane.");
+    d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::General); }));
+
+    d.Heading(2, "Profiles and shapes");
+    d.Paragraph(R"(Shapes or profiles, not mixed. The smooth ones take `:k`, the size of the blend.)");
+    d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::ProfilesAndShapes); }));
+
+    d.Heading(2, "Shapes only");
+    d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Shapes) && n.kind != Kind::Paints; }));
+
+    d.Heading(2, "Curves only");
+    d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Curves); }));
+    d.Paragraph(R"(`join` chains lines and arcs into one outline: an arch, a bracket, a slot. A gap between pieces is
+        bridged by a straight segment.)");
+    d.CodeBlock(R"slime(
+; arch.slime
+(defn arch []
+  "An arch 0.6 m wide and 0.7 m tall, 0.2 m deep: two sides and a round top."
+  (extrude :depth 0.2
+    (fill (join (polyline :points [[0.3 0] [0.3 0.4]])
+                (translate :offset [0 0.4] (arc-curve :r 0.3 :from-deg 0 :to-deg 180))
+                (polyline :points [[-0.3 0.4] [-0.3 0]])))))
+)slime");
+
+    d.Heading(2, "Conversions");
+    d.Paragraph("Curves into profiles, and profiles into shapes.");
+    d.Add(NodeTable([](const NodeSpec& n) { return InGroup(n, Group::Conversions); }));
+    d.Paragraph(R"(`revolve` spins a profile round Y. For a solid, such as a column or a vase, draw the profile on +X. For a
+        ring, center it on X = 0 and set `:offset` to the ring's radius.)");
+    d.CodeBlock(R"slime(
+(revolve (trapezoid :bottom 0.14 :top 0.08 :height 0.34))  ; a solid column, 0.14 wide at the foot, 0.08 at the top
+(revolve :offset 0.3 (circle :r 0.02))                     ; a ring of radius 0.3, 0.04 thick
+)slime");
+
+    d.Heading(2, "Folded copies");
+    d.Paragraph(R"(`mirror`, `repeat`, `repeat-polar` and `repeat-along` cost one copy however many they make: they fold
+        space, so every point is evaluated in a single cell, wedge or side.)");
+    d.Note(R"(**Each copy must stay inside its cell.** What reaches past it is cut off. For copies that overlap, differ or
+        blend, use `for`. A warning is given when a constant copy reaches out.)");
+
+    d.Heading(2, "Example: a crate");
+    d.CodeBlock(R"slime(
+; crate.slime
+(def wood {:color [0.55 0.38 0.22] :orm [1 0.7 0]})
+(def dark-wood {:color [0.3 0.18 0.1] :orm [1 0.7 0]})
+(def iron {:color [0.25 0.24 0.23] :orm [1 0.5 1]})
+
+(defn crate [(size [1 1 1])]
+  "A wooden crate standing on the floor, with dark bands across its planks and iron at its edges."
+  (let [lift (* size [0 0.5 0])                    ; from the crate's middle up onto the floor
+        band (+ (* size [1 0 1]) [0.1 0.006 0.1])  ; a dark band 6 mm thick, 5 cm proud of each side
+        rim (+ size 0.01)                          ; the iron edges sit just outside the wood
+        gap (- rim 0.08)]                          ; and are 4 cm wide
+    (translate :offset lift
+      (paint wood
+        (paint :region (for [i (range -2 3)] (translate :offset (* size [0 0.2 0] i) (box :size band)))
+          dark-wood
+          (box :size size)))
+      (paint iron
+        (subtract (box :size rim)
+                  (box :size (+ (* gap [1 1 0]) (* rim [0 0 2])))
+                  (box :size (+ (* gap [1 0 1]) (* rim [0 2 0])))
+                  (box :size (+ (* gap [0 1 1]) (* rim [2 0 0]))))))))
+)slime");
+
+    d.Heading(2, "Custom operations");
+    d.Paragraph(R"(An operation of your own is a helper that takes a shape, as a required parameter, and puts it through
+        built-in operations.)");
+    d.CodeBlock(R"slime(
+(defn around [part (count 3) (radius 0.15)]
+  "count copies of part, each moved radius out along X, turned evenly round Y."
+  (for [i (range count)]
+    (rotate :axis [0 1 0] :deg (* i (/ 360.0 count))
+      (translate :offset [radius 0 0] part))))
+)slime");
+    d.Paragraph(R"(`(around :count 4 leg)` is four legs, and it threads like a built-in:
+        `(-> leg (around :count 4) (translate :offset [0 0.1 0]))`. To make each copy differently, take a function
+        and call it:)");
+    d.CodeBlock(R"slime(
+(defn six-faces [part]
+  "part, made on the +X face, on all six faces of a cube centered on the origin."
+  (mirror :normal [[1 0 0] [0 1 0] [0 0 1]]
+    (part)
+    (rotate :axis [0 0 1] :deg 90 (part))
+    (rotate :axis [0 1 0] :deg -90 (part))))
+)slime");
+
+    d.Heading(3, "Example: a stool");
+    d.CodeBlock(R"slime(
+; stool.slime
+(def oak {:color [0.5 0.33 0.18] :orm [1 0.6 0]})
+
+(defn around [part (count 3) (radius 0.15)]
+  "count copies of part, each moved radius out along X, turned evenly round Y."
+  (for [i (range count)]
+    (rotate :axis [0 1 0] :deg (* i (/ 360.0 count))
+      (translate :offset [radius 0 0] part))))
+
+(defn stool [(height 0.45)]
+  "A three-legged oak stool height tall, standing on the floor, its legs turned in waves."
+  (paint oak
+    (translate :offset [0 (- height 0.02) 0] (cylinder :r 0.17 :height 0.04 :round 0.01))
+    (around :count 3 :radius 0.12
+      (displace :amplitude 0.003 :frequency 25
+        (cylinder :r 0.018 :height (- height 0.04) :align [0 -1 0])))))
+)slime");
+}
+
+void ParametersAndAnimation(Builder& d) {
+    d.Heading(1, "Part 4: Parameters and animation");
+    d.Paragraph(R"(The main shape's parameters are what changes per object and over time: a crate's size, an optional
+        arch, a fan's spinning blades.)");
+
+    d.Heading(2, "Parameters");
+    d.Paragraph(R"(Each parameter has a default, `(defn crate [(size [1 1 1])] ...)`, which is what the shape shows on its
+        own. Objects give their own values, and may change them as they run. The type comes from the default: a float,
+        an int, a vec2 to vec4, or a bool.)");
+    d.List({
+        R"(**Parameters spread.** Anything computed from one changes with it: `(* 0.5 size)`. It goes anywhere a number
+        goes, but not into a material, whose values are constant.)",
+        R"(**Counts stay constant.** `for` ranges, `polygon` corners, `repeat` and `repeat-polar` counts, `noise`
+        octaves and a curve's `:segments` cannot come from a parameter.)",
+        R"(**Choices can.** `(if arched (arch) (square))` on a bool parameter keeps both, and picks one as it runs.)",
+    });
+
+    d.Heading(2, "Animation");
+    d.Paragraph(R"(Slime has no clock of its own. By convention a `time` parameter, in seconds, drives the motion, and the
+        rest is math on it. The editor runs a float `time` from its clock, which plays, pauses and scrubs in place of
+        the parameter's control; every object follows the same clock. A fan whose blades spin while its head swings:)");
+    d.CodeBlock(R"slime(
+; fan.slime
+(def metal {:color [0.8 0.8 0.82] :orm [1 0.3 1]})
+(def blade {:color [0.2 0.4 0.7] :orm [1 0.5 0]})
+
+(defn fan [(time 0.0) (speed 2.0) (swing 30.0)]
+  "A desk fan 0.35 m tall on a round foot, its blades turning speed times a second, its head swinging swing degrees
+   each way every 8 seconds."
+  (paint metal
+    (cylinder :r 0.08 :height 0.02 :align [0 -1 0])
+    (cylinder :r 0.012 :height 0.27 :align [0 -1 0]))
+  (translate :offset [0 0.3 0]
+    (rotate :axis [0 1 0] :deg (* swing (sin (* 2 pi (/ time 8))))
+      (paint metal
+        (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.03 :height 0.08 :round 0.01)))
+      (paint blade
+        (translate :offset [0 0 0.05]
+          (rotate :axis [0 0 1] :deg (* 360 speed time)
+            (for [i (range 3)]
+              (rotate :axis [0 0 1] :deg (* 120 i)
+                (translate :offset [0.06 0 0] (ellipsoid :radii [0.05 0.02 0.004]))))))))))
+)slime");
+
+    d.Heading(3, "Patterns of motion");
+    d.Table({
+        {"Motion", "Written, with t for time", "For"},
+        {"Turning", "`(* 360 speed t)`, as `:deg`", "wheels, fans, clock hands"},
+        {"Swinging", "`(* amount (sin (* 2 pi (/ t period))))`", "pendulums, a head looking about, a bobbing float"},
+        {"A loop from 0 to 1", "`(fract (/ t period))`", "anything that repeats: a piston's stroke, a drip falling"},
+        {"Back and forth, 0 to 1", "`(abs (- (* 2 (fract (/ t period))) 1))`", "a door opening and closing again"},
+        {"Eased", "`(smoothstep 0 1 x)`, on a 0 to 1 `x`", "starting and stopping gently instead of at full speed"},
+        {"Out of step", "`(sin (+ (* 2 pi t) i))`, in a `for` over `i`", "copies that move one after another: waves, legs"},
+    });
+    d.Paragraph(R"(For motion decided from outside, such as a door or a lid, use a 0 to 1 parameter instead:
+        `(rotate :axis [0 1 0] :deg (* -90 open) door)`.)");
+
+    d.Heading(3, "Rules for moving shapes");
+    d.List({
+        R"(**Move, don't create.** Counts are fixed: reveal a part by moving it out, growing it, or switching it with
+        `if`.)",
+        R"(**Materials don't animate.** Switch between two `paint`s with `if` instead.)",
+        R"(**Keep sizes valid.** Values from parameters are not checked: keep a size above 0 with `max`.)",
+    });
+}
+
+void Materials(Builder& d) {
+    d.Heading(1, "Part 5: Materials");
+    d.Paragraph(R"(A material is a dictionary of how a surface looks, its colors linear RGB from 0 to 1. Every key is
+        optional, so `{}` is plain white. `paint` takes it with no keyword, `(paint clay (sphere))`, and it is named
+        after the `def` that holds it.)");
+
+    d.Heading(2, "The dictionary");
+    d.Table(MaterialTable());
+    d.Paragraph(R"(Values are constant. `:color`, `:orm` and `:emission` also take a texture, the image's path relative to
+        the file. Name ORM and normal maps `..._ORM` and `..._Normal`, which keeps them linear. A texture repeats every
+        `:scale` meters. It follows a built-in's own texture coordinates where it has them, and elsewhere is projected
+        along each axis, with no seams. `:alpha` below 1 lets light through, tinted by the color, as glass does.)");
+
+    d.Heading(2, "paint");
+    d.Add(NodeTable([](const NodeSpec& n) { return n.kind == Kind::Paints; }));
+
+    d.Heading(2, "Example: a boulder");
+    d.CodeBlock(R"slime(
+; boulder.slime
+(def granite {:color [0.45 0.43 0.4] :orm [1 0.7 0]})
+(def moss {:color [0.2 0.45 0.15] :orm [1 0.9 0]})
+
+(defn boulder [(size 1.0)]
+  "A granite boulder standing on the floor, moss on its top."
+  (paint :region (translate :offset (* size [0 0.95 0]) (box :size [2 0.4 2])) moss
+    (paint granite
+      (translate :offset (* size [0 0.5 0]) (noise :amplitude 0.02 (sphere :r (* size 0.5)))))))
+)slime");
+}
+
+}  // namespace
+
+std::vector<DocBlock> Documentation() {
+    Builder d;
+    d.Heading(1, "Slime Engine Authoring Language (.slime)");
+    d.Paragraph(R"(Slime describes 3D objects as **signed distance fields**: for any point in space, a shape tells how far
+        that point is from its surface. There are no triangles to model. Start from built-in shapes, combine them with
+        operations, and paint them with materials.)");
+    d.Paragraph(std::format("**Version {}.** It goes up by one whenever the language changes.", kLanguageVersion));
+    d.CodeBlock(kMushroom);
+    Language(d);
+    Shapes(d);
+    Operations(d);
+    ParametersAndAnimation(d);
+    Materials(d);
+    return d.blocks;
+}
+
+std::vector<std::pair<std::string, std::string>> DocExamples(const std::vector<DocBlock>& doc) {
+    std::vector<std::pair<std::string, std::string>> examples;
+    for (const DocBlock& b : doc) {
+        if (b.kind != DocBlock::Kind::Code || !b.text.starts_with("; ")) continue;
+        size_t end = b.text.find('\n');
+        std::string name = b.text.substr(2, end == std::string::npos ? std::string::npos : end - 2);
+        if (name.ends_with(".slime")) examples.push_back({name, b.text});
+    }
+    return examples;
+}
+
+}  // namespace slime

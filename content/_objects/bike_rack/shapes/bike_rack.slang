@@ -1,8 +1,8 @@
-// Generated from bike_rack.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from bike_rack.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "steel" (0 unused).
 import sdf;
 
-public struct SealBikeRack : IShape {
+public struct SlimeBikeRack : IShape {
     public struct Params {
     }
 

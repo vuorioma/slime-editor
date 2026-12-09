@@ -1,8 +1,8 @@
-// Generated from harp.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from harp.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "gold" (0 unused).
 import sdf;
 
-public struct SealHarp : IShape {
+public struct SlimeHarp : IShape {
     public struct Params {
     }
 

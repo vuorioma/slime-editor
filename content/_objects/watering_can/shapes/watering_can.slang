@@ -1,8 +1,8 @@
-// Generated from watering_can.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from watering_can.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "paint" 2 "brass" (0 unused).
 import sdf;
 
-public struct SealWateringCan : IShape {
+public struct SlimeWateringCan : IShape {
     public struct Params {
     }
 

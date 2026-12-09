@@ -1,0 +1,9 @@
+; ladle.slime
+; A steel soup ladle 32 cm long lying on Y = 0, its bowl at the origin, its handle toward -X.
+
+(defshape ladle []
+  "A deep round bowl and a long flat handle rising from its rim and curving down to a hooked end."
+  (materialize :material "steel"
+    (translate :offset [0 0.045 0] (bowl :r 0.045 :cut 0.0 :thickness 0.002))
+    (beam :from [-0.044 0.045 0] :to [-0.2 0.075 0] :section [0.016 0.003] :round 0.001)
+    (wire :r 0.008 :taper 0.75 :curve (bezier :points [[-0.2 0.075 0] [-0.27 0.09 0] [-0.29 0.06 0]]))))

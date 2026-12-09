@@ -1,8 +1,8 @@
-// Generated from fireplace.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from fireplace.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "brick" 2 "soot" 3 "stone" 4 "wood" 5 "wax" 6 "flame" 7 "iron" 8 "log" 9 "fire" (0 unused).
 import sdf;
 
-public struct SealFireplace : IShape {
+public struct SlimeFireplace : IShape {
     public struct Params {
     }
 

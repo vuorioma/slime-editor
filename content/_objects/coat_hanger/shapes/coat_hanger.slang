@@ -1,8 +1,8 @@
-// Generated from coat_hanger.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from coat_hanger.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wire" (0 unused).
 import sdf;
 
-public struct SealCoatHanger : IShape {
+public struct SlimeCoatHanger : IShape {
     public struct Params {
     }
 

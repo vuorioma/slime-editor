@@ -1,8 +1,8 @@
-// Generated from oak_tree.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from oak_tree.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "bark" 2 "leaves" (0 unused).
 import sdf;
 
-public struct SealOakTree : IShape {
+public struct SlimeOakTree : IShape {
     public struct Params {
     }
 

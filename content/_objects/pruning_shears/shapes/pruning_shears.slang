@@ -1,8 +1,8 @@
-// Generated from pruning_shears.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from pruning_shears.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "steel" 2 "grip" (0 unused).
 import sdf;
 
-public struct SealPruningShears : IShape {
+public struct SlimePruningShears : IShape {
     public struct Params {
     }
 

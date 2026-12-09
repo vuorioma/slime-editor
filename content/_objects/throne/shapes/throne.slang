@@ -1,8 +1,8 @@
-// Generated from throne.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from throne.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "stone" 2 "gold" 3 "velvet" 4 "gem" (0 unused).
 import sdf;
 
-public struct SealThrone : IShape {
+public struct SlimeThrone : IShape {
     public struct Params {
     }
 

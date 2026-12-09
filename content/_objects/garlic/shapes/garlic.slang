@@ -1,8 +1,8 @@
-// Generated from garlic.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from garlic.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "skin" 2 "root" (0 unused).
 import sdf;
 
-public struct SealGarlic : IShape {
+public struct SlimeGarlic : IShape {
     public struct Params {
     }
 

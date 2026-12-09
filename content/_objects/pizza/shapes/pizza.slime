@@ -1,0 +1,17 @@
+; pizza.slime
+; A pepperoni pizza 32 cm across, one slice taken, lying on Y = 0.
+
+(defshape pizza []
+  "A thin base with a puffed crust round its rim, tomato sauce, melted cheese and slices of pepperoni scattered over
+   it, a slice of 60 degrees cut out toward +Z."
+  (materialize :material "crust"
+   (subtract
+    (union
+      (materialize :material "crust"
+        (translate :offset [0 0.005 0] (cylinder :r 0.16 :height 0.01))
+        (translate :offset [0 0.012 0] (noise :amplitude 0.002 :frequency 30 :octaves 1 (torus :r 0.152 :thickness 0.024))))
+      (materialize :material "sauce" (translate :offset [0 0.011 0] (cylinder :r 0.145 :height 0.003)))
+      (materialize :material "cheese" (translate :offset [0 0.0135 0] (noise :amplitude 0.0015 :frequency 25 :octaves 1 (cylinder :r 0.14 :height 0.003))))
+      (materialize :material "pepperoni"
+        (translate :offset [0 0.016 0] (scatter :spacing [0.06 0 0.06] :counts [5 1 5] :jitter [0.01 0 0.01] :turn 0 (cylinder :r 0.017 :height 0.003 :round 0.001)))))
+    (rotate :axis [1 0 0] :deg -90 (extrude :depth 0.2 (pie :r 0.3 :aperture 60))))))

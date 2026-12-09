@@ -1,8 +1,8 @@
-// Generated from rabbit.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from rabbit.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "fur" 2 "pink" 3 "eye" 4 "tail" (0 unused).
 import sdf;
 
-public struct SealRabbit : IShape {
+public struct SlimeRabbit : IShape {
     public struct Params {
     }
 

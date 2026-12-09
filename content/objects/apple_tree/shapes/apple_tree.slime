@@ -1,0 +1,167 @@
+; apple_tree.slime
+; A massive old apple tree, 12 m tall with a crown 16 m across, on a grass disc 20 m across. Origin on the ground
+; at the foot of the trunk.
+;
+; Slime has no random numbers: each helper draws its jitter from a hash of its seed, (fract (* 43758.5 (sin seed))).
+; The wood and the leaves of a limb are separate helpers computing the same points: its wood blends into one smooth
+; part, while each clump of leaves stays a part of its own. The crown is one limb folded six times about the trunk
+; (repeat-polar), with a leader climbing up the middle to the clump on top.
+
+(def bark {:color "../textures/BarkPine002_Albedo.jpg" :orm [1 0.9 0]})
+(def leaves {:color "../textures/Hedge001_Albedo.jpg" :orm [1 0.75 0] :scale 1.5})
+(def lawn {:color "../textures/Grass005_Albedo.jpg" :orm [1 0.95 0] :scale 2.0})
+(def apple-skin {:color [0.62 0.06 0.04] :orm [1 0.35 0]})
+(def stem {:color [0.2 0.13 0.07] :orm [1 0.8 0]})
+
+(defn apple []
+  "An apple hanging from its stem, the stem's top at the origin."
+  (paint apple-skin
+    (translate :offset [0 -0.075 0] (ellipsoid :radii [0.065 0.058 0.065])))
+  (paint stem
+    (capsule :r 0.006 :from [0 -0.03 0] :to [0 0.02 0])))
+
+(defn clump [(center [0 0 0]) (r 1.0) (seed 0.0)]
+  "A lumpy clump of leaves about r in radius, flattened a little, with five apples hanging round its underside."
+  (translate :offset center
+    (paint leaves
+      (noise :amplitude (* 0.15 r) :frequency 1.8 :octaves 2
+        (ellipsoid :radii (* r [1.15 0.8 1.15]))))
+    (rotate :axis [0 1 0] :deg (* 360 (fract (* 43758.5 (sin (+ seed 1.7)))))
+      (repeat-polar :count 5
+        (translate :offset (* r [0.9 -0.42 0]) (apple))))))
+
+; --- Twigs: from base, yaw degrees about Y from +X and pitch degrees up, bent once to the side.
+
+(defn twig-wood [(base [0 0 0]) (yaw 0.0) (pitch 30.0) (len 1.4) (seed 0.0)]
+  (let [y (radians yaw)
+        p (radians pitch)
+        d (vec3 (* (cos p) (cos y)) (sin p) (* (cos p) (sin y)))
+        side (normalize (cross d [0 1 0]))
+        h (fract (* 43758.5 (sin seed)))
+        mid (+ base (* 0.5 len d) (* side (* 0.15 len (- h 0.5))))
+        tip (+ base (* len d))]
+    (wire :r 0.05 :taper 0.5 :curve (polyline :points [base mid tip] :round 0.2))))
+
+; --- Branches: from base, bending once at their middle, a bare twig off them and a clump at the tip.
+
+(defn branch-wood [(base [0 0 0]) (yaw 0.0) (pitch 35.0) (len 2.4) (r 0.14) (seed 0.0)]
+  (let [h1 (fract (* 43758.5 (sin seed)))
+        h2 (fract (* 43758.5 (sin (+ seed 0.37))))
+        y1 (radians (+ yaw (* 20 (- h1 0.5))))
+        p1 (radians pitch)
+        d1 (vec3 (* (cos p1) (cos y1)) (sin p1) (* (cos p1) (sin y1)))
+        y2 (radians (- yaw (* 25 (- h2 0.5))))
+        p2 (radians (- pitch 10))
+        d2 (vec3 (* (cos p2) (cos y2)) (sin p2) (* (cos p2) (sin y2)))
+        k1 (+ base (* 0.55 len d1))
+        tip (+ k1 (* 0.45 len d2))]
+    (smooth-union :k 0.06
+      (wire :r r :taper 0.4 :curve (polyline :points [base k1 tip] :round 0.5))
+      (twig-wood :base k1 :yaw (+ yaw 65) :pitch 28 :len 1.5 :seed (+ seed 0.11)))))
+
+(defn branch-leaves [(base [0 0 0]) (yaw 0.0) (pitch 35.0) (len 2.4) (seed 0.0) (r 2.0)]
+  (let [h1 (fract (* 43758.5 (sin seed)))
+        h2 (fract (* 43758.5 (sin (+ seed 0.37))))
+        y1 (radians (+ yaw (* 20 (- h1 0.5))))
+        p1 (radians pitch)
+        d1 (vec3 (* (cos p1) (cos y1)) (sin p1) (* (cos p1) (sin y1)))
+        y2 (radians (- yaw (* 25 (- h2 0.5))))
+        p2 (radians (- pitch 10))
+        d2 (vec3 (* (cos p2) (cos y2)) (sin p2) (* (cos p2) (sin y2)))
+        k1 (+ base (* 0.55 len d1))
+        tip (+ k1 (* 0.45 len d2))]
+    (clump :center (+ tip [0 0.35 0]) :r r :seed seed)))
+
+; --- Limbs: out of the trunk at base, zigzagging up and out in three gentle bends, two branches off each: one
+; climbing from between its last bends, one carrying it on from its end.
+
+(defn limb [(base [0 0 0]) (yaw 0.0) (pitch 30.0) (len 4.6) (r 0.32) (seed 0.0) (stub false)]
+  "The limb's wood blended with its branches' and twigs', and clumps of leaves on its upward and outermost branches;
+  with stub, only its first stretch, which the trunk blends into."
+  (let [h1 (fract (* 43758.5 (sin seed)))
+        h2 (fract (* 43758.5 (sin (+ seed 0.51))))
+        h3 (fract (* 43758.5 (sin (+ seed 0.89))))
+        y1 (radians (+ yaw (* 15 (- h1 0.5))))
+        p1 (radians (+ pitch 8))
+        d1 (vec3 (* (cos p1) (cos y1)) (sin p1) (* (cos p1) (sin y1)))
+        y2 (radians (- yaw (* 20 (- h2 0.5))))
+        p2 (radians (- pitch 8))
+        d2 (vec3 (* (cos p2) (cos y2)) (sin p2) (* (cos p2) (sin y2)))
+        y3 (radians (+ yaw (* 15 (- h3 0.5))))
+        p3 (radians (+ pitch 6))
+        d3 (vec3 (* (cos p3) (cos y3)) (sin p3) (* (cos p3) (sin y3)))
+        k1 (+ base (* 0.4 len d1))
+        k2 (+ k1 (* 0.35 len d2))
+        k3 (+ k2 (* 0.25 len d3))]
+    (if stub
+      (wire :r r :taper 0.85 :curve (polyline :points [base (lerp base k1 0.5)]))
+      (union
+        (paint bark
+          (smooth-union :k 0.15
+            (wire :r r :taper 0.4 :curve (polyline :points [base k1 k2 k3] :round 1.0))
+            (branch-wood :base (lerp k2 k3 0.5) :yaw (+ yaw 10) :pitch 62 :len 2.0 :r 0.1 :seed (+ seed 0.41))
+            (branch-wood :base k3 :yaw yaw :pitch 28 :len 2.6 :r 0.12 :seed (+ seed 0.57))))
+        (branch-leaves :base (lerp k2 k3 0.5) :yaw (+ yaw 10) :pitch 62 :len 2.0 :seed (+ seed 0.41) :r 1.6)
+        (branch-leaves :base k3 :yaw yaw :pitch 28 :len 2.6 :seed (+ seed 0.57) :r 2.0)))))
+
+; --- The crown: one limb, modeled on +X, folded six times about the trunk by repeat-polar, so a sample costs one
+; limb however many there are. Each copy must stay inside its wedge, 30 degrees either side of its middle: what
+; reaches past is cut off flat where the next wedge begins. The copies are alike.
+
+(def kLimbs 1)
+
+(defn crown-limb [(stub false)]
+  "The crown's limb, out along +X from 3.9 m up the trunk."
+  (limb :base [0.2 3.9 0] :yaw 0.0 :pitch 28.0 :len 4.8 :r 0.33 :seed 3.0 :stub stub))
+
+(defn leader [(leaves false)]
+  "The leader, climbing from the top of the trunk to a clump over the middle of the crown: its wood, or its leaves."
+  (if leaves
+    (branch-leaves :base [0.1 4.3 0.1] :yaw 0.0 :pitch 82.0 :len 4.4 :seed 9.0 :r 2.6)
+    (branch-wood :base [0.1 4.3 0.1] :yaw 0.0 :pitch 82.0 :len 4.4 :r 0.22 :seed 9.0)))
+
+(defn trunk []
+  "The trunk, 1.5 m thick at its foot and flaring into it, two stems wound into one, seven roots spreading over the
+  ground and sinking into it, and the first stretch of each limb and the leader's wood blended in."
+  (paint bark
+    (noise :amplitude 0.02 :frequency 1.5 :octaves 2
+      (smooth-union :k 0.3
+        (cone :bottom 1.2 :top 0.3 :height 1.4 :align [0 -1 0])
+        (wire :r 0.75 :taper 0.55
+              :curve (bezier :points [[0 0 0] [0.4 1.4 0.2] [0.15 2.6 -0.05] [-0.2 3.4 -0.2] [0.1 4.4 0.1]]))
+        (wire :r 0.4 :taper 0.6
+              :curve (bezier :points [[0.4 0 0.3] [-0.4 1.2 0.4] [-0.25 2.4 -0.4] [0.3 3.2 -0.3] [0.2 4.1 0.2]]))
+        ; One root, folded seven times: its start, cut where the wedges narrow near the axis, is inside the trunk.
+        (repeat-polar :count 7
+          (wire :r 0.32 :taper 0.25 :curve (bezier :points [[0.3 0.8 0] [1.4 0.15 0.15] [3.6 -0.12 0.3]])))
+        (repeat-polar :count kLimbs (crown-limb :stub true))
+        (leader)))))
+
+(defn fallen-apples []
+  "Ten apples fallen round the tree, 3 to 6 m out: a near and a far one, folded five times."
+  (repeat-polar :count 5
+    (translate :offset [3.0 0.1 0.8] (apple))
+    (translate :offset [5.6 0.1 -1.2] (apple))))
+
+(defn tree []
+  "The tree on its own, without the ground: the trunk, the crown and the apples fallen under it."
+  (union
+    (trunk)
+    (repeat-polar :count kLimbs (crown-limb))
+    (leader :leaves true)
+    (fallen-apples)))
+
+; --- The tree on its grass disc, or with ground false the tree alone, for a forest that places it many times on
+; ground of its own (Objects::AppleForest).
+
+(defn grass []
+  "A grass disc 20 m across, its top at Y = 0."
+  (paint lawn
+    (cylinder :r 10 :height 0.5 :round 0.2 :align [0 1 0])))
+
+(defn apple-tree [(ground true)]
+  "A massive old apple tree, 12 m tall with a crown 16 m across, on a grass disc 20 m across, or without it."
+  (if ground
+    (union (grass) (tree))
+    (tree)))
+

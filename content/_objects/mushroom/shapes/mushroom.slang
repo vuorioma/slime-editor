@@ -1,8 +1,8 @@
-// Generated from mushroom.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from mushroom.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "white" 2 "cap" (0 unused).
 import sdf;
 
-public struct SealMushroom : IShape {
+public struct SlimeMushroom : IShape {
     public struct Params {
     }
 

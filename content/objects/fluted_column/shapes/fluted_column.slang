@@ -1,8 +1,8 @@
-// Generated from fluted_column.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from fluted_column.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "concrete" (0 unused).
 import sdf;
 
-public struct SealFlutedColumn : IShape {
+public struct SlimeFlutedColumn : IShape {
     public struct Params {
         public float radius;
         public float height;
@@ -73,12 +73,21 @@ public struct SealFlutedColumn : IShape {
         return Frame(p / k, float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1), min(k.x, min(k.y, k.z)));
     }
 
-    // The box of a part on a bone, where the bone is now; at rest without a pose.
-    static Aabb boneBox(Bone bone, Aabb box) {
-        Pose pose = Pose.bound();
-        if (!pose.posed()) return box;
-        BoneMatrix m = pose.bone(bone.index);
-        return box.turned(m.linear()).moved(m.translation());
+    // smoothstep, differentiable, for a function's point.
+    [Differentiable]
+    static float smoothstepD(float a, float b, float x) {
+        float t = clamp((x - a) / (b - a), 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+    }
+    [Differentiable]
+    static float2 smoothstepD(float2 a, float2 b, float2 x) {
+        float2 t = clamp((x - a) / (b - a), 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+    }
+    [Differentiable]
+    static float3 smoothstepD(float3 a, float3 b, float3 x) {
+        float3 t = clamp((x - a) / (b - a), 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
     }
 
     // The box of a part in the box overlap of two.

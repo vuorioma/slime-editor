@@ -1,8 +1,8 @@
-// Generated from birdhouse.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from birdhouse.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "pole" 2 "wood" 3 "perch" 4 "roof" (0 unused).
 import sdf;
 
-public struct SealBirdhouse : IShape {
+public struct SlimeBirdhouse : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from metronome.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from metronome.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "scale" 3 "steel" 4 "brass" (0 unused).
 import sdf;
 
-public struct SealMetronome : IShape {
+public struct SlimeMetronome : IShape {
     public struct Params {
         public float time;
     }

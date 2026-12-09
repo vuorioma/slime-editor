@@ -1,8 +1,8 @@
-// Generated from crayon_box.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from crayon_box.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "carton" 2 "red" 3 "paper" 4 "orange" 5 "yellow" 6 "green" 7 "blue" 8 "violet" 9 "brown" 10 "black" (0 unused).
 import sdf;
 
-public struct SealCrayonBox : IShape {
+public struct SlimeCrayonBox : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from soccer_ball.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from soccer_ball.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "black" 2 "white" (0 unused).
 import sdf;
 
-public struct SealSoccerBall : IShape {
+public struct SlimeSoccerBall : IShape {
     public struct Params {
     }
 

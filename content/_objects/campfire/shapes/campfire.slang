@@ -1,8 +1,8 @@
-// Generated from campfire.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from campfire.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "stone" 2 "wood" 3 "ember" 4 "flame" (0 unused).
 import sdf;
 
-public struct SealCampfire : IShape {
+public struct SlimeCampfire : IShape {
     public struct Params {
     }
 

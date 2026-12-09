@@ -1,0 +1,15 @@
+; floor_lamp.slime
+; A floor lamp 1.6 m tall with a drum shade 46 cm across, standing on Y = 0.
+
+(defshape floor-lamp []
+  "A heavy round base, a slender brass pole with a collar, a glowing bulb, and an open fabric shade over it."
+  (materialize :material "brass"
+    (translate :offset [0 0.015 0] (cylinder :r 0.15 :height 0.03 :round 0.01))
+    (translate :offset [0 0.73 0] (cylinder :r 0.012 :height 1.4))
+    (translate :offset [0 0.7 0] (cylinder :r 0.02 :height 0.04 :round 0.006))
+    (translate :offset [0 1.43 0] (cylinder :r 0.022 :height 0.06 :round 0.006)))
+  (materialize :material "bulb" (translate :offset [0 1.5 0] (sphere :r 0.04)))
+  (materialize :material "shade"
+    (subtract
+      (translate :offset [0 1.5 0] (cone :bottom 0.23 :top 0.17 :height 0.32))
+      (translate :offset [0 1.5 0] (cone :bottom 0.225 :top 0.165 :height 0.34)))))

@@ -17,10 +17,10 @@
 
 namespace Objects {
 
-// The shape in content/objects/<name>/shapes/<name>.slang, for the builders: the .seal file beside it when there is
-// one (Shape::Load), with values for its defconsts.
-inline Shape LoadShape(const std::string& name, const ShapeConstants& constants = {}) {
-    return Shape::Load(ContentPath("content/objects/" + name + "/shapes/" + name + ".slang"), constants);
+// The shape in content/objects/<name>/shapes/<name>.slang, for the builders: the .slime file beside it when there is
+// one (Shape::Load).
+inline Shape LoadShape(const std::string& name) {
+    return Shape::Load(ContentPath("content/objects/" + name + "/shapes/" + name + ".slang"));
 }
 
 // How bright the bulbs of the lamps glow: warm by default.
@@ -41,12 +41,12 @@ Object Chair(Scene& scene);
 
 // A bookshelf 2 m tall, 1.6 m wide (along Z) and 0.35 m deep, filled with books. Origin on the floor at the center
 // of its footprint; the back panel is on -X, so it stands against a wall facing +X. The seed picks the books'
-// sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.seal for; any other is 1's.
+// sizes, gaps and covers: 1, 2, 3 or 8, the seeds bookshelf/books.py wrote bookshelf.slime for; any other is 1's.
 Object Bookshelf(Scene& scene, uint32_t seed);
 
-// A concrete classical column: square base and capital, and a shaft with flutes grooves carved around it. Origin on
-// the floor at its center; height includes base and capital.
-Object FlutedColumn(Scene& scene, float radius, float height, uint32_t flutes = 16);
+// A concrete classical column: square base and capital, and a shaft with 16 flutes carved around it. Origin on the
+// floor at its center; height includes base and capital.
+Object FlutedColumn(Scene& scene, float radius, float height);
 
 // A brick wall along Z with a doorway through its middle (arched: topped by a half cylinder). Origin on the floor
 // at the center of the wall.
@@ -100,12 +100,77 @@ std::vector<Object> AppleForest(Scene& scene, uint32_t trees);
 // ranged_attack, catalyst_attack and unarmed_attack. Throws std::runtime_error when the file cannot be read.
 RigAsset WalkingKnightRig();
 
-// A step of the walking knight in chainmail (walking_knight/sounds/step_<variant>.ogg, variant 0 to
-// kWalkingKnightSteps - 1). Play it at a foot as it lands (Footfalls in core/Rig.h).
-constexpr uint32_t kWalkingKnightSteps = 5;
-Sound WalkingKnightStep(uint32_t variant);
+// A child's abacus 30 cm wide and 30 cm tall with ten rows of colored beads, facing +Z, on the floor.
+Object Abacus(Scene& scene);
 
-// An object of the library as the viewer (examples/viewer) shows it: a name for the command line, how to build it
+// A red twin-bell wind-up alarm clock 16 cm tall, its face toward +Z, on the floor.
+Object AlarmClock(Scene& scene);
+
+// An iron ship's anchor 1.2 m tall standing upright on its crown, its arms along X, on the floor.
+Object Anchor(Scene& scene);
+
+// A blacksmith's anvil 60 cm long along X on a wooden stump, 80 cm tall in all, its horn toward +X, on the
+// floor.
+Object Anvil(Scene& scene);
+
+// A slatted wooden crate 50 cm long along X and 30 cm tall, heaped with red apples, standing on the floor.
+Object AppleCrate(Scene& scene);
+
+// An upholstered wing armchair 85 cm wide and 95 cm tall, facing +Z, standing on the floor.
+Object Armchair(Scene& scene);
+
+// A red apple 8.4 cm across and 10 cm tall to its stem, with a leaf, standing on the floor.
+Object Apple(Scene& scene);
+
+// An avocado cut in half, one half with its stone cut side up and the other skin side up, on the floor.
+Object Avocado(Scene& scene);
+
+// A felling axe 75 cm long lying on its side on the floor: its handle along X, its head at +X, its blade
+// toward -Z.
+Object Axe(Scene& scene);
+
+// A hiking backpack 50 cm tall with a sleeping mat strapped under it, its pocket toward +Z, on the floor.
+Object Backpack(Scene& scene);
+
+// A stone balcony 2 m wide jutting 80 cm toward +Z from a section of wall, its floor 2.5 m up, on the floor.
+Object Balcony(Scene& scene);
+
+// A ripe banana 21 cm long lying on the floor, curving in the floor's plane, its stem toward +X.
+Object Banana(Scene& scene);
+
+// A wooden baseball bat 84 cm long with a taped handle, and a baseball, lying on the floor along X.
+Object BaseballBat(Scene& scene);
+
+// An orange basketball 24 cm across with black seams, resting on the floor.
+Object Basketball(Scene& scene);
+
+// A glass bathroom scale 30 cm square and 2.5 cm tall, its glowing display toward +Z, on the floor.
+Object BathroomScale(Scene& scene);
+
+// A white clawfoot bathtub 1.5 m long along X and 75 cm tall at its rim, on four brass feet, standing on the
+// floor.
+Object Bathtub(Scene& scene);
+
+// An inflatable beach ball 40 cm across in red, yellow and blue gores, resting on the floor.
+Object BeachBall(Scene& scene);
+
+// A red and white striped beach umbrella 1.8 m across and 2.2 m tall in a mound of sand on the floor.
+Object BeachUmbrella(Scene& scene);
+
+// A made single bed 1 m wide and 2 m long along Z, its headboard at -Z, standing on the floor.
+Object Bed(Scene& scene);
+
+// A white box beehive of three boxes on a stand, 1.05 m tall to its roof, its entrance toward +Z, standing on
+// the floor.
+Object Beehive(Scene& scene);
+
+// A red bell pepper 9 cm across and 11 cm tall to its stem, standing on the floor.
+Object BellPepper(Scene& scene);
+
+// A wooden bench 1.4 m long along X, 35 cm deep and 45 cm tall, standing on the floor.
+Object Bench(Scene& scene);
+
+// An object of the library as the viewer (examples/_viewer, out of the build) shows it: a name for the command line, how to build it
 // (with example arguments), where its origin stands (lift: some are built around their center) and how far away the
 // camera orbits it, looking at a point look meters up. An entry of several Objects (a forest) builds them with
 // buildAll in place of build; the first is the one the viewer animates.

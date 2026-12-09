@@ -1,8 +1,8 @@
-// Generated from log_pile.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from log_pile.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "end" 2 "bark" (0 unused).
 import sdf;
 
-public struct SealLogPile : IShape {
+public struct SlimeLogPile : IShape {
     public struct Params {
     }
 

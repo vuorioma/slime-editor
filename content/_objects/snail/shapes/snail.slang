@@ -1,8 +1,8 @@
-// Generated from snail.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from snail.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "body" 2 "eye" 3 "shell" (0 unused).
 import sdf;
 
-public struct SealSnail : IShape {
+public struct SlimeSnail : IShape {
     public struct Params {
     }
 

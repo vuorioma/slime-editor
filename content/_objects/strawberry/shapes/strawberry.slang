@@ -1,8 +1,8 @@
-// Generated from strawberry.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from strawberry.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "seed" 2 "berry" 3 "leaf" (0 unused).
 import sdf;
 
-public struct SealStrawberry : IShape {
+public struct SlimeStrawberry : IShape {
     public struct Params {
     }
 

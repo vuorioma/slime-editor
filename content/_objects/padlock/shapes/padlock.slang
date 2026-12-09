@@ -1,8 +1,8 @@
-// Generated from padlock.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from padlock.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "brass" 2 "steel" (0 unused).
 import sdf;
 
-public struct SealPadlock : IShape {
+public struct SlimePadlock : IShape {
     public struct Params {
     }
 

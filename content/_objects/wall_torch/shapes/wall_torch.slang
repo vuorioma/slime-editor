@@ -1,8 +1,8 @@
-// Generated from wall_torch.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from wall_torch.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "iron" 2 "wood" 3 "flame" (0 unused).
 import sdf;
 
-public struct SealWallTorch : IShapeParts {
+public struct SlimeWallTorch : IShapeParts {
     public struct Params {
     }
 

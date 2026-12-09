@@ -12,9 +12,15 @@
 namespace {
 
 // An Object of a shape file of an example, with values for its Params.
-Object ExampleShape(const std::string& example, const std::string& name, ShapeParams params = {}, const ShapeConstants& constants = {}) {
-    return Object(name, Shape::Load(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes/" + name + ".slang", constants),
+Object ExampleShape(const std::string& example, const std::string& name, ShapeParams params = {}) {
+    return Object(name, Shape::Load(std::string(ENGINE_ROOT_DIR) + "/examples/" + example + "/shapes/" + name + ".slang"),
                   std::move(params), std::vector<uint32_t>{0});
+}
+
+// An Object of a shape file of the tests' own (tests/shapes/), with values for its Params.
+Object TestShape(const std::string& name, ShapeParams params = {}) {
+    return Object(name, Shape::Load(std::string(ENGINE_ROOT_DIR) + "/tests/shapes/" + name + ".slang"), std::move(params),
+                  std::vector<uint32_t>{0});
 }
 
 // An Object of a primitive.
@@ -195,7 +201,7 @@ TEST_CASE("the library's gradients are the slopes of its distances") {
     // is compared with central differences of its distance. Edges and seams, where the distance has a kink, are
     // where the two may differ: nearly all points must agree.
     std::vector<Object> stations;
-    for (uint32_t station = 0; station < 34; ++station) stations.push_back(ExampleShape("gallery", "stations", {{"station", station}}));
+    for (uint32_t station = 0; station < 34; ++station) stations.push_back(TestShape("stations", {{"station", station}}));
     GpuShapes gpu(stations);
     const float h = 1e-3f;
     for (uint32_t station = 0; station < 34; ++station) {

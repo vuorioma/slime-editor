@@ -1,0 +1,9 @@
+; rope_coil.slime
+; A coil of thick rope 50 cm across and 12 cm tall lying on Y = 0, its loose end trailing toward +X.
+
+(defshape rope-coil []
+  "Three layers of rope wound in a flat helix, twisted strands showing on it, and the loose end curving away."
+  (materialize :material "rope"
+    (translate :offset [0 0.06 0] (helix :r 0.2 :pitch 0.04 :height 0.12 :thickness 0.04))
+    (translate :offset [0 0.06 0] (helix :r 0.16 :pitch 0.04 :height 0.12 :thickness 0.04))
+    (wire :r 0.02 :curve (bezier :points [[0.2 0.1 0] [0.3 0.02 0.1] [0.45 0.02 -0.05]]))))

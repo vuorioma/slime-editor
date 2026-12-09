@@ -1,0 +1,30 @@
+; toy_blocks.slime
+; A pile of wooden toy blocks, 6 cm cubes in six colors: a row of four, two on them and one on top, standing on Y = 0.
+
+(defprofile plus [(size 1) (thickness 0.3)]
+  "A plus sign: two bars size long and thickness thick, crossing at the origin."
+  (rectangle :size (vec2 size thickness))
+  (rectangle :size (vec2 thickness size)))
+
+(defprofile moon [(r 0.5) (cut 0.4) (offset 0.2)]
+  "A crescent: a circle of radius r with one of radius cut bitten out, offset along +X."
+  (subtract (circle :r r) (translate :offset (vec2 offset 0) (circle :r cut))))
+
+(defprofile heart [(size 1)]
+  "A heart, its point at the origin, 1.1 size tall: a square on its corner and a circle on each upper side."
+  (let [a (* 0.705 size)  d (* 0.70711 a)]
+    (union (translate :offset (vec2 0 d) (rotate :deg 45 (rectangle :size (vec2 a a))))
+           (translate :offset (vec2 (* -0.5 d) (* 1.5 d)) (circle :r (* 0.5 a)))
+           (translate :offset (vec2 (* 0.5 d) (* 1.5 d)) (circle :r (* 0.5 a))))))
+
+(defshape block [(i 6)]
+  "Block `i`: a cube 6 cm across painted one of six colors, a raised letter on its front face."
+  (materialize :material (pick (mod i 6) "red" "yellow" "blue" "green" "orange" "violet")
+    (box :size [0.06 0.06 0.06] :round 0.006))
+  (materialize :material "white" (translate :offset [0 0 0.031] (extrude :depth 0.003 (inflate :d 0.002 (pick (mod i 4) (star :r 0.02 :inner 0.009 :points 5) (heart :size 0.02) (moon :r 0.02 :cut 0.017 :offset 0.01) (plus :size 0.032 :thickness 0.01)))))))
+
+(defshape toy-blocks []
+  "Four blocks in a row, two stacked on them across the gaps, and one on top, each turned a little."
+  (for [i (range 4)] (translate :offset (vec3 (- (* i 0.065) 0.0975) 0.03 0) (rotate :axis [0 1 0] :deg (* 7 (- i 1.5)) (block :i i))))
+  (for [i (range 2)] (translate :offset (vec3 (- (* i 0.07) 0.035) 0.09 0) (rotate :axis [0 1 0] :deg (- 10 (* i 18)) (block :i (+ i 4)))))
+  (translate :offset [0.005 0.15 0] (rotate :axis [0 1 0] :deg 25 (block :i 2))))

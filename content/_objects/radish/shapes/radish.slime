@@ -1,0 +1,22 @@
+; radish.slime
+; A bunch of three radishes lying on Y = 0, their roots toward -X and their leaves toward +X, tied with string.
+
+(defshape one-radish [(around 0)]
+  "One radish lying along X, turned `around` degrees about Y: a round red root narrowing to a white tail, and three
+   green leaves on stalks."
+  (rotate :axis [0 1 0] :deg around
+    (translate :offset [0 0.016 0]
+      (paint :material "white" (translate :offset [-0.04 0 0] (box :size [0.04 0.04 0.04]))
+        (materialize :material "red" (rotate :axis [0 0 1] :deg 90 (smooth-union :k 0.006 (sphere :r 0.016) (cone :bottom 0.006 :top 0.0005 :from [0 0.01 0] :to [0 0.06 0])))))
+      (materialize :material "leaf"
+        (wire :r 0.002 :curve (bezier :points [[0.015 0 0] [0.06 0.02 0.0] [0.12 0.02 0.01]]))
+        (translate :offset [0.14 0.02 0.01] (rotate :axis [1 0 0] :deg 90 (rotate :axis [0 0 1] :deg -90 (extrude :depth 0.0015 (lens :width 0.03 :height 0.06)))))
+        (wire :r 0.002 :curve (bezier :points [[0.015 0 0] [0.06 0.0 0.02] [0.11 0.01 0.04]]))
+        (translate :offset [0.13 0.01 0.045] (rotate :axis [1 0 0] :deg 90 (rotate :axis [0 0 1] :deg -100 (extrude :depth 0.0015 (lens :width 0.026 :height 0.05)))))))))
+
+(defshape radish []
+  "Three radishes fanned out a little, and a string tied round their stalks."
+  (one-radish :around 0)
+  (translate :offset [0 0 0.035] (one-radish :around 12))
+  (translate :offset [0 0 -0.035] (one-radish :around -12))
+  (materialize :material "string" (translate :offset [0.04 0.018 0] (rotate :axis [0 0 1] :deg 90 (torus :r 0.04 :thickness 0.003)))))

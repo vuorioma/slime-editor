@@ -6,7 +6,6 @@
 #include "core/Camera.h"
 #include "core/Rig.h"
 #include "core/Shape.h"
-#include "core/Sound.h"
 #include "core/Transform.h"
 
 #include <algorithm>
@@ -25,16 +24,17 @@ struct Material {
     std::string baseColorTexture;  // file stem in the texture directory, or <object>/<stem> for the object library's; empty for none
     std::string ormTexture;        // file stem, empty for none
     std::string normalTexture;     // file stem, tangent-space normal in OpenGL convention, empty for none
+    std::string emissiveTexture;   // file stem, multiplies emissive; empty for none
     float textureScale = 1.0f;
     float metallic = 0.0f;
     float roughness = 0.6f;
+    float occlusion = 1.0f;  // 1 open, 0 enclosed: how much of the ambient light reaches it; an ORM texture's replaces it
     float3 emissive;
     // Transparency, as glTF's KHR_materials_transmission and _volume. transmission is the share of the light that is
     // not reflected that passes through, tinted by baseColor: 0 opaque, 1 clear glass. Inside, the light keeps
     // attenuationColor of itself over every attenuationDistance meters (0: it is not absorbed). The light passes
     // straight through: nothing refracts. An Object with a transparent material is transparent as a whole: the camera
-    // sees through it one layer deep, and in shadows it lets its light through, tinted (Scene::ShadowTint), in the bake;
-    // live shadow rays (a dynamic Object's) pass it by, so a dynamic transparent Object casts no shadow, unless its
+    // sees through it one layer deep. Shadow rays pass it by, so a transparent Object casts no shadow, unless its
     // shape has a shadow shape: that casts its shadow whole.
     float transmission = 0.0f;
     float3 attenuationColor = {1, 1, 1};
@@ -42,6 +42,11 @@ struct Material {
 };
 
 static constexpr uint32_t kMaxMaterials = 256;  // material IDs are 8-bit
+
+// The Material of one a .slime file defines (Shape::DefinedMaterial), named name: :color, :orm (occlusion, roughness,
+// metalness) and :emission, each a vec3 or a texture; :normal a texture; :alpha, as transmission 1 - alpha; and :scale,
+// the meters a repeat of its textures covers. A key left out keeps Material's default.
+Material MaterialOf(std::string name, const ShapeMaterial& defined);
 
 // A shape with values for its Params, to build an Object from: what Primitives:: give. A Shape alone will do for
 // one without Params.
@@ -62,35 +67,9 @@ struct Light {
     float range = 10.0f;           // point lights fade to nothing here
     float bulbRadius = 0.0f;       // shadow rays stop this far short of a point light, so its bulb doesn't shadow it
     bool castsShadows = true;
-    // Baked with the static Objects' light (core/SunVisibility.h) instead of shaded live: it costs nothing a frame,
-    // and its shadows are as soft and long as the bake's, but dynamic Objects cast none of it, its highlights come from
-    // the bake's main direction of light, and changing it bakes again. Live, it is shaded every frame as before.
-    bool baked = false;
 };
 
-// A box, a ball or a capsule that an Object collides as, in the Object's space: size is its full size (a ball's
-// diameter on each axis; a capsule's diameter on X and Z and its height, ends included, on Y), and it is turned by
-// rotation and then moved to center. The Object's transform places it in the world, scale included.
-struct Collider {
-    float3 size;
-    float3 center;
-    quat rotation;
-    bool sphere = false;
-    bool capsule = false;
-
-    static Collider Box(float3 size, float3 center = {}, quat rotation = {}) { return {size, center, rotation}; }
-    static Collider Sphere(float radius, float3 center = {}) { return {{2 * radius, 2 * radius, 2 * radius}, center, {}, true}; }
-    // Upright along Y before rotation; height is at least the diameter.
-    static Collider Capsule(float radius, float height, float3 center = {}, quat rotation = {}) {
-        return {{2 * radius, std::max(height, 2 * radius), 2 * radius}, center, rotation, false, true};
-    }
-    float Radius() const { return size.x * 0.5f; }  // a ball's or a capsule's
-    bool operator==(const Collider& o) const {
-        return size == o.size && center == o.center && rotation == o.rotation && sphere == o.sphere && capsule == o.capsule;
-    }
-};
-
-// The material of each named slot of a SEAL shape (Shape::MaterialSlots): {{"wood", wood}, {"iron", iron}}, and
+// The material of each named slot of a Slime shape (Shape::MaterialSlots): {{"wood", wood}, {"iron", iron}}, and
 // {"default", stone} for the fallback its unpainted parts take. A type of its own, which braces of names and
 // materials alone make, so that {wood, iron} stays a list of slots.
 struct MaterialNames {
@@ -112,7 +91,7 @@ struct Object {
     Object(std::string name, Shape shape, std::vector<uint32_t> materials = {});
     Object(std::string name, Shape shape, ShapeParams params, std::vector<uint32_t> materials);
     Object(std::string name, ShapeWithParams shape, std::vector<uint32_t> materials = {});
-    // An Object showing a SEAL shape (a .seal file), with a material for each name its materialize and paint give.
+    // An Object showing a Slime shape (a .slime file), with a material for each name its materialize and paint give.
     Object(std::string name, Shape shape, MaterialNames materials);
     Object(std::string name, Shape shape, ShapeParams params, MaterialNames materials);
     Object(std::string name, ShapeWithParams shape, MaterialNames materials);
@@ -124,36 +103,21 @@ struct Object {
     std::string name;
     int32_t parent = -1;  // always lower than the Object's own index
     Transform local;
-    std::optional<Shape> shape;       // none: an Object that only collides
+    std::optional<Shape> shape;       // none: an Object that is not drawn, a parent for others
     ShapeParams params;               // a value for every field of the shape's Params but its Bones
     BoneBindings bones;               // the joint of the Object's rig that each Bone field follows
     std::vector<uint32_t> materials;  // material ID per material slot of the shape
-    // Of a SEAL shape: the material ID of each slot's name, which Scene::Add (and ReloadFiles, as the names may change)
+    // Of a Slime shape: the material ID of each slot's name, which Scene::Add (and ReloadFiles, as the names may change)
     // turns into materials.
     MaterialNames materialNames;
-    // Of a SEAL shape: values for the defconsts of its file, {{"kind", 1}}, which Scene::Add turns into the variant of
-    // the shape they make (Shape::Load). Changing them means compiling again.
-    ShapeConstants constants;
     uint32_t shapeIndex = 0;          // index into Scene::shapes, set by Scene::Add
     // The shape's bone parts follow this rig's clip: the Bone fields of its Params are bound to the rig's joints
     // (Bind). Needs dynamic.
     std::optional<Rig> rig;
-    // May move at run time: left out of baked data (sun visibility), so its shadow is traced live. Update moves it,
-    // unless it is kinematic; its colliders follow it and push what they meet.
+    // May move at run time: update moves it. A static Object is in the static BVH, which is built once.
     bool dynamic = false;
-    // Simulated by Jolt: its colliders are a body that falls, bounces, tumbles and collides with the static bodies,
-    // the player and the other kinematic Objects, and the Object is placed where Jolt puts the body each frame,
-    // before update. Update may still move it: its body is put there, at rest. Needs dynamic, colliders and no parent.
-    bool kinematic = false;
-    // What the Object collides as: a body in the physics world made of these boxes and balls (see core/Physics.h),
-    // static unless the Object is dynamic. They are declared here and not taken from the shape, so they follow the
-    // shape only where the program sets both. The update function may change them.
-    std::vector<Collider> colliders;
-    // Drawn, and in the sun visibility bake. Off: left out of both, but it still collides.
+    // Drawn. Off: left out.
     bool visible = true;
-    // What the Object sounds like, from the moment the scene starts: a looping one plays until the program ends, any
-    // other once. Each follows the Object as it moves. Audio::Play plays one at a time from update.
-    std::vector<Sound> sounds;
 
     // The Bone field of the shape's Params follows the joint of this name in the Object's rig.
     void Bind(std::string field, std::string joint) { bones[std::move(field)] = std::move(joint); }
@@ -190,13 +154,19 @@ public:
     std::vector<Camera> cameras;  // the first is where the program starts
     Environment environment;
 
+private:
+    // The Material of each slot whose material a .slime file defines, by shape path and slot: "path|slot".
+    std::map<std::string, uint32_t, std::less<>> m_definedMaterials;
+    // The ID of path's slot's defined material, made once.
+    uint32_t DefinedMaterialId(const Shape& shape, const std::string& slot, const ShapeMaterial& defined);
+
+public:
+
     uint32_t AddMaterial(Material material);
-    // Throws ShapeError when an Object of a SEAL shape leaves out a material the shape names, or names one it does not,
-    // or sets a defconst its file does not have, or to a value of the wrong kind.
+    // A Slime shape's Object gets the materials its file defines, one Material per shape and slot however many Objects
+    // show it, unless it gives its own for those slots by name (or gives its materials as a list). Throws ShapeError
+    // when an Object of a Slime shape leaves out a material the shape names, or names one it does not.
     uint32_t Add(Object object);
-    // A shape no Object shows at the start, compiled with the scene so that Objects spawned at run time may show it
-    // (Frame::Spawn). Returns its index into shapes; one already there is not added again.
-    uint32_t AddShape(const Shape& shape);
 
     // Shorthands for the common cases: indices into lights and cameras.
     uint32_t AddPointLight(float3 position, float3 color, float range, float bulbRadius);
@@ -219,7 +189,11 @@ public:
     // The Slang modules of the shapes: each file and the files it imports, from its folder or the object library
     // (CollectShapeModules). Built-in shapes are the engine's and have none.
     std::vector<ShapeModule> ShapeModules() const { return CollectShapeModules(shapes, ObjectLibraryFolders()); }
-    // Reads every shape file again, and gives each Object of a SEAL shape its materials by name again. Throws ShapeError
-    // when a file cannot be read, a SEAL file has an error, or a material name no longer matches.
+    // Reads every shape file again, and gives each Object of a Slime shape its materials by name again. Throws ShapeError
+    // when a file cannot be read, a Slime file has an error, or a material name no longer matches.
     void ReloadFiles();
+
+private:
+    // Returns shape's index into shapes; one already there is not added again.
+    uint32_t AddShape(const Shape& shape);
 };

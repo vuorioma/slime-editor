@@ -1,8 +1,8 @@
-// Generated from stapler.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from stapler.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "body" 2 "steel" (0 unused).
 import sdf;
 
-public struct SealStapler : IShape {
+public struct SlimeStapler : IShape {
     public struct Params {
     }
 

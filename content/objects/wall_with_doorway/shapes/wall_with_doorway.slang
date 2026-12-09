@@ -1,14 +1,15 @@
-// Generated from wall_with_doorway.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from wall_with_doorway.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "brick" (0 unused).
 import sdf;
 
-public struct SealWallWithDoorway : IShape {
+public struct SlimeWallWithDoorway : IShape {
     public struct Params {
         public float length;
         public float height;
         public float thickness;
         public float door_width;
         public float door_height;
+        public uint arched;
     }
 
     public static Aabb bounds(Params prm) {
@@ -21,10 +22,23 @@ public struct SealWallWithDoorway : IShape {
     public static R eval<R : ISdfValue>(float3 p, Params prm) {
         float3 p0 = p - no_diff(float3(0, (0.5 * prm.height), 0));
         R v1 = sdfBox<R>(p0, (no_diff(float3(prm.thickness, prm.height, prm.length))) * 0.5, 0.0, 1u);
-        float3 p2 = p - no_diff(float3(0, ((0.5 * prm.door_height) - 0.01), 0));
-        R v3 = sdfBox<R>(p2, (no_diff(float3((prm.thickness + 0.1), prm.door_height, prm.door_width))) * 0.5, 0.0, 1u);
-        R v4 = R.opSubtract(v1, v3);
-        return v4;
+        R v2;
+        if ((prm.arched != 0u)) {
+            float3 p3 = p - no_diff(float3(0, ((0.5 * (prm.door_height - (0.5 * prm.door_width))) - 0.01), 0));
+            R v4 = sdfBox<R>(p3, (no_diff(float3((prm.thickness + 0.1), (prm.door_height - (0.5 * prm.door_width)), prm.door_width))) * 0.5, 0.0, 1u);
+            float3 p5 = p - no_diff(float3(0, (prm.door_height - (0.5 * prm.door_width)), 0));
+            Frame f6 = rotated(p5, float3(0.0, 0.0, 1.0), 90.0);
+            R v7 = sdfCylinder<R>(f6.p, (0.5 * prm.door_width), ((prm.thickness + 0.1)) * 0.5, 0.0, 1u);
+            R v8 = f6.apply(v7);
+            R v9 = R.opUnion(v4, v8);
+            v2 = v9;
+        } else {
+            float3 p10 = p - no_diff(float3(0, ((0.5 * prm.door_height) - 0.01), 0));
+            R v11 = sdfBox<R>(p10, (no_diff(float3((prm.thickness + 0.1), prm.door_height, prm.door_width))) * 0.5, 0.0, 1u);
+            v2 = v11;
+        }
+        R v12 = R.opSubtract(v1, v2);
+        return v12;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
@@ -55,14 +69,6 @@ public struct SealWallWithDoorway : IShape {
     [Differentiable]
     static Frame scaledUneven(float3 p, no_diff float3 k) {
         return Frame(p / k, float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1), min(k.x, min(k.y, k.z)));
-    }
-
-    // The box of a part on a bone, where the bone is now; at rest without a pose.
-    static Aabb boneBox(Bone bone, Aabb box) {
-        Pose pose = Pose.bound();
-        if (!pose.posed()) return box;
-        BoneMatrix m = pose.bone(bone.index);
-        return box.turned(m.linear()).moved(m.translation());
     }
 
     // The box of a part in the box overlap of two.

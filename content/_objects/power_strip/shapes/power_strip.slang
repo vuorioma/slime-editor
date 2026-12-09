@@ -1,8 +1,8 @@
-// Generated from power_strip.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from power_strip.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "plastic" 2 "socket" 3 "switch" 4 "cable" (0 unused).
 import sdf;
 
-public struct SealPowerStrip : IShape {
+public struct SlimePowerStrip : IShape {
     public struct Params {
     }
 

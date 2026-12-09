@@ -1,8 +1,8 @@
-// Generated from chess_pawn.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from chess_pawn.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" (0 unused).
 import sdf;
 
-public struct SealChessPawn : IShape {
+public struct SlimeChessPawn : IShape {
     public struct Params {
     }
 

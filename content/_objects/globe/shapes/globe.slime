@@ -1,0 +1,17 @@
+; globe.slime
+; A desk globe 45 cm tall, its sphere 30 cm across tilted 23.5 degrees, standing on Y = 0.
+
+(defshape globe []
+  "A turned wooden base and stem, a brass meridian half ring holding the globe on its tilted axis, and the globe:
+   blue seas with green-brown land scattered by noise."
+  (materialize :material "wood"
+    (revolve :offset 0 (polygon :corners [[0 0] [0.1 0] [0.1 0.015] [0.07 0.03] [0.02 0.04] [0.015 0.1] [0.025 0.115] [0 0.115]])))
+  (translate :offset [0 0.29 0]
+    (rotate :axis [0 0 1] :deg 23.5
+      (materialize :material "brass"
+        (rotate :axis [1 0 0] :deg 90 (rotate :axis [0 1 0] :deg 90 (capped-torus :r 0.165 :thickness 0.012 :aperture 200)))
+        (cylinder :r 0.004 :height 0.35))
+      (paint :material "land"
+        (noise :amplitude 0.03 :frequency 7 :octaves 3 (sphere :r 0.149))
+        (materialize :material "sea" (sphere :r 0.15)))))
+  (materialize :material "brass" (cylinder :r 0.01 :from [0 0.1 0] :to [-0.06 0.14 0])))

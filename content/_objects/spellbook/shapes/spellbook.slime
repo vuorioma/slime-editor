@@ -1,0 +1,18 @@
+; spellbook.slime
+; A thick spellbook lying open on Y = 0, 40 cm wide across both pages along X, its spine along Z.
+
+(defshape spellbook []
+  "A leather cover lying open, two fat stacks of pages curving up from the spine, glowing runes on them, metal corner
+   guards, and a ribbon bookmark."
+  (materialize :material "leather"
+    (mirror :normal [1 0 0] (translate :offset [0.105 0.004 0] (rotate :axis [0 0 1] :deg 2 (box :size [0.21 0.008 0.3] :round 0.003)))))
+  (materialize :material "page"
+    (mirror :normal [1 0 0]
+      (translate :offset [0.1 0.012 0]
+        (intersect
+          (box :size [0.19 0.06 0.28] :round 0.004)
+          (translate :offset [-0.12 -0.24 0] (cylinder :r 0.28 :from [0 0 -0.2] :to [0 0 0.2]))))))
+  (materialize :material "rune"
+    (mirror :normal [1 0 0] (translate :offset [0.1 0.044 0.0] (repeat :spacing [0.05 0 0.06] :counts [3 1 4] (rotate :axis [0 1 0] :deg 30 (box :size [0.03 0.002 0.008]))))))
+  (materialize :material "brass" (mirror :normal [[1 0 0] [0 0 1]] (translate :offset [0.2 0.008 0.14] (box :size [0.025 0.012 0.025] :round 0.003))))
+  (materialize :material "ribbon" (wire :r 0.004 :curve (polyline :points [[0 0.04 -0.05] [0.0 0.03 0.12] [0.02 0.006 0.2]]))))

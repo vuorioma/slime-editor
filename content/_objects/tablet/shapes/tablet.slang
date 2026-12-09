@@ -1,8 +1,8 @@
-// Generated from tablet.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from tablet.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "stand" 2 "screen" 3 "body" 4 "camera" (0 unused).
 import sdf;
 
-public struct SealTablet : IShape {
+public struct SlimeTablet : IShape {
     public struct Params {
     }
 

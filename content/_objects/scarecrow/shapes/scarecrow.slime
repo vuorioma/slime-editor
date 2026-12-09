@@ -1,0 +1,21 @@
+; scarecrow.slime
+; A scarecrow 1.9 m tall with its arms out 1.4 m along X, facing +Z, its post standing on Y = 0.
+
+(defshape scarecrow []
+  "A post and crossbar, a sack head with a straw hat, a patched shirt over the crossbar, and straw at its cuffs."
+  (materialize :material "wood"
+    (beam :from [0 0 0] :to [0 1.75 0] :section [0.06 0.06] :round 0.006)
+    (beam :from [-0.7 1.4 0] :to [0.7 1.4 0] :section [0.05 0.05] :round 0.006))
+  (materialize :material "sack" (translate :offset [0 1.68 0] (noise :amplitude 0.008 :frequency 10 :octaves 2 (scale :factor [1 1.15 1] (sphere :r 0.13)))))
+  (materialize :material "dark"
+    (mirror :normal [1 0 0] (translate :offset [0.045 1.71 0.12] (sphere :r 0.018)))
+    (translate :offset [0 1.63 0.125] (box :size [0.08 0.012 0.01])))
+  (materialize :material "straw"
+    (translate :offset [0 1.8 0] (cylinder :r 0.26 :height 0.015 :round 0.006))
+    (translate :offset [0 1.86 0] (cone :bottom 0.14 :top 0.1 :height 0.12))
+    (mirror :normal [1 0 0] (translate :offset [0.62 1.4 0] (rotate :axis [0 0 1] :deg 90 (cone :bottom 0.07 :top 0.02 :height 0.1)))))
+  (materialize :material "shirt"
+    (noise :amplitude 0.01 :frequency 8 :octaves 2
+      (union
+        (translate :offset [0 1.2 0] (taper :bottom 1.15 :top 0.9 :height 0.5 (box :size [0.34 0.5 0.18] :round 0.06)))
+        (cylinder :r 0.08 :from [-0.56 1.4 0] :to [0.56 1.4 0] :round 0.03)))))

@@ -1,0 +1,368 @@
+{
+  "version": 1,
+  "camera": {"target": [6, 1.65, 4], "distance": 5, "yaw": 0, "pitch": 0},
+  "selected": -1,
+  "export": {"scope": "scene", "voxel": 0.005, "padding": 0, "brickCells": 8, "triangles": 10000, "keep": 1, "error": 0.002},
+  "objects": [
+    {
+      "name": "Floor",
+      "file": "shapes/hall_floor.slime",
+      "position": [0, -0.5, 0],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [24, 1, 24]}
+    },
+    {
+      "name": "Wall north",
+      "file": "shapes/wall.slime",
+      "position": [0, 1.625, -12.15],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [24.6, 3.25, 0.3]}
+    },
+    {
+      "name": "Wall south",
+      "file": "shapes/wall.slime",
+      "position": [0, 1.625, 12.15],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [24.6, 3.25, 0.3]}
+    },
+    {
+      "name": "Wall west",
+      "file": "shapes/wall.slime",
+      "position": [-12.15, 1.625, 0],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [0.3, 3.25, 24]}
+    },
+    {
+      "name": "Wall east",
+      "file": "shapes/wall.slime",
+      "position": [12.15, 1.625, 0],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [0.3, 3.25, 24]}
+    },
+    {
+      "name": "Partition",
+      "file": "../../content/objects/wall_with_doorway/shapes/wall_with_doorway.slime",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"length": 24, "door-width": 3, "door-height": 2.5}
+    },
+    {
+      "name": "Beam 1",
+      "file": "shapes/roof_beam.slime",
+      "position": [0, 3.125, -6],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [24, 0.25, 0.24], "round": 0.01}
+    },
+    {
+      "name": "Beam 2",
+      "file": "shapes/roof_beam.slime",
+      "position": [0, 3.125, 0],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [24, 0.25, 0.24], "round": 0.01}
+    },
+    {
+      "name": "Beam 3",
+      "file": "shapes/roof_beam.slime",
+      "position": [0, 3.125, 6],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [24, 0.25, 0.24], "round": 0.01}
+    },
+    {
+      "name": "Platform 1",
+      "file": "shapes/platform_orange.slime",
+      "position": [9.5, 0.2, -4],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [2, 0.4, 2], "round": 0.05}
+    },
+    {
+      "name": "Platform 2",
+      "file": "shapes/platform_orange.slime",
+      "position": [10.5, 0.45, -6.5],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [2, 0.9, 2], "round": 0.05}
+    },
+    {
+      "name": "Platform 3",
+      "file": "shapes/platform_orange.slime",
+      "position": [8, 0.7, -7.8],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [2.4, 1.4, 1.6], "round": 0.05}
+    },
+    {
+      "name": "Platform 4",
+      "file": "shapes/platform_blue.slime",
+      "position": [5, 1.8, -7.8],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [2, 0.3, 1.6], "round": 0.05}
+    },
+    {
+      "name": "Platform 5",
+      "file": "shapes/platform_blue.slime",
+      "position": [2, 2.4, -9.5],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [1.6, 0.24, 1.6], "round": 0.05}
+    },
+    {
+      "name": "Pedestal",
+      "file": "shapes/pedestal.slime",
+      "position": [5.5, 0.4, 1.5],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"size": [0.8, 0.8, 0.8], "round": 0.02}
+    },
+    {
+      "name": "Statue",
+      "file": "shapes/statue.slime",
+      "position": [5.5, 1.25, 1.5],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"r": 0.45}
+    },
+    {
+      "name": "Crate",
+      "file": "../../content/objects/crate/shapes/crate.slime",
+      "position": [11, 0.35, 3],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Crate dark",
+      "file": "../../content/objects/crate/shapes/crate.slime",
+      "position": [10.15, 0.35, 2.55],
+      "rotation": [0, 20, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Crate stacked",
+      "file": "../../content/objects/crate/shapes/crate.slime",
+      "position": [10.9, 1.05, 3.1],
+      "rotation": [0, -8, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Barrel dark",
+      "file": "../../content/objects/barrel/shapes/barrel.slime",
+      "position": [11.2, 0, 4.4],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Barrel",
+      "file": "../../content/objects/barrel/shapes/barrel.slime",
+      "position": [10.4, 0, 5],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Column 1",
+      "file": "../../content/objects/fluted_column/shapes/fluted_column.slime",
+      "position": [4, 0, -6],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Column 2",
+      "file": "../../content/objects/fluted_column/shapes/fluted_column.slime",
+      "position": [8, 0, -6],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Column 3",
+      "file": "../../content/objects/fluted_column/shapes/fluted_column.slime",
+      "position": [4, 0, 6],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Column 4",
+      "file": "../../content/objects/fluted_column/shapes/fluted_column.slime",
+      "position": [8, 0, 6],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Table north",
+      "file": "../../content/objects/dining_table/shapes/dining_table.slime",
+      "position": [-5, 0, -6],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Ball north",
+      "file": "shapes/ball.slime",
+      "position": [-4.7, 0.86, -5.9],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"r": 0.08}
+    },
+    {
+      "name": "Chair north 1",
+      "file": "../../content/objects/chair/shapes/chair.slime",
+      "position": [-5, 0, -5.25],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Chair north 2",
+      "file": "../../content/objects/chair/shapes/chair.slime",
+      "position": [-3.85, 0, -6],
+      "rotation": [0, 90, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Chair north 3",
+      "file": "../../content/objects/chair/shapes/chair.slime",
+      "position": [-5, 0, -6.75],
+      "rotation": [0, 180, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Chair north 4",
+      "file": "../../content/objects/chair/shapes/chair.slime",
+      "position": [-6.15, 0, -6],
+      "rotation": [0, 270, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Lamp north",
+      "file": "../../content/objects/hanging_lamp/shapes/hanging_lamp.slime",
+      "position": [-5, 2.15, -6],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Table south",
+      "file": "../../content/objects/dining_table/shapes/dining_table.slime",
+      "position": [-5, 0, 6],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Ball south",
+      "file": "shapes/ball.slime",
+      "position": [-4.7, 0.86, 6.1],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"r": 0.08}
+    },
+    {
+      "name": "Chair south 1",
+      "file": "../../content/objects/chair/shapes/chair.slime",
+      "position": [-5, 0, 6.75],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Chair south 2",
+      "file": "../../content/objects/chair/shapes/chair.slime",
+      "position": [-3.85, 0, 6],
+      "rotation": [0, 90, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Chair south 3",
+      "file": "../../content/objects/chair/shapes/chair.slime",
+      "position": [-5, 0, 5.25],
+      "rotation": [0, 180, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Chair south 4",
+      "file": "../../content/objects/chair/shapes/chair.slime",
+      "position": [-6.15, 0, 6],
+      "rotation": [0, 270, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Lamp south",
+      "file": "../../content/objects/hanging_lamp/shapes/hanging_lamp.slime",
+      "position": [-5, 2.15, 6],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Bookshelf 1",
+      "file": "../../content/objects/bookshelf/shapes/bookshelf.slime",
+      "position": [-11.825, 0, -1.2],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"seed": 1}
+    },
+    {
+      "name": "Bookshelf 2",
+      "file": "../../content/objects/bookshelf/shapes/bookshelf.slime",
+      "position": [-11.825, 0, 1.2],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {"seed": 2}
+    },
+    {
+      "name": "Wall light",
+      "file": "../../content/objects/wall_light/shapes/wall_light.slime",
+      "position": [-12, 2, 0],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Lamp post warm 1",
+      "file": "../../content/objects/lamp_post/shapes/lamp_post.slime",
+      "position": [2, 0, 10],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Lamp post warm 2",
+      "file": "../../content/objects/lamp_post/shapes/lamp_post.slime",
+      "position": [11, 0, 10],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "name": "Lamp post cool",
+      "file": "../../content/objects/lamp_post/shapes/lamp_post.slime",
+      "position": [11.2, 0, -10.8],
+      "rotation": [0, 0, 0],
+      "scale": 1,
+      "params": {}
+    }
+  ]
+}

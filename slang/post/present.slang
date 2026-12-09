@@ -89,8 +89,9 @@ float3 litDisplay(int2 p) {
 
 [shader("fragment")]
 float4 psMain(VsOut input) : SV_Target {
-    // The render-resolution pixel under this display pixel.
-    int3 pixel = int3(int2(input.position.xy * g_pass.renderScale), 0);
+    // The display pixel, from the view's top left, and the render-resolution pixel under it.
+    float2 position = input.position.xy - float2(g_pass.viewX, g_pass.viewY);
+    int3 pixel = int3(int2(position * g_pass.renderScale), 0);
 
     if (g_pass.view == kViewSteps) {
         Texture2D<uint> steps = ResourceDescriptorHeap[g_pass.stepsIndex];
@@ -133,10 +134,10 @@ float4 psMain(VsOut input) : SV_Target {
     Texture2D<float4> color = ResourceDescriptorHeap[g_pass.colorIndex];
     // The march pass wrote these views as display colors.
     if (g_pass.view == kViewNormals || g_pass.view == kViewMaterials || g_pass.view == kViewObjects ||
-        g_pass.view == kViewParts)
+        g_pass.view == kViewParts || g_pass.view == kViewUv)
         return float4(color.Load(pixel).rgb, 1.0);
 
-    int2 p = int2(input.position.xy);
+    int2 p = int2(position);
     float3 display = litDisplay(p);
 
     // Unsharp mask against the four neighbours, on the graded image: the sharpening the upscaler lacks.

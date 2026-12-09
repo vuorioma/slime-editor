@@ -1,8 +1,8 @@
-// Generated from umbrella.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from umbrella.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "canopy" 2 "metal" 3 "handle" (0 unused).
 import sdf;
 
-public struct SealUmbrella : IShape {
+public struct SlimeUmbrella : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from calculator.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from calculator.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "body" 2 "display" 3 "solar" 4 "key" 5 "orange" (0 unused).
 import sdf;
 
-public struct SealCalculator : IShape {
+public struct SlimeCalculator : IShape {
     public struct Params {
     }
 

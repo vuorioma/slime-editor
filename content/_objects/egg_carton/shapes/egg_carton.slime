@@ -1,0 +1,15 @@
+; egg_carton.slime
+; An open cardboard egg carton of six cups, its lid open back toward -Z, four eggs in it, standing on Y = 0.
+
+(defshape egg-carton []
+  "A tray of six cups in two rows under a flat top with a hole over each, its lid hinged open and lying back inside
+   up, and four brown eggs in the cups."
+  (materialize :material "card"
+    (repeat :spacing [0.05 0 0.05] :counts [3 1 2] (translate :offset [0 0.024 0] (bowl :r 0.022 :cut 0.0 :thickness 0.0015)))
+    (subtract
+      (translate :offset [0 0.024 0] (box :size [0.16 0.003 0.11]))
+      (repeat :spacing [0.05 0 0.05] :counts [3 1 2] (cylinder :r 0.021 :height 0.02)))
+    (translate :offset [0 0.015 -0.115]
+      (subtract (box :size [0.16 0.03 0.11]) (translate :offset [0 0.003 0] (box :size [0.156 0.03 0.106])))))
+  (materialize :material "egg"
+    (translate :offset [-0.025 0.025 0] (repeat :spacing [0.05 0 0.05] :counts [2 1 2] (revolve :offset 0 (egg :r 0.021 :top 0.016))))))

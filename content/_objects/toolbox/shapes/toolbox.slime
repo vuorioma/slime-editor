@@ -1,0 +1,14 @@
+; toolbox.slime
+; A steel toolbox 45 cm long along X, 20 cm deep and 25 cm tall to its handle, standing on Y = 0.
+
+(defshape toolbox []
+  "A red box, its lid's seam a dark line, two latches on the front, and a black handle folded flat on the lid."
+  (paint :material "dark"
+    (translate :offset [0 0.15 0] (box :size [0.5 0.004 0.3]))
+    (materialize :material "red" (translate :offset [0 0.09 0] (box :size [0.45 0.18 0.2] :round 0.01))))
+  (materialize :material "red" (translate :offset [0 0.18 0] (box :size [0.44 0.012 0.19] :round 0.004)))
+  (materialize :material "steel"
+    (mirror :normal [1 0 0] (translate :offset [0.14 0.15 0.102] (box :size [0.03 0.04 0.008] :round 0.002))))
+  (materialize :material "dark"
+    (mirror :normal [1 0 0] (translate :offset [0.1 0.2 0] (box :size [0.02 0.03 0.02] :round 0.004)))
+    (cylinder :r 0.011 :from [-0.1 0.215 0] :to [0.1 0.215 0] :round 0.003)))

@@ -1,8 +1,8 @@
-// Generated from tennis_racket.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from tennis_racket.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "frame" 2 "string" 3 "grip" (0 unused).
 import sdf;
 
-public struct SealTennisRacket : IShape {
+public struct SlimeTennisRacket : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from pea_pod.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from pea_pod.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "pod" 2 "pea" (0 unused).
 import sdf;
 
-public struct SealPeaPod : IShape {
+public struct SlimePeaPod : IShape {
     public struct Params {
     }
 

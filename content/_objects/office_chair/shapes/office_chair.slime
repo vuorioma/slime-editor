@@ -1,0 +1,21 @@
+; office_chair.slime
+; A swivel office chair 1.05 m tall and 65 cm across its base, facing +Z, standing on Y = 0.
+
+(defshape office-chair []
+  "Five legs on castors round a gas column, a padded seat, a curved back on a stem, and two armrests."
+  (materialize :material "plastic"
+    (repeat-polar :count 5 (beam :from [0.02 0.09 0] :to [0.3 0.07 0] :section [0.04 0.03] :round 0.008))
+    (translate :offset [0 0.09 0] (cylinder :r 0.05 :height 0.04 :round 0.01))
+    (repeat-polar :count 5
+      (translate :offset [0.3 0.03 0]
+        (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.028 :height 0.025 :round 0.006))
+        (translate :offset [0 0.04 0] (cylinder :r 0.008 :height 0.03)))))
+  (materialize :material "chrome" (translate :offset [0 0.27 0] (cylinder :r 0.022 :height 0.36)))
+  (materialize :material "fabric"
+    (translate :offset [0 0.47 0] (box :size [0.48 0.08 0.46] :round 0.035))
+    (translate :offset [0 0.82 -0.27] (rotate :axis [1 0 0] :deg -8 (box :size [0.44 0.42 0.06] :round 0.028))))
+  (materialize :material "plastic"
+    (beam :from [0 0.45 -0.2] :to [0 0.68 -0.28] :section [0.06 0.02] :round 0.006)
+    (mirror :normal [1 0 0]
+      (beam :from [0.25 0.45 -0.05] :to [0.25 0.62 -0.03] :section [0.025 0.05] :round 0.008)
+      (translate :offset [0.25 0.635 0.0] (box :size [0.05 0.025 0.24] :round 0.01)))))

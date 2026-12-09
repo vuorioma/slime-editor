@@ -1,8 +1,8 @@
-// Generated from gas_cylinder.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from gas_cylinder.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "paint" 2 "brass" 3 "steel" (0 unused).
 import sdf;
 
-public struct SealGasCylinder : IShape {
+public struct SlimeGasCylinder : IShape {
     public struct Params {
     }
 

@@ -1,0 +1,10 @@
+; plunger.slime
+; A sink plunger 60 cm tall standing on its rubber cup on Y = 0.
+
+(defshape plunger []
+  "A red rubber cup, flared at its lip, on a long wooden handle with a rounded end."
+  (materialize :material "rubber"
+    (translate :offset [0 0.065 0] (rotate :axis [1 0 0] :deg 180 (bowl :r 0.065 :cut 0.0 :thickness 0.008)))
+    (translate :offset [0 0.003 0] (torus :r 0.064 :thickness 0.006))
+    (translate :offset [0 0.14 0] (cone :bottom 0.03 :top 0.016 :height 0.03)))
+  (materialize :material "wood" (cylinder :r 0.014 :from [0 0.13 0] :to [0 0.6 0] :round 0.012)))

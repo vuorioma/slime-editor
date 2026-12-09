@@ -1,27 +1,33 @@
-// Generated from hanging_lamp.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from hanging_lamp.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "cord" 2 "bulb" (0 unused).
 import sdf;
 
-public struct SealHangingLamp : IShape {
+public struct SlimeHangingLamp : IShapeParts {
     public struct Params {
         public float cord_length;
     }
 
-    public static Aabb bounds(Params prm) {
-        Aabb b0 = Aabb.centered(float3(0.0), float3(0.012, (prm.cord_length) * 0.5, 0.012));
-        Aabb b1 = b0.moved(float3(0, ((0.1 + (0.5 * prm.cord_length)) - 0.02), 0));
-        Aabb b2 = Aabb.centered(float3(0.0), float3(0.1));
-        Aabb b3 = b1.join(b2);
-        return b3;
+    public static const uint kParts = 2;
+
+    public static Aabb partBounds(uint part, Params prm) {
+        if (part == 0u) {
+            Aabb b0 = Aabb.centered(float3(0.0), float3(0.012, (prm.cord_length) * 0.5, 0.012));
+            Aabb b1 = b0.moved(float3(0, ((0.1 + (0.5 * prm.cord_length)) - 0.02), 0));
+            return b1;
+        }
+        Aabb b0 = Aabb.centered(float3(0.0), float3(0.1));
+        return b0;
     }
 
     [Differentiable]
-    public static R eval<R : ISdfValue>(float3 p, Params prm) {
-        float3 p0 = p - no_diff(float3(0, ((0.1 + (0.5 * prm.cord_length)) - 0.02), 0));
-        R v1 = sdfCylinder<R>(p0, 0.012, (prm.cord_length) * 0.5, 0.0, 1u);
-        R v2 = sdfSphere<R>(p, 0.1, 2u);
-        R v3 = R.opUnion(v1, v2);
-        return v3;
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
+        if (part == 0u) {
+            float3 p0 = p - no_diff(float3(0, ((0.1 + (0.5 * prm.cord_length)) - 0.02), 0));
+            R v1 = sdfCylinder<R>(p0, 0.012, (prm.cord_length) * 0.5, 0.0, 1u);
+            return v1;
+        }
+        R v0 = sdfSphere<R>(p, 0.1, 2u);
+        return v0;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
@@ -52,14 +58,6 @@ public struct SealHangingLamp : IShape {
     [Differentiable]
     static Frame scaledUneven(float3 p, no_diff float3 k) {
         return Frame(p / k, float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1), min(k.x, min(k.y, k.z)));
-    }
-
-    // The box of a part on a bone, where the bone is now; at rest without a pose.
-    static Aabb boneBox(Bone bone, Aabb box) {
-        Pose pose = Pose.bound();
-        if (!pose.posed()) return box;
-        BoneMatrix m = pose.bone(bone.index);
-        return box.turned(m.linear()).moved(m.translation());
     }
 
     // The box of a part in the box overlap of two.

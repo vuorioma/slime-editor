@@ -1,0 +1,19 @@
+; cauldron.slime
+; An iron cauldron 60 cm across on three legs over a fire, a green brew bubbling in it, 55 cm tall, on Y = 0.
+
+(defshape cauldron []
+  "A round-bellied iron pot with a thick rim, two ring handles and three short legs, a bubbling glowing brew, and a
+   small fire of logs and flames under it."
+  (materialize :material "iron"
+    (translate :offset [0 0.3 0]
+      (bowl :r 0.28 :cut 0.15 :thickness 0.025)
+      (translate :offset [0 0.15 0] (torus :r 0.235 :thickness 0.035))
+      (mirror :normal [1 0 0] (translate :offset [0.26 0.08 0] (rotate :axis [0 0 1] :deg 90 (torus :r 0.04 :thickness 0.012)))))
+    (repeat-polar :count 3 (cylinder :r 0.025 :from [0.18 0.12 0] :to [0.22 0.0 0] :round 0.01)))
+  (materialize :material "brew"
+    (translate :offset [0 0.4 0] (cylinder :r 0.225 :height 0.01))
+    (translate :offset [0 0.41 0] (scatter :spacing [0.1 0 0.1] :counts [4 1 4] :jitter [0.025 0.0 0.025] :turn 0 (sphere :r 0.018))))
+  (materialize :material "log"
+    (rotate :axis [0 1 0] :deg 30 (cylinder :r 0.03 :from [-0.18 0.03 0] :to [0.18 0.03 0] :round 0.01))
+    (rotate :axis [0 1 0] :deg -40 (cylinder :r 0.03 :from [-0.18 0.03 0] :to [0.18 0.03 0] :round 0.01)))
+  (materialize :material "fire" (translate :offset [0 0.06 0] (scale :factor [1 1.6 1] (revolve :offset 0 (egg :r 0.07 :top 0.015))))))

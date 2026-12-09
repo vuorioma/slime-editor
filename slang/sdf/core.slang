@@ -523,8 +523,8 @@ public interface IShapeParts {
 
 // A shadow shape: what a shape may declare as well, so that a dynamic Object of it casts its sun shadow, point light
 // shadows and ambient occlusion with something cheaper than itself: usually a few capsules or boxes. An Object does
-// not shadow itself with it. Without one, the Object casts them with its own shape. Static Objects' shadows are
-// baked from their own shape, so only dynamic ones use it.
+// not shadow itself with it. Without one, the Object casts them with its own shape. Static Objects always cast them
+// with their own shape, so only dynamic ones use it.
 //
 //   shadowBounds  the box in the shape's space that contains the shadow shape at these parameters
 //   shadow        the shadow shape's distance at a local point (exact or an underestimate)

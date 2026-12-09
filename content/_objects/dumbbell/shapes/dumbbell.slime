@@ -1,0 +1,11 @@
+; dumbbell.slime
+; A hexagonal dumbbell 30 cm long along X, lying on Y = 0 on two faces of its heads.
+
+(defshape dumbbell []
+  "A knurled chrome handle between two black hexagonal heads."
+  (translate :offset [0 0.055 0]
+    (materialize :material "rubber"
+      (mirror :normal [1 0 0] (translate :offset [0.11 0 0] (rotate :axis [0 0 1] :deg 90 (rotate :axis [0 1 0] :deg 30 (hex-prism :width 0.11 :height 0.07))))))
+    (materialize :material "chrome"
+      (cylinder :r 0.016 :from [-0.08 0 0] :to [0.08 0 0])
+      (repeat :spacing [0.012 0 0] :counts [11 1 1] (rotate :axis [0 0 1] :deg 90 (torus :r 0.016 :thickness 0.003))))))

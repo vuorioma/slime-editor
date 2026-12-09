@@ -1,0 +1,17 @@
+; corn_cob.slime
+; An ear of corn 22 cm long lying on Y = 0 along X, its husk peeled back toward -X.
+
+(defshape corn-cob []
+  "A cob covered in rows of yellow kernels, tapering to its tip at +X, and three green husk leaves peeled back from
+   its base; modeled along Y, then laid down."
+  (translate :offset [0 0.025 0]
+    (rotate :axis [0 0 1] :deg -90
+      (materialize :material "kernel"
+        (taper :bottom 1.0 :top 0.7 :height 0.16
+          (union
+            (cylinder :r 0.02 :height 0.16)
+            (repeat-polar :count 14 (repeat :spacing [0 0.009 0] :counts [1 18 1] (translate :offset [0.021 0 0] (scale :factor [0.6 1 1] (sphere :r 0.0055))))))))
+      (materialize :material "husk"
+        (for [i (range 3)]
+          (rotate :axis [0 1 0] :deg (* i 120)
+            (wire :r 0.012 :taper 0.25 :curve (bezier :points [[0.02 -0.08 0] [0.05 -0.12 0] [0.03 -0.2 0]]))))))))

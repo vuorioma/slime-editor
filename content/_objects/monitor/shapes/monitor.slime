@@ -1,0 +1,10 @@
+; monitor.slime
+; A computer monitor 61 cm wide along X and 46 cm tall on its stand, its screen toward +Z, standing on Y = 0.
+
+(defshape monitor []
+  "A thin bezel round a glowing screen, on a sloping stand from a flat oval foot."
+  (materialize :material "plastic"
+    (translate :offset [0 0.008 0] (elongate :length [0.06 0 0] (cylinder :r 0.1 :height 0.016 :round 0.006)))
+    (beam :from [0 0.01 -0.03] :to [0 0.2 -0.06] :section [0.06 0.02] :round 0.008)
+    (translate :offset [0 0.28 -0.035] (box :size [0.61 0.36 0.025] :round 0.008)))
+  (materialize :material "screen" (translate :offset [0 0.285 -0.022] (box :size [0.59 0.33 0.002]))))

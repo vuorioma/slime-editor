@@ -1,8 +1,8 @@
-// Generated from sandcastle.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from sandcastle.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "sand" 2 "water" 3 "stick" 4 "flag" (0 unused).
 import sdf;
 
-public struct SealSandcastle : IShape {
+public struct SlimeSandcastle : IShape {
     public struct Params {
     }
 

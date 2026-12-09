@@ -1,8 +1,8 @@
-// Generated from sedan.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from sedan.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "glass" 2 "paint" 3 "trim" 4 "headlight" 5 "taillight" 6 "tire" 7 "rim" (0 unused).
 import sdf;
 
-public struct SealSedan : IShape {
+public struct SlimeSedan : IShape {
     public struct Params {
     }
 

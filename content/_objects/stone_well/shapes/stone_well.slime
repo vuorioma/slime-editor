@@ -1,0 +1,18 @@
+; stone_well.slime
+; A stone well 1.6 m across and 2.6 m tall to its roof, its crank on +X, standing on Y = 0.
+
+(defshape stone-well []
+  "A round wall of rough stones, two posts carrying a pitched shingle roof, a windlass with a crank and rope, and a
+   bucket hanging over the dark water."
+  (materialize :material "stone" (translate :offset [0 0.4 0] (noise :amplitude 0.02 :frequency 6 :octaves 2 (tube :r 0.68 :thickness 0.22 :height 0.8))))
+  (materialize :material "water" (translate :offset [0 0.3 0] (cylinder :r 0.58 :height 0.02)))
+  (materialize :material "wood"
+    (mirror :normal [1 0 0] (beam :from [0.7 0.4 0] :to [0.7 2.05 0] :section [0.12 0.12]))
+    (cylinder :r 0.06 :from [-0.7 1.6 0] :to [0.72 1.6 0])
+    (wire :r 0.02 :curve (polyline :points [[0.72 1.6 0] [0.85 1.6 0] [0.85 1.45 0] [0.95 1.45 0]])))
+  (materialize :material "roof" (translate :offset [0 2.25 0] (mirror :normal [0 0 1] (rotate :axis [1 0 0] :deg 35 (translate :offset [0 0 0.36] (box :size [1.8 0.05 0.85] :round 0.01))))))
+  (materialize :material "rope"
+    (cylinder :r 0.065 :from [-0.3 1.6 0] :to [0.3 1.6 0])
+    (cylinder :r 0.008 :from [0.1 1.55 0] :to [0.1 1.0 0]))
+  (materialize :material "wood" (translate :offset [0.1 0.9 0] (taper :bottom 0.8 :top 1.0 :height 0.2 (tube :r 0.1 :thickness 0.02 :height 0.2))))
+  (materialize :material "rope" (translate :offset [0.1 1.0 0] (rotate :axis [1 0 0] :deg 90 (capped-torus :r 0.1 :thickness 0.008 :aperture 180)))))

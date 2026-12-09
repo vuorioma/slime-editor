@@ -10,6 +10,9 @@ struct Camera {
     float pitch = 0.0f;  // radians, clamped to just under +-90 degrees by the controller
     float fovY = Radians(60.0f);
     float nearZ = 0.05f;
+    // Where the view's center lands on the screen, in NDC (x right, y up): 0 is the middle. An editor whose panels
+    // cover part of the window centers the view in the rest.
+    float2 shift;
 
     quat Orientation() const;
     float3 Forward() const;

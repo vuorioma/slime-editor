@@ -1,8 +1,8 @@
-// Generated from plate.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from plate.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "glaze" 2 "porcelain" (0 unused).
 import sdf;
 
-public struct SealPlate : IShape {
+public struct SlimePlate : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from kick_scooter.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from kick_scooter.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "deck" 2 "grip" 3 "wheel" 4 "steel" (0 unused).
 import sdf;
 
-public struct SealKickScooter : IShape {
+public struct SlimeKickScooter : IShape {
     public struct Params {
     }
 

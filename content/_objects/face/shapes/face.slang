@@ -1,8 +1,8 @@
-// Generated from face.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from face.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "skin" 2 "sclera" 3 "iris" 4 "pupil" 5 "lip" 6 "hair".
 import sdf;
 
-public struct SealFace : IShape {
+public struct SlimeFace : IShape {
     public struct Params {
         public float brow_furrow;
         public float smile;

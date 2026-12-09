@@ -1,8 +1,8 @@
-// Generated from flower_bed.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from flower_bed.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "soil" 3 "stem" 4 "bloom" (0 unused).
 import sdf;
 
-public struct SealFlowerBed : IShape {
+public struct SlimeFlowerBed : IShape {
     public struct Params {
     }
 

@@ -1,0 +1,34 @@
+; shopping_cart.slime
+; A shopping cart 90 cm long along X, 55 cm wide and 1 m tall to its handle, its handle at -X, on four castors on
+; Y = 0.
+
+(defshape box-frame [(size [1 1 1]) (thickness 0.05)]
+  "The twelve edges of a box size big, as bars thickness thick, inside the box."
+  (let [in (- size (* 2 thickness))  long (* 2 size)]
+    (subtract (box :size size)
+              (box :size (vec3 (x in) (y in) (z long)))
+              (box :size (vec3 (x in) (y long) (z in)))
+              (box :size (vec3 (x long) (y in) (z in))))))
+
+(defshape shopping-cart []
+  "A wire basket narrowing toward the front, its sides a grid of bars; a tube frame under it on four castors; and a
+   red handle at the back."
+  (materialize :material "wire"
+    (translate :offset [0 0.75 0]
+      (taper :bottom 0.85 :top 1.0 :height 0.45
+        (union
+          (box-frame :size [0.9 0.45 0.55] :thickness 0.012)
+          (repeat :spacing [0.06 0 0] :counts [15 1 1] (mirror :normal [0 0 1] (translate :offset [0 0 0.27] (box :size [0.006 0.45 0.006]))))
+          (repeat :spacing [0 0.075 0] :counts [1 6 1] (mirror :normal [0 0 1] (translate :offset [0 0 0.27] (box :size [0.9 0.006 0.006]))))
+          (translate :offset [0 -0.22 0] (repeat :spacing [0.06 0 0] :counts [15 1 1] (box :size [0.006 0.006 0.55])))))))
+  (materialize :material "steel"
+    (mirror :normal [0 0 1]
+      (cylinder :r 0.014 :from [-0.42 0.12 0.2] :to [0.42 0.12 0.18])
+      (cylinder :r 0.014 :from [-0.42 0.12 0.2] :to [-0.47 0.95 0.25])
+      (cylinder :r 0.014 :from [0.4 0.12 0.18] :to [0.38 0.52 0.22])))
+  (materialize :material "rubber"
+    (mirror :normal [[1 0 0] [0 0 1]]
+      (translate :offset [0.4 0.06 0.19]
+        (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.05 :height 0.03 :round 0.01))
+        (beam :from [0 0 0] :to [0 0.07 0] :section [0.04 0.04]))))
+  (materialize :material "red" (cylinder :r 0.022 :from [-0.47 0.97 -0.27] :to [-0.47 0.97 0.27] :round 0.01)))

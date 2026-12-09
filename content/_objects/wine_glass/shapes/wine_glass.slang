@@ -1,8 +1,8 @@
-// Generated from wine_glass.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from wine_glass.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "glass" (0 unused).
 import sdf;
 
-public struct SealWineGlass : IShape {
+public struct SlimeWineGlass : IShape {
     public struct Params {
     }
 

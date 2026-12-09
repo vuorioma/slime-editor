@@ -1,8 +1,8 @@
-// Generated from bird_bath.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from bird_bath.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "stone" 2 "water" 3 "bird" 4 "beak" (0 unused).
 import sdf;
 
-public struct SealBirdBath : IShape {
+public struct SlimeBirdBath : IShape {
     public struct Params {
     }
 

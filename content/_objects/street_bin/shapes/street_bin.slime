@@ -1,0 +1,14 @@
+; street_bin.slime
+; A cast-iron street litter bin 90 cm tall, standing on Y = 0.
+
+(defshape street-bin []
+  "A round fluted iron body narrowing to a footed base, a domed hood with an opening all round, and a finial."
+  (materialize :material "iron"
+    (smooth-subtract :k 0.003
+      (revolve :offset 0 (polygon :corners [[0 0] [0.2 0] [0.2 0.03] [0.17 0.06] [0.2 0.12] [0.22 0.62] [0 0.62]]))
+      (translate :offset [0 0.35 0] (repeat-polar :count 24 (translate :offset [0.222 0 0] (box :size [0.012 0.44 0.012] :round 0.004)))))
+    (translate :offset [0 0.64 0] (torus :r 0.22 :thickness 0.02))
+    (translate :offset [0 0.8 0] (intersect (scale :factor [1 0.5 1] (sphere :r 0.24)) (half-space :normal [0 -1 0])))
+    (mirror :normal [[1 0 0] [0 0 1]] (cylinder :r 0.012 :from [0.21 0.64 0.0] :to [0.21 0.8 0.0]))
+    (translate :offset [0 0.93 0] (sphere :r 0.025)))
+  (materialize :material "band" (translate :offset [0 0.45 0] (cylinder :r 0.224 :height 0.06))))

@@ -1,8 +1,8 @@
-// Generated from skateboard.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from skateboard.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "grip" 2 "deck" 3 "metal" 4 "wheel" (0 unused).
 import sdf;
 
-public struct SealSkateboard : IShape {
+public struct SlimeSkateboard : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from bow_quiver.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from bow_quiver.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "leather" 3 "string" 4 "red" (0 unused).
 import sdf;
 
-public struct SealBowQuiver : IShape {
+public struct SlimeBowQuiver : IShape {
     public struct Params {
     }
 

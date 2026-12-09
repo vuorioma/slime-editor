@@ -1,8 +1,8 @@
-// Generated from whisk.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from whisk.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "handle" 2 "wire" (0 unused).
 import sdf;
 
-public struct SealWhisk : IShape {
+public struct SlimeWhisk : IShape {
     public struct Params {
     }
 

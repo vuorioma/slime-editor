@@ -1,8 +1,8 @@
-// Generated from pizza.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from pizza.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "crust" 2 "sauce" 3 "cheese" 4 "pepperoni" (0 unused).
 import sdf;
 
-public struct SealPizza : IShape {
+public struct SlimePizza : IShape {
     public struct Params {
     }
 

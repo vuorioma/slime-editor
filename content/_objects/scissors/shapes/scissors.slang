@@ -1,8 +1,8 @@
-// Generated from scissors.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from scissors.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "steel" 2 "grip" (0 unused).
 import sdf;
 
-public struct SealScissors : IShape {
+public struct SlimeScissors : IShape {
     public struct Params {
     }
 

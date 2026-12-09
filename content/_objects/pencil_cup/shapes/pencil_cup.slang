@@ -1,8 +1,8 @@
-// Generated from pencil_cup.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from pencil_cup.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "cup" 2 "pencil" 3 "wood" 4 "lead" 5 "ferrule" 6 "eraser" (0 unused).
 import sdf;
 
-public struct SealPencilCup : IShape {
+public struct SlimePencilCup : IShape {
     public struct Params {
     }
 

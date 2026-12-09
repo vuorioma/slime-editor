@@ -1,0 +1,18 @@
+; fire_hydrant.slime
+; A red fire hydrant 80 cm tall, its pumper nozzle toward +Z, standing on Y = 0.
+
+(defshape fire-hydrant []
+  "A flanged base, a barrel, a domed bonnet with a pentagonal operating nut, two side nozzles and a larger pumper
+   nozzle in front, each capped, and bolts round the flanges."
+  (materialize :material "red"
+    (revolve :offset 0
+      (polygon :corners [[0 0] [0.17 0] [0.17 0.04] [0.12 0.05] [0.11 0.08] [0.13 0.1] [0.13 0.12] [0.11 0.13] [0.11 0.55]
+               [0.135 0.57] [0.135 0.6] [0.11 0.62] [0.08 0.7] [0.03 0.74] [0 0.745]]))
+    (mirror :normal [1 0 0] (cylinder :r 0.045 :from [0.1 0.42 0] :to [0.17 0.42 0] :round 0.008))
+    (cylinder :r 0.065 :from [0 0.38 0.08] :to [0 0.38 0.17] :round 0.01))
+  (materialize :material "metal"
+    (translate :offset [0 0.765 0] (extrude :depth 0.04 (regular-polygon :r 0.03 :sides 5)) )
+    (mirror :normal [1 0 0] (translate :offset [0.178 0.42 0] (rotate :axis [0 0 1] :deg 90 (cylinder :r 0.05 :height 0.018 :round 0.004))))
+    (translate :offset [0 0.38 0.178] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.07 :height 0.02 :round 0.004)))
+    (translate :offset [0 0.11 0] (repeat-polar :count 8 (translate :offset [0.12 0 0] (cylinder :r 0.01 :height 0.03))))
+    (translate :offset [0 0.585 0] (repeat-polar :count 8 (translate :offset [0.123 0 0] (cylinder :r 0.009 :height 0.03))))))

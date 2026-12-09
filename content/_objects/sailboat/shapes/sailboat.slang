@@ -1,8 +1,8 @@
-// Generated from sailboat.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from sailboat.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "hull" 2 "keel" 3 "mast" 4 "sail" (0 unused).
 import sdf;
 
-public struct SealSailboat : IShape {
+public struct SlimeSailboat : IShape {
     public struct Params {
     }
 

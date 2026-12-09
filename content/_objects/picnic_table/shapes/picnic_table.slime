@@ -1,0 +1,14 @@
+; picnic_table.slime
+; A picnic table 1.8 m long along X, 1.5 m across with its benches and 76 cm tall, standing on Y = 0.
+
+(defshape picnic-table []
+  "A top of five planks and a bench of two planks on each side, carried by two crossed A-frames of legs."
+  (materialize :material "wood"
+    (translate :offset [0 0.75 0] (repeat :spacing [0 0 0.145] :counts [1 1 5] (box :size [1.8 0.035 0.14] :round 0.006)))
+    (mirror :normal [0 0 1] (translate :offset [0 0.44 0.6] (repeat :spacing [0 0 0.12] :counts [1 1 2] (box :size [1.8 0.035 0.115] :round 0.006))))
+    (mirror :normal [1 0 0]
+      (translate :offset [0.65 0 0]
+        ; The legs, from the floor out beyond the benches up to the top.
+        (mirror :normal [0 0 1] (beam :from [0 0.01 0.62] :to [0 0.73 0.14] :section [0.045 0.09] :round 0.006))
+        (translate :offset [0 0.7 0] (box :size [0.045 0.07 0.75] :round 0.006))
+        (translate :offset [0 0.4 0] (box :size [0.045 0.07 1.45] :round 0.006))))))

@@ -1,8 +1,8 @@
-// Generated from manhole_cover.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from manhole_cover.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "paving" 2 "iron" 3 "slot" (0 unused).
 import sdf;
 
-public struct SealManholeCover : IShape {
+public struct SlimeManholeCover : IShape {
     public struct Params {
     }
 

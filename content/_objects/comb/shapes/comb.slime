@@ -1,0 +1,10 @@
+; comb.slime
+; A tortoiseshell comb 18 cm long lying flat on Y = 0 along X, its teeth toward +Z.
+
+(defshape comb []
+  "A flat spine and two runs of teeth, coarse at one end and fine at the other."
+  (translate :offset [0 0.002 0]
+    (materialize :material "shell"
+      (translate :offset [0 0 -0.008] (box :size [0.18 0.004 0.016] :round 0.0015))
+      (translate :offset [-0.045 0 0.012] (repeat :spacing [0.006 0 0] :counts [15 1 1] (box :size [0.0028 0.003 0.026] :round 0.001)))
+      (translate :offset [0.045 0 0.012] (repeat :spacing [0.0036 0 0] :counts [24 1 1] (box :size [0.0016 0.003 0.026] :round 0.0006))))))

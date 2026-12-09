@@ -1,8 +1,8 @@
-// Generated from brick_chimney.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from brick_chimney.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "brick" 2 "stone" 3 "clay" (0 unused).
 import sdf;
 
-public struct SealBrickChimney : IShape {
+public struct SlimeBrickChimney : IShape {
     public struct Params {
     }
 

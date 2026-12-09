@@ -3,9 +3,9 @@
 #include "core/Paths.h"
 #include "core/Rig.h"
 
-#include "seal/Error.h"
-#include "seal/Evaluator.h"
-#include "seal/SlangShape.h"
+#include "slime/Error.h"
+#include "slime/Evaluator.h"
+#include "slime/SlangShape.h"
 
 #include <algorithm>
 #include <cmath>
@@ -64,60 +64,22 @@ uint32_t Bits(float v) {
 
 namespace {
 
-// The .seal file a shape file is: itself, or the one beside a .slang file that it is generated from. Empty for a
+// The .slime file a shape file is: itself, or the one beside a .slang file that it is generated from. Empty for a
 // .slang file without one.
-std::string SealFile(const std::string& path) {
+std::string SlimeFile(const std::string& path) {
     std::filesystem::path file(path);
-    if (file.extension() == ".seal") return path;
+    if (file.extension() == ".slime") return path;
     std::error_code error;
-    std::filesystem::path seal = std::filesystem::path(file).replace_extension(".seal");
-    return std::filesystem::is_regular_file(seal, error) ? seal.string() : std::string();
+    std::filesystem::path slime = std::filesystem::path(file).replace_extension(".slime");
+    return std::filesystem::is_regular_file(slime, error) ? slime.string() : std::string();
 }
 
 }  // namespace
 
 namespace {
 
-// A defconst's value as SEAL writes it: a whole number as an int, so it can set an int defconst.
-seal::Form ConstantForm(const ParamValue& value) {
-    auto number = [](float x) { return x == std::floor(x) ? seal::Form::Int((int64_t)x) : seal::Form::Float(x); };
-    if (value.count == 1) return number(value.v[0]);
-    std::vector<seal::Form> items;
-    for (uint32_t i = 0; i < value.count; ++i) items.push_back(seal::Form::Float(value.v[i]));
-    return seal::Form::Vector(std::move(items));
-}
-
-}  // namespace
-
-Shape Shape::Load(const std::string& path, const ShapeConstants& constants) {
-    std::string sealPath = SealFile(path);
-    if (sealPath.empty()) {
-        if (!constants.empty()) throw ShapeError(std::format("{}: defconsts are set, but it is a Slang shape, which has none", path));
-        return FromSource(path, ReadText(path));
-    }
-    seal::Constants consts;
-    for (const auto& [name, value] : constants) consts[name] = ConstantForm(value);
-    seal::SlangShape generated;
-    try {
-        // What compiles but may not do what it seems to is told, and the shape loads all the same.
-        std::vector<seal::Warning> warnings;
-        seal::Form output = seal::Evaluate(sealPath, seal::ReadFile, consts, &warnings);
-        for (const seal::Warning& w : warnings) std::fprintf(stderr, "%s\n", w.Text().c_str());
-        generated = seal::GenerateSlang(output, std::filesystem::path(sealPath).filename().string());
-    } catch (const seal::Error& error) {
-        throw ShapeError(error.what());
-    }
-    // The Slang file beside it is written again whenever it differs, so that it is always what the .seal file makes:
-    // to read, and for a package, which ships no .seal files. A variant's is named after the defconsts it sets.
-    std::string module = Stem(sealPath) + (generated.variant.empty() ? "" : "_" + generated.variant);
-    std::string slangPath = (std::filesystem::path(sealPath).parent_path() / (module + ".slang")).string();
-    std::error_code error;
-    std::string current = std::filesystem::is_regular_file(slangPath, error) ? ReadText(slangPath) : std::string();
-    if (current != generated.source) {
-        std::ofstream out(slangPath, std::ios::binary);
-        out << generated.source;
-        if (!out) throw ShapeError(std::format("{}: cannot write the Slang made from {}", slangPath, sealPath));
-    }
+// Each Param's default as the generator gives it, by field name.
+ShapeParams DefaultsOf(const slime::SlangShape& generated) {
     ShapeParams defaults;
     for (const auto& [field, numbers] : generated.defaults) {
         ParamValue value;
@@ -125,11 +87,96 @@ Shape Shape::Load(const std::string& path, const ShapeConstants& constants) {
         for (size_t i = 0; i < numbers.size() && i < 4; ++i) value.v[i] = (float)numbers[i];
         defaults[field] = value;
     }
+    return defaults;
+}
+
+// The texture a material of the .slime file at slimePath names by its path, relative to that file: as the renderer
+// finds it, <object>/<stem>, for an image in an object's textures folder (content/objects/<object>/textures/), which
+// the build compresses; and its file.
+ShapeMaterialValue Texture(const std::string& slimePath, const std::string& material, const std::string& given) {
+    std::filesystem::path path = std::filesystem::path(slimePath).parent_path() / given;
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error))
+        throw ShapeError(std::format("material {}: no texture {} (looked for {})", material, given, path.lexically_normal().generic_string()));
+    path = std::filesystem::weakly_canonical(path, error);
+    if (path.parent_path().filename() != "textures")
+        throw ShapeError(std::format("material {}: {} is not in an object's textures folder, which the build compresses "
+                                     "(content/objects/<object>/textures/)",
+                                     material, given));
+    ShapeMaterialValue value;
+    value.text = path.parent_path().parent_path().filename().string() + "/" + path.stem().string();
+    value.file = path.string();
+    return value;
+}
+
+// The materials a .slime file at slimePath defines, by slot name: their values, a texture as its name.
+std::map<std::string, ShapeMaterial, std::less<>> DefinitionsOf(const slime::SlangShape& generated, const std::string& slimePath) {
+    std::map<std::string, ShapeMaterial, std::less<>> definitions;
+    for (const slime::MaterialDefinition& d : generated.definitions) {
+        ShapeMaterial& material = definitions[d.name];
+        for (const auto& [key, form] : d.values) {
+            ShapeMaterialValue& value = material.values[key];
+            if (form.kind == slime::FormKind::String) value = Texture(slimePath, d.name, form.text);
+            else if (form.IsVector())
+                for (const slime::Form& c : form.items) value.numbers.push_back((float)c.number);
+            else value.numbers.push_back((float)form.number);
+        }
+    }
+    return definitions;
+}
+
+// The Slang shape of a .slime file, read by read; what compiles but may not do what it seems to goes to warnings.
+slime::SlangShape GenerateSlime(const std::string& slimePath, const slime::FileReader& read, std::vector<std::string>& warnings) {
+    try {
+        std::vector<slime::Warning> found;
+        slime::Form output = slime::Evaluate(slimePath, read, &found);
+        for (const slime::Warning& w : found) warnings.push_back(w.Text());
+        return slime::GenerateSlang(output, std::filesystem::path(slimePath).filename().string());
+    } catch (const slime::Error& error) {
+        throw ShapeError(error.what(), error.At().line, error.At().column);
+    }
+}
+
+}  // namespace
+
+Shape Shape::FromSlimeText(const std::string& path, const std::string& text, std::vector<std::string>* warnings) {
+    std::vector<std::string> found;
+    slime::SlangShape generated = GenerateSlime(path, [&](const std::string&) { return text; }, found);
+    if (warnings) *warnings = std::move(found);
+    auto definitions = DefinitionsOf(generated, path);
     Shape shape;
-    shape.m_file = std::make_shared<const File>(File{Canonical(sealPath), std::move(generated.source), {}, std::move(generated.materials),
-                                                     generated.fallback, constants, generated.variant.empty() ? "" : module,
-                                                     std::move(defaults)});
+    shape.m_file = std::make_shared<const File>(File{Canonical(path), std::move(generated.source), {}, std::move(generated.materials),
+                                                     generated.fallback, DefaultsOf(generated), generated.types, std::move(definitions)});
     return shape;
+}
+
+Shape Shape::Load(const std::string& path) {
+    std::string slimePath = SlimeFile(path);
+    if (slimePath.empty()) return FromSource(path, ReadText(path));
+    // What compiles but may not do what it seems to is told, and the shape loads all the same.
+    std::vector<std::string> warnings;
+    slime::SlangShape generated = GenerateSlime(slimePath, slime::ReadFile, warnings);
+    for (const std::string& w : warnings) std::fprintf(stderr, "%s\n", w.c_str());
+    // The Slang file beside it is written again whenever it differs, so that it is always what the .slime file makes:
+    // to read, and for a package, which ships no .slime files.
+    std::string slangPath = std::filesystem::path(slimePath).replace_extension(".slang").string();
+    std::error_code error;
+    std::string current = std::filesystem::is_regular_file(slangPath, error) ? ReadText(slangPath) : std::string();
+    if (current != generated.source) {
+        std::ofstream out(slangPath, std::ios::binary);
+        out << generated.source;
+        if (!out) throw ShapeError(std::format("{}: cannot write the Slang made from {}", slangPath, slimePath));
+    }
+    auto definitions = DefinitionsOf(generated, slimePath);
+    Shape shape;
+    shape.m_file = std::make_shared<const File>(File{Canonical(slimePath), std::move(generated.source), {}, std::move(generated.materials),
+                                                     generated.fallback, DefaultsOf(generated), generated.types, std::move(definitions)});
+    return shape;
+}
+
+const ShapeMaterial* Shape::DefinedMaterial(std::string_view slot) const {
+    auto it = m_file->definitions.find(slot);
+    return it != m_file->definitions.end() ? &it->second : nullptr;
 }
 
 Shape Shape::FromSource(std::string path, std::string source) {
@@ -146,7 +193,7 @@ Shape Shape::Builtin(const std::string& type) {
 
 std::string Shape::Module() const {
     if (IsBuiltin()) return "sdf.primitives";
-    return m_file->module.empty() ? Stem(m_file->path) : m_file->module;
+    return Stem(m_file->path);
 }
 
 const std::vector<std::string>& ObjectLibraryFolders() {

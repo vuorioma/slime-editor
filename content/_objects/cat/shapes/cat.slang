@@ -1,8 +1,8 @@
-// Generated from cat.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from cat.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "fur" 2 "eye" 3 "nose" (0 unused).
 import sdf;
 
-public struct SealCat : IShape {
+public struct SlimeCat : IShape {
     public struct Params {
     }
 

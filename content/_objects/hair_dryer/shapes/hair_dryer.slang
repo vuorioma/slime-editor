@@ -1,8 +1,8 @@
-// Generated from hair_dryer.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from hair_dryer.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "plastic" 2 "grille" 3 "nozzle" 4 "switch" 5 "cord" (0 unused).
 import sdf;
 
-public struct SealHairDryer : IShape {
+public struct SlimeHairDryer : IShape {
     public struct Params {
     }
 

@@ -1,0 +1,30 @@
+; violin.slime
+; A violin 60 cm long lying on its back on Y = 0, its scroll toward -Z, its bow beside it at +X.
+
+(defshape violin []
+  "A waisted body of two curved bouts with f-holes, a black fingerboard, a scroll and pegs, a tailpiece and bridge,
+   four strings, and a bow; modeled in XY, the scroll up Y, then laid down."
+  (translate :offset [0 0.025 0.1]
+    (rotate :axis [1 0 0] :deg -90
+      (materialize :material "wood"
+        (subtract
+          (extrude :depth 0.045
+            (smooth-union :k 0.02
+              (translate :offset [0 -0.09] (ellipse :radii [0.1 0.085]))
+              (translate :offset [0 0.09] (ellipse :radii [0.083 0.075]))
+              (rectangle :size [0.11 0.1])))
+          (mirror :normal [1 0 0] (translate :offset [0.035 -0.0 0.02] (rotate :axis [0 0 1] :deg 10 (box :size [0.006 0.06 0.02]))))
+          (mirror :normal [1 0 0] (translate :offset [0.115 0.0 0] (cylinder :r 0.04 :from [0 0 -0.1] :to [0 0 0.1])))))
+      (materialize :material "ebony"
+        (translate :offset [0 0.21 0.03] (box :size [0.045 0.27 0.012] :round 0.004))
+        (translate :offset [0 -0.15 0.028] (box :size [0.04 0.1 0.01] :round 0.005))
+        (translate :offset [0 -0.2 0.0] (cylinder :r 0.006 :from [0 0 -0.02] :to [0 0 0.02])))
+      (materialize :material "wood"
+        (translate :offset [0 0.36 0.0] (box :size [0.03 0.08 0.028] :round 0.006))
+        (translate :offset [0 0.41 0.0] (rotate :axis [0 1 0] :deg 90 (torus :r 0.016 :thickness 0.016)))
+        (mirror :normal [1 0 0] (repeat :spacing [0 0.03 0] :counts [1 2 1] (cylinder :r 0.004 :from [0.0 0.345 0] :to [0.035 0.345 0]))))
+      (materialize :material "bridge" (translate :offset [0 -0.04 0.04] (box :size [0.045 0.004 0.025] :round 0.001)))
+      (materialize :material "string" (translate :offset [0 0.07 0.045] (repeat :spacing [0.008 0 0] :counts [4 1 1] (box :size [0.0008 0.48 0.0008]))))))
+  (materialize :material "wood" (cylinder :r 0.004 :from [0.15 0.006 -0.38] :to [0.15 0.006 0.36]))
+  (materialize :material "ebony" (translate :offset [0.15 0.012 0.33] (box :size [0.014 0.024 0.04] :round 0.004)))
+  (materialize :material "hair" (cylinder :r 0.002 :from [0.155 0.004 -0.37] :to [0.155 0.004 0.33])))

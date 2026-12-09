@@ -1,8 +1,8 @@
-// Generated from seashell.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from seashell.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "band" 2 "shell" 3 "lip" (0 unused).
 import sdf;
 
-public struct SealSeashell : IShape {
+public struct SlimeSeashell : IShape {
     public struct Params {
     }
 

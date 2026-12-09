@@ -1,0 +1,18 @@
+; cabbage.slime
+; A green cabbage 24 cm across and 20 cm tall, sitting on Y = 0.
+
+(defshape cabbage-leaf [(around 0) (lean 18)]
+  "One outer leaf, a curved shell cupping the head, turned `around` degrees about Y and leaning `lean` degrees out."
+  (rotate :axis [0 1 0] :deg around
+    (translate :offset [0 0.04 0]
+      (rotate :axis [0 0 1] :deg (- lean)
+        (intersect
+          (skin :thickness 0.004 :side 0 (translate :offset [-0.02 0.06 0] (sphere :r 0.1)))
+          (translate :offset [0.05 0.07 0] (box :size [0.1 0.16 0.16])))))))
+
+(defshape cabbage []
+  "A tight round head, veined with noise, inside two rings of loose outer leaves."
+  (materialize :material "heart" (translate :offset [0 0.1 0] (noise :amplitude 0.006 :frequency 18 :octaves 2 (sphere :r 0.085))))
+  (materialize :material "leaf"
+    (for [i (range 5)] (cabbage-leaf :around (* i 72) :lean 18))
+    (for [i (range 5)] (cabbage-leaf :around (+ 36 (* i 72)) :lean 35))))

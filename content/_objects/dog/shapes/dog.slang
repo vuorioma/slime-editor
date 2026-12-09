@@ -1,8 +1,8 @@
-// Generated from dog.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from dog.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "fur" 2 "ear" 3 "nose" 4 "collar" (0 unused).
 import sdf;
 
-public struct SealDog : IShape {
+public struct SlimeDog : IShape {
     public struct Params {
     }
 

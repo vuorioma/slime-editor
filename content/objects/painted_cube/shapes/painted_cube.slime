@@ -1,0 +1,23 @@
+; painted_cube.slime: a steel cube painted red, with a recessed panel in each face.
+
+(def red-paint {:color [0.5 0.04 0.03] :orm [1 0.45 0]})
+
+(defn six-faces [part]
+  "part, made on the +X face, on all six faces of a cube centered on the origin."
+  (mirror :normal [[1 0 0] [0 1 0] [0 0 1]]
+    (part)
+    (rotate :axis [0 0 1] :deg 90 (part))
+    (rotate :axis [0 1 0] :deg -90 (part))))
+
+(defn body [(size 0.5) (depth 0.012)]
+  "The cube, its edges rounded, a square panel depth deep in each face."
+  (subtract (box :size (vec3 size) :round 0.02)
+            (six-faces (fn [] (translate :offset (vec3 (* 0.5 size) 0 0)
+                                (box :size (vec3 (* 2 depth) (* 0.62 size) (* 0.62 size)) :round 0.004))))))
+
+(defn painted-cube [(size 0.5)]
+  "A red-painted steel cube size on a side, standing on the floor at its center."
+  (translate :offset (vec3 0 (* 0.5 size) 0)
+    (paint red-paint (body :size size))))
+
+

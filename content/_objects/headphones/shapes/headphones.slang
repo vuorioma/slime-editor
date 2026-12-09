@@ -1,8 +1,8 @@
-// Generated from headphones.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from headphones.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "band" 2 "cushion" 3 "cup" (0 unused).
 import sdf;
 
-public struct SealHeadphones : IShape {
+public struct SlimeHeadphones : IShape {
     public struct Params {
     }
 

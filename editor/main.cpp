@@ -1,0 +1,1920 @@
+// The Slime editor (EDITOR.md): a scene of Objects, each a .slime file placed by a translation, a rotation and a scale.
+// The Scene window, in the top left corner, lists them, to select, add and remove; the Object window under it has the
+// selected one's name, transform and Params (a float time Param follows the editor's clock, played, paused and
+// scrubbed there), and its file's errors. Right of them, the view is on top, with what it shows
+// (lit, step count, normals...) picked at its top right, and the File window under it has the selected Object's file,
+// empty when none is, in a text editor (ImGuiColorTextEdit, coloured for Slime), errors marked at their lines;
+// dragging the line between them sets the text editor's height. A click in the view selects the Object under it,
+// outlined by its box, and a gizmo moves and turns it: W moves, E turns, Space switches to the Object's own axes, Ctrl
+// snaps. The camera orbits a point: right drag turns it, middle drag pans, the wheel zooms, F frames the selected Object. The Export button, in
+// the view's bottom right corner (or File > Export...), opens the export settings there: they mesh the selected Object, or the whole scene, and writes a .glb (Export.h); a preview draws the mesh over the view first. A
+// file named on the command line (editor crate.slime) starts the scene; with none, it starts empty.
+//
+// File > Save scene (Ctrl+Shift+S) writes the scene to a .json file (SceneFile.h): its Objects' files, transforms and
+// Params, the camera, the selection and the export settings; Open scene reads one back, as does naming it on the
+// command line (editor room.json). New scene, Open scene, Quit and the window's close button ask first about a scene or
+// files with unsaved changes. The menu bar names the scene, with a * while it has some. A file another program changes
+// on disk is read again, within a second; one with unsaved edits asks first whether to reload it or keep them.
+//
+// With no window: --export path.glb [--voxel meters] [--triangles n] [--keep share] writes the file's mesh, simplified
+// toward n triangles (10000 by default, 0 for all of them) or keep of them, where fewer, or a scene file's Objects, at
+// its export settings where these are not given; --preview path.bmp|path.png [--yaw degrees] [--pitch degrees]
+// [--target x,y,z] [--distance meters] [--frames n] [--size WxH] draws the scene, framed whole, from that side, and
+// writes the last of its n frames (30 by default) as an image; --target and --distance put the camera's orbit point and
+// its distance from it in place of the framing's. Both return when done.
+//
+// The editor keeps its own list of Objects and files, and hands the engine a Scene made from them whenever one is
+// added or removed, or a file's text compiles to a new shape (Frame::Rebuild): the frames draw the scene from before
+// until the new one has compiled. Every Object is dynamic, so its transform and values reach the next frame as they
+// are, each frame, without a rebuild. Objects are named "#<id>" in the Scene, to find them after a rebuild.
+
+#include "Engine.h"
+#include "Export.h"
+#include "SceneFile.h"
+#include "slime/Builtins.h"
+#include "slime/Math.h"
+
+#include <TextEditor.h>
+#include <imgui.h>
+
+#include <windows.h>
+#include <commdlg.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <future>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace {
+
+// --- Files and Objects
+
+// Slime for the text editor: its special forms as keywords, its built-ins and math functions as known names, which
+// show their usage and doc when the mouse is over one, keyword arguments, numbers, strings and ; comments.
+const TextEditor::LanguageDefinition& SlimeLanguage() {
+    static const TextEditor::LanguageDefinition language = [] {
+        using Palette = TextEditor::PaletteIndex;
+        TextEditor::LanguageDefinition l;
+        l.mName = "Slime";
+        for (const char* keyword : {"def", "defn", "fn", "let", "for", "if", "pick", "range", "->", "->>", "get", "merge", "true", "false"}) l.mKeywords.insert(keyword);
+        for (const slime::NodeSpec& node : slime::Nodes()) {
+            if (node.internal) continue;
+            TextEditor::Identifier identifier;
+            identifier.mDeclaration = node.usage + "\n" + node.doc;
+            l.mIdentifiers.try_emplace(node.name, identifier);
+        }
+        for (const std::string& function : slime::MathFunctionNames()) {
+            TextEditor::Identifier identifier;
+            identifier.mDeclaration = "math: (" + function + " ...)";
+            l.mIdentifiers.try_emplace(function, identifier);
+        }
+        l.mTokenRegexStrings = {
+            {R"(\"(\\.|[^\"])*\")", Palette::String},
+            {R"(:[A-Za-z][A-Za-z0-9\-]*)", Palette::Preprocessor},  // a keyword argument
+            {R"([+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?)", Palette::Number},
+            {R"([A-Za-z_+\-*/<>=!?%][A-Za-z0-9_+\-*/<>=!?%.]*)", Palette::Identifier},
+            {R"([\(\)\[\]\{\}])", Palette::Punctuation},
+        };
+        l.mSingleLineComment = ";";
+        // Slime has no block comments; Lisp's markers, which no Slime file has, stand in for them.
+        l.mCommentStart = "#|";
+        l.mCommentEnd = "|#";
+        // Nor a preprocessor: a character no file has.
+        l.mPreprocChar = '\x01';
+        l.mAutoIndentation = true;
+        l.mCaseSensitive = true;
+        return l;
+    }();
+    return language;
+}
+
+// A .slime file open in the editor: its text, as edited and as saved, and the shape of the last text that compiled.
+struct SlimeFile {
+    std::string path;
+    std::string text;
+    std::string saved;
+    std::unique_ptr<TextEditor> editor;  // its own undo, cursor and colouring
+    std::optional<Shape> shape;
+    std::string error;  // the text's error, empty when it compiled
+    uint32_t errorLine = 0;  // from 1; 0 when the error is not at a line
+    uint32_t errorColumn = 0;
+    std::vector<std::string> warnings;
+    bool stale = false;      // edited since it was last evaluated
+    float editedAt = 0.0f;   // when, in the frame's time
+    std::map<std::string, float3> colors;  // per material slot
+    bool untitled = false;  // never saved: its path names no file yet, and saving asks for one
+    std::filesystem::file_time_type written;  // the file's time on disk when it was last read or saved
+
+    bool Dirty() const { return untitled || text != saved; }
+    std::string Name() const { return std::filesystem::path(path).filename().string(); }
+};
+
+// An Object of the scene: a file, placed. Rotation is in degrees about X, then Y, then Z.
+struct EditorObject {
+    uint32_t id = 0;
+    std::string name;
+    size_t file = 0;  // into Editor::files
+    float3 position;
+    float3 rotation;
+    float scale = 1.0f;
+    ShapeParams params;  // values set in the editor; the file's defaults for the rest
+};
+
+// Colors for material slots, in turn, so the parts read apart.
+const float3 kPalette[] = {{0.8f, 0.55f, 0.35f}, {0.35f, 0.55f, 0.8f}, {0.45f, 0.75f, 0.4f}, {0.85f, 0.8f, 0.4f},
+                           {0.7f, 0.4f, 0.75f},  {0.85f, 0.4f, 0.4f},  {0.4f, 0.8f, 0.8f},  {0.75f, 0.75f, 0.75f}};
+
+// How long after the last key a file's text is evaluated.
+constexpr float kEvaluateDelay = 0.3f;
+// How often the open files are checked for changes made on disk by another program.
+constexpr float kDiskCheckInterval = 1.0f;
+
+// When the file at path was last written, or the epoch when it cannot be read.
+std::filesystem::file_time_type WrittenAt(const std::string& path) {
+    std::error_code error;
+    std::filesystem::file_time_type time = std::filesystem::last_write_time(path, error);
+    return error ? std::filesystem::file_time_type{} : time;
+}
+
+std::string ReadText(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return {};
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+bool WriteText(const std::string& path, const std::string& text) {
+    std::ofstream out(path, std::ios::binary);
+    out << text;
+    return (bool)out;
+}
+
+quat RotationOf(float3 degrees) {
+    quat x = AxisAngle({1, 0, 0}, Radians(degrees.x));
+    quat y = AxisAngle({0, 1, 0}, Radians(degrees.y));
+    quat z = AxisAngle({0, 0, 1}, Radians(degrees.z));
+    return Normalize(z * y * x);
+}
+
+Transform TransformOf(const EditorObject& o) { return {o.position, RotationOf(o.rotation), o.scale}; }
+
+std::string Tag(uint32_t id) { return "#" + std::to_string(id); }
+
+enum class FileKind { Slime, Glb, Scene };
+
+// A file to open, or to create, from the system's dialog: a .slime file, a .glb file or a scene; empty on Cancel.
+std::string AskFile(bool create, FileKind kind = FileKind::Slime) {
+    char file[MAX_PATH] = {};
+    OPENFILENAMEA dialog = {sizeof(dialog)};
+    dialog.lpstrFilter = kind == FileKind::Glb     ? "glTF binary (*.glb)\0*.glb\0"
+                         : kind == FileKind::Scene ? "Scenes (*.json)\0*.json\0"
+                                                   : "Slime shapes (*.slime)\0*.slime\0";
+    dialog.lpstrFile = file;
+    dialog.nMaxFile = MAX_PATH;
+    dialog.lpstrDefExt = kind == FileKind::Glb ? "glb" : kind == FileKind::Scene ? "json" : "slime";
+    dialog.Flags = OFN_NOCHANGEDIR | (create ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    bool chosen = create ? GetSaveFileNameA(&dialog) : GetOpenFileNameA(&dialog);
+    return chosen ? std::filesystem::absolute(file).string() : std::string();
+}
+
+// The main shape's name in a file at path: its stem, a '_' read as '-'.
+std::string MainName(const std::string& path) {
+    std::string name = std::filesystem::path(path).stem().string();
+    std::replace(name.begin(), name.end(), '_', '-');
+    return name;
+}
+
+// text with its main shape's defn named to instead of from, where it has one.
+std::string RenameMain(std::string text, const std::string& from, const std::string& to) {
+    std::string head = "(defn " + from;
+    for (size_t at = text.find(head); at != std::string::npos; at = text.find(head, at + 1)) {
+        size_t end = at + head.size();
+        if (end < text.size() && (std::isspace((unsigned char)text[end]) || text[end] == '[')) return text.replace(at + 6, from.size(), to);
+    }
+    return text;
+}
+
+enum class Primitive { Sphere, Box };
+
+// The text of a new file: its main shape, named like the file (a '_' read as '-'), a ball or a box, painted with a
+// material the file defines at its top, to edit there.
+std::string NewFileText(const std::string& path, Primitive primitive = Primitive::Sphere) {
+    std::string name = MainName(path);
+    const char* material = "(def surface {:color [0.8 0.55 0.35] :orm [1 0.6 0]})\n\n";
+    if (primitive == Primitive::Box)
+        return std::format("{}(defn {} [(size [1 1 1]) (round 0.0)]\n  \"A box size wide, tall and deep, its edges rounded by round. Origin at its center.\"\n"
+                           "  (paint surface (box :size size :round round)))\n",
+                           material, name);
+    return std::format("{}(defn {} [(r 0.5)]\n  \"A ball r in radius. Origin at its center.\"\n  (paint surface (sphere :r r)))\n", material, name);
+}
+
+// The placeholder the editor starts with when no file is named: a cube, editor/cube.slime in the source tree
+// (beside the executable in a package).
+std::string PlaceholderFile() { return ContentPath("editor/cube.slime"); }
+
+// An ImGui text box over a std::string, which grows as it is typed into.
+int ResizeCallback(ImGuiInputTextCallbackData* data) {
+    if (data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
+        auto* text = (std::string*)data->UserData;
+        text->resize((size_t)data->BufTextLen);
+        data->Buf = text->data();
+    }
+    return 0;
+}
+
+bool InputText(const char* label, std::string& text) {
+    return ImGui::InputText(label, text.data(), text.capacity() + 1, ImGuiInputTextFlags_CallbackResize, ResizeCallback, &text);
+}
+
+// --- Drawing over the view
+
+// From world points to the window's pixels, for one camera drawing into view (its top left x, y and size z, w, in the
+// window's pixels): what ImGui draws over the frame with.
+class Projector {
+public:
+    Projector(const Camera& camera, ImVec4 view) : m_origin(view.x, view.y), m_size(view.z, view.w), m_nearZ(-camera.nearZ) {
+        m_view = camera.View();
+        m_projection = camera.Projection(m_size.x / std::max(m_size.y, 1.0f));
+    }
+
+    // Where p lands in the window; false when it is behind the camera.
+    bool Pixel(float3 p, ImVec2& pixel) const {
+        float3 v = ToView(p);
+        if (v.z > m_nearZ) return false;
+        pixel = ToPixel(v);
+        return true;
+    }
+
+    // A line from a to b, cut at the near plane so that no part behind the camera wraps around the screen.
+    void Line(ImDrawList* draw, float3 a, float3 b, ImU32 color, float thickness) const {
+        a = ToView(a);
+        b = ToView(b);
+        if (a.z > m_nearZ && b.z > m_nearZ) return;
+        if (a.z > m_nearZ) a = a + (b - a) * ((m_nearZ - a.z) / (b.z - a.z));
+        else if (b.z > m_nearZ) b = b + (a - b) * ((m_nearZ - b.z) / (a.z - b.z));
+        draw->AddLine(ToPixel(a), ToPixel(b), color, thickness);
+    }
+
+private:
+    float4x4 m_view, m_projection;
+    ImVec2 m_origin, m_size;
+    float m_nearZ;
+
+    float3 ToView(float3 p) const {
+        float4 v = m_view * float4{p.x, p.y, p.z, 1.0f};
+        return {v.x, v.y, v.z};
+    }
+    ImVec2 ToPixel(float3 v) const {
+        float4 clip = m_projection * float4{v.x, v.y, v.z, 1.0f};
+        return {m_origin.x + (clip.x / clip.w * 0.5f + 0.5f) * m_size.x, m_origin.y + (0.5f - clip.y / clip.w * 0.5f) * m_size.y};
+    }
+};
+
+// Draws the edges of box over the frame (ImGui's background draw list), as the camera sees it in view.
+void DrawBox(const Aabb& box, const Camera& camera, ImVec4 view, ImU32 color) {
+    if (!(box.min.x <= box.max.x)) return;
+    Projector projector(camera, view);
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    // Corner c is on the max side along X for bit 1, Y for bit 2, Z for bit 4.
+    float3 corners[8];
+    for (int c = 0; c < 8; ++c)
+        corners[c] = {c & 1 ? box.max.x : box.min.x, c & 2 ? box.max.y : box.min.y, c & 4 ? box.max.z : box.min.z};
+    for (int c = 0; c < 8; ++c)
+        for (int bit : {1, 2, 4})
+            if (!(c & bit)) projector.Line(draw, corners[c], corners[c | bit], color, 1.5f);
+}
+
+float PixelLength(ImVec2 v) { return std::sqrt(v.x * v.x + v.y * v.y); }
+
+// The distance in pixels from p to the segment from a to b.
+float SegmentDistance(ImVec2 p, ImVec2 a, ImVec2 b) {
+    ImVec2 ab = {b.x - a.x, b.y - a.y}, ap = {p.x - a.x, p.y - a.y};
+    float t = std::clamp((ap.x * ab.x + ap.y * ab.y) / std::max(ab.x * ab.x + ab.y * ab.y, 1e-6f), 0.0f, 1.0f);
+    return PixelLength({ap.x - ab.x * t, ap.y - ab.y * t});
+}
+
+// The rotation in degrees about X, then Y, then Z that q is (q = Z * Y * X, as RotationOf makes it).
+float3 EulerOf(quat q) {
+    float4x4 m = RotationMatrix(q);
+    float y = std::asin(std::clamp(-m.m[2][0], -1.0f, 1.0f));
+    float x = std::atan2(m.m[2][1], m.m[2][2]);
+    float z = std::atan2(m.m[1][0], m.m[0][0]);
+    // At Y = +-90 degrees X and Z turn about one axis: all of it goes to X.
+    if (std::abs(m.m[2][0]) > 0.9999f) {
+        z = 0.0f;
+        x = std::atan2(-m.m[1][2], m.m[1][1]);
+    }
+    constexpr float kDegrees = 180.0f / kPi;
+    return {x * kDegrees, y * kDegrees, z * kDegrees};
+}
+
+// --- The gizmo
+
+// Handles on the selected Object, drawn over the frame: three arrows that move it along X, Y and Z (W), or three
+// rings that turn it about them (E); the axes the world's, or the Object's own (Space). Ctrl snaps: 0.1 m, 15 degrees.
+class Gizmo {
+public:
+    enum class Mode { Translate, Rotate };
+    Mode mode = Mode::Translate;
+    bool local = false;
+
+    bool Dragging() const { return m_active >= 0; }
+
+    // Draws the handles of the Object at position, turned by rotation (degrees), and drags them. began is set on the frame a drag starts, for undo. Returns whether the
+    // mouse is the gizmo's: over a handle, or dragging one.
+    bool Update(float3& position, float3& rotation, const Camera& camera, ImVec4 view, bool& began) {
+        began = false;
+        ImGuiIO& io = ImGui::GetIO();
+        Projector projector(camera, view);
+        ImVec2 center;
+        if (!projector.Pixel(position, center)) {
+            m_active = -1;
+            return false;
+        }
+        quat orientation = RotationOf(rotation);
+        float size = 0.18f * Length(camera.position - position);
+        float3 axes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        if (local)
+            for (float3& axis : axes) axis = Rotate(orientation, axis);
+        const ImU32 colors[3] = {IM_COL32(230, 70, 70, 255), IM_COL32(90, 200, 90, 255), IM_COL32(80, 130, 240, 255)};
+        const ImU32 highlight = IM_COL32(255, 220, 80, 255);
+        ImDrawList* draw = ImGui::GetBackgroundDrawList();
+        ImVec2 mouse = io.MousePos;
+
+        // The handle under the mouse, unless a drag holds one.
+        int hovered = -1;
+        float best = 8.0f;
+        std::vector<ImVec2> ring[3];
+        for (int a = 0; a < 3; ++a) {
+            if (mode == Mode::Translate) {
+                ImVec2 end;
+                if (!projector.Pixel(position + axes[a] * size, end)) continue;
+                float d = SegmentDistance(mouse, center, end);
+                if (d < best) best = d, hovered = a;
+            } else {
+                float3 u = Normalize(Cross(axes[a], std::abs(axes[a].y) < 0.9f ? float3{0, 1, 0} : float3{1, 0, 0}));
+                float3 v = Cross(axes[a], u);
+                for (int k = 0; k <= 64; ++k) {
+                    float angle = 2.0f * kPi * k / 64;
+                    ImVec2 pixel;
+                    if (projector.Pixel(position + (u * std::cos(angle) + v * std::sin(angle)) * size, pixel)) ring[a].push_back(pixel);
+                }
+                for (size_t k = 1; k < ring[a].size(); ++k) {
+                    float d = SegmentDistance(mouse, ring[a][k - 1], ring[a][k]);
+                    if (d < best) best = d, hovered = a;
+                }
+            }
+        }
+        if (io.WantCaptureMouse && m_active < 0) hovered = -1;
+
+        // A drag starts on a handle, and holds it until the button is let go.
+        if (m_active < 0 && hovered >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            m_active = hovered;
+            m_startMouse = mouse;
+            m_startCenter = center;
+            m_startPosition = position;
+            m_startOrientation = orientation;
+            m_axis = axes[hovered];
+            began = true;
+        }
+        if (m_active >= 0 && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) m_active = -1;
+        if (m_active >= 0) Drag(position, rotation, camera, projector, size, io.KeyCtrl);
+
+        for (int a = 0; a < 3; ++a) {
+            ImU32 color = a == m_active || (m_active < 0 && a == hovered) ? highlight : colors[a];
+            if (mode == Mode::Translate) {
+                ImVec2 end;
+                if (!projector.Pixel(position + axes[a] * size, end)) continue;
+                draw->AddLine(center, end, color, 3.0f);
+                draw->AddCircleFilled(end, 5.0f, color);
+            } else if (ring[a].size() > 1) {
+                draw->AddPolyline(ring[a].data(), (int)ring[a].size(), color, ImDrawFlags_None, 2.5f);
+            }
+        }
+        draw->AddCircleFilled(center, 3.0f, IM_COL32(255, 255, 255, 200));
+        return m_active >= 0 || hovered >= 0;
+    }
+
+private:
+    int m_active = -1;  // the axis being dragged
+    ImVec2 m_startMouse, m_startCenter;
+    float3 m_startPosition;
+    quat m_startOrientation;
+    float3 m_axis;
+
+    void Drag(float3& position, float3& rotation, const Camera& camera, const Projector& projector, float size, bool snap) {
+        ImVec2 mouse = ImGui::GetIO().MousePos;
+        if (mode == Mode::Translate) {
+            // The mouse's move along the axis as the screen shows it, in the axis's meters.
+            ImVec2 end;
+            if (!projector.Pixel(m_startPosition + m_axis * size, end)) return;
+            ImVec2 screen = {end.x - m_startCenter.x, end.y - m_startCenter.y};
+            float length = std::max(PixelLength(screen), 1.0f);
+            float along = ((mouse.x - m_startMouse.x) * screen.x + (mouse.y - m_startMouse.y) * screen.y) / (length * length) * size;
+            if (snap) along = std::round(along / 0.1f) * 0.1f;
+            position = m_startPosition + m_axis * along;
+            return;
+        }
+        // The mouse's turn about the Object's center on the screen. Seen from the side the axis points to, a turn
+        // about it goes counterclockwise; the screen's Y points down, so its angles go clockwise.
+        float start = std::atan2(m_startMouse.y - m_startCenter.y, m_startMouse.x - m_startCenter.x);
+        float now = std::atan2(mouse.y - m_startCenter.y, mouse.x - m_startCenter.x);
+        float angle = now - start;
+        if (Dot(m_axis, camera.position - m_startPosition) > 0.0f) angle = -angle;
+        if (snap) angle = std::round(angle / Radians(15.0f)) * Radians(15.0f);
+        rotation = EulerOf(Normalize(AxisAngle(m_axis, angle) * m_startOrientation));
+    }
+};
+
+// --- The camera
+
+// A camera orbiting target, distance away, turned yaw about Y (0 looks from +Z) and pitch above the ground.
+struct Orbit {
+    float3 target = {0, 0.5f, 0};
+    float distance = 4.0f;
+    float yaw = 0.0f;
+    float pitch = Radians(20.0f);
+
+    Camera ToCamera() const {
+        float3 offset = {std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
+        Camera camera;
+        camera.position = target + offset * distance;
+        float3 forward = -offset;
+        camera.yaw = std::atan2(-forward.x, -forward.z);
+        camera.pitch = std::asin(std::clamp(forward.y, -1.0f, 1.0f));
+        return camera;
+    }
+
+    // Right drag turns, middle drag pans, the wheel zooms: unless the mouse is over a window.
+    void Update() {
+        ImGuiIO& io = ImGui::GetIO();
+        if (io.WantCaptureMouse) return;
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+            yaw -= io.MouseDelta.x * 0.006f;
+            pitch = std::clamp(pitch + io.MouseDelta.y * 0.006f, Radians(-89.0f), Radians(89.0f));
+        }
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Middle)) {
+            Camera camera = ToCamera();
+            float k = distance * 0.0015f;
+            target = target - camera.Right() * (io.MouseDelta.x * k) + camera.Up() * (io.MouseDelta.y * k);
+        }
+        if (io.MouseWheel != 0.0f) distance = std::clamp(distance * std::pow(0.88f, io.MouseWheel), 0.05f, 500.0f);
+    }
+};
+
+// --- The editor
+
+class Editor {
+public:
+    std::vector<SlimeFile> files;
+    std::vector<EditorObject> objects;
+    int selected = -1;  // into objects
+    Orbit orbit;
+    bool rebuild = false;  // the scene the engine has is not the editor's: hand it a new one
+    std::string message;   // the last thing the editor has to say: a file it could not write, say
+    Gizmo gizmo;
+    // The clock every Object's time Param follows, in seconds: running while playing, and scrubbed by hand.
+    float clock = 0.0f;
+    bool playing = true;
+
+    // Export: its window, its settings, and the last mesh made, drawn over the view while the preview is on.
+    bool showExport = false;
+    bool exportScene = false;  // every Object, or the selected one
+    MeshSettings exportSettings;
+    ExportOptions exportOptions;
+    ExportResult exported;
+    bool showPreview = false;
+    std::string exportMessage;
+
+    // The Objects to export, whose files have compiled: the selected one, or all of them.
+    std::vector<ExportItem> ExportItems() const {
+        std::vector<ExportItem> items;
+        for (int i = 0; i < (int)objects.size(); ++i) {
+            if (!exportScene && i != selected) continue;
+            const EditorObject& o = objects[i];
+            const SlimeFile& file = files[o.file];
+            if (!file.shape) continue;
+            items.push_back({o.name, *file.shape, ValuesOf(o, *file.shape), TransformOf(o), file.colors});
+        }
+        return items;
+    }
+
+    // Undo and redo: the Objects as they were before each change (an Object added or removed, a drag, an edit). Each
+    // change is a revision of the scene; undone back to the saved one, the scene is as saved again.
+    void Remember() {
+        m_undo.push_back({objects, selected, m_revision});
+        if (m_undo.size() > 200) m_undo.erase(m_undo.begin());
+        m_redo.clear();
+        m_revision = ++m_lastRevision;
+    }
+    void Undo() { Step(m_undo, m_redo); }
+    void Redo() { Step(m_redo, m_undo); }
+
+    // Opens path as a file of the editor, or finds it open: its index, or -1 when it cannot be read. missing: a file
+    // that cannot be read is opened anyway, empty and with that as its error, so that a scene keeps its Objects (and
+    // saving the file makes it).
+    int OpenFile(const std::string& path, float time, bool missing = false) {
+        std::string absolute = std::filesystem::absolute(path).string();
+        for (size_t i = 0; i < files.size(); ++i)
+            if (files[i].path == absolute) return (int)i;
+        std::error_code error;
+        bool readable = std::filesystem::is_regular_file(absolute, error);
+        if (!readable && !missing) {
+            message = absolute + ": cannot read the file";
+            return -1;
+        }
+        SlimeFile file;
+        file.path = absolute;
+        file.editor = NewTextEditor();
+        file.written = WrittenAt(absolute);
+        file.editor->SetText(ReadText(absolute));
+        // The text as the editor holds it (its line ends) is the saved text: saving writes it.
+        file.text = file.saved = file.editor->GetText();
+        files.push_back(std::move(file));
+        if (readable) {
+            Evaluate(files.back(), time);
+        } else {
+            files.back().error = files.back().Name() + ": cannot read the file";
+            files.back().editedAt = time;
+        }
+        return (int)files.size() - 1;
+    }
+
+    static std::unique_ptr<TextEditor> NewTextEditor() {
+        auto editor = std::make_unique<TextEditor>();
+        editor->SetLanguageDefinition(SlimeLanguage());
+        editor->SetPalette(TextEditor::GetDarkPalette());
+        editor->SetShowWhitespaces(false);
+        editor->SetTabSize(2);
+        return editor;
+    }
+
+    // Adds an Object of file, selected, where the camera looks.
+    void AddObject(size_t file, float3 position) {
+        Remember();
+        EditorObject o;
+        o.id = m_nextId++;
+        o.file = file;
+        o.name = std::filesystem::path(files[file].path).stem().string();
+        int same = 0;
+        for (const EditorObject& other : objects)
+            if (other.file == file) ++same;
+        if (same) o.name += " " + std::to_string(same + 1);
+        o.position = position;
+        objects.push_back(std::move(o));
+        selected = (int)objects.size() - 1;
+        rebuild = true;
+    }
+
+    void RemoveSelected() {
+        if (selected < 0) return;
+        Remember();
+        objects.erase(objects.begin() + selected);
+        selected = objects.empty() ? -1 : std::min(selected, (int)objects.size() - 1);
+        rebuild = true;
+    }
+
+    // The file's text, made a shape; on an error, the shape before stays.
+    void Evaluate(SlimeFile& file, float time) {
+        file.stale = false;
+        file.editedAt = time;
+        try {
+            file.shape = Shape::FromSlimeText(file.path, file.text, &file.warnings);
+            file.error.clear();
+            file.errorLine = file.errorColumn = 0;
+            file.editor->SetErrorMarkers({});
+            for (const std::string& slot : file.shape->MaterialSlots())
+                if (!file.colors.contains(slot)) file.colors[slot] = kPalette[file.colors.size() % std::size(kPalette)];
+            rebuild = true;
+        } catch (const ShapeError& error) {
+            file.error = error.what();
+            file.errorLine = error.line;
+            file.errorColumn = error.column;
+            TextEditor::ErrorMarkers markers;
+            if (error.line > 0) markers[(int)error.line] = error.what();
+            file.editor->SetErrorMarkers(markers);
+        }
+    }
+
+    // Writes the file; an untitled one to a file the dialog asks for, its main shape renamed like it. False when it
+    // was not written (Cancel, or an error, in message).
+    bool Save(SlimeFile& file) {
+        std::string path = file.path, text = file.text;
+        if (file.untitled) {
+            path = AskFile(true);
+            if (path.empty()) return false;
+            text = RenameMain(text, MainName(file.path), MainName(path));
+        }
+        if (!WriteText(path, text)) {
+            message = path + ": cannot write the file";
+            return false;
+        }
+        file.written = WrittenAt(path);
+        if (file.untitled) {
+            file.path = std::filesystem::absolute(path).string();
+            file.untitled = false;
+            if (text != file.text) {
+                file.editor->SetText(text);
+                text = file.text = file.editor->GetText();
+            }
+            // A new path is a new module: evaluated again on the next frame.
+            file.stale = true;
+            file.editedAt = -kEvaluateDelay;
+        }
+        file.saved = text;
+        return true;
+    }
+
+    // --- Files changed on disk by another program. One without unsaved edits takes the new text, its cursor kept, and
+    // is evaluated again; one with them asks first (ChangedOnDiskDialog). Its own saves change nothing: the text on
+    // disk is the saved one.
+
+    void CheckDisk(float time) {
+        if (time - m_diskCheckedAt < kDiskCheckInterval || m_changedOnDisk >= 0) return;
+        m_diskCheckedAt = time;
+        for (size_t i = 0; i < files.size(); ++i) {
+            SlimeFile& file = files[i];
+            if (file.untitled) continue;
+            std::filesystem::file_time_type now = WrittenAt(file.path);
+            if (now == file.written || now == std::filesystem::file_time_type{}) continue;
+            if (!file.Dirty()) {
+                Reload(file, now);
+                continue;
+            }
+            // Edited here too: asks, unless the text on disk is the editor's already.
+            TextEditor disk;
+            disk.SetText(ReadText(file.path));
+            if (disk.GetText() == file.text) {
+                file.saved = file.text;
+                file.written = now;
+                continue;
+            }
+            m_changedOnDisk = (int)i;
+            m_changedOnDiskAt = now;
+            return;
+        }
+    }
+
+    // The file's text read again from disk, written at now: evaluated on the next frame, its unsaved edits dropped.
+    void Reload(SlimeFile& file, std::filesystem::file_time_type now) {
+        file.written = now;
+        TextEditor::Coordinates cursor = file.editor->GetCursorPosition();
+        std::string text = ReadText(file.path);
+        file.editor->SetText(text);
+        file.editor->SetCursorPosition(cursor);
+        std::string held = file.editor->GetText();
+        if (held == file.text && held == file.saved) return;
+        file.text = file.saved = held;
+        file.stale = true;
+        file.editedAt = -kEvaluateDelay;
+    }
+
+    // Reload, losing the edits made here, or Keep mine, asked again only when the file changes on disk again.
+    void ChangedOnDiskDialog() {
+        if (m_changedOnDisk < 0) return;
+        if (m_changedOnDisk >= (int)files.size()) {
+            m_changedOnDisk = -1;
+            return;
+        }
+        SlimeFile& file = files[m_changedOnDisk];
+        if (!ImGui::IsPopupOpen("Changed on disk")) ImGui::OpenPopup("Changed on disk");
+        ImVec2 display = ImGui::GetIO().DisplaySize;
+        ImGui::SetNextWindowPos({display.x * 0.5f, display.y * 0.5f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        if (!ImGui::BeginPopupModal("Changed on disk", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+        ImGui::Text("%s has changed on disk, and has unsaved edits here.", file.Name().c_str());
+        ImGui::Spacing();
+        if (ImGui::Button("Reload")) {
+            ImGui::CloseCurrentPopup();
+            Reload(file, m_changedOnDiskAt);
+            m_changedOnDisk = -1;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Keep mine")) {
+            ImGui::CloseCurrentPopup();
+            file.written = m_changedOnDiskAt;
+            m_changedOnDisk = -1;
+        }
+        ImGui::EndPopup();
+    }
+
+    // --- The scene's file (SceneFile.h): its Objects, the camera, the selection and the export settings. The camera
+    // and the selection are saved, but moving them is not a change to save.
+
+    std::string scenePath;  // empty until the scene is saved or opened
+
+    std::string SceneName() const { return scenePath.empty() ? "Untitled scene" : std::filesystem::path(scenePath).filename().string(); }
+    bool SceneDirty() const { return m_revision != m_savedRevision || m_exportChanged; }
+    bool FilesDirty() const { return std::any_of(files.begin(), files.end(), [](const SlimeFile& f) { return f.Dirty(); }); }
+    void MarkSceneSaved() {
+        m_savedRevision = m_revision;
+        m_exportChanged = false;
+    }
+
+    SceneFile ToSceneFile() const {
+        constexpr float kDegrees = 180.0f / kPi;
+        SceneFile scene;
+        for (const EditorObject& o : objects) {
+            const SlimeFile& file = files[o.file];
+            SceneFileObject out{o.name, file.path, o.position, o.rotation, o.scale, o.params, {}};
+            // A bool Param (a checkbox) is written as true or false.
+            if (file.shape)
+                for (const auto& [field, type] : file.shape->ParamTypes())
+                    if (type == "uint" && o.params.contains(field)) out.bools.insert(field);
+            scene.objects.push_back(std::move(out));
+        }
+        scene.selected = selected;
+        scene.camera = SceneFileCamera{orbit.target, orbit.distance, orbit.yaw * kDegrees, orbit.pitch * kDegrees};
+        scene.exportScene = exportScene;
+        scene.exportSettings = exportSettings;
+        scene.exportOptions = exportOptions;
+        return scene;
+    }
+
+    // Writes the scene to its file; choose, or a scene never saved: to one the dialog asks for. False when it was not
+    // written (Cancel, or an error, in message).
+    bool SaveScene(bool choose) {
+        // Its Objects' untitled files are saved first, for the scene to name them.
+        for (const EditorObject& o : objects)
+            if (files[o.file].untitled && !Save(files[o.file])) return false;
+        std::string path = scenePath;
+        if (choose || path.empty()) path = AskFile(true, FileKind::Scene);
+        if (path.empty()) return false;
+        if (!WriteSceneFile(path, ToSceneFile())) {
+            message = path + ": cannot write the file";
+            return false;
+        }
+        scenePath = std::filesystem::absolute(path).string();
+        MarkSceneSaved();
+        return true;
+    }
+
+    // An empty scene, never saved: its files closed, with their unsaved edits.
+    void ClearScene() {
+        objects.clear();
+        files.clear();
+        selected = -1;
+        m_undo.clear();
+        m_redo.clear();
+        m_revision = ++m_lastRevision;
+        MarkSceneSaved();
+        scenePath.clear();
+        m_renaming = 0;
+        exported = {};
+        showPreview = false;
+        exportMessage.clear();
+        rebuild = true;
+    }
+
+    // The scene of a file in place of this one. An Object whose file cannot be read stays, not compiled; a Param its
+    // file does not have, or of another size, is left out. What was left out, and the files that do not compile, are
+    // in message. False when the file is not a scene (and the scene stays as it was).
+    bool LoadScene(const std::string& path, float time) {
+        std::vector<std::string> warnings;
+        SceneFile scene;
+        try {
+            scene = ReadSceneFile(path, warnings);
+        } catch (const SceneFileError& error) {
+            message = error.what();
+            return false;
+        }
+        ClearScene();
+        scenePath = std::filesystem::absolute(path).string();
+        for (const SceneFileObject& in : scene.objects) {
+            size_t file = (size_t)OpenFile(in.file, time, true);
+            EditorObject o;
+            o.id = m_nextId++;
+            o.name = in.name;
+            o.file = file;
+            o.position = in.position;
+            o.rotation = in.rotation;
+            o.scale = in.scale;
+            o.params = in.params;
+            if (const std::optional<Shape>& shape = files[file].shape) {
+                for (auto it = o.params.begin(); it != o.params.end();) {
+                    auto standard = shape->ParamDefaults().find(it->first);
+                    if (standard == shape->ParamDefaults().end())
+                        warnings.push_back(std::format("{}: {} has no Param {}; left out", o.name, files[file].Name(), it->first));
+                    else if (standard->second.count != it->second.count)
+                        warnings.push_back(std::format("{}: {} is {} numbers, not {}; left out", o.name, it->first, standard->second.count, it->second.count));
+                    else {
+                        ++it;
+                        continue;
+                    }
+                    it = o.params.erase(it);
+                }
+            }
+            objects.push_back(std::move(o));
+        }
+        selected = scene.selected;
+        if (scene.camera) {
+            orbit.target = scene.camera->target;
+            orbit.distance = std::clamp(scene.camera->distance, 0.05f, 500.0f);
+            orbit.yaw = Radians(scene.camera->yaw);
+            orbit.pitch = Radians(std::clamp(scene.camera->pitch, -89.0f, 89.0f));
+            m_framePending = false;
+        } else {
+            m_framePending = true;
+        }
+        exportScene = scene.exportScene;
+        exportSettings = scene.exportSettings;
+        exportOptions = scene.exportOptions;
+        for (const SlimeFile& file : files)
+            if (!file.error.empty()) warnings.push_back(file.error);
+        message.clear();
+        for (const std::string& warning : warnings) message += (message.empty() ? "" : "\n") + SceneName() + ": " + warning;
+        return true;
+    }
+
+    // --preview: the scene drawn, framed whole from this side, with no window and no panels; --target and --distance,
+    // where given, take the place of the framing's.
+    bool preview = false;
+    void PreviewFrom(float yawDegrees, float pitchDegrees, std::optional<float3> target, std::optional<float> distance) {
+        preview = true;
+        m_framePending = true;  // framed whole, even when a scene file has a camera
+        orbit.yaw = Radians(yawDegrees);
+        orbit.pitch = Radians(pitchDegrees);
+        m_previewTarget = target;
+        m_previewDistance = distance;
+    }
+
+    // The values an Object gives its shape: the file's defaults, with the ones set in the editor that the shape still has.
+    // A shape whose Params have a float time, which follows the clock.
+    static bool Timed(const Shape& shape) {
+        const auto& types = shape.ParamTypes();
+        return std::any_of(types.begin(), types.end(), [](const auto& t) { return t.first == "time" && t.second == "float"; });
+    }
+
+    // The Object's values: those set in the editor, the file's defaults for the rest, and the clock for time.
+    ShapeParams ValuesOf(const EditorObject& o, const Shape& shape) const {
+        ShapeParams values = shape.ParamDefaults();
+        for (auto& [field, value] : values) {
+            auto set = o.params.find(field);
+            if (set != o.params.end() && set->second.count == value.count) value = set->second;
+        }
+        if (Timed(shape)) values["time"] = clock;
+        return values;
+    }
+
+    // The Scene the engine draws: every Object whose file has compiled.
+    Scene BuildScene() {
+        Scene scene;
+        // On black, with neither fog nor haze over it; the sky still lights it.
+        scene.environment.background = float3{0, 0, 0};
+        scene.environment.fogDensity = 0.0f;
+        for (const EditorObject& o : objects) {
+            const SlimeFile& file = files[o.file];
+            if (!file.shape) continue;
+            MaterialNames materials;
+            for (const std::string& slot : file.shape->MaterialSlots()) {
+                if (slot == "default" && !file.shape->PaintsFallback()) continue;
+                // A material the file defines is the scene's own (Scene::Add); the palette colours the others.
+                if (file.shape->DefinedMaterial(slot)) continue;
+                auto color = file.colors.find(slot);
+                float3 c = color != file.colors.end() ? color->second : kPalette[0];
+                materials.byName[slot] = scene.AddMaterial(Plain(slot.c_str(), c, 0.6f));
+            }
+            Object object(Tag(o.id), *file.shape, ValuesOf(o, *file.shape), materials);
+            object.dynamic = true;
+            object.local = TransformOf(o);
+            try {
+                scene.Add(object);
+            } catch (const ShapeError& error) {
+                message = error.what();
+            }
+        }
+        scene.AddCamera(orbit.ToCamera().position, orbit.target);
+        return scene;
+    }
+
+    // Each frame: the Objects' transforms and values into the engine's scene, and a new scene when one is due.
+    void Sync(Frame& frame) {
+        std::map<std::string, const EditorObject*, std::less<>> byTag;
+        for (const EditorObject& o : objects) byTag[Tag(o.id)] = &o;
+        for (Object& object : frame.scene.objects) {
+            auto it = byTag.find(object.name);
+            // Removed in the editor, and still in the scene until the next one compiles.
+            if (it == byTag.end()) {
+                object.visible = false;
+                continue;
+            }
+            const EditorObject& o = *it->second;
+            object.visible = true;
+            object.local = TransformOf(o);
+            // Every value as the file has it now, its defaults too, which an edit may have changed: for the fields
+            // the shape the engine has takes, as it may be a compile behind.
+            const SlimeFile& file = files[o.file];
+            if (!object.shape || !file.shape) continue;
+            ShapeParams values = ValuesOf(o, *file.shape);
+            for (auto& [field, value] : object.params) {
+                auto now = values.find(field);
+                if (now != values.end() && now->second.count == value.count) value = now->second;
+            }
+        }
+        // A scene with no Object would have no shapes to compile: the last one stays, its Objects hidden.
+        bool any = std::any_of(objects.begin(), objects.end(), [&](const EditorObject& o) { return files[o.file].shape.has_value(); });
+        if (rebuild && any) frame.Rebuild(BuildScene());
+        rebuild = false;
+    }
+
+    void Update(Frame& frame) {
+        if (preview) {
+            FrameAll(frame);
+            frame.camera = orbit.ToCamera();
+            Sync(frame);
+            return;
+        }
+        // The files changed on disk, and the ones edited a moment ago, made shapes.
+        CheckDisk(frame.time);
+        for (SlimeFile& file : files)
+            if (file.stale && frame.time - file.editedAt >= kEvaluateDelay) Evaluate(file, frame.time);
+        if (playing) clock += frame.dt;
+
+        // The answer to last frame's click: the Object under it, or none.
+        if (frame.picked) {
+            selected = -1;
+            if (*frame.picked >= 0 && *frame.picked < (int32_t)frame.scene.objects.size()) {
+                const std::string& tag = frame.scene.objects[*frame.picked].name;
+                for (int i = 0; i < (int)objects.size(); ++i)
+                    if (Tag(objects[i].id) == tag) selected = i;
+            }
+        }
+
+        ImGuiIO& io = ImGui::GetIO();
+        if (!io.WantCaptureKeyboard) {
+            if (ImGui::IsKeyPressed(ImGuiKey_F)) FrameSelected();
+            if (ImGui::IsKeyPressed(ImGuiKey_W)) gizmo.mode = Gizmo::Mode::Translate;
+            if (ImGui::IsKeyPressed(ImGuiKey_E)) gizmo.mode = Gizmo::Mode::Rotate;
+            if (ImGui::IsKeyPressed(ImGuiKey_Space)) gizmo.local = !gizmo.local;
+            if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z)) Undo();
+            if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y)) Redo();
+        }
+        if (io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S, false)) SaveSelected();
+        if (io.KeyCtrl && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S, false)) SaveScene(false);
+        if (io.KeyCtrl && !io.WantCaptureKeyboard && ImGui::IsKeyPressed(ImGuiKey_D, false)) CopySelected();
+        if (frame.closeRequested) Ask(Pending::Quit, frame.time);
+
+        MenuBar(frame);
+        UnsavedDialog(frame.time);
+        ChangedOnDiskDialog();
+        SceneWindow(frame);
+        FileWindow(frame);
+        Splitter();
+        ViewWindow(frame);
+        ExportWindow();
+        FrameFromBounds(frame);
+        orbit.Update();
+        frame.camera = orbit.ToCamera();
+        // The view: right of the Scene and Shape windows and above the text editor (there, empty, with nothing selected
+        // too, so the view keeps its place). The engine renders the scene into it alone, at its size.
+        ImVec2 display = ImGui::GetIO().DisplaySize;
+        m_view = {kSideWidth, m_menuHeight, std::max(display.x - kSideWidth, 1.0f), std::max(FileTop() - m_menuHeight, 1.0f)};
+        frame.viewport = {m_view.x, m_view.y, m_view.z, m_view.w};
+        Outline(frame);
+        DrawPreview(frame.camera);
+        // The gizmo has the mouse over its handles; elsewhere a click picks.
+        bool gizmoMouse = false;
+        if (selected >= 0) {
+            bool began = false;
+            EditorObject& o = objects[selected];
+            EditorObject before = o;
+            gizmoMouse = gizmo.Update(o.position, o.rotation, frame.camera, m_view, began);
+            if (began) {
+                std::swap(o, before);
+                Remember();
+                std::swap(o, before);
+            }
+        }
+        Click(frame, gizmoMouse);
+        Sync(frame);
+        if (m_quit) frame.close = true;
+    }
+
+private:
+    uint32_t m_nextId = 1;
+    float m_menuHeight = 0.0f;
+    ImVec4 m_view;  // where the scene is drawn (Frame::viewport): its top left x, y and size z, w, in the window's pixels
+    float m_fileHeight = 256.0f;  // the text editor's height, set by dragging the line above it
+    bool m_pressInView = false;  // the left button went down over the view, not a window or the gizmo
+    bool m_framePending = true;  // frame the selected Object once its box is known: the first one, at the start
+    float m_diskCheckedAt = 0.0f;  // when the files were last checked for changes on disk
+    int m_changedOnDisk = -1;  // the file changed on disk while it has unsaved edits, asking what to keep; -1 for none
+    std::filesystem::file_time_type m_changedOnDiskAt;  // and when it was written
+    std::optional<float3> m_previewTarget;  // --target and --distance, for --preview
+    std::optional<float> m_previewDistance;
+    // An export under way (RunExport): its result, how far it has got, and the file it writes, or none for a preview.
+    std::future<ExportResult> m_exporting;
+    std::shared_ptr<std::atomic<float>> m_exportProgress;
+    std::string m_exportPath;
+    int m_renaming = 0;          // the id of the Object being renamed in the list, 0 for none
+    bool m_focusRename = false;
+    // Find (Ctrl+F) and go to line (Ctrl+G) in the text editor.
+    std::string m_find;
+    int m_line = 1;
+    bool m_showFind = false, m_showLine = false;
+    bool m_focusBox = false;  // the find or line box takes the keyboard on the frame it opens
+    struct Snapshot {
+        std::vector<EditorObject> objects;
+        int selected = -1;
+        uint64_t revision = 0;
+    };
+    std::vector<Snapshot> m_undo, m_redo;
+    // The scene's revision now, the last one made, and the one in its file; the export settings changed since.
+    uint64_t m_revision = 0, m_lastRevision = 0, m_savedRevision = 0;
+    bool m_exportChanged = false;
+    // What waits for an answer about unsaved changes (the "Unsaved changes" dialog), and whether to open it.
+    enum class Pending { None, NewScene, OpenScene, Quit };
+    Pending m_pending = Pending::None;
+    bool m_askUnsaved = false;
+    bool m_quit = false;  // close the window after this frame
+
+    // Puts back the last state of from, keeping the present one in to. A new scene is due when the Objects are not
+    // the same ones.
+    void Step(std::vector<Snapshot>& from, std::vector<Snapshot>& to) {
+        if (from.empty()) return;
+        to.push_back({objects, selected, m_revision});
+        Snapshot back = std::move(from.back());
+        from.pop_back();
+        m_revision = back.revision;
+        bool same = back.objects.size() == objects.size();
+        for (size_t i = 0; same && i < objects.size(); ++i) same = back.objects[i].id == objects[i].id;
+        objects = std::move(back.objects);
+        selected = std::min(back.selected, (int)objects.size() - 1);
+        if (!same) rebuild = true;
+    }
+
+    // Does what (a new scene, another scene, quitting) now, or once the "Unsaved changes" dialog has been answered
+    // when the scene or a file has changes that are not saved.
+    void Ask(Pending what, float time) {
+        m_pending = what;
+        if (SceneDirty() || FilesDirty()) m_askUnsaved = true;
+        else RunPending(time);
+    }
+
+    void RunPending(float time) {
+        Pending what = std::exchange(m_pending, Pending::None);
+        if (what == Pending::NewScene) {
+            ClearScene();
+        } else if (what == Pending::OpenScene) {
+            std::string path = AskFile(false, FileKind::Scene);
+            if (!path.empty()) LoadScene(path, time);
+        } else if (what == Pending::Quit) {
+            m_quit = true;
+        }
+    }
+
+    // Save (the scene, and every file with unsaved edits), Don't save, or Cancel, before what waits goes ahead.
+    void UnsavedDialog(float time) {
+        if (std::exchange(m_askUnsaved, false)) ImGui::OpenPopup("Unsaved changes");
+        ImVec2 display = ImGui::GetIO().DisplaySize;
+        ImGui::SetNextWindowPos({display.x * 0.5f, display.y * 0.5f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        if (!ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+        if (SceneDirty()) ImGui::Text("%s has unsaved changes.", SceneName().c_str());
+        std::string edited;
+        for (const SlimeFile& file : files)
+            if (file.Dirty()) edited += (edited.empty() ? "" : ", ") + file.Name();
+        if (!edited.empty()) ImGui::Text("Files with unsaved edits: %s", edited.c_str());
+        ImGui::Spacing();
+        if (ImGui::Button("Save")) {
+            ImGui::CloseCurrentPopup();
+            bool saved = !SceneDirty() || SaveScene(false);
+            for (SlimeFile& file : files)
+                if (saved && file.Dirty()) saved = Save(file);
+            if (saved) RunPending(time);
+            else m_pending = Pending::None;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Don't save")) {
+            ImGui::CloseCurrentPopup();
+            RunPending(time);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) {
+            ImGui::CloseCurrentPopup();
+            m_pending = Pending::None;
+        }
+        ImGui::EndPopup();
+    }
+
+    // A left click in the view, the button let go where it went down, asks the engine what is under it.
+    void Click(Frame& frame, bool gizmoMouse) {
+        ImGuiIO& io = ImGui::GetIO();
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) m_pressInView = !io.WantCaptureMouse && !gizmoMouse;
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+            if (m_pressInView && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < 16.0f) frame.Pick({io.MousePos.x, io.MousePos.y});
+            m_pressInView = false;
+        }
+    }
+
+    // The selected Object's box, over the frame.
+    void Outline(Frame& frame) const {
+        if (selected < 0) return;
+        std::string tag = Tag(objects[selected].id);
+        for (size_t i = 0; i < frame.scene.objects.size() && i < frame.bounds.size(); ++i)
+            if (frame.scene.objects[i].name == tag) DrawBox(frame.bounds[i], frame.camera, m_view, IM_COL32(255, 200, 80, 255));
+    }
+
+    static constexpr float kSideWidth = 330.0f;
+    static constexpr float kSplitterHeight = 6.0f;  // the strip between the view and the text editor that drags
+    static constexpr float kMinPaneHeight = 80.0f;  // the least the view or the text editor is left
+
+    // The top of the File window: m_fileHeight from the bottom, always leaving the view and the text editor some height.
+    float FileTop() {
+        ImVec2 display = ImGui::GetIO().DisplaySize;
+        float space = display.y - m_menuHeight;
+        m_fileHeight = std::max(std::min(m_fileHeight, space - kMinPaneHeight), std::min(kMinPaneHeight, space));
+        return display.y - m_fileHeight;
+    }
+
+    SlimeFile* SelectedFile() { return selected >= 0 ? &files[objects[selected].file] : nullptr; }
+
+    void SaveSelected() {
+        if (SlimeFile* file = SelectedFile()) Save(*file);
+    }
+
+    void CopySelected() {
+        if (selected < 0) return;
+        Remember();
+        EditorObject copy = objects[selected];
+        copy.id = m_nextId++;
+        copy.name += " copy";
+        copy.position = copy.position + float3{1, 0, 0};
+        objects.push_back(std::move(copy));
+        selected = (int)objects.size() - 1;
+        rebuild = true;
+    }
+
+    // Asks for the selected Object to be framed, once its box is known (Frame::bounds): at the start, and on F.
+    void FrameSelected() { m_framePending = true; }
+
+    // The camera around the selected Object's box, far enough back to see all of it.
+    void FrameFromBounds(const Frame& frame) {
+        if (!m_framePending || selected < 0) return;
+        std::string tag = Tag(objects[selected].id);
+        for (size_t i = 0; i < frame.scene.objects.size() && i < frame.bounds.size(); ++i) {
+            const Aabb& box = frame.bounds[i];
+            if (frame.scene.objects[i].name != tag || !(box.min.x <= box.max.x)) continue;
+            float radius = std::max(Length(box.HalfSize()), 0.05f);
+            orbit.target = box.Center();
+            orbit.distance = 1.15f * radius / std::sin(0.5f * frame.camera.fovY);
+            m_framePending = false;
+        }
+    }
+
+    // The camera around every Object's box, once they are all known: for --preview.
+    void FrameAll(const Frame& frame) {
+        if (!m_framePending) return;
+        Aabb all;
+        all.min = float3{1e30f, 1e30f, 1e30f};
+        all.max = float3{-1e30f, -1e30f, -1e30f};
+        size_t known = 0;
+        for (size_t i = 0; i < frame.scene.objects.size() && i < frame.bounds.size(); ++i) {
+            const Aabb& box = frame.bounds[i];
+            if (!frame.scene.objects[i].shape || !(box.min.x <= box.max.x)) continue;
+            all.min = Min(all.min, box.min);
+            all.max = Max(all.max, box.max);
+            ++known;
+        }
+        if (known == 0) return;
+        float radius = std::max(Length(all.HalfSize()), 0.05f);
+        orbit.target = m_previewTarget.value_or(all.Center());
+        orbit.distance = m_previewDistance.value_or(1.1f * radius / std::sin(0.5f * frame.camera.fovY));
+        m_framePending = false;
+    }
+
+    // Where a new Object goes: the point the camera orbits, on the ground.
+    float3 NewPlace() const { return {orbit.target.x, 0.0f, orbit.target.z}; }
+
+    void AddFromDialog(float time) {
+        std::string path = AskFile(false);
+        if (path.empty()) return;
+        int file = OpenFile(path, time);
+        if (file >= 0) AddObject((size_t)file, NewPlace());
+    }
+
+    // A new untitled file of a primitive, not on disk until it is saved, and an Object of it. Its name is one no
+    // open file and no file beside the scene has, as a shape's module is named like its file.
+    void NewFile(float time, Primitive primitive) {
+        std::filesystem::path folder = scenePath.empty() ? std::filesystem::current_path() : std::filesystem::path(scenePath).parent_path();
+        std::string base = primitive == Primitive::Box ? "new_box" : "new_sphere";
+        std::string path;
+        for (int n = 1; path.empty(); ++n) {
+            std::string stem = n == 1 ? base : std::format("{}_{}", base, n);
+            std::string candidate = std::filesystem::absolute(folder / (stem + ".slime")).string();
+            std::error_code error;
+            bool taken = std::filesystem::exists(candidate, error) ||
+                         std::any_of(files.begin(), files.end(), [&](const SlimeFile& f) { return std::filesystem::path(f.path).stem() == stem; });
+            if (!taken) path = candidate;
+        }
+        SlimeFile file;
+        file.path = path;
+        file.untitled = true;
+        file.editor = NewTextEditor();
+        file.editor->SetText(NewFileText(path, primitive));
+        file.text = file.editor->GetText();
+        files.push_back(std::move(file));
+        Evaluate(files.back(), time);
+        AddObject(files.size() - 1, NewPlace());
+    }
+
+    void MenuBar(Frame& frame) {
+        if (!ImGui::BeginMainMenuBar()) return;
+        m_menuHeight = ImGui::GetWindowSize().y;
+        if (ImGui::BeginMenu("File")) {
+            if (ImGui::MenuItem("New scene")) Ask(Pending::NewScene, frame.time);
+            if (ImGui::MenuItem("Open scene...")) Ask(Pending::OpenScene, frame.time);
+            if (ImGui::MenuItem("Save scene", "Ctrl+Shift+S")) SaveScene(false);
+            if (ImGui::MenuItem("Save scene as...")) SaveScene(true);
+            ImGui::Separator();
+            if (ImGui::MenuItem("New sphere")) NewFile(frame.time, Primitive::Sphere);
+            if (ImGui::MenuItem("New box")) NewFile(frame.time, Primitive::Box);
+            if (ImGui::MenuItem("Open file...")) AddFromDialog(frame.time);
+            if (ImGui::MenuItem("Save", "Ctrl+S", false, SelectedFile() != nullptr)) SaveSelected();
+            if (ImGui::MenuItem("Save all")) {
+                for (SlimeFile& file : files)
+                    if (file.Dirty()) Save(file);
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Export...", nullptr, showExport)) showExport = !showExport;
+            ImGui::Separator();
+            if (ImGui::MenuItem("Quit")) Ask(Pending::Quit, frame.time);
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Edit")) {
+            if (ImGui::MenuItem("Undo", "Ctrl+Z", false, !m_undo.empty())) Undo();
+            if (ImGui::MenuItem("Redo", "Ctrl+Y", false, !m_redo.empty())) Redo();
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Object")) {
+            if (ImGui::MenuItem("Add from file...")) AddFromDialog(frame.time);
+            if (ImGui::MenuItem("Add sphere")) NewFile(frame.time, Primitive::Sphere);
+            if (ImGui::MenuItem("Add box")) NewFile(frame.time, Primitive::Box);
+            if (ImGui::MenuItem("Copy", "Ctrl+D", false, selected >= 0)) CopySelected();
+            if (ImGui::MenuItem("Remove", nullptr, false, selected >= 0)) RemoveSelected();
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("View")) {
+            if (ImGui::MenuItem("Frame selected", "F", false, selected >= 0)) FrameSelected();
+            ImGui::Separator();
+            // The viewer's shots: front, back, left, right 15 degrees above, and top.
+            const std::pair<const char*, float> sides[] = {{"Front", 0.0f}, {"Back", 180.0f}, {"Left", 90.0f}, {"Right", -90.0f}};
+            for (const auto& [name, yaw] : sides)
+                if (ImGui::MenuItem(name)) {
+                    orbit.yaw = Radians(yaw);
+                    orbit.pitch = Radians(15.0f);
+                }
+            if (ImGui::MenuItem("Top")) orbit.pitch = Radians(89.0f);
+            ImGui::EndMenu();
+        }
+        ImGui::TextDisabled("  %s%s", SceneName().c_str(), SceneDirty() ? " *" : "");
+        if (frame.compiling) ImGui::TextDisabled("  compiling...");
+        ImGui::EndMainMenuBar();
+    }
+
+    // The Scene window's height: the top left corner, above the Object window.
+    float SceneHeight() const { return std::min(0.35f * (ImGui::GetIO().DisplaySize.y - m_menuHeight), 300.0f); }
+
+    // The Objects, in the top left corner, to select, add and remove.
+    void SceneWindow(Frame& frame) {
+        ImVec2 display = ImGui::GetIO().DisplaySize;
+        ImGui::SetNextWindowPos({0, m_menuHeight});
+        ImGui::SetNextWindowSize({kSideWidth, SceneHeight()});
+        ImGui::Begin("Scene", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+        if (ImGui::Button("Add shape")) ImGui::OpenPopup("add");
+        if (ImGui::BeginPopup("add")) {
+            if (ImGui::MenuItem("From a .slime file...")) AddFromDialog(frame.time);
+            if (ImGui::MenuItem("New sphere")) NewFile(frame.time, Primitive::Sphere);
+            if (ImGui::MenuItem("New box")) NewFile(frame.time, Primitive::Box);
+            if (ImGui::MenuItem("Copy of the selected", "Ctrl+D", false, selected >= 0)) CopySelected();
+            ImGui::EndPopup();
+        }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(selected < 0);
+        if (ImGui::Button("Remove")) RemoveSelected();
+        ImGui::EndDisabled();
+
+        // The list fills the window, and scrolls beyond it.
+        ImGui::BeginChild("objects", {0, 0}, ImGuiChildFlags_Borders);
+        for (int i = 0; i < (int)objects.size(); ++i) {
+            const EditorObject& o = objects[i];
+            const SlimeFile& file = files[o.file];
+            ImGui::PushID((int)o.id);
+            if (m_renaming == (int)o.id) {
+                // Renamed in place: Enter or a click elsewhere ends it.
+                EditorObject& named = objects[i];
+                if (m_focusRename) ImGui::SetKeyboardFocusHere();
+                m_focusRename = false;
+                std::string before = named.name;
+                InputText("##name", named.name);
+                if (ImGui::IsItemActivated()) {
+                    std::swap(named.name, before);
+                    Remember();
+                    std::swap(named.name, before);
+                }
+                if (ImGui::IsItemDeactivated()) m_renaming = 0;
+                ImGui::PopID();
+                continue;
+            }
+            std::string label = o.name + (file.Dirty() ? " *" : "") + (file.shape ? "" : "  (not compiled)");
+            if (ImGui::Selectable(label.c_str(), i == selected, ImGuiSelectableFlags_AllowDoubleClick)) {
+                selected = i;
+                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                    m_renaming = (int)o.id;
+                    m_focusRename = true;
+                }
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+        ImGui::End();
+        ObjectWindow(frame);
+    }
+
+    // The selected Object, in the bottom left corner: its name, transform and Params, and what the editor has to say.
+    void ObjectWindow(const Frame& frame) {
+        ImVec2 display = ImGui::GetIO().DisplaySize;
+        float top = m_menuHeight + SceneHeight();
+        ImGui::SetNextWindowPos({0, top});
+        ImGui::SetNextWindowSize({kSideWidth, display.y - top});
+        ImGui::Begin("Shape", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+        if (selected >= 0) {
+            EditorObject& o = objects[selected];
+            // Each edit is one step to undo: the state before it is kept as it starts.
+            EditorObject before = o;
+            bool started = false;
+            InputText("Name", o.name);
+            started |= ImGui::IsItemActivated();
+            ImGui::TextDisabled("%s", files[o.file].Name().c_str());
+            ImGui::SeparatorText("Transform");
+            ImGui::DragFloat3("Position", &o.position.x, 0.01f, 0, 0, "%.3f m");
+            started |= ImGui::IsItemActivated();
+            ImGui::DragFloat3("Rotation", &o.rotation.x, 0.5f, 0, 0, "%.1f deg");
+            started |= ImGui::IsItemActivated();
+            ImGui::DragFloat("Scale", &o.scale, 0.005f, 0.001f, 1000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+            started |= ImGui::IsItemActivated();
+            if (ImGui::Button("Reset transform")) {
+                started = true;
+                o.position = {};
+                o.rotation = {};
+                o.scale = 1.0f;
+            }
+            if (started) {
+                std::swap(objects[selected], before);
+                Remember();
+                std::swap(objects[selected], before);
+            }
+            ImGui::SeparatorText("Params");
+            if (files[o.file].shape) ParamControls(o, *files[o.file].shape);
+            FileStatus(files[o.file], frame);
+        }
+        if (!message.empty()) {
+            ImGui::Separator();
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextColored({1.0f, 0.5f, 0.4f, 1.0f}, "%s", message.c_str());
+            ImGui::PopTextWrapPos();
+            if (ImGui::SmallButton("Dismiss")) message.clear();
+        }
+        ImGui::End();
+    }
+
+    // Find (Ctrl+F): the next place the text holds what is asked for, from the cursor, wrapping around, selected. Go to
+    // line (Ctrl+G): the cursor to the start of a line.
+    void FindAndLine(SlimeFile& file) {
+        ImGuiIO& io = ImGui::GetIO();
+        bool editorFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
+        if (editorFocused && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) m_showFind = m_focusBox = true, m_showLine = false;
+        if (editorFocused && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_G, false)) m_showLine = m_focusBox = true, m_showFind = false;
+        TextEditor& editor = *file.editor;
+        if (m_showFind) {
+            ImGui::SetNextItemWidth(200);
+            if (std::exchange(m_focusBox, false)) ImGui::SetKeyboardFocusHere();
+            bool next = ImGui::InputText("##find", m_find.data(), m_find.capacity() + 1,
+                                         ImGuiInputTextFlags_CallbackResize | ImGuiInputTextFlags_EnterReturnsTrue, ResizeCallback, &m_find);
+            ImGui::SameLine();
+            next |= ImGui::SmallButton("Next");
+            ImGui::SameLine();
+            if (ImGui::SmallButton("x##find")) m_showFind = false;
+            if (next && !m_find.empty()) FindNext(editor);
+        }
+        if (m_showLine) {
+            ImGui::SetNextItemWidth(120);
+            if (std::exchange(m_focusBox, false)) ImGui::SetKeyboardFocusHere();
+            bool go = ImGui::InputInt("Line", &m_line, 0, 0, ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::SameLine();
+            go |= ImGui::SmallButton("Go");
+            ImGui::SameLine();
+            if (ImGui::SmallButton("x##line")) m_showLine = false;
+            if (go) {
+                int line = std::clamp(m_line, 1, std::max(editor.GetTotalLines(), 1)) - 1;
+                editor.SetCursorPosition({line, 0});
+                m_showLine = false;
+            }
+        }
+    }
+
+    // Selects the next place the editor's text holds m_find, after the cursor, wrapping around.
+    void FindNext(TextEditor& editor) const {
+        std::vector<std::string> lines = editor.GetTextLines();
+        TextEditor::Coordinates cursor = editor.GetCursorPosition();
+        int start = cursor.mLine, total = (int)lines.size();
+        for (int k = 0; k <= total; ++k) {
+            int line = (start + k) % std::max(total, 1);
+            size_t from = 0;
+            // On the cursor's line, from the cursor, which a find leaves at the end of what it found (columns count tabs
+            // as the editor shows them; Slime files have none).
+            if (k == 0) from = (size_t)cursor.mColumn;
+            if (line >= total || from > lines[line].size()) continue;
+            size_t at = lines[line].find(m_find, from);
+            if (at == std::string::npos) continue;
+            TextEditor::Coordinates begin(line, (int)at), end(line, (int)(at + m_find.size()));
+            editor.SetCursorPosition(end);
+            editor.SetSelection(begin, end);
+            return;
+        }
+    }
+
+    // Meshes what the settings say; with path, writes it too.
+    // On a thread of its own (ShapeProbe has a device of its own), so the window goes on drawing; ExportDone takes
+    // the result once it is ready.
+    void RunExport(const std::string& path) {
+        if (m_exporting.valid()) return;
+        std::vector<ExportItem> items = ExportItems();
+        if (items.empty()) {
+            exportMessage = exportScene ? "No Object has compiled." : "Select an Object that has compiled.";
+            return;
+        }
+        m_exportPath = path;
+        m_exportProgress = std::make_shared<std::atomic<float>>(0.0f);
+        m_exporting = std::async(std::launch::async, [items = std::move(items), settings = exportSettings, path, options = exportOptions,
+                                                      progress = m_exportProgress] {
+            return Export(items, settings, path, [&](float done) { progress->store(done); }, options);
+        });
+        exportMessage = path.empty() ? "Meshing..." : "Meshing and writing...";
+    }
+
+    void ExportDone() {
+        if (!m_exporting.valid() || m_exporting.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        exported = m_exporting.get();
+        showPreview = exported.error.empty();
+        if (!exported.error.empty()) exportMessage = exported.error;
+        else exportMessage = std::format("{} triangles{}", exported.triangles, m_exportPath.empty() ? "" : ", written to " + m_exportPath);
+    }
+
+    // The export settings, in the bottom right corner of the view; closed, a button there opens them.
+    void ExportWindow() {
+        ExportDone();
+        ImVec2 display = ImGui::GetIO().DisplaySize;
+        ImGui::SetNextWindowPos({display.x - 10.0f, FileTop() - 10.0f}, ImGuiCond_Always, {1.0f, 1.0f});
+        if (!showExport) {
+            ImGui::SetNextWindowBgAlpha(0.75f);
+            ImGui::Begin("##export button", nullptr,
+                         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+            if (ImGui::Button("Export")) showExport = true;
+            ImGui::End();
+            return;
+        }
+        if (!ImGui::Begin("Export", &showExport,
+                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                              ImGuiWindowFlags_NoSavedSettings)) {
+            ImGui::End();
+            return;
+        }
+        // A change to the settings is a change to the scene's file.
+        auto state = [&] {
+            return std::tuple(exportScene, exportSettings.voxel, exportSettings.padding, exportSettings.cells, exportOptions.triangles,
+                              exportOptions.keep, exportOptions.error);
+        };
+        auto before = state();
+        int scope = exportScene ? 1 : 0;
+        ImGui::RadioButton("Selected Object", &scope, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("Whole scene", &scope, 1);
+        exportScene = scope == 1;
+        float millimeters = exportSettings.voxel * 1000.0f;
+        if (ImGui::DragFloat("Voxel", &millimeters, 0.05f, 0.1f, 100.0f, "%.2f mm", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp))
+            exportSettings.voxel = millimeters / 1000.0f;
+        ImGui::DragFloat("Padding", &exportSettings.padding, 0.001f, 0.0f, 1.0f, "%.3f m", ImGuiSliderFlags_AlwaysClamp);
+        int cells = (int)exportSettings.cells;
+        if (ImGui::SliderInt("Brick cells", &cells, 4, 16)) exportSettings.cells = (uint32_t)cells;
+        ImGui::TextDisabled("In each shape's own meters; at most %u cells along a side.", exportSettings.maxCells);
+        int triangles = (int)exportOptions.triangles;
+        if (ImGui::InputInt("Triangles", &triangles, 1000, 10000)) exportOptions.triangles = (uint32_t)std::max(triangles, 0);
+        ImGui::SetItemTooltip("The most triangles a mesh keeps, about; 0 for no limit.");
+        float keep = exportOptions.keep * 100.0f;
+        if (ImGui::SliderFloat("Keep", &keep, 1.0f, 100.0f, "%.0f%% of the triangles", ImGuiSliderFlags_AlwaysClamp)) exportOptions.keep = keep / 100.0f;
+        ImGui::BeginDisabled(exportOptions.keep >= 1.0f && exportOptions.triangles == 0);
+        float error = exportOptions.error * 100.0f;
+        if (ImGui::DragFloat("Most error", &error, 0.01f, 0.01f, 10.0f, "%.2f%% of the size", ImGuiSliderFlags_AlwaysClamp))
+            exportOptions.error = error / 100.0f;
+        ImGui::EndDisabled();
+        if (state() != before) m_exportChanged = true;
+        bool busy = m_exporting.valid();
+        ImGui::BeginDisabled(busy);
+        if (ImGui::Button("Preview")) RunExport({});
+        ImGui::SameLine();
+        if (ImGui::Button("Export .glb...")) {
+            std::string path = AskFile(true, FileKind::Glb);
+            if (!path.empty()) RunExport(path);
+        }
+        ImGui::EndDisabled();
+        ImGui::Checkbox("Show the mesh", &showPreview);
+        if (!exportMessage.empty()) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 340);
+            ImGui::TextColored(exported.error.empty() ? ImVec4{0.7f, 0.9f, 0.7f, 1} : ImVec4{1.0f, 0.5f, 0.4f, 1}, "%s", exportMessage.c_str());
+            ImGui::PopTextWrapPos();
+        }
+        if (busy) ImGui::ProgressBar(m_exportProgress->load(), {-1, 0});
+        ImGui::End();
+    }
+
+    // The last mesh made, as lines over the frame: at most kPreviewTriangles of it, spread over all of it.
+    void DrawPreview(const Camera& camera) const {
+        constexpr size_t kPreviewTriangles = 60000;
+        if (!showPreview || exported.meshes.empty()) return;
+        Projector projector(camera, m_view);
+        ImDrawList* draw = ImGui::GetBackgroundDrawList();
+        size_t total = std::max<size_t>(exported.triangles, 1);
+        size_t step = std::max<size_t>(1, total / kPreviewTriangles);
+        for (size_t i = 0; i < exported.meshOfItem.size(); ++i) {
+            const TriangleMesh& mesh = exported.meshes[exported.meshOfItem[i]];
+            const Transform& t = exported.transforms[i];
+            for (size_t k = 0; k + 2 < mesh.indices.size(); k += 3 * step) {
+                float3 a = t.Apply(mesh.positions[mesh.indices[k]]);
+                float3 b = t.Apply(mesh.positions[mesh.indices[k + 1]]);
+                float3 c = t.Apply(mesh.positions[mesh.indices[k + 2]]);
+                projector.Line(draw, a, b, IM_COL32(120, 220, 255, 60), 1.0f);
+                projector.Line(draw, b, c, IM_COL32(120, 220, 255, 60), 1.0f);
+                projector.Line(draw, c, a, IM_COL32(120, 220, 255, 60), 1.0f);
+            }
+        }
+    }
+
+    // The clock, in place of a time Param's drag: play or pause, scrub (which pauses), back to 0. Not a change to undo
+    // or to save: every Object's time follows it.
+    void TimeControls() {
+        if (ImGui::Button(playing ? "Pause" : "Play", {ImGui::GetFrameHeight() * 2.5f, 0})) playing = !playing;
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - ImGui::GetItemRectSize().x - ImGui::GetStyle().ItemSpacing.x);
+        if (ImGui::DragFloat("##clock", &clock, 0.01f, 0.0f, 0.0f, "%.2f s")) playing = false;
+        ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::TextUnformatted("time");
+        if (clock != 0.0f) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("reset")) clock = 0.0f;
+        }
+    }
+
+    void ParamControls(EditorObject& o, const Shape& shape) {
+        // Each edit is one step to undo, as the transform's are.
+        EditorObject before = o;
+        bool started = false;
+        ShapeParams values = ValuesOf(o, shape);
+        for (const auto& [field, type] : shape.ParamTypes()) {
+            ImGui::PushID(field.c_str());
+            auto it = values.find(field);
+            if (it == values.end()) {
+                ImGui::PopID();
+                continue;
+            }
+            if (field == "time" && type == "float") {
+                TimeControls();
+                ImGui::PopID();
+                continue;
+            }
+            ParamValue value = it->second;
+            const ParamValue& standard = shape.ParamDefaults().at(field);
+            bool changed = false;
+            if (type == "uint") {
+                bool on = value.v[0] != 0.0f;
+                changed = ImGui::Checkbox(field.c_str(), &on);
+                value.v[0] = on ? 1.0f : 0.0f;
+            } else if (type == "int") {
+                int n = (int)std::lround(value.v[0]);
+                changed = ImGui::DragInt(field.c_str(), &n, 0.1f);
+                value.v[0] = (float)n;
+            } else {
+                // Unbounded, at a speed from the default's size.
+                float size = 0.0f;
+                for (uint32_t c = 0; c < standard.count; ++c) size = std::max(size, std::abs(standard.v[c]));
+                float speed = std::max(size, 0.1f) * 0.005f;
+                changed = ImGui::DragScalarN(field.c_str(), ImGuiDataType_Float, value.v, (int)value.count, speed, nullptr, nullptr, "%.3f");
+            }
+            started |= ImGui::IsItemActivated();
+            if (changed) o.params[field] = value;
+            if (!(value == standard)) {
+                ImGui::SameLine();
+                if (ImGui::SmallButton("reset")) {
+                    started = true;
+                    o.params.erase(field);
+                }
+            }
+            ImGui::PopID();
+        }
+        if (shape.ParamTypes().empty()) {
+            ImGui::TextDisabled("The shape has no Params.");
+        } else if (ImGui::SmallButton("Reset all")) {
+            started = true;
+            o.params.clear();
+        }
+        if (started) {
+            std::swap(o, before);
+            Remember();
+            std::swap(o, before);
+        }
+    }
+
+    // What the view shows, in its top right corner: the lit image, or one of the renderer's debug views.
+    void ViewWindow(Frame& frame) {
+        ImGui::SetNextWindowPos({ImGui::GetIO().DisplaySize.x - 10.0f, m_menuHeight + 10.0f}, ImGuiCond_Always, {1.0f, 0.0f});
+        ImGui::SetNextWindowBgAlpha(0.75f);
+        ImGui::Begin("##view", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                         ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+        ImGui::SetNextItemWidth(160.0f);
+        if (ImGui::BeginCombo("##view", ViewName(frame.view))) {
+            for (uint32_t i = 0; i < kViewCount; ++i)
+                if (ImGui::Selectable(ViewName(i), i == frame.view)) frame.view = i;
+            ImGui::EndCombo();
+        }
+        ImGui::End();
+    }
+
+    // The line between the view and the text editor: dragged, it moves, and the text editor takes the height below it.
+    void Splitter() {
+        ImVec2 display = ImGui::GetIO().DisplaySize;
+        float top = FileTop();
+        ImGui::SetNextWindowPos({kSideWidth, top - 0.5f * kSplitterHeight});
+        ImGui::SetNextWindowSize({display.x - kSideWidth, kSplitterHeight});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, {1, 1});
+        ImGui::Begin("##splitter", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
+                         ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+        ImGui::PopStyleVar(2);
+        ImGui::InvisibleButton("##drag", {display.x - kSideWidth, kSplitterHeight});
+        bool active = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
+        if (active) m_fileHeight -= ImGui::GetIO().MouseDelta.y;
+        if (active || hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+        ImGuiCol color = active ? ImGuiCol_SeparatorActive : hovered ? ImGuiCol_SeparatorHovered : ImGuiCol_Separator;
+        ImGui::GetWindowDrawList()->AddLine({kSideWidth, top}, {display.x, top}, ImGui::GetColorU32(color), active || hovered ? 3.0f : 1.0f);
+        ImGui::End();
+    }
+
+    // The selected Object's file, right of the Scene and Shape windows and under the view: its text alone, no title and
+    // no frame.
+    void FileWindow(Frame& frame) {
+        ImVec2 display = ImGui::GetIO().DisplaySize;
+        float top = FileTop();
+        ImGui::SetNextWindowPos({kSideWidth, top});
+        ImGui::SetNextWindowSize({display.x - kSideWidth, display.y - top});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::Begin("File", nullptr,
+                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+                         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBringToFrontOnFocus);
+        ImGui::PopStyleVar(2);
+        SlimeFile* file = SelectedFile();
+        if (!file) {
+            ImGui::End();
+            return;
+        }
+        FindAndLine(*file);
+        file->editor->Render("##text", {-1, -1}, false);
+        if (file->editor->IsTextChanged()) {
+            file->text = file->editor->GetText();
+            file->stale = true;
+            file->editedAt = frame.time;
+        }
+        ImGui::End();
+    }
+
+    // What the selected Object's file has to say, under the Object window's controls: its error (a click puts the text
+    // editor's cursor there), the engine's compile error, its warnings; or that it compiled. A * marks unsaved edits.
+    void FileStatus(SlimeFile& file, const Frame& frame) {
+        ImGui::SeparatorText(file.Dirty() ? "File *" : "File");
+        ImGui::PushTextWrapPos(0);
+        if (!file.error.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0f, 0.5f, 0.4f, 1.0f});
+            if (ImGui::Selectable(file.error.c_str()) && file.errorLine > 0)
+                file.editor->SetCursorPosition({(int)file.errorLine - 1, (int)std::max(file.errorColumn, 1u) - 1});
+            ImGui::PopStyleColor();
+        }
+        if (!frame.compileError.empty()) ImGui::TextColored({1.0f, 0.5f, 0.4f, 1.0f}, "%s", frame.compileError.c_str());
+        for (const std::string& w : file.warnings) ImGui::TextColored({0.95f, 0.8f, 0.4f, 1.0f}, "%s", w.c_str());
+        if (file.error.empty() && frame.compileError.empty() && file.warnings.empty())
+            ImGui::TextDisabled(frame.compiling ? "Compiling..." : file.stale ? "Edited" : "Compiled");
+        ImGui::PopTextWrapPos();
+    }
+};
+
+}  // namespace
+
+// Writes path's mesh to glb, with no window: the slots coloured from the palette. Returns the process's exit code.
+int ExportFile(const std::string& path, const std::string& glb, float voxel, float keep, uint32_t triangles) {
+    std::vector<std::string> warnings;
+    try {
+        Shape shape = Shape::FromSlimeText(std::filesystem::absolute(path).string(), ReadText(path), &warnings);
+        for (const std::string& w : warnings) fprintf(stderr, "%s\n", w.c_str());
+        ExportItem item = {std::filesystem::path(path).stem().string(), shape, shape.ParamDefaults(), Transform{}, {}};
+        for (const std::string& slot : shape.MaterialSlots()) item.colors[slot] = kPalette[item.colors.size() % std::size(kPalette)];
+        MeshSettings settings;
+        settings.voxel = voxel;
+        ExportOptions options;
+        options.keep = keep;
+        options.triangles = triangles;
+        ExportResult result = Export({item}, settings, glb, [](float done) { printf("\rMeshing %3.0f%%", done * 100.0f); }, options);
+        printf("\n");
+        if (!result.error.empty()) {
+            fprintf(stderr, "%s\n", result.error.c_str());
+            return 1;
+        }
+        printf("%s: %zu triangles\n", glb.c_str(), result.triangles);
+        return 0;
+    } catch (const ShapeError& error) {
+        fprintf(stderr, "%s\n", error.what());
+        return 1;
+    }
+}
+
+// Writes a scene file's Objects to glb, with no window, at the scene's export settings or the ones given: the slots
+// coloured from the palette. Returns the process's exit code.
+int ExportScene(const std::string& path, const std::string& glb, std::optional<float> voxel, std::optional<float> keep,
+                std::optional<uint32_t> triangles) {
+    Editor editor;
+    if (!editor.LoadScene(path, 0.0f)) {
+        fprintf(stderr, "%s\n", editor.message.c_str());
+        return 1;
+    }
+    if (!editor.message.empty()) fprintf(stderr, "%s\n", editor.message.c_str());
+    editor.exportScene = true;
+    if (voxel) editor.exportSettings.voxel = *voxel;
+    if (keep) editor.exportOptions.keep = *keep;
+    if (triangles) editor.exportOptions.triangles = *triangles;
+    std::vector<ExportItem> items = editor.ExportItems();
+    if (items.empty()) {
+        fprintf(stderr, "%s: no Object has compiled\n", path.c_str());
+        return 1;
+    }
+    ExportResult result = Export(items, editor.exportSettings, glb, [](float done) { printf("\rMeshing %3.0f%%", done * 100.0f); }, editor.exportOptions);
+    printf("\n");
+    if (!result.error.empty()) {
+        fprintf(stderr, "%s\n", result.error.c_str());
+        return 1;
+    }
+    printf("%s: %zu Objects, %zu triangles\n", glb.c_str(), items.size(), result.triangles);
+    return 0;
+}
+
+// The .bmp at from written as a .png at to, by the Windows Imaging Component; false, and to left as it was, when it fails.
+static bool SavePng(const std::filesystem::path& from, const std::filesystem::path& to) {
+    bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+    bool ok = false;
+    {
+        Microsoft::WRL::ComPtr<IWICImagingFactory> factory;
+        Microsoft::WRL::ComPtr<IWICBitmapDecoder> decoder;
+        Microsoft::WRL::ComPtr<IWICBitmapFrameDecode> source;
+        Microsoft::WRL::ComPtr<IWICStream> stream;
+        Microsoft::WRL::ComPtr<IWICBitmapEncoder> encoder;
+        Microsoft::WRL::ComPtr<IWICBitmapFrameEncode> frame;
+        std::filesystem::path temp = to;
+        temp += ".part";
+        ok = SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) &&
+             SUCCEEDED(factory->CreateDecoderFromFilename(from.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder)) &&
+             SUCCEEDED(decoder->GetFrame(0, &source)) && SUCCEEDED(factory->CreateStream(&stream)) &&
+             SUCCEEDED(stream->InitializeFromFilename(temp.c_str(), GENERIC_WRITE)) &&
+             SUCCEEDED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) &&
+             SUCCEEDED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) && SUCCEEDED(encoder->CreateNewFrame(&frame, nullptr)) &&
+             SUCCEEDED(frame->Initialize(nullptr)) && SUCCEEDED(frame->WriteSource(source.Get(), nullptr)) && SUCCEEDED(frame->Commit()) &&
+             SUCCEEDED(encoder->Commit());
+        frame.Reset();
+        encoder.Reset();
+        stream.Reset();
+        std::error_code error;
+        if (ok) std::filesystem::rename(temp, to, error);
+        if (!ok || error) std::filesystem::remove(temp, error);
+        ok = ok && !error;
+    }
+    if (com) CoUninitialize();
+    return ok;
+}
+
+int main(int argc, char** argv) {
+    // The first .slime file on the command line, if any, and the first scene file (.json), if any.
+    std::string first, sceneFile, glb, preview;
+    std::optional<float> voxel, keep;
+    std::optional<uint32_t> triangles;
+    float yaw = 35.0f, pitch = 25.0f;
+    std::optional<float3> target;
+    std::optional<float> distance;
+    bool frames = false;
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--export") == 0 && i + 1 < argc) glb = argv[++i];
+        else if (strcmp(argv[i], "--voxel") == 0 && i + 1 < argc) voxel = (float)atof(argv[++i]);
+        else if (strcmp(argv[i], "--keep") == 0 && i + 1 < argc) keep = std::clamp((float)atof(argv[++i]), 0.01f, 1.0f);
+        else if (strcmp(argv[i], "--triangles") == 0 && i + 1 < argc) triangles = (uint32_t)std::max(atoi(argv[++i]), 0);
+        else if (strcmp(argv[i], "--preview") == 0 && i + 1 < argc) preview = argv[++i];
+        else if (strcmp(argv[i], "--yaw") == 0 && i + 1 < argc) yaw = (float)atof(argv[++i]);
+        else if (strcmp(argv[i], "--pitch") == 0 && i + 1 < argc) pitch = (float)atof(argv[++i]);
+        else if (strcmp(argv[i], "--target") == 0 && i + 1 < argc) {
+            float3 t;
+            if (sscanf_s(argv[++i], "%f,%f,%f", &t.x, &t.y, &t.z) == 3) target = t;
+        } else if (strcmp(argv[i], "--distance") == 0 && i + 1 < argc) distance = std::max((float)atof(argv[++i]), 0.05f);
+        else if (strcmp(argv[i], "--frames") == 0) frames = true;
+        else if (first.empty() && std::filesystem::path(argv[i]).extension() == ".slime") first = argv[i];
+        else if (sceneFile.empty() && std::filesystem::path(argv[i]).extension() == ".json") sceneFile = argv[i];
+    }
+    if (!glb.empty()) {
+        if (!sceneFile.empty()) return ExportScene(sceneFile, glb, voxel, keep, triangles);
+        if (first.empty()) {
+            fprintf(stderr, "usage: editor shape.slime|scene.json --export shape.glb [--voxel meters] [--triangles n] [--keep share]\n");
+            return 2;
+        }
+        return ExportFile(first, glb, voxel.value_or(MeshSettings().voxel), keep.value_or(1.0f), triangles.value_or(ExportOptions().triangles));
+    }
+    std::string previewKind = std::filesystem::path(preview).extension().string();
+    if (!preview.empty() && ((first.empty() && sceneFile.empty()) || (previewKind != ".bmp" && previewKind != ".png"))) {
+        fprintf(stderr, "usage: editor shape.slime|scene.json --preview image.bmp|image.png [--yaw degrees] [--pitch degrees] "
+                        "[--target x,y,z] [--distance meters] [--frames n] [--size WxH]\n");
+        return 2;
+    }
+    Editor editor;
+    // A scene file named on the command line is the scene; one that cannot be read leaves it empty, and says why.
+    if (!sceneFile.empty()) {
+        if (!editor.LoadScene(sceneFile, 0.0f) && !preview.empty()) {
+            fprintf(stderr, "%s\n", editor.message.c_str());
+            return 1;
+        }
+        editor.rebuild = false;
+        first.clear();
+    }
+    // Else the file named on the command line starts the scene, or with none the placeholder cube; one that does not
+    // compile starts it empty, and the Scene window adds to it.
+    if (first.empty() && sceneFile.empty() && preview.empty()) first = PlaceholderFile();
+    if (!first.empty()) {
+        int file = editor.OpenFile(first, 0.0f);
+        if (file >= 0 && editor.files[file].shape) {
+            editor.AddObject((size_t)file, {0, 0, 0});
+            editor.rebuild = false;
+            // The scene as the command line makes it has nothing to lose: no question about saving it on closing.
+            editor.MarkSceneSaved();
+        } else if (file >= 0) {
+            editor.message = editor.files[file].error;
+            if (!preview.empty()) {
+                fprintf(stderr, "%s\n", editor.message.c_str());
+                return 1;
+            }
+        }
+    }
+    Scene scene = editor.BuildScene();
+    AppSettings settings = {.title = "Slime editor", .width = 1536, .height = 1024, .captureMouse = false, .watchFiles = false,
+                            .showCompiles = false, .confirmClose = preview.empty(), .stats = false, .maxDistance = 200.0f, .haze = 0.0f};
+    auto update = [&](Frame& frame) { editor.Update(frame); };
+    if (preview.empty()) return RunApp(argc, argv, scene, settings, update);
+
+    // A preview is a scripted run in a hidden window: n frames, the last captured into a folder of its own, then moved
+    // to where it was asked for.
+    editor.PreviewFrom(yaw, pitch, target, distance);
+    std::filesystem::path folder = std::filesystem::temp_directory_path() / std::format("slime_preview_{}", GetCurrentProcessId());
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    std::string folderText = folder.string();
+    std::vector<char*> args(argv, argv + argc);
+    char hidden[] = "--hidden", capture[] = "--capture", framesFlag[] = "--frames", thirty[] = "30";
+    args.insert(args.end(), {hidden, capture, folderText.data()});
+    if (!frames) args.insert(args.end(), {framesFlag, thirty});
+    int code = RunApp((int)args.size(), args.data(), scene, settings, update);
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
+        if (entry.path().extension() != ".bmp") continue;
+        if (previewKind == ".png") {
+            if (SavePng(entry.path(), preview)) printf("wrote %s\n", preview.c_str());
+            break;
+        }
+        std::filesystem::rename(entry.path(), preview, error);
+        if (error) std::filesystem::copy_file(entry.path(), preview, std::filesystem::copy_options::overwrite_existing, error);
+        if (!error) printf("wrote %s\n", preview.c_str());
+        break;
+    }
+    std::filesystem::remove_all(folder, error);
+    if (!std::filesystem::exists(preview)) {
+        fprintf(stderr, "%s: no image was drawn\n", preview.c_str());
+        return code ? code : 1;
+    }
+    return code;
+}

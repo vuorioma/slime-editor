@@ -1,8 +1,8 @@
-// Generated from cheval_mirror.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from cheval_mirror.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "brass" 3 "mirror" (0 unused).
 import sdf;
 
-public struct SealChevalMirror : IShape {
+public struct SlimeChevalMirror : IShape {
     public struct Params {
     }
 

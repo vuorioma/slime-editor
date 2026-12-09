@@ -6,7 +6,7 @@
 
 uint32_t Scene::AddShape(const Shape& shape) {
     for (uint32_t i = 0; i < shapes.size(); ++i)
-        if (shapes[i].Path() == shape.Path() && shapes[i].Module() == shape.Module()) return i;
+        if (shapes[i].Path() == shape.Path()) return i;
     shapes.push_back(shape);
     return (uint32_t)shapes.size() - 1;
 }
@@ -36,7 +36,7 @@ Object::Object(std::string name, ShapeWithParams shape, MaterialNames materials)
 
 namespace {
 
-// An Object's materials by slot, from the names its SEAL shape gives its slots. The fallback, slot 0 ("default"), is
+// An Object's materials by slot, from the names its Slime shape gives its slots. The fallback, slot 0 ("default"), is
 // needed only if the shape paints with it; otherwise it takes one of the Object's materials, as every Object has one.
 void NameMaterials(Object& object) {
     if (object.materialNames.empty() || !object.shape) return;
@@ -80,17 +80,63 @@ float3 Scene::ShadowTint(const Object& object) const {
     return tint;
 }
 
+Material MaterialOf(std::string name, const ShapeMaterial& defined) {
+    Material m;
+    m.name = std::move(name);
+    const auto& values = defined.values;
+    auto number = [&](const char* key, float& out) {
+        auto it = values.find(key);
+        if (it != values.end() && !it->second.numbers.empty()) out = it->second.numbers[0];
+    };
+    auto color = [&](const char* key, float3& out) {
+        auto it = values.find(key);
+        if (it != values.end() && it->second.numbers.size() == 3) out = {it->second.numbers[0], it->second.numbers[1], it->second.numbers[2]};
+    };
+    auto texture = [&](const char* key, std::string& out) {
+        auto it = values.find(key);
+        if (it != values.end()) out = it->second.text;
+    };
+    // A texture in place of a value: the texture alone, its factor 1.
+    color("color", m.baseColor);
+    texture("color", m.baseColorTexture);
+    float3 orm = {m.occlusion, m.roughness, m.metallic};
+    color("orm", orm);
+    texture("orm", m.ormTexture);
+    if (!m.ormTexture.empty()) orm = {1, 1, 1};
+    m.occlusion = orm.x;
+    m.roughness = orm.y;
+    m.metallic = orm.z;
+    texture("normal", m.normalTexture);
+    color("emission", m.emissive);
+    texture("emission", m.emissiveTexture);
+    if (!m.emissiveTexture.empty()) m.emissive = {1, 1, 1};
+    float alpha = 1.0f;
+    number("alpha", alpha);
+    m.transmission = 1.0f - alpha;
+    number("scale", m.textureScale);
+    return m;
+}
+
+uint32_t Scene::DefinedMaterialId(const Shape& shape, const std::string& slot, const ShapeMaterial& defined) {
+    std::string key = shape.Path() + "|" + slot;
+    auto it = m_definedMaterials.find(key);
+    if (it != m_definedMaterials.end()) return it->second;
+    uint32_t id = AddMaterial(MaterialOf(slot, defined));
+    m_definedMaterials.emplace(key, id);
+    return id;
+}
+
 uint32_t Scene::Add(Object object) {
-    // The variant its defconsts make: one the scene has already, or loaded.
-    if (object.shape && object.shape->Constants() != object.constants) {
-        auto same = std::find_if(shapes.begin(), shapes.end(), [&](const Shape& s) {
-            return s.Path() == object.shape->Path() && s.Constants() == object.constants;
-        });
-        object.shape = same != shapes.end() ? *same : Shape::Load(object.shape->Path(), object.constants);
-    }
-    // A SEAL shape's defaults, for the parameters the Object gives no value.
+    // A Slime shape's defaults, for the parameters the Object gives no value.
     if (object.shape)
         for (const auto& [field, value] : object.shape->ParamDefaults()) object.params.try_emplace(field, value);
+    // The materials its file defines, for the slots the Object gives none.
+    if (object.shape && object.materials.empty())
+        for (const std::string& slot : object.shape->MaterialSlots()) {
+            const ShapeMaterial* defined = object.shape->DefinedMaterial(slot);
+            if (!defined || object.materialNames.byName.contains(slot)) continue;
+            object.materialNames.byName[slot] = DefinedMaterialId(*object.shape, slot, *defined);
+        }
     NameMaterials(object);
     objects.push_back(std::move(object));
     uint32_t index = (uint32_t)objects.size() - 1;
@@ -148,19 +194,6 @@ std::vector<std::string> Scene::Validate() const {
     for (size_t i = 0; i < objects.size(); ++i) {
         const Object& object = objects[i];
         if (object.parent >= (int32_t)i) problems.push_back(std::format("object {} ({}) has parent {} after it", i, object.name, object.parent));
-        if (object.kinematic && !object.dynamic)
-            problems.push_back(std::format("object {} ({}) is kinematic but not dynamic", i, object.name));
-        if (object.kinematic && object.colliders.empty())
-            problems.push_back(std::format("object {} ({}) is kinematic but has no colliders", i, object.name));
-        if (object.kinematic && object.parent >= 0)
-            problems.push_back(std::format("object {} ({}) is kinematic but has a parent", i, object.name));
-        for (const Sound& sound : object.sounds) {
-            if (sound.file.empty()) problems.push_back(std::format("object {} ({}) has a sound without a file", i, object.name));
-            if (!(sound.reference > 0 && sound.range > sound.reference))
-                problems.push_back(std::format("object {} ({}) sound {} needs 0 < reference < range", i, object.name, sound.file));
-            if (!(sound.pitch > 0 && sound.pitch <= 4))
-                problems.push_back(std::format("object {} ({}) sound {} has pitch {}, not in (0, 4]", i, object.name, sound.file, sound.pitch));
-        }
         if (object.rig) {
             const Rig& rig = *object.rig;
             if (!object.shape) problems.push_back(std::format("object {} ({}) has a rig but no shape", i, object.name));
@@ -188,7 +221,7 @@ std::vector<std::string> Scene::Validate() const {
 
 void Scene::ReloadFiles() {
     for (Shape& shape : shapes)
-        if (!shape.IsBuiltin()) shape = Shape::Load(shape.Path(), shape.Constants());
+        if (!shape.IsBuiltin()) shape = Shape::Load(shape.Path());
     for (Object& object : objects) {
         if (!object.shape) continue;
         object.shape = shapes[object.shapeIndex];

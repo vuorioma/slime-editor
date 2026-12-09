@@ -1,0 +1,14 @@
+; stapler.slime
+; A desk stapler 17 cm long along X lying closed on Y = 0, its hinge at -X.
+
+(defshape stapler []
+  "A heavy base with a rubber foot, a steel anvil plate at its nose, and a rounded top arm hinged at the back over a
+   steel magazine."
+  (materialize :material "body"
+    (translate :offset [0 0.008 0] (box :size [0.17 0.016 0.04] :round 0.006))
+    (translate :offset [0 0.045 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.036 (squircle :size [0.17 0.03] :n 5))))
+    (translate :offset [-0.075 0.026 0] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.01 :height 0.042))))
+  (materialize :material "steel"
+    (translate :offset [0.065 0.017 0] (box :size [0.03 0.002 0.022] :round 0.0008))
+    (translate :offset [0 0.028 0] (box :size [0.16 0.012 0.03] :round 0.002))
+    (translate :offset [-0.075 0.026 0] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.003 :height 0.05)))))

@@ -1,34 +1,40 @@
-// Generated from dining_table.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from dining_table.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" (0 unused).
 import sdf;
 
-public struct SealDiningTable : IShape {
+public struct SlimeDiningTable : IShapeParts {
     public struct Params {
     }
 
-    public static Aabb bounds(Params prm) {
-        Aabb b0 = Aabb.centered(float3(0.0), float3(0.8, 0.04, 0.5));
-        Aabb b1 = b0.moved(float3(0.0, 0.74, 0.0));
-        Aabb b2 = Aabb.centered(float3(0.0), float3(0.04, 0.35, 0.04));
-        Aabb b3 = b2.moved(float3(0.7, 0.35, 0.4));
-        Aabb b4 = b3.mirrored(true, false, false);
-        Aabb b5 = b4.mirrored(false, false, true);
-        Aabb b6 = b1.join(b5);
-        return b6;
+    public static const uint kParts = 2;
+
+    public static Aabb partBounds(uint part, Params prm) {
+        if (part == 0u) {
+            Aabb b0 = Aabb.centered(float3(0.0), float3(0.8, 0.04, 0.5));
+            Aabb b1 = b0.moved(float3(0.0, 0.74, 0.0));
+            return b1;
+        }
+        Aabb b0 = Aabb.centered(float3(0.0), float3(0.04, 0.35, 0.04));
+        Aabb b1 = b0.moved(float3(0.7, 0.35, 0.4));
+        Aabb b2 = b1.mirrored(true, false, false);
+        Aabb b3 = b2.mirrored(false, false, true);
+        return b3;
     }
 
     [Differentiable]
-    public static R eval<R : ISdfValue>(float3 p, Params prm) {
-        float3 p0 = p - float3(0.0, 0.74, 0.0);
-        R v1 = sdfBox<R>(p0, float3(0.8, 0.04, 0.5), 0.02, 1u);
-        Frame f2 = mirrorAcross(p, float3(1.0, 0.0, 0.0));
-        Frame f3 = mirrorAcross(f2.p, float3(0.0, 0.0, 1.0));
-        float3 p4 = f3.p - float3(0.7, 0.35, 0.4);
-        R v5 = sdfCylinder<R>(p4, 0.04, 0.35, 0.0, 1u);
-        R v6 = f3.apply(v5);
-        R v7 = f2.apply(v6);
-        R v8 = R.opUnion(v1, v7);
-        return v8;
+    public static R evalPart<R : ISdfValue>(uint part, float3 p, Params prm) {
+        if (part == 0u) {
+            float3 p0 = p - float3(0.0, 0.74, 0.0);
+            R v1 = sdfBox<R>(p0, float3(0.8, 0.04, 0.5), 0.02, 1u);
+            return v1;
+        }
+        Frame f0 = mirrorAcross(p, float3(1.0, 0.0, 0.0));
+        Frame f1 = mirrorAcross(f0.p, float3(0.0, 0.0, 1.0));
+        float3 p2 = f1.p - float3(0.7, 0.35, 0.4);
+        R v3 = sdfCylinder<R>(p2, 0.04, 0.35, 0.0, 1u);
+        R v4 = f1.apply(v3);
+        R v5 = f0.apply(v4);
+        return v5;
     }
 
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
@@ -59,14 +65,6 @@ public struct SealDiningTable : IShape {
     [Differentiable]
     static Frame scaledUneven(float3 p, no_diff float3 k) {
         return Frame(p / k, float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1), min(k.x, min(k.y, k.z)));
-    }
-
-    // The box of a part on a bone, where the bone is now; at rest without a pose.
-    static Aabb boneBox(Bone bone, Aabb box) {
-        Pose pose = Pose.bound();
-        if (!pose.posed()) return box;
-        BoneMatrix m = pose.bone(bone.index);
-        return box.turned(m.linear()).moved(m.translation());
     }
 
     // The box of a part in the box overlap of two.

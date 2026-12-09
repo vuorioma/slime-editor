@@ -1,8 +1,8 @@
-// Generated from staircase.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from staircase.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "rail" (0 unused).
 import sdf;
 
-public struct SealStaircase : IShape {
+public struct SlimeStaircase : IShape {
     public struct Params {
     }
 

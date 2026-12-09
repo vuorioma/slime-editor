@@ -1,0 +1,16 @@
+; screwdriver.slime
+; A flat screwdriver 23 cm long lying on Y = 0 along X, its tip toward +X.
+
+(defshape screwdriver []
+  "A fluted plastic handle, a steel shaft and a flat tip: modeled standing along Y, then laid down."
+  (translate :offset [0 0.016 0]
+    (rotate :axis [0 0 1] :deg -90
+      (materialize :material "handle"
+        (translate :offset [0 0.05 0]
+          (subtract
+            (cylinder :r 0.016 :height 0.1 :round 0.006)
+            (repeat-polar :count 6 (translate :offset [0.018 0 0] (cylinder :r 0.004 :height 0.08))))))
+      (materialize :material "steel"
+        (translate :offset [0 0.105 0] (cylinder :r 0.006 :height 0.012 :round 0.002))
+        (translate :offset [0 0.16 0] (cylinder :r 0.003 :height 0.12))
+        (translate :offset [0 0.225 0] (box :size [0.006 0.012 0.0015]))))))

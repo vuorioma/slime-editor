@@ -1,0 +1,17 @@
+; ceiling_fan.slime
+; A ceiling fan 1.2 m across its blades, shown standing on a floor stand with its blades 2 m up, turning with time.
+
+(defshape ceiling-fan [(time 0.0)]
+  "A floor stand standing in for the ceiling, the down rod, the motor housing, a light bowl under it, and five
+   wooden blades on brass arms, turning a third of a turn a second."
+  (materialize :material "brass"
+    (translate :offset [0 0.02 0] (cylinder :r 0.2 :height 0.04 :round 0.01))
+    (cylinder :r 0.015 :from [0 0.04 0] :to [0 2.2 0])
+    (translate :offset [0 2.0 0] (cylinder :r 0.1 :height 0.1 :round 0.03)))
+  (materialize :material "glass" (translate :offset [0 1.95 0] (rotate :axis [1 0 0] :deg 180 (bowl :r 0.08 :cut 0.0 :thickness 0.006))))
+  (materialize :material "bulb" (translate :offset [0 1.92 0] (sphere :r 0.03)))
+  (translate :offset [0 2.0 0]
+    (rotate :axis [0 1 0] :deg (* 120 time)
+      (repeat-polar :count 5
+        (materialize :material "brass" (beam :from [0.08 0 0] :to [0.16 -0.01 0] :section [0.03 0.008]))
+        (materialize :material "blade" (translate :offset [0.38 -0.015 0] (rotate :axis [1 0 0] :deg 10 (box :size [0.46 0.008 0.13] :round 0.003))))))))

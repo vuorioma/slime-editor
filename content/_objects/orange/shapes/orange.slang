@@ -1,8 +1,8 @@
-// Generated from orange.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from orange.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "peel" 2 "stem" 3 "leaf" (0 unused).
 import sdf;
 
-public struct SealOrange : IShape {
+public struct SlimeOrange : IShape {
     public struct Params {
     }
 

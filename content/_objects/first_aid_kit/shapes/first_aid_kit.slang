@@ -1,8 +1,8 @@
-// Generated from first_aid_kit.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from first_aid_kit.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "dark" 2 "green" 3 "white" (0 unused).
 import sdf;
 
-public struct SealFirstAidKit : IShape {
+public struct SlimeFirstAidKit : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from kettlebell.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from kettlebell.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "band" 2 "iron" (0 unused).
 import sdf;
 
-public struct SealKettlebell : IShape {
+public struct SlimeKettlebell : IShape {
     public struct Params {
     }
 

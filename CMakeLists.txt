@@ -52,11 +52,11 @@ github_files(GPUOpen-LibrariesAndSDKs/FidelityFX-SDK ${FFX_VERSION} FFX_DIR
     ffx-api/include/ffx_api/dx12/ffx_api_dx12.h
     ffx-api/include/ffx_api/dx12/ffx_api_dx12.hpp
     PrebuiltSignedDLL/amd_fidelityfx_dx12.dll)
-# stb_vorbis decodes the .ogg sounds (src/Audio.cpp): one file, at a pinned commit (stb has no tags).
-set(STB_COMMIT 6b5799bae8a1fe3792691ef4b72ae26434c3e799)
-github_files(nothings/stb ${STB_COMMIT} STB_DIR
-    LICENSE
-    stb_vorbis.c)
+# nlohmann/json reads and writes the editor's scene files (editor/SceneFile.cpp): one header.
+set(JSON_VERSION v3.11.3)
+github_files(nlohmann/json ${JSON_VERSION} JSON_DIR
+    LICENSE.MIT
+    single_include/nlohmann/json.hpp)
 
 # --- Slang (prebuilt release) -------------------------------------------------
 include(FetchContent)
@@ -90,7 +90,21 @@ FetchContent_Declare(tinyexr
     URL "https://github.com/syoyo/tinyexr/archive/refs/tags/v${TINYEXR_VERSION}.tar.gz"
     DOWNLOAD_EXTRACT_TIMESTAMP FALSE
     SOURCE_SUBDIR _none)
-FetchContent_MakeAvailable(imgui doctest cgltf tinyexr)
+# ImGuiColorTextEdit: the Slime editor's text editor (editor/), at a pinned commit (the repository has no tags),
+# patched for an ImGui without its obsolete functions (cmake/PatchTextEditor.cmake).
+set(TEXTEDIT_COMMIT ca2f9f1462e3b60e56351bc466acda448c5ea50d)
+FetchContent_Declare(textedit
+    URL "https://github.com/BalazsJako/ImGuiColorTextEdit/archive/${TEXTEDIT_COMMIT}.tar.gz"
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+    PATCH_COMMAND ${CMAKE_COMMAND} -DFILE=<SOURCE_DIR>/TextEditor.cpp -P "${CMAKE_SOURCE_DIR}/cmake/PatchTextEditor.cmake"
+    SOURCE_SUBDIR _none)
+FetchContent_MakeAvailable(imgui doctest cgltf tinyexr textedit)
+# meshoptimizer: simplifies the meshes the editor exports (editor/Export.cpp).
+set(MESHOPT_VERSION 0.22)
+FetchContent_Declare(meshoptimizer
+    URL "https://github.com/zeux/meshoptimizer/archive/refs/tags/v${MESHOPT_VERSION}.tar.gz"
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
+FetchContent_MakeAvailable(meshoptimizer)
 
 add_library(imgui STATIC
     "${imgui_SOURCE_DIR}/imgui.cpp"
@@ -103,6 +117,10 @@ target_include_directories(imgui BEFORE PRIVATE "${AGILITY_SDK_DIR}/build/native
 target_include_directories(imgui PUBLIC "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends")
 target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_link_libraries(imgui PUBLIC d3d12 dxgi)
+
+add_library(imgui_textedit STATIC "${textedit_SOURCE_DIR}/TextEditor.cpp")
+target_include_directories(imgui_textedit SYSTEM PUBLIC "${textedit_SOURCE_DIR}")
+target_link_libraries(imgui_textedit PUBLIC imgui)
 
 # --- Textures -------------------------------------------------------------------
 # texconv (DirectXTex) compresses examples/*/textures/*.jpg to BC7 sRGB DDS files with mips.
@@ -120,21 +138,15 @@ if(NOT EXISTS "${TEXCONV}")
     file(RENAME "${TEXCONV}.part" "${TEXCONV}")
 endif()
 
-# add_example_textures(name [source...]): examples/<source>/textures/ for each source (default: <name>) to
-# assets/<name>/textures/ in the build folder, as the target <name>_textures. A file whose stem an earlier source
-# already has is left out. JPGs and PNGs become DDS files; HDR skies are copied as they are (.hdr and .exr). Color
+# add_program_textures(name folder...): the images and skies in each folder to assets/<name>/textures/ in the build
+# folder, as the target <name>_textures. A file whose stem an earlier folder already has is left out. JPGs and PNGs become DDS files; HDR skies are copied as they are (.hdr and .exr). Color
 # maps are sRGB; ORM and normal maps (stems ending _ORM or _Normal) hold data, so they stay linear.
-function(add_example_textures name)
-    set(texture_sources ${ARGN})
-    if(NOT texture_sources)
-        set(texture_sources ${name})
-    endif()
+function(add_program_textures name)
     set(output_dir "${CMAKE_BINARY_DIR}/assets/${name}/textures")
     set(images)
     set(skies)
     set(seen)
-    foreach(texture_source ${texture_sources})
-        set(source_dir "${CMAKE_SOURCE_DIR}/examples/${texture_source}/textures")
+    foreach(source_dir ${ARGN})
         file(GLOB source_files CONFIGURE_DEPENDS "${source_dir}/*.jpg" "${source_dir}/*.png" "${source_dir}/*.hdr" "${source_dir}/*.exr")
         foreach(source ${source_files})
             get_filename_component(file_name "${source}" NAME)
@@ -161,7 +173,7 @@ function(add_example_textures name)
     foreach(source ${images})
         get_filename_component(stem "${source}" NAME_WE)
         set(output "${output_dir}/${stem}.dds")
-        if(stem MATCHES "_(ORM|Normal)$")
+        if(stem MATCHES "_(ORM|Normal|Mask)$")
             set(format BC7_UNORM)
             set(srgb)
         else()
@@ -190,11 +202,15 @@ function(add_example_textures name)
 endfunction()
 
 # The object library's textures: content/objects/<object>/textures/ to assets/objects/<object>/ in the build folder,
-# compressed as add_example_textures does, as the target object_textures. A material names one by
+# compressed as add_program_textures does, as the target object_textures. A material names one by
 # <object>/<stem> (Textured("Crate", "crate/CrateWood", ...)), and the renderer looks for it there when the
 # example's own texture folder does not have it.
 set(OBJECT_TEXTURE_DIR "${CMAKE_BINARY_DIR}/assets/objects")
-file(GLOB object_images CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/objects/*/textures/*.jpg" "${CMAKE_SOURCE_DIR}/content/objects/*/textures/*.png")
+# A scene's shapes (examples/<scene>/shapes/*.slime) name their textures the same way, <scene>/<stem>: every
+# examples/<scene>/textures/, but not of a folder kept out of the build (examples/_viewer).
+file(GLOB object_images CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/objects/*/textures/*.jpg" "${CMAKE_SOURCE_DIR}/content/objects/*/textures/*.png"
+    "${CMAKE_SOURCE_DIR}/examples/*/textures/*.jpg" "${CMAKE_SOURCE_DIR}/examples/*/textures/*.png")
+list(FILTER object_images EXCLUDE REGEX "/examples/_[^/]*/")
 set(object_texture_outputs)
 foreach(source ${object_images})
     get_filename_component(stem "${source}" NAME_WE)
@@ -203,7 +219,7 @@ foreach(source ${object_images})
     get_filename_component(object "${object}" NAME)
     set(output_dir "${OBJECT_TEXTURE_DIR}/${object}")
     set(output "${output_dir}/${stem}.dds")
-    if(stem MATCHES "_(ORM|Normal)$")
+    if(stem MATCHES "_(ORM|Normal|Mask)$")
         set(format BC7_UNORM)
         set(srgb)
     else()
@@ -238,27 +254,8 @@ add_custom_target(runtime_dlls ALL
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/"
     VERBATIM)
 
-# --- Jolt Physics (rigid bodies and collision) ----------------------------------
-# Built from the tagged source archive; its Build/ folder holds the CMakeLists.txt. The engine links the static
-# library and uses the dynamic MSVC runtime like the rest of the build; the samples and tests are left out.
-set(JOLT_VERSION 5.6.0)
-set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
-# Built with /fp:precise, which this option brings. With Jolt's default /fp:fast, MSVC builds a contact solver whose
-# stacked bodies spin up from nothing until they topple (a box resting on a box, tests/PhysicsTests.cpp).
-set(CROSS_PLATFORM_DETERMINISTIC ON CACHE BOOL "" FORCE)
-set(TARGET_HELLO_WORLD OFF CACHE BOOL "" FORCE)
-set(TARGET_SAMPLES OFF CACHE BOOL "" FORCE)
-set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)
-set(TARGET_PERFORMANCE_TEST OFF CACHE BOOL "" FORCE)
-set(TARGET_VIEWER OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(jolt
-    URL "https://github.com/jrouwe/JoltPhysics/archive/refs/tags/v${JOLT_VERSION}.tar.gz"
-    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
-    SOURCE_SUBDIR Build)
-FetchContent_MakeAvailable(jolt)
-
 # --- Engine core (no D3D12; shared by the engine and the tests) ------------------
-# core/: math, scenes, shapes and the scene module's generation, collision. content/: predefined materials and shapes.
+# core/: math, scenes, shapes and the scene module's generation. content/: predefined materials and shapes.
 file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h content/*.cpp content/*.h)
 # content/_objects holds objects kept out of the library: not built.
 list(FILTER CORE_SOURCES EXCLUDE REGEX "/content/_objects/")
@@ -273,15 +270,13 @@ set(ENGINE_DIRS
     ENGINE_CACHE_DIR="${CMAKE_BINARY_DIR}/cache"
     ENGINE_OBJECT_TEXTURE_DIR="${OBJECT_TEXTURE_DIR}")
 target_compile_definitions(engine_core PRIVATE ${ENGINE_DIRS})
-# Jolt's headers are only included by core/Physics.cpp, so they stay out of the public include path. SEAL turns .seal
-# shape files into Slang ones (core/Shape.cpp).
-target_link_libraries(engine_core PRIVATE Jolt seal)
-target_include_directories(engine_core SYSTEM PRIVATE "${jolt_SOURCE_DIR}" "${cgltf_SOURCE_DIR}"
-    "${tinyexr_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}/deps/nanozlib")
+# Slime turns .slime shape files into Slang ones (core/Shape.cpp).
+target_link_libraries(engine_core PRIVATE slime)
+target_include_directories(engine_core SYSTEM PRIVATE "${cgltf_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}/deps/nanozlib")
 
-# --- SEAL ---------------------------------------------------------------------
-# The shape language (SEAL.md): its reader and evaluator, seal.exe and its tests.
-add_subdirectory(seal)
+# --- Slime ---------------------------------------------------------------------
+# The shape language (Slime.md): its reader and evaluator, slime.exe and its tests.
+add_subdirectory(slime)
 
 # --- Engine -------------------------------------------------------------------
 # The renderer and the window and game loop behind RunApp (src/Engine.h), as a library that the
@@ -296,7 +291,7 @@ add_dependencies(sdf_engine runtime_dlls)
 # Agility SDK headers must come before the Windows SDK's d3d12.h.
 target_include_directories(sdf_engine BEFORE PRIVATE "${AGILITY_SDK_DIR}/build/native/include")
 target_include_directories(sdf_engine PRIVATE "${slang_SOURCE_DIR}/include")
-target_include_directories(sdf_engine SYSTEM PRIVATE "${DLSS_DIR}/include" "${FFX_DIR}/ffx-api/include" "${STB_DIR}")
+target_include_directories(sdf_engine SYSTEM PRIVATE "${DLSS_DIR}/include" "${FFX_DIR}/ffx-api/include")
 
 set(ENGINE_DEFINITIONS
     NOMINMAX
@@ -304,42 +299,27 @@ set(ENGINE_DEFINITIONS
     UNICODE _UNICODE)
 target_compile_definitions(sdf_engine PRIVATE ${ENGINE_DEFINITIONS})
 
-target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid windowscodecs xaudio2 "${slang_SOURCE_DIR}/lib/slang.lib"
+target_link_libraries(sdf_engine PUBLIC engine_core imgui PRIVATE d3d12 dxgi dxguid windowscodecs "${slang_SOURCE_DIR}/lib/slang.lib"
     "${DLSS_DIR}/lib/Windows_x86_64/x64/nvsdk_ngx_d$<$<CONFIG:Debug>:_dbg>.lib")
 
-# add_example(name [texture_source...]): a program built on the engine from examples/<name>/*.cpp, written to
-# bin/<name>.exe, with its textures from examples/<texture_source>/textures/ of each source (default: <name>; see
-# add_example_textures). Its sounds are read from examples/<name>/sounds/ as they are.
-function(add_example name)
-    file(GLOB sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/examples/${name}/*.cpp" "${CMAKE_SOURCE_DIR}/examples/${name}/*.h")
-    add_executable(${name} ${sources} "${CMAKE_SOURCE_DIR}/src/entry/AgilitySdk.cpp" "${CMAKE_SOURCE_DIR}/src/entry/TextureDir.cpp"
-        "${CMAKE_SOURCE_DIR}/src/entry/SoundDir.cpp")
-    target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/examples/${name}")
+# add_program(name dir [texture_folder...]): a program built on the engine from dir/*.cpp, written to bin/<name>.exe,
+# with its textures from each texture folder (default: dir/textures; see add_program_textures).
+function(add_program name dir)
+    file(GLOB sources CONFIGURE_DEPENDS "${dir}/*.cpp" "${dir}/*.h")
+    add_executable(${name} ${sources} "${CMAKE_SOURCE_DIR}/src/entry/AgilitySdk.cpp" "${CMAKE_SOURCE_DIR}/src/entry/TextureDir.cpp")
+    target_include_directories(${name} PRIVATE "${dir}")
     target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION}
-        EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures"
-        EXAMPLE_SOUND_DIR="${CMAKE_SOURCE_DIR}/examples/${name}/sounds")
+        EXAMPLE_TEXTURE_DIR="${CMAKE_BINARY_DIR}/assets/${name}/textures")
     target_link_libraries(${name} PRIVATE sdf_engine)
-    add_example_textures(${name} ${ARGN})
+    set(texture_folders ${ARGN})
+    if(NOT texture_folders)
+        set(texture_folders "${dir}/textures")
+    endif()
+    add_program_textures(${name} ${texture_folders})
     add_dependencies(${name} ${name}_textures object_textures)
 
-    # <name>_precompile runs the program with --precompile, which compiles its shaders into the shader cache
-    # (build/<preset>/cache/shaders) and bakes its sun and point light visibility (cache/sun_*.vis), so its next
-    # start reads both. It runs again when the program, the engine's
-    # shaders or any shape file changes; which shape files a program loads is up to its code, so all of them count.
-    set(stamp "${CMAKE_BINARY_DIR}/precompiled/${name}.stamp")
-    add_custom_command(OUTPUT "${stamp}"
-        COMMAND $<TARGET_FILE:${name}> --precompile --size 640x480
-        COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
-        DEPENDS ${name} ${ENGINE_SHADERS} ${SHAPE_FILES}
-        WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-        JOB_POOL gpu
-        COMMENT "Precompiling the shaders of ${name}"
-        VERBATIM)
-    add_custom_target(${name}_precompile DEPENDS "${stamp}")
-    add_dependencies(precompile ${name}_precompile)
-
     # <name>_package: the program in a folder of its own, package/<name>, that runs on another machine
-    # (cmake/Package.cmake). Made afresh each time, with its shaders compiled and its scene baked in it.
+    # (cmake/Package.cmake). Made afresh each time, with its shaders compiled in it.
     add_custom_target(${name}_package
         COMMAND ${CMAKE_COMMAND} -DNAME=${name} -DBIN_DIR=${CMAKE_RUNTIME_OUTPUT_DIRECTORY} -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
             -DASSET_DIR=${CMAKE_BINARY_DIR}/assets -DPACKAGE_DIR=${CMAKE_BINARY_DIR}/package/${name}
@@ -351,11 +331,13 @@ function(add_example name)
     add_dependencies(packages ${name}_package)
 endfunction()
 
-# precompile: every example's shaders, one program at a time (each compiles on every core and holds a GPU device).
+# add_example(name [texture_folder...]): the program in examples/<name>/ (add_program).
+function(add_example name)
+    add_program(${name} "${CMAKE_SOURCE_DIR}/examples/${name}" ${ARGN})
+endfunction()
+
+# Packaging runs one program at a time (each compiles on every core and holds a GPU device).
 set_property(GLOBAL APPEND PROPERTY JOB_POOLS gpu=1)
-file(GLOB_RECURSE SHAPE_FILES CONFIGURE_DEPENDS examples/*.slang content/*.slang examples/*.seal content/*.seal)
-list(FILTER SHAPE_FILES EXCLUDE REGEX "/content/_objects/")
-add_custom_target(precompile)
 
 # packages: every example's package. A package ships the MSVC runtime's DLLs, as the engine links it dynamically.
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
@@ -372,19 +354,24 @@ string(REPLACE ";" "|" RUNTIME_LIBS "${runtime_libs}")
 add_custom_target(packages)
 
 add_subdirectory(examples)
+# The Slime editor (EDITOR.md).
+add_subdirectory(editor)
 
 # --- Tests ----------------------------------------------------------------------
 # The CPU tests, and the tests that ask the GPU what the shapes are (tests/GpuShapes.h): those need a D3D12 device,
-# so the tests link the engine and carry the Agility SDK's exports like the examples. The hall example's scene is
-# included so they can build it.
+# so the tests link the engine and carry the Agility SDK's exports like the examples.
 enable_testing()
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp tests/*.h)
-add_executable(sdf_engine_tests ${TEST_SOURCES} examples/hall/Hall.cpp src/entry/AgilitySdk.cpp)
+add_executable(sdf_engine_tests ${TEST_SOURCES} src/entry/AgilitySdk.cpp)
 add_dependencies(sdf_engine_tests runtime_dlls)
 target_include_directories(sdf_engine_tests BEFORE PRIVATE "${AGILITY_SDK_DIR}/build/native/include")
 target_include_directories(sdf_engine_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}")
-target_include_directories(sdf_engine_tests PRIVATE "${slang_SOURCE_DIR}/include" examples/hall)
+target_include_directories(sdf_engine_tests PRIVATE "${slang_SOURCE_DIR}/include")
 # Include the standard headers instead of doctest's forward declarations, which newer MSVC rejects (C5285).
 target_compile_definitions(sdf_engine_tests PRIVATE ${ENGINE_DEFINITIONS} ${ENGINE_DIRS} DOCTEST_CONFIG_USE_STD_HEADERS AGILITY_SDK_VERSION=${AGILITY_SDK_EXPORT_VERSION})
 target_link_libraries(sdf_engine_tests PRIVATE sdf_engine)
+# The editor's scene files, read and written without a window (tests/SceneFileTests.cpp).
+target_sources(sdf_engine_tests PRIVATE editor/SceneFile.cpp)
+target_include_directories(sdf_engine_tests PRIVATE editor)
+target_include_directories(sdf_engine_tests SYSTEM PRIVATE "${JSON_DIR}/single_include")
 add_test(NAME sdf_engine_tests COMMAND sdf_engine_tests)

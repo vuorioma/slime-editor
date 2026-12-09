@@ -1,0 +1,16 @@
+; paintbrush.slime
+; A flat paintbrush 23 cm long lying on Y = 0 along X, its bristles toward +X, their tips dipped in blue paint.
+
+(defshape paintbrush []
+  "A wooden handle swelling toward a steel ferrule, and a block of bristles narrowing to their tips."
+  (materialize :material "wood"
+    (cone :bottom 0.006 :top 0.01 :from [-0.13 0.01 0] :to [-0.01 0.01 0])
+    (translate :offset [-0.13 0.01 0] (sphere :r 0.006)))
+  (materialize :material "steel" (translate :offset [0.01 0.01 0] (box :size [0.04 0.014 0.042] :round 0.004)))
+  (paint :material "paint"
+    (translate :offset [0.08 0.01 0] (box :size [0.03 0.05 0.06]))
+    (materialize :material "bristle"
+      (intersect
+        (translate :offset [0.055 0.01 0] (box :size [0.06 0.011 0.038]))
+        (translate :offset [0.03 0.01 0] (rotate :axis [0 0 1] :deg -4 (half-space :normal [0 1 0] :offset 0.0055)))
+        (translate :offset [0.03 0.01 0] (rotate :axis [0 0 1] :deg 4 (half-space :normal [0 -1 0] :offset 0.0055)))))))

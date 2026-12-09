@@ -1,8 +1,8 @@
-// Generated from rowboat.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from rowboat.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "hull" 2 "trim" 3 "seat" 4 "oar" (0 unused).
 import sdf;
 
-public struct SealRowboat : IShape {
+public struct SlimeRowboat : IShape {
     public struct Params {
     }
 

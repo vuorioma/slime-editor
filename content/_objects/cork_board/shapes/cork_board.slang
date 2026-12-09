@@ -1,8 +1,8 @@
-// Generated from cork_board.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from cork_board.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wall" 2 "frame" 3 "cork" 4 "paper" 5 "yellow" 6 "photo" 7 "pin" (0 unused).
 import sdf;
 
-public struct SealCorkBoard : IShape {
+public struct SlimeCorkBoard : IShape {
     public struct Params {
     }
 

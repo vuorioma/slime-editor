@@ -1,8 +1,8 @@
-// Generated from crystal_cluster.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from crystal_cluster.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "rock" 2 "crystal" (0 unused).
 import sdf;
 
-public struct SealCrystalCluster : IShape {
+public struct SlimeCrystalCluster : IShape {
     public struct Params {
     }
 

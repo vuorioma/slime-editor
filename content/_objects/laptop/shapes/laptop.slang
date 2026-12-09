@@ -1,8 +1,8 @@
-// Generated from laptop.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from laptop.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "aluminium" 2 "keys" 3 "screen" (0 unused).
 import sdf;
 
-public struct SealLaptop : IShape {
+public struct SlimeLaptop : IShape {
     public struct Params {
     }
 

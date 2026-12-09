@@ -1,8 +1,8 @@
-// Generated from box_grater.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from box_grater.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "steel" 2 "handle" (0 unused).
 import sdf;
 
-public struct SealBoxGrater : IShape {
+public struct SlimeBoxGrater : IShape {
     public struct Params {
     }
 

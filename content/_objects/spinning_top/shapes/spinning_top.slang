@@ -1,8 +1,8 @@
-// Generated from spinning_top.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from spinning_top.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "red" 2 "blue" 3 "wood" 4 "steel" (0 unused).
 import sdf;
 
-public struct SealSpinningTop : IShape {
+public struct SlimeSpinningTop : IShape {
     public struct Params {
         public float time;
     }

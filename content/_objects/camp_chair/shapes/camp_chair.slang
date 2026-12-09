@@ -1,8 +1,8 @@
-// Generated from camp_chair.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from camp_chair.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "frame" 2 "fabric" 3 "arm" (0 unused).
 import sdf;
 
-public struct SealCampChair : IShape {
+public struct SlimeCampChair : IShape {
     public struct Params {
     }
 

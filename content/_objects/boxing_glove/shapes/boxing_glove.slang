@@ -1,8 +1,8 @@
-// Generated from boxing_glove.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from boxing_glove.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "leather" 2 "cuff" 3 "panel" 4 "lace" (0 unused).
 import sdf;
 
-public struct SealBoxingGlove : IShape {
+public struct SlimeBoxingGlove : IShape {
     public struct Params {
     }
 

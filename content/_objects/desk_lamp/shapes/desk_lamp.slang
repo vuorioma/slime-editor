@@ -1,8 +1,8 @@
-// Generated from desk_lamp.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from desk_lamp.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "paint" 2 "steel" 3 "bulb" (0 unused).
 import sdf;
 
-public struct SealDeskLamp : IShape {
+public struct SlimeDeskLamp : IShape {
     public struct Params {
     }
 

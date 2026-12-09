@@ -1,8 +1,8 @@
-// Generated from turtle.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from turtle.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "scute" 2 "shell" 3 "rim" 4 "skin" 5 "eye" (0 unused).
 import sdf;
 
-public struct SealTurtle : IShape {
+public struct SlimeTurtle : IShape {
     public struct Params {
     }
 

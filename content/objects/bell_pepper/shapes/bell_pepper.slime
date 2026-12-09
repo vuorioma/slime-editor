@@ -1,0 +1,18 @@
+; bell_pepper.slime
+; A red bell pepper 9 cm across and 11 cm tall to its stem, standing on its lobes on Y = 0.
+
+(def peel {:color [0.75 0.06 0.04] :orm [1 0.12 0]})
+(def stem {:color [0.2 0.4 0.12] :orm [1 0.5 0]})
+
+(defn bell-pepper []
+  "Four rounded lobes blended into a blocky glossy body, a dimple at the top, and a thick curved green stem."
+  (paint peel
+    (translate :offset [0 0.045 0]
+      (smooth-subtract :k 0.01
+        (smooth-union :k 0.02
+          (repeat-polar :count 4 (translate :offset [0.02 0 0] (scale :factor [1 1.4 1] (sphere :r 0.03))))
+          (translate :offset [0 0.015 0] (sphere :r 0.035)))
+        (translate :offset [0 0.06 0] (sphere :r 0.012)))))
+  (paint stem
+    (wire :r 0.006 :taper 0.8333 :curve (bezier :points [[0 0.09 0] [0 0.11 0] [0.01 0.115 0]]))
+    (translate :offset [0 0.09 0] (cylinder :r 0.012 :height 0.008 :round 0.003))))

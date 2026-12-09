@@ -1,0 +1,23 @@
+; jewelry_box.slime
+; An open wooden jewelry box 22 cm wide along X, its lid standing open at the back (-Z) with a mirror in it, standing
+; on Y = 0, a pearl necklace spilling over its front.
+
+(defshape jewelry-box []
+  "A wooden box lined with velvet, ring rolls in it, its lid open and upright with a mirror set in it, a brass
+   clasp, and a pearl necklace draped over its front edge down to the floor."
+  (materialize :material "wood"
+    (subtract (translate :offset [0 0.04 0] (box :size [0.22 0.08 0.14] :round 0.004)) (translate :offset [0 0.06 0] (box :size [0.204 0.08 0.124])))
+    (translate :offset [0 0.15 -0.078] (subtract (box :size [0.22 0.14 0.016] :round 0.004) (translate :offset [0 0 0.01] (box :size [0.18 0.1 0.01])))))
+  (materialize :material "velvet"
+    (translate :offset [0 0.03 0] (box :size [0.204 0.06 0.124]))
+    (translate :offset [0 0.062 0.03] (repeat :spacing [0.04 0 0] :counts [5 1 1] (rotate :axis [0 0 1] :deg 90 (cylinder :r 0.009 :height 0.06)))))
+  (materialize :material "mirror" (translate :offset [0 0.15 -0.073] (box :size [0.18 0.1 0.002])))
+  (materialize :material "brass" (translate :offset [0 0.07 0.071] (box :size [0.02 0.015 0.004] :round 0.001)))
+  (materialize :material "pearl"
+    (for [i (range 19)]
+      (let [t (/ i 18.0)
+            x (- (* t 0.2) 0.1)
+            s (sin (* t 3.14159))
+            y (max 0.006 (- 0.086 (* 0.09 s)))
+            z (+ 0.06 (* 0.08 s))]
+        (translate :offset (vec3 x y z) (sphere :r 0.006))))))

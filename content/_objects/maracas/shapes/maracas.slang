@@ -1,8 +1,8 @@
-// Generated from maracas.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from maracas.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "band" 2 "red" 3 "wood" 4 "green" (0 unused).
 import sdf;
 
-public struct SealMaracas : IShape {
+public struct SlimeMaracas : IShape {
     public struct Params {
     }
 

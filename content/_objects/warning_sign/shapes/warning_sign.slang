@@ -1,8 +1,8 @@
-// Generated from warning_sign.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from warning_sign.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "concrete" 2 "metal" 3 "black" 4 "yellow" (0 unused).
 import sdf;
 
-public struct SealWarningSign : IShape {
+public struct SlimeWarningSign : IShape {
     public struct Params {
     }
 

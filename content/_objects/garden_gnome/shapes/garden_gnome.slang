@@ -1,8 +1,8 @@
-// Generated from garden_gnome.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from garden_gnome.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "boot" 2 "coat" 3 "belt" 4 "skin" 5 "beard" 6 "hat" (0 unused).
 import sdf;
 
-public struct SealGardenGnome : IShape {
+public struct SlimeGardenGnome : IShape {
     public struct Params {
     }
 

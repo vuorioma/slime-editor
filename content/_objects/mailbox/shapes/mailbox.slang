@@ -1,8 +1,8 @@
-// Generated from mailbox.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from mailbox.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "steel" 3 "flag" (0 unused).
 import sdf;
 
-public struct SealMailbox : IShape {
+public struct SlimeMailbox : IShape {
     public struct Params {
     }
 

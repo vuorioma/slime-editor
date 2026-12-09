@@ -1,8 +1,8 @@
-// Generated from rope_coil.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from rope_coil.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "rope" (0 unused).
 import sdf;
 
-public struct SealRopeCoil : IShape {
+public struct SlimeRopeCoil : IShape {
     public struct Params {
     }
 

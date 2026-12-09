@@ -1,8 +1,8 @@
-// Generated from egg_carton.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from egg_carton.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "card" 2 "egg" (0 unused).
 import sdf;
 
-public struct SealEggCarton : IShape {
+public struct SlimeEggCarton : IShape {
     public struct Params {
     }
 

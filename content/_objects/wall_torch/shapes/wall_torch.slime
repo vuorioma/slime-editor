@@ -1,0 +1,32 @@
+; wall_torch.slime: a torch in an iron wall bracket.
+
+; Where the shaft goes through the ring, and which way it runs: 20 degrees out from straight up.
+(def ring [0 0 0.18])
+(def lean [0 0.9396926 0.3420201])
+; The shaft's top, the cup's rim, and the flame's base inside the cup.
+(def shaft-top (+ ring (* lean 0.3)))
+(def rim (+ shaft-top (* lean 0.09)))
+(def flame-base (- rim (* lean 0.03)))
+
+(defshape wall-torch []
+  "A torch in an iron wall bracket, for a wall facing +Z, 0.8 m tall: a wooden shaft leaning 20 degrees out of the
+   wall through a ring, an iron cup at its top and a flame rising out of the cup. Origin on the wall face at the
+   ring's height. The flame's center and size are kWallTorchFlame and kWallTorchFlameRadius in
+   content/objects/Objects.h. Four pieces: the bracket, the shaft, the cup and the flame."
+  (union
+    ; A plate on the wall, a bar out to the ring and a strut under it, and the ring around the shaft.
+    (materialize :material "iron"
+      (translate :offset [0 -0.04 0.012] (box :size [0.09 0.22 0.024] :round 0.004))
+      (capsule :r 0.01 :from [0 0 0.02] :to (- ring [0 0 0.03]))
+      (capsule :r 0.009 :from [0 -0.13 0.02] :to (- ring [0 0.02 0.025]))
+      (translate :offset ring (rotate :axis [1 0 0] :deg 20 (torus :r 0.033 :thickness 0.016))))
+    ; The shaft, from 0.25 m below the ring to the cup, thickening a little toward the top.
+    (materialize :material "wood" (cone :bottom 0.02 :top 0.027 :from (- ring (* lean 0.25)) :to shaft-top))
+    ; A cone opening upward along the shaft, hollowed, with a band around its rim.
+    (materialize :material "iron"
+      (subtract
+        (cone :bottom 0.03 :top 0.058 :from (- shaft-top (* lean 0.02)) :to rim)
+        (cone :bottom 0.022 :top 0.05 :from (+ shaft-top (* lean 0.02)) :to (+ rim (* lean 0.01))))
+      (translate :offset (- rim (* lean 0.01)) (rotate :axis [1 0 0] :deg 20 (torus :r 0.056 :thickness 0.014))))
+    ; The flame rises straight up from inside the cup, whatever the shaft's lean.
+    (materialize :material "flame" (round-cone :bottom 0.042 :top 0.006 :from (+ flame-base [0 0.04 0]) :to (+ flame-base [0 0.19 0])))))

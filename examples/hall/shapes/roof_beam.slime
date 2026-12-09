@@ -1,0 +1,5 @@
+(def surface {:color "../textures/BeamWood_Albedo.jpg" :orm [1 0.7 0] :scale 2})
+
+(defn roof-beam [(size [1 1 1]) (round 0.0)]
+  "A box size wide, tall and deep, its edges rounded by round. Origin at its center."
+  (paint surface (box :size size :round round)))

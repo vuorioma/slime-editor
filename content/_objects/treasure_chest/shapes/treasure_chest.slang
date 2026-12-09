@@ -1,8 +1,8 @@
-// Generated from treasure_chest.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from treasure_chest.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "iron" 3 "dark" 4 "gold" (0 unused).
 import sdf;
 
-public struct SealTreasureChest : IShape {
+public struct SlimeTreasureChest : IShape {
     public struct Params {
     }
 

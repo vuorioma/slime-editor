@@ -1,0 +1,20 @@
+; rug.slime
+; A rug 2 m long along X and 1.4 m wide lying on Y = 0, fringed at both ends.
+
+(defprofile rhombus [(size [1 1])]
+  "A diamond, its corners on the axes, size across."
+  (let [w (* 0.5 (x size))  h (* 0.5 (y size))]
+    (polygon :corners [[w 0] [0 h] [(- w) 0] [0 (- h)]])))
+
+(defshape rug []
+  "A low pile rug: a red field inside a cream border and a dark blue band, a diamond medallion at its center, and
+   tassels along its two short ends."
+  (paint :material "medallion"
+    (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.1 (rhombus :size [0.8 0.6])))
+    (paint :material "blue"
+      (subtract (box :size [1.8 0.1 1.2]) (box :size [1.6 0.2 1.0]))
+      (paint :material "cream"
+        (subtract (box :size [2.1 0.1 1.5]) (box :size [1.84 0.2 1.24]))
+        (materialize :material "red" (translate :offset [0 0.006 0] (box :size [2.0 0.012 1.4] :round 0.004))))))
+  (materialize :material "cream"
+    (mirror :normal [1 0 0] (translate :offset [1.04 0.004 0] (repeat :spacing [0 0 0.04] :counts [1 1 35] (capsule :r 0.004 :from [-0.04 0 0] :to [0.04 0 0]))))))

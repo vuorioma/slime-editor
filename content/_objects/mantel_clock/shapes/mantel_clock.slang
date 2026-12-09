@@ -1,8 +1,8 @@
-// Generated from mantel_clock.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from mantel_clock.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "brass" 3 "face" 4 "black" (0 unused).
 import sdf;
 
-public struct SealMantelClock : IShape {
+public struct SlimeMantelClock : IShape {
     public struct Params {
     }
 

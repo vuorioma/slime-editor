@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Slime Editor</title>
+<meta name="description" content="Slime is a language for building 3D shapes with your LLM agent: fine-tune them in the Slime Editor and export to glTF.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-media" aria-hidden="true">
+    <!-- The background video goes here, replacing the blobs:
+         <video src="media/hero.mp4" poster="media/hero.jpg" autoplay muted loop playsinline></video> -->
+    <div class="blobs"><span></span><span></span><span></span><span></span></div>
+  </div>
+  <div class="wrap topbar">
+    <a class="brand" href="./">Slime Editor</a>
+    <nav>
+      <a href="library/">Library</a>
+      <a href="../slime/docs/slime.html">Docs</a>
+      <a href="#releases">Releases</a>
+    </nav>
+  </div>
+  <div class="wrap hero-body">
+    <span class="eyebrow">Signed distance fields, written as code</span>
+    <h1>Procedural 3D, built for the agentic era.</h1>
+    <p class="lead">Slime is an editor + language to build 3D shapes with your LLM.</p>
+    <ol class="steps">
+      <li><span>Copy-paste the <a href="../slime/docs/SKILL.md" target="_blank">language</a> to your LLM.</span>
+        <button class="copy" type="button" data-src="../slime/docs/SKILL.md">Click to copy</button></li>
+      <li><span>Open the Slime Editor and fine-tune your shape.</span></li>
+      <li><span>Export to glTF with clean geometry and baked-in animations.</span></li>
+    </ol>
+    <div class="actions">
+      <!-- TODO: link the GitHub releases page here too. -->
+      <a class="button primary" href="#releases">Download v0.1</a>
+      <a class="button ghost" href="../slime/docs/slime.html">Read the docs</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap paths">
+  <a class="path" href="library/">
+    <span class="eyebrow">Content</span>
+    <h2>Content library</h2>
+    <p>Every object in the library, each a Slime shape with its materials. See how they are built and borrow from them.</p>
+    <span class="go">Browse objects →</span>
+  </a>
+  <!-- TODO: link the GitHub releases page and drop the "soon" class and tag. -->
+  <div class="path soon" id="releases">
+    <span class="eyebrow">Download</span>
+    <h2>Editor releases <span class="tag">Soon</span></h2>
+    <p>Builds of the editor for Windows and Direct3D 12. Open a <code>.slime</code> file and edit it live.</p>
+    <span class="go">Coming soon</span>
+  </div>
+  <a class="path" href="../slime/docs/slime.html">
+    <span class="eyebrow">Reference</span>
+    <h2>Slime docs</h2>
+    <p>The authoring language: definitions, primitives, modifiers, smooth operations and materials, with examples.</p>
+    <span class="go">Read the docs →</span>
+  </a>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Slime Editor</span>
+    <a href="library/">Content library</a>
+    <a href="../slime/docs/slime.html">Slime docs</a>
+  </div>
+</footer>
+
+<script>
+// Copies the schema to the clipboard. The Clipboard API needs a secure page (https or localhost); elsewhere, such as a
+// LAN address over http, the copy goes through a hidden text area instead.
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  const copied = document.execCommand("copy");
+  area.remove();
+  return copied ? Promise.resolve() : Promise.reject(new Error("copy refused"));
+}
+
+for (const button of document.querySelectorAll("button.copy")) {
+  button.addEventListener("click", async () => {
+    const label = button.textContent;
+    try {
+      const response = await fetch(button.dataset.src);
+      if (!response.ok) throw new Error(response.statusText);
+      await copyText(await response.text());
+      button.textContent = "Copied";
+      button.classList.add("done");
+    } catch (error) {
+      console.error("Copy schema:", error);
+      // A page opened from disk may not read other files: the schema can only be copied from a served page.
+      button.textContent = location.protocol === "file:" ? "Copy needs the page served over http" : "Copy failed: open the schema link";
+    }
+    setTimeout(() => { button.textContent = label; button.classList.remove("done"); }, 2500);
+  });
+}
+</script>
+</body>
+</html>

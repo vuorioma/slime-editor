@@ -1,8 +1,8 @@
-// Generated from cooler.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from cooler.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "blue" 2 "white" 3 "grey" (0 unused).
 import sdf;
 
-public struct SealCooler : IShape {
+public struct SlimeCooler : IShape {
     public struct Params {
     }
 

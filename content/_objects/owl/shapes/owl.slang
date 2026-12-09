@@ -1,8 +1,8 @@
-// Generated from owl.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from owl.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "branch" 2 "feather" 3 "face" 4 "eye" 5 "pupil" 6 "beak" (0 unused).
 import sdf;
 
-public struct SealOwl : IShape {
+public struct SlimeOwl : IShape {
     public struct Params {
     }
 

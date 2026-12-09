@@ -1,8 +1,8 @@
-// Generated from globe.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from globe.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "brass" 3 "land" 4 "sea" (0 unused).
 import sdf;
 
-public struct SealGlobe : IShape {
+public struct SlimeGlobe : IShape {
     public struct Params {
     }
 

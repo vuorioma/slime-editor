@@ -49,8 +49,7 @@ std::vector<ShapeLayout> ReflectLayouts(slang::ISession* session, const Scene& s
 
 // Every compute pass of the renderer and SceneGpu, for a precompile (LoadScene).
 const ShaderCompiler::Entries kComputePasses = {
-    {"march/march", "csTileDepth"}, {"march/march", "csMain"},      {"march/march", "csBakeSunVisibility"},
-    {"march/march", "csClassifyBakeBricks"}, {"march/march", "csFindEmitters"},
+    {"march/march", "csTileDepth"}, {"march/march", "csMain"},
     {"accel/bounds", "csMain"},     {"accel/tiles", "csMain"},      {"accel/bvh", "csMortonCodes"},
     {"accel/bvh", "csSortStep"},    {"accel/bvh", "csHierarchy"},   {"accel/bvh", "csRefit"},
 };
@@ -72,6 +71,43 @@ bool HasMirrors(const Scene& scene) {
 // Every module of passes that the scene module is compiled into.
 const std::vector<std::string> kSceneModules = {"march/march", "accel/bounds"};
 
+bool SameMaterial(const Material& a, const Material& b) {
+    return a.name == b.name && a.baseColor == b.baseColor && a.baseColorTexture == b.baseColorTexture && a.ormTexture == b.ormTexture &&
+           a.normalTexture == b.normalTexture && a.textureScale == b.textureScale && a.metallic == b.metallic && a.roughness == b.roughness &&
+           a.emissive == b.emissive && a.transmission == b.transmission && a.attenuationColor == b.attenuationColor &&
+           a.attenuationDistance == b.attenuationDistance;
+}
+
+bool SameLight(const Light& a, const Light& b) {
+    return a.type == b.type && a.position == b.position && a.direction == b.direction && a.color == b.color && a.range == b.range &&
+           a.bulbRadius == b.bulbRadius && a.castsShadows == b.castsShadows;
+}
+
+// Whether b lays out on the GPU as a does, so that a reload to it need only take its shapes and values: the same
+// Objects, each with its shape or none, materials, place in the hierarchy and kind; the same materials and lights;
+// the same sky. Static Objects stay where they were, so a static one must not move either.
+bool SameLayout(const Scene& a, const Scene& b) {
+    if (a.objects.size() != b.objects.size() || a.materials.size() != b.materials.size() || a.lights.size() != b.lights.size())
+        return false;
+    for (size_t i = 0; i < a.objects.size(); ++i) {
+        const Object& x = a.objects[i];
+        const Object& y = b.objects[i];
+        if (x.shape.has_value() != y.shape.has_value() || x.materials != y.materials || x.parent != y.parent || x.dynamic != y.dynamic ||
+            x.visible != y.visible || x.rig.has_value() != y.rig.has_value())
+            return false;
+        if (!x.dynamic && !(x.local.position == y.local.position && x.local.rotation == y.local.rotation && x.local.scale == y.local.scale))
+            return false;
+    }
+    for (size_t i = 0; i < a.materials.size(); ++i)
+        if (!SameMaterial(a.materials[i], b.materials[i])) return false;
+    for (size_t i = 0; i < a.lights.size(); ++i)
+        if (!SameLight(a.lights[i], b.lights[i])) return false;
+    const Environment& e = a.environment;
+    const Environment& f = b.environment;
+    return e.sky == f.sky && e.skyIntensity == f.skyIntensity && e.sunThreshold == f.sunThreshold && e.towardSun == f.towardSun &&
+           e.sunColor == f.sunColor && e.ambient == f.ambient && e.fogDensity == f.fogDensity && e.background == f.background;
+}
+
 // A checkbox that is on while the kSkip* flag is off.
 void FeatureCheckbox(const char* label, uint32_t& skip, uint32_t flag) {
     bool on = (skip & flag) == 0;
@@ -81,8 +117,8 @@ void FeatureCheckbox(const char* label, uint32_t& skip, uint32_t flag) {
 }  // namespace
 
 void Renderer::Init(HWND hwnd, uint32_t width, uint32_t height, bool debugLayer) {
-    m_displayWidth = m_width = width;
-    m_displayHeight = m_height = height;
+    m_outputWidth = m_displayWidth = m_width = width;
+    m_outputHeight = m_displayHeight = m_height = height;
     m_debugLayer = debugLayer;
 
     CreateDevice(debugLayer);
@@ -141,15 +177,11 @@ void Renderer::LoadScene(const Scene& scene, const LoadProgress& progress, bool 
         m_pipelines.PrecompileCompute(passes);
         m_pipelines.Graphics("post/present", "vsMain", "psMain", kBackBufferFormat);
     }
-    m_scene->Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, layouts, TextureDir(kTextureDir), CacheDir(),
+    m_scene->Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, layouts, TextureDir(kTextureDir),
                  m_debugLayer, progress);
+    m_loadedScene = scene;
     // The passes that march the scene, which its shapes are compiled into, all at once.
     ShaderCompiler::Entries marchPasses = {{"march/march", "csTileDepth"}, {"march/march", "csMain"}};
-    if (m_scene->BakePending()) {
-        marchPasses.emplace_back("march/march", "csClassifyBakeBricks");
-        marchPasses.emplace_back("march/march", "csBakeSunVisibility");
-        if (m_scene->BakeFindsEmitters()) marchPasses.emplace_back("march/march", "csFindEmitters");
-    }
     if (m_transparency) marchPasses.emplace_back("march/march", "csTransmit");
     if (m_mirrors) marchPasses.emplace_back("march/march", "csReflect");
     if (progress && !precompile) progress(std::format("Compiling shaders... ({} at once)", marchPasses.size()));
@@ -162,36 +194,43 @@ void Renderer::ReloadShapes(const Scene& scene) {
         m_nextReload = scene;
         return;
     }
-    Reload reload = {scene, std::make_shared<std::vector<ShapeLayout>>()};
+    Reload reload = {scene, std::make_shared<std::vector<ShapeLayout>>(), std::make_shared<bool>(!SameLayout(m_loadedScene, scene))};
     // Runs on the compile's thread, with a session that holds the files' modules. An Object's entries are laid out
-    // when the scene loads, one per part, so a shape whose number of parts changed waits for the next start.
-    auto generate = [scene, layouts = reload.layouts, loaded = m_scene->Layouts()](slang::ISession* session) {
+    // when the scene loads, one per part, so a shape whose parts or shadow shape changed makes the scene again.
+    auto generate = [scene, layouts = reload.layouts, rebuild = reload.rebuild, loaded = m_scene->Layouts()](slang::ISession* session) {
         *layouts = ReflectLayouts(session, scene);
+        if (layouts->size() != loaded.size()) *rebuild = true;
         for (size_t i = 0; i < layouts->size() && i < loaded.size(); ++i)
-        {
-            if ((*layouts)[i].PartCount() != loaded[i].PartCount())
-                throw ShaderError(std::format("{}: {} has {} parts now, {} when the program started: restart to see them", scene.shapes[i].Path(),
-                                              (*layouts)[i].type, (*layouts)[i].PartCount(), loaded[i].PartCount()));
-            if ((*layouts)[i].shadow != loaded[i].shadow)
-                throw ShaderError(std::format("{}: {} {} a shadow shape now, and {} when the program started: restart to see it",
-                                              scene.shapes[i].Path(), (*layouts)[i].type, (*layouts)[i].shadow ? "has" : "has no",
-                                              loaded[i].shadow ? "had one" : "had none"));
-        }
+            if ((*layouts)[i].PartCount() != loaded[i].PartCount() || (*layouts)[i].shadow != loaded[i].shadow) *rebuild = true;
         return ShaderCompiler::Modules{{"scene", GenerateSceneModule(*layouts), {}}};
     };
     m_pipelines.StartRebuild(FileModules(scene), generate, kSceneModules);
     m_reloading = std::move(reload);
 }
 
-std::optional<Scene> Renderer::FinishReload(std::string& error) {
+std::optional<Scene> Renderer::FinishReload(std::string& error, bool* rebuilt) {
     error.clear();
+    if (rebuilt) *rebuilt = false;
     if (!m_reloading || !m_pipelines.RebuildReady()) return std::nullopt;
     // The frames in flight still use the old pipelines.
     WaitForGpu();
     error = m_pipelines.FinishRebuild();
     std::optional<Scene> done;
     if (error.empty()) {
-        m_scene->UpdateShapes(m_reloading->scene, *m_reloading->layouts, m_pipelines);
+        const Scene& scene = m_reloading->scene;
+        if (*m_reloading->rebuild) {
+            // Made again: the GPU is done with the old one, and the shaders were compiled for the new one's shapes.
+            m_scene = std::make_unique<SceneGpu>();
+            m_scene->Init(m_device.Get(), m_srvHeap, m_samplerHeap, m_uploader, m_pipelines, scene, *m_reloading->layouts,
+                          TextureDir(kTextureDir), m_debugLayer, {});
+            m_transparency = HasTransparency(scene);
+            m_mirrors = HasMirrors(scene);
+            m_resetHistory = true;
+            if (rebuilt) *rebuilt = true;
+        } else {
+            m_scene->UpdateShapes(scene, *m_reloading->layouts, m_pipelines);
+        }
+        m_loadedScene = scene;
         done = std::move(m_reloading->scene);
     }
     m_reloading.reset();
@@ -223,8 +262,8 @@ void Renderer::RenderLoadingScreen(const std::string& step) {
     rtv.ptr += backBufferIndex * m_rtvStride;
     Barriers().Transition(backBuffer, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET).Flush(m_cmd.Get());
     m_cmd->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
-    D3D12_VIEWPORT viewport = {0.0f, 0.0f, (float)m_displayWidth, (float)m_displayHeight, 0.0f, 1.0f};
-    D3D12_RECT scissor = {0, 0, (LONG)m_displayWidth, (LONG)m_displayHeight};
+    D3D12_VIEWPORT viewport = {0.0f, 0.0f, (float)m_outputWidth, (float)m_outputHeight, 0.0f, 1.0f};
+    D3D12_RECT scissor = {0, 0, (LONG)m_outputWidth, (LONG)m_outputHeight};
     m_cmd->RSSetViewports(1, &viewport);
     m_cmd->RSSetScissorRects(1, &scissor);
     m_gui.Render(m_cmd.Get());
@@ -308,8 +347,8 @@ void Renderer::CreateSwapChain(HWND hwnd) {
     m_tearingSupported = SUCCEEDED(m_factory->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tearing, sizeof(tearing))) && tearing;
 
     DXGI_SWAP_CHAIN_DESC1 desc = {};
-    desc.Width = m_displayWidth;
-    desc.Height = m_displayHeight;
+    desc.Width = m_outputWidth;
+    desc.Height = m_outputHeight;
     desc.Format = kBackBufferFormat;
     desc.SampleDesc.Count = 1;
     desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -375,6 +414,7 @@ void Renderer::CreateRenderTargets() {
     CreateRenderTarget(m_depth, DXGI_FORMAT_R32_FLOAT, m_width, m_height);
     CreateRenderTarget(m_motionVectors, DXGI_FORMAT_R16G16_FLOAT, m_width, m_height);
     CreateRenderTarget(m_reactive, DXGI_FORMAT_R8_UNORM, m_width, m_height);
+    CreateRenderTarget(m_objectId, DXGI_FORMAT_R32_UINT, m_width, m_height);
     CreateRenderTarget(m_mirrorWeight, DXGI_FORMAT_R16G16B16A16_FLOAT, m_width, m_height);
     CreateRenderTarget(m_mirrorNormal, DXGI_FORMAT_R16G16B16A16_FLOAT, m_width, m_height);
     if (m_upscaler) CreateRenderTarget(m_upscaled, DXGI_FORMAT_R16G16B16A16_FLOAT, m_displayWidth, m_displayHeight);
@@ -397,14 +437,32 @@ void Renderer::CreateTileLists() {
 }
 
 void Renderer::Resize(uint32_t width, uint32_t height) {
-    if (width == 0 || height == 0 || (width == m_displayWidth && height == m_displayHeight)) return;
+    if (width == 0 || height == 0 || (width == m_outputWidth && height == m_outputHeight)) return;
     WaitForGpu();
     for (auto& buffer : m_backBuffers) buffer.Reset();
     CHECK_HR(m_swapChain->ResizeBuffers(kBackBufferCount, width, height, kBackBufferFormat,
                                         m_tearingSupported ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0));
+    m_outputWidth = width;
+    m_outputHeight = height;
+    CreateBackBufferViews();
+    // A placed view keeps its place, inside the new size; the program places it again for the new window.
+    if (m_viewPlaced) SetView(m_viewX, m_viewY, m_displayWidth, m_displayHeight);
+    else SetView(0, 0, 0, 0);
+}
+
+void Renderer::SetView(uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
+    m_viewPlaced = width > 0 && height > 0;
+    if (!m_viewPlaced) x = y = 0, width = m_outputWidth, height = m_outputHeight;
+    // Inside the back buffer, a pixel at least.
+    x = std::min(x, m_outputWidth - 1);
+    y = std::min(y, m_outputHeight - 1);
+    width = std::clamp(width, 1u, m_outputWidth - x);
+    height = std::clamp(height, 1u, m_outputHeight - y);
+    m_viewX = x;
+    m_viewY = y;
+    if (width == m_displayWidth && height == m_displayHeight) return;
     m_displayWidth = width;
     m_displayHeight = height;
-    CreateBackBufferViews();
     ConfigureUpscaler();
 }
 
@@ -504,15 +562,12 @@ void Renderer::Render(const FrameView& view) {
     D3D12_CPU_DESCRIPTOR_HANDLE rtv = m_rtvHeap->GetCPUDescriptorHandleForHeapStart();
     rtv.ptr += backBufferIndex * m_rtvStride;
 
-    // A pending sun visibility bake goes on a few slices per frame.
-    bool bakeCopied = false;
     {
         GpuScope frameScope(m_profiler, m_cmd.Get(), "Frame");
 
         m_scene->WriteMovedObjects(m_cmd.Get(), m_uploadRing);
         m_scene->RecordDynamicBounds(m_cmd.Get(), m_pipelines, m_profiler, m_frameIndex);
         m_scene->BuildBvh(m_cmd.Get(), m_pipelines, m_profiler);
-        bakeCopied = m_scene->ContinueBake(m_cmd.Get(), m_pipelines, m_profiler);
 
         // The tile lists buffer, like every buffer, starts each command list in COMMON.
         Barriers().Transition(m_tileLists.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS).Flush(m_cmd.Get());
@@ -569,6 +624,7 @@ void Renderer::Render(const FrameView& view) {
             pass.mirrors = mirrors ? 1 : 0;
             pass.mirrorWeightIndex = m_mirrorWeight.uav;
             pass.mirrorNormalIndex = m_mirrorNormal.uav;
+            pass.objectIdIndex = m_objectId.uav;
             // One thread group per tile.
             m_cmd->SetPipelineState(m_pipelines.Compute("march/march", "csMain"));
             m_cmd->SetComputeRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
@@ -640,8 +696,13 @@ void Renderer::Render(const FrameView& view) {
         }
 
         m_cmd->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
-        D3D12_VIEWPORT viewport = {0.0f, 0.0f, (float)m_displayWidth, (float)m_displayHeight, 0.0f, 1.0f};
-        D3D12_RECT scissor = {0, 0, (LONG)m_displayWidth, (LONG)m_displayHeight};
+        // Black around a view smaller than the back buffer, which a flip swap chain leaves undefined.
+        if (m_displayWidth != m_outputWidth || m_displayHeight != m_outputHeight) {
+            const float black[4] = {0, 0, 0, 1};
+            m_cmd->ClearRenderTargetView(rtv, black, 0, nullptr);
+        }
+        D3D12_VIEWPORT viewport = {(float)m_viewX, (float)m_viewY, (float)m_displayWidth, (float)m_displayHeight, 0.0f, 1.0f};
+        D3D12_RECT scissor = {(LONG)m_viewX, (LONG)m_viewY, (LONG)(m_viewX + m_displayWidth), (LONG)(m_viewY + m_displayHeight)};
         m_cmd->RSSetViewports(1, &viewport);
         m_cmd->RSSetScissorRects(1, &scissor);
 
@@ -668,11 +729,38 @@ void Renderer::Render(const FrameView& view) {
             pass.contrast = settings.contrast;
             pass.sharpen = settings.sharpen;
             pass.lift = {settings.lift[0], settings.lift[1], settings.lift[2]};
+            pass.viewX = m_viewX;
+            pass.viewY = m_viewY;
             pass.gain = {settings.gain[0], settings.gain[1], settings.gain[2]};
             m_cmd->SetPipelineState(m_pipelines.Graphics("post/present", "vsMain", "psMain", kBackBufferFormat));
             m_cmd->SetGraphicsRoot32BitConstants(PipelineCache::kRootConstants, sizeof(pass) / 4, &pass, 0);
             m_cmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             m_cmd->DrawInstanced(3, 1, 0, 0);
+        }
+
+        // A pick: the texel under the pixel asked for, from the image at render size.
+        // A pixel outside the view has nothing under it.
+        if (m_pickRequest) {
+            float px = m_pickRequest->x - (float)m_viewX, py = m_pickRequest->y - (float)m_viewY;
+            if (px < 0.0f || py < 0.0f || px >= (float)m_displayWidth || py >= (float)m_displayHeight) {
+                m_pickRequest.reset();
+                m_picked = -1;
+            }
+        }
+        if (m_pickRequest) {
+            float px = m_pickRequest->x - (float)m_viewX, py = m_pickRequest->y - (float)m_viewY;
+            uint32_t x = (uint32_t)std::clamp(px * m_width / std::max(m_displayWidth, 1u), 0.0f, (float)m_width - 1);
+            uint32_t y = (uint32_t)std::clamp(py * m_height / std::max(m_displayHeight, 1u), 0.0f, (float)m_height - 1);
+            m_pickRequest.reset();
+            if (!m_pickReadback) m_pickReadback = CreateBuffer(m_device.Get(), D3D12_TEXTURE_DATA_PITCH_ALIGNMENT, D3D12_HEAP_TYPE_READBACK);
+            Barriers().Transition(m_objectId.resource.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE).Flush(m_cmd.Get());
+            D3D12_TEXTURE_COPY_LOCATION dst = {m_pickReadback.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
+            dst.PlacedFootprint.Footprint = {DXGI_FORMAT_R32_UINT, 1, 1, 1, D3D12_TEXTURE_DATA_PITCH_ALIGNMENT};
+            D3D12_TEXTURE_COPY_LOCATION src = {m_objectId.resource.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
+            D3D12_BOX texel = {x, y, 0, x + 1, y + 1, 1};
+            m_cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, &texel);
+            Barriers().Transition(m_objectId.resource.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS).Flush(m_cmd.Get());
+            m_pickPending = true;
         }
 
         if (!m_capturePath.empty()) {
@@ -715,13 +803,19 @@ void Renderer::Render(const FrameView& view) {
     m_resetHistory = false;
     ++m_frameNumber;
 
-    if (bakeCopied) {
-        WaitForGpu();
-        m_scene->FinishBake();
-    }
     if (m_scene->BvhCheckPending()) {
         WaitForGpu();
         m_scene->CheckBvh();
+    }
+    if (m_pickPending) {
+        WaitForGpu();
+        m_pickPending = false;
+        uint32_t* entry = nullptr;
+        D3D12_RANGE range = {0, 4};
+        CHECK_HR(m_pickReadback->Map(0, &range, (void**)&entry));
+        m_picked = *entry == kInvalidIndex ? -1 : m_scene->SceneObjectOf(*entry);
+        D3D12_RANGE noWrite = {};
+        m_pickReadback->Unmap(0, &noWrite);
     }
     if (!m_capturePath.empty()) {
         WaitForGpu();
@@ -735,7 +829,7 @@ void Renderer::DrawStatsWindow() {
     ImGui::SetNextWindowBgAlpha(0.7f);
     ImGui::Begin("Stats", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::Text("%.1f FPS  %.2f ms", io.Framerate, 1000.0f / io.Framerate);
-    ImGui::Text("Render %u x %u, display %u x %u", m_width, m_height, m_displayWidth, m_displayHeight);
+    ImGui::Text("Render %u x %u, display %u x %u at %u, %u", m_width, m_height, m_displayWidth, m_displayHeight, m_viewX, m_viewY);
     ImGui::Checkbox("V-Sync", &vsync);
     ImGui::SameLine();
     char cap[32];
@@ -747,11 +841,10 @@ void Renderer::DrawStatsWindow() {
         ImGui::Text("%*s%-12s %6.3f", (int)timing.depth * 2, "", timing.name, timing.ms);
 
     ImGui::SeparatorText("Render");
-    const char* views[kViewCount] = {"Lit",    "Step count", "Hit distance", "Normals",        "Material IDs",
-                                     "Tile objects", "Depth",  "Motion vectors", "Reactive mask", "Object IDs", "Part IDs"};
+    const char* views[kViewCount];
+    for (uint32_t i = 0; i < kViewCount; ++i) views[i] = ViewName(i);
     int view = (int)settings.view;
     if (ImGui::Combo("View", &view, views, kViewCount)) settings.view = (uint32_t)view;
-    ImGui::Checkbox("Colliders", &showColliders);
     ImGui::Text("Normals: %s", settings.normals == kNormalsTetrahedral ? "tetrahedral (--normals analytic for the release look)" : "analytic");
     ImGui::SliderInt("Max steps", &settings.maxSteps, 16, 256);
     ImGui::SliderFloat("Max distance", &settings.maxDistance, 10.0f, 1000.0f, "%.0f m", ImGuiSliderFlags_Logarithmic);
@@ -796,8 +889,6 @@ void Renderer::DrawStatsWindow() {
     FeatureCheckbox("Cone marching", settings.skip, kSkipTileDepth);
     // A tile keeps this many of the nearest Objects it sees, and its rays see no others.
     ImGui::SliderInt("Cone list size", &settings.tileListSize, 1, (int)kMaxTileObjects);
-    FeatureCheckbox("Bake sun shadows", settings.skip, kSkipBakedSun);
-    FeatureCheckbox("Bake ambient occlusion", settings.skip, kSkipBakedAo);
 
     ImGui::SeparatorText("Upscaling");
     const char* upscalers[] = {"Off", m_dlss ? "DLSS" : "DLSS (unavailable: FSR 3.1)", m_fsr ? "FSR 3.1" : "FSR 3.1 (unavailable)"};
@@ -818,7 +909,6 @@ void Renderer::DrawStatsWindow() {
     ImGui::SeparatorText("Scene");
     ImGui::Text("%u objects in %u entries, %u shapes, %u textures", m_scene->ObjectCount(), m_scene->EntryCount(), m_scene->ShapeCount(),
                 m_scene->TextureCount());
-    ImGui::Text("Sun visibility %.1f MB", m_scene->SunVisibilityBytes() / 1048576.0);
 
     ImGui::SeparatorText("Descriptors");
     ImGui::Text("%u / %u", m_srvHeap.AllocatedCount(), m_srvHeap.Capacity());

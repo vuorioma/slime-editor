@@ -1,0 +1,30 @@
+; television.slime
+; A flat television with a 1.2 m wide screen on a low wooden media console, its screen toward +Z, standing on Y = 0.
+
+(defshape box-frame [(size [1 1 1]) (thickness 0.05)]
+  "The twelve edges of a box size big, as bars thickness thick, inside the box."
+  (let [in (- size (* 2 thickness))  long (* 2 size)]
+    (subtract (box :size size)
+              (box :size (vec3 (x in) (y in) (z long)))
+              (box :size (vec3 (x in) (y long) (z in)))
+              (box :size (vec3 (x long) (y in) (z in))))))
+
+(defshape television []
+  "A low console with two doors and an open shelf holding a set-top box, and on it a thin black television on a
+   pedestal foot."
+  (materialize :material "wood"
+    (subtract
+      (translate :offset [0 0.25 0] (box :size [1.6 0.4 0.45] :round 0.01))
+      (translate :offset [0 0.25 0.05] (box :size [0.5 0.3 0.4])))
+    (mirror :normal [1 0 0] (translate :offset [0.53 0.025 0.15] (cylinder :r 0.02 :height 0.05)))
+    (mirror :normal [1 0 0] (translate :offset [0.53 0.025 -0.15] (cylinder :r 0.02 :height 0.05))))
+  (materialize :material "trim"
+    (translate :offset [0 0.25 0.226] (mirror :normal [1 0 0] (translate :offset [0.53 0 0] (box-frame :size [0.52 0.36 0.01] :thickness 0.004))))
+    (mirror :normal [1 0 0] (translate :offset [0.3 0.25 0.23] (box :size [0.008 0.1 0.01] :round 0.003))))
+  (materialize :material "black"
+    (translate :offset [0 0.16 0.0] (box :size [0.3 0.05 0.25] :round 0.006))
+    (translate :offset [0 0.46 0] (box :size [0.3 0.02 0.2] :round 0.005))
+    (translate :offset [0 0.53 -0.02] (box :size [0.05 0.14 0.03]))
+    (translate :offset [0 0.95 0] (box :size [1.25 0.72 0.03] :round 0.006)))
+  (materialize :material "screen" (translate :offset [0 0.955 0.016] (box :size [1.2 0.67 0.002])))
+  (materialize :material "led" (translate :offset [0.12 0.16 0.126] (sphere :r 0.004))))

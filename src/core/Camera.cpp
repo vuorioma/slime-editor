@@ -10,7 +10,10 @@ float3 Camera::Up() const { return Rotate(Orientation(), {0, 1, 0}); }
 
 float4x4 Camera::View() const { return RotationMatrix(Conjugate(Orientation())) * Translation(-position); }
 
-float4x4 Camera::Projection(float aspect) const { return PerspectiveReverseZ(fovY, aspect, nearZ); }
+float4x4 Camera::Projection(float aspect) const {
+    // A clip-space shift proportional to w moves the image by a constant amount in NDC, as the jitter does.
+    return Translation({shift.x, shift.y, 0.0f}) * PerspectiveReverseZ(fovY, aspect, nearZ);
+}
 
 namespace {
 

@@ -1,8 +1,8 @@
-// Generated from side_table.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from side_table.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "cover" 3 "pages" 4 "mug" (0 unused).
 import sdf;
 
-public struct SealSideTable : IShape {
+public struct SlimeSideTable : IShape {
     public struct Params {
     }
 

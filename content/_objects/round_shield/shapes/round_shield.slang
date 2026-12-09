@@ -1,8 +1,8 @@
-// Generated from round_shield.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from round_shield.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "cream" 2 "red" 3 "iron" (0 unused).
 import sdf;
 
-public struct SealRoundShield : IShape {
+public struct SlimeRoundShield : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from road_barrier.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from road_barrier.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "steel" 2 "red" 3 "white" 4 "black" 5 "lamp" (0 unused).
 import sdf;
 
-public struct SealRoadBarrier : IShape {
+public struct SlimeRoadBarrier : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from pineapple.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from pineapple.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "skin" 2 "leaf" (0 unused).
 import sdf;
 
-public struct SealPineapple : IShape {
+public struct SlimePineapple : IShape {
     public struct Params {
     }
 

@@ -1,16 +1,3 @@
-# One line per example; each folder holds a main.cpp. See README.md.
-# Only the viewer is built; the others are commented out to keep the build short.
-# add_example(hello)
-# add_example(hall)
-# add_example(hall2 hall)
-# add_example(courtyard)
-# add_example(wall courtyard)
-# add_example(wall2 courtyard)
-# add_example(gallery viewer)
-# add_example(kinematic viewer hall materials courtyard city)
-add_example(viewer)
-# add_example(lookdev hello materials hall courtyard city viewer)
-# add_example(portal courtyard)
-# add_example(surf)
-# add_example(desert)
-# add_example(arealight hello)
+# One line per example program (add_example), each a folder with a main.cpp; none now. A folder with a scene file
+# (examples/hall) is a scene for the editor, and one whose name starts with _ (examples/_viewer) is kept out of the
+# build. See README.md.

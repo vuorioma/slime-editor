@@ -1,8 +1,8 @@
-// Generated from bus_stop.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from bus_stop.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "steel" 2 "glass" 3 "wood" 4 "sign" (0 unused).
 import sdf;
 
-public struct SealBusStop : IShape {
+public struct SlimeBusStop : IShape {
     public struct Params {
     }
 

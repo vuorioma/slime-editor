@@ -1,8 +1,8 @@
-// Generated from potion_bottle.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from potion_bottle.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "glass" 2 "potion" 3 "cork" 4 "string" 5 "tag" (0 unused).
 import sdf;
 
-public struct SealPotionBottle : IShape {
+public struct SlimePotionBottle : IShape {
     public struct Params {
     }
 

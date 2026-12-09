@@ -1,8 +1,8 @@
-// Generated from music_stand.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from music_stand.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "black" 2 "paper" 3 "ink" (0 unused).
 import sdf;
 
-public struct SealMusicStand : IShape {
+public struct SlimeMusicStand : IShape {
     public struct Params {
     }
 

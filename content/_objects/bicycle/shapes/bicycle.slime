@@ -1,0 +1,46 @@
+; bicycle.slime
+; A bicycle 1.7 m long along X, its front wheel at +X, about 1 m tall to its handlebar, standing upright on Y = 0.
+
+(defshape wheel []
+  "A wheel 70 cm across standing in XY, its axle along Z at the origin: a tire, a rim, eighteen spokes and a hub."
+  (rotate :axis [1 0 0] :deg 90
+    (materialize :material "tire" (torus :r 0.33 :thickness 0.04))
+    (materialize :material "steel"
+      (torus :r 0.31 :thickness 0.012)
+      (repeat-polar :count 18 (cylinder :r 0.0015 :from [0.02 0 0] :to [0.305 0 0]))
+      (cylinder :r 0.02 :height 0.07))))
+
+(defshape bicycle []
+  "Two wheels, a diamond frame of tubes, a fork, a handlebar with grips, a saddle, and a crank with pedals."
+  (let [rear [-0.52 0.35 0]
+        front [0.55 0.35 0]
+        bracket [0 0.3 0]
+        seat [-0.13 0.82 0]
+        head-top [0.38 0.82 0]
+        head-bottom [0.42 0.68 0]]
+    (translate :offset rear (wheel))
+    (translate :offset front (wheel))
+    (materialize :material "frame"
+      (cylinder :r 0.017 :from bracket :to seat)
+      (cylinder :r 0.02 :from bracket :to head-bottom)
+      (cylinder :r 0.016 :from seat :to head-top)
+      (cylinder :r 0.02 :from head-bottom :to head-top)
+      (mirror :normal [0 0 1]
+        (cylinder :r 0.01 :from bracket :to (vec3 -0.52 0.35 0.05))
+        (cylinder :r 0.009 :from seat :to (vec3 -0.52 0.35 0.05))
+        (cylinder :r 0.011 :from head-bottom :to (vec3 0.55 0.35 0.05))))
+    (materialize :material "steel"
+      (cylinder :r 0.012 :from head-top :to [0.36 0.93 0])
+      (cylinder :r 0.011 :from [0.36 0.93 -0.25] :to [0.36 0.93 0.25])
+      (cylinder :r 0.01 :from seat :to [-0.16 0.92 0])
+      (translate :offset bracket
+        (rotate :axis [1 0 0] :deg 90 (torus :r 0.09 :thickness 0.008))
+        (cylinder :r 0.008 :from [0 0 -0.06] :to [0 0 0.06])
+        (cylinder :r 0.008 :from [0 0 0.06] :to [0.05 -0.15 0.07])
+        (cylinder :r 0.008 :from [0 0 -0.06] :to [-0.05 0.15 -0.07])))
+    (materialize :material "black"
+      (mirror :normal [0 0 1] (cylinder :r 0.016 :from [0.36 0.93 0.15] :to [0.36 0.93 0.26] :round 0.006))
+      (translate :offset [-0.17 0.94 0] (scale :factor [1 0.35 0.55] (sphere :r 0.13)))
+      (translate :offset bracket
+        (translate :offset [0.05 -0.15 0.09] (box :size [0.1 0.02 0.07] :round 0.004))
+        (translate :offset [-0.05 0.15 -0.09] (box :size [0.1 0.02 0.07] :round 0.004))))))

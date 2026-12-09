@@ -1,8 +1,8 @@
-// Generated from specimens.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from specimens.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "stone" 2 "copper" 3 "steel" 4 "shell" 5 "leaf" 6 "gold" 7 "clay" 8 "cheese" (0 unused).
 import sdf;
 
-public struct SealSpecimens : IShape {
+public struct SlimeSpecimens : IShape {
     public struct Params {
     }
 

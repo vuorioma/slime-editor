@@ -1,8 +1,8 @@
-// Generated from rocking_horse.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from rocking_horse.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "rocker" 2 "wood" 3 "mane" 4 "saddle" (0 unused).
 import sdf;
 
-public struct SealRockingHorse : IShape {
+public struct SlimeRockingHorse : IShape {
     public struct Params {
     }
 

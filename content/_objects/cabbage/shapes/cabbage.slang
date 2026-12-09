@@ -1,8 +1,8 @@
-// Generated from cabbage.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from cabbage.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "heart" 2 "leaf" (0 unused).
 import sdf;
 
-public struct SealCabbage : IShape {
+public struct SlimeCabbage : IShape {
     public struct Params {
     }
 

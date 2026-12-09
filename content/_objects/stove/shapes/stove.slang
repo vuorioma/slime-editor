@@ -1,8 +1,8 @@
-// Generated from stove.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from stove.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "enamel" 2 "dark" 3 "glass" 4 "steel" (0 unused).
 import sdf;
 
-public struct SealStove : IShape {
+public struct SlimeStove : IShape {
     public struct Params {
     }
 

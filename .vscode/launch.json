@@ -1,61 +1,56 @@
 {
     "version": "0.2.0",
     "configurations": [
+        // F5: the Slime editor (editor/). With no .slime file named in args, it starts with an empty scene.
         {
-            "name": "example (release)",
+            "name": "editor (release)",
             "type": "cppvsdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/build/release/bin/${input:example}.exe",
+            "program": "${workspaceFolder}/build/release/bin/editor.exe",
             "args": [],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
-            "preLaunchTask": "build example (release)"
+            "preLaunchTask": "build editor (release)"
         },
         {
-            "name": "temple object (release): --obj <name>",
+            "name": "editor (debug, D3D12 debug layer always on)",
             "type": "cppvsdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/build/release/bin/temple_preview.exe",
-            "args": ["--obj", "${input:object}"],
-            "cwd": "${workspaceFolder}",
-            "console": "integratedTerminal",
-            "preLaunchTask": "build release"
-        },
-        {
-            "name": "example (release + D3D12 debug layer)",
-            "type": "cppvsdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/build/release/bin/${input:example}.exe",
-            "args": ["--debug"],
-            "cwd": "${workspaceFolder}",
-            "console": "integratedTerminal",
-            "preLaunchTask": "build example (release)"
-        },
-        {
-            "name": "example (debug, D3D12 debug layer always on)",
-            "type": "cppvsdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/build/debug/bin/${input:example}.exe",
+            "program": "${workspaceFolder}/build/debug/bin/editor.exe",
             "args": [],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
-            "preLaunchTask": "build example (debug)"
-        }
-    ],
-    "inputs": [
+            "preLaunchTask": "build editor (debug)"
+        },
+
+        // The same configurations for CodeLLDB (vadimcn.vscode-lldb), for editors without Microsoft's cppvsdbg, such as VSCodium.
+        // They run without the debugger (noDebug), as Ctrl+F5 does: under LLDB every thread start and DLL load stops the
+        // program, and a shape rebuild, which starts several, took a minute. Remove noDebug for breakpoints.
+        // Windows gives a program started under a debugger its slow debug heap, which made the GPU driver and DLSS
+        // take some 15 s to start; _NO_DEBUG_HEAP turns it off (Visual Studio's debugger does so itself).
         {
-            // A folder name under examples/. The example build tasks build just this one.
-            "id": "example",
-            "type": "promptString",
-            "description": "Example to run (a folder in examples/)",
-            "default": "hall"
+            "name": "editor (release) (lldb)",
+            "type": "lldb",
+            "noDebug": true,
+            "request": "launch",
+            "program": "${workspaceFolder}/build/release/bin/editor.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "terminal": "integrated",
+            "env": { "_NO_DEBUG_HEAP": "1" },
+            "preLaunchTask": "build editor (release)"
         },
         {
-            // An object of the temple, for temple_preview --obj: temple, column, broadleaf, pine, boulder, slab, shrub or terrain.
-            "id": "object",
-            "type": "promptString",
-            "description": "Temple object to show alone: temple, column, broadleaf, pine, boulder, slab, shrub or terrain",
-            "default": "pine"
+            "name": "editor (debug, D3D12 debug layer always on) (lldb)",
+            "type": "lldb",
+            "noDebug": true,
+            "request": "launch",
+            "program": "${workspaceFolder}/build/debug/bin/editor.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "terminal": "integrated",
+            "env": { "_NO_DEBUG_HEAP": "1" },
+            "preLaunchTask": "build editor (debug)"
         }
     ]
 }

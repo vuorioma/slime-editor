@@ -1,8 +1,8 @@
-// Generated from frog.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from frog.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "belly" 2 "skin" 3 "eye" 4 "mouth" (0 unused).
 import sdf;
 
-public struct SealFrog : IShape {
+public struct SlimeFrog : IShape {
     public struct Params {
     }
 

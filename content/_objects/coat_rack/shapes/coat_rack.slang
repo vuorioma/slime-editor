@@ -1,8 +1,8 @@
-// Generated from coat_rack.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from coat_rack.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "felt" 3 "scarf" (0 unused).
 import sdf;
 
-public struct SealCoatRack : IShape {
+public struct SlimeCoatRack : IShape {
     public struct Params {
     }
 

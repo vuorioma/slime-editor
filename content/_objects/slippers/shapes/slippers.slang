@@ -1,8 +1,8 @@
-// Generated from slippers.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from slippers.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "sole" 2 "plush" (0 unused).
 import sdf;
 
-public struct SealSlippers : IShape {
+public struct SlimeSlippers : IShape {
     public struct Params {
     }
 

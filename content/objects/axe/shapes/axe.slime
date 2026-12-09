@@ -1,0 +1,23 @@
+; axe.slime
+; A felling axe 75 cm long lying on its side on Y = 0: its handle along X, its head at +X, its blade toward -Z.
+
+(def wood {:color "../textures/TableWood_Albedo.jpg" :orm [1 0.55 0] :scale 0.3})
+(def edge {:color [0.85 0.85 0.87] :orm [1 0.12 1]})
+(def steel {:color [0.25 0.25 0.27] :orm [1 0.45 1]})
+
+(defn axe-head []
+  "The head in its own frame: X along the handle, Y toward the edge, Z its thickness, 3 cm at the eye and thinning to
+   an edge 18 cm out."
+  (intersect
+    (extrude :depth 0.03
+      (polygon :corners [[-0.035 -0.035] [0.035 -0.035] [0.04 0.04] [0.1 0.15] [0.085 0.178] [0 0.185] [-0.085 0.172] [-0.095 0.145]
+               [-0.035 0.04]]))
+    (half-space :normal [0 0.0896 0.996] :offset 0.01843)
+    (half-space :normal [0 0.0896 -0.996] :offset 0.01843)))
+
+(defn axe []
+  "A wooden handle 70 cm long through a steel head, its edge polished bright."
+  (paint wood (translate :offset [0 0.018 0] (rotate :axis [0 1 0] :deg 90 (extrude :depth 0.7 (inflate :d 0.003 (ellipse :radii [0.012 0.016]))))))
+  (paint edge
+    (translate :offset [0.335 0.018 -0.18] (box :size [0.25 0.06 0.035]))
+    (paint steel (translate :offset [0.335 0.018 0] (rotate :axis [1 0 0] :deg -90 (axe-head))))))

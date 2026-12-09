@@ -1,8 +1,8 @@
-// Generated from toilet.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from toilet.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "porcelain" 2 "seat" 3 "chrome" (0 unused).
 import sdf;
 
-public struct SealToilet : IShape {
+public struct SlimeToilet : IShape {
     public struct Params {
     }
 

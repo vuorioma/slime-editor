@@ -1,0 +1,15 @@
+; basketball.slime
+; A basketball 24 cm across resting on Y = 0.
+
+(def seam {:color [0.03 0.03 0.03] :orm [1 0.5 0]})
+(def leather {:color [0.8 0.3 0.06] :orm [1 0.75 0]})
+
+(defn basketball []
+  "An orange ball, pebbled by fine noise, its black seams two great circles and two curves round the X axis."
+  (translate :offset [0 0.12 0]
+    (paint seam
+      (union
+        (box :size [0.006 0.3 0.3])
+        (box :size [0.3 0.3 0.006])
+        (skin :thickness 0.006 :side 0 (cylinder :r 0.09 :from [-0.2 0 0] :to [0.2 0 0])))
+      (paint leather (noise :amplitude 0.0006 :frequency 120 :octaves 1 (sphere :r 0.12))))))

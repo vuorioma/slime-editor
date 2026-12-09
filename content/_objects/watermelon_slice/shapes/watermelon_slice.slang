@@ -1,8 +1,8 @@
-// Generated from watermelon_slice.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from watermelon_slice.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "rind" 2 "pith" 3 "flesh" 4 "seed" (0 unused).
 import sdf;
 
-public struct SealWatermelonSlice : IShape {
+public struct SlimeWatermelonSlice : IShape {
     public struct Params {
     }
 

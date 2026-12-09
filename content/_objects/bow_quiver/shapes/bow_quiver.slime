@@ -1,0 +1,20 @@
+; bow_quiver.slime
+; A longbow 1.6 m long lying on Y = 0 along X, and beside it a leather quiver of arrows, toward +Z.
+
+(defshape arrow [(around 0)]
+  "One arrow in the quiver, leaning a little toward `around` degrees: a shaft, red and white fletching at the top."
+  (rotate :axis [0 1 0] :deg around
+    (rotate :axis [0 0 1] :deg -6
+      (materialize :material "wood" (cylinder :r 0.004 :from [0 0.05 0] :to [0 0.75 0]))
+      (materialize :material "red" (repeat-polar :count 3 (translate :offset [0.006 0.7 0] (box :size [0.012 0.08 0.001])))))))
+
+(defshape bow-quiver []
+  "A bow drawn in XY with its string, then laid down; and a quiver lying on its side with five arrows."
+  ; The bow: an arc of a circle 1 m in radius, its ends 1.44 m apart, laid flat with its belly toward +Z.
+  (materialize :material "wood" (translate :offset [0 0.015 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.025 (translate :offset [0 -0.9] (stroke :thickness 0.03 (arc-curve :r 1.0 :from-deg 44 :to-deg 136)))))))
+  (materialize :material "leather" (translate :offset [0 0.015 0.1] (box :size [0.08 0.035 0.04] :round 0.012)))
+  (materialize :material "string" (cylinder :r 0.0015 :from [-0.72 0.015 -0.207] :to [0.72 0.015 -0.207]))
+  (translate :offset [0.1 0.06 0.35]
+    (rotate :axis [0 0 1] :deg 80
+      (materialize :material "leather" (skin :thickness 0.006 :side 0 (intersect (cylinder :r 0.05 :height 0.6 :round 0.01) (half-space :normal [0 -1 0] :offset -0.29))))
+      (translate :offset [0 -0.3 0] (arrow :around 0) (arrow :around 72) (arrow :around 144) (arrow :around 216) (arrow :around 288)))))

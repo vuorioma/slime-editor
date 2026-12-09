@@ -1,8 +1,8 @@
-// Generated from urn.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from urn.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "stone" 2 "bush" 3 "flowers" (0 unused).
 import sdf;
 
-public struct SealUrn : IShape {
+public struct SlimeUrn : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from towel_stand.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from towel_stand.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "chrome" 2 "white" 3 "blue" (0 unused).
 import sdf;
 
-public struct SealTowelStand : IShape {
+public struct SlimeTowelStand : IShape {
     public struct Params {
     }
 

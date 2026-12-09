@@ -1,0 +1,14 @@
+; milk_churn.slime
+; A steel milk churn 32 cm across and 70 cm tall to its lid, standing on Y = 0.
+
+(defshape milk-churn []
+  "A barrel-shaped body narrowing to a shoulder and neck, a mushroom lid, two loop handles, and rolled bands."
+  (materialize :material "steel"
+    (subtract
+      (revolve :offset 0
+        (polygon :corners [[0 0] [0.15 0] [0.16 0.02] [0.16 0.38] [0.15 0.42] [0.1 0.52] [0.09 0.6] [0.1 0.62] [0 0.62]]))
+      (translate :offset [0 0.6 0] (cylinder :r 0.08 :height 0.1)))
+    (translate :offset [0 0.02 0] (torus :r 0.158 :thickness 0.016))
+    (translate :offset [0 0.25 0] (torus :r 0.162 :thickness 0.012))
+    (translate :offset [0 0.62 0] (revolve :offset 0 (polygon :corners [[0 0] [0.11 0] [0.11 0.02] [0.07 0.05] [0.03 0.06] [0 0.06]])))
+    (mirror :normal [1 0 0] (translate :offset [0.1 0.52 0] (rotate :axis [0 0 1] :deg 25 (rotate :axis [1 0 0] :deg 90 (rotate :axis [0 1 0] :deg 90 (capped-torus :r 0.045 :thickness 0.012 :aperture 200))))))))

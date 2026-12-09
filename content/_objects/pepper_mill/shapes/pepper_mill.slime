@@ -1,0 +1,11 @@
+; pepper_mill.slime
+; A turned wooden pepper mill 22 cm tall and a small salt shaker beside it, standing on Y = 0.
+
+(defshape pepper-mill []
+  "A tall turned mill, waisted in the middle, with a domed top and a steel finial knob; and a glass salt shaker with a
+   pierced steel cap."
+  (materialize :material "wood"
+    (revolve :offset 0 (polygon :corners [[0 0] [0.03 0] [0.031 0.01] [0.022 0.07] [0.02 0.1] [0.026 0.14] [0.026 0.145] [0.0 0.145]]))
+    (translate :offset [0 0.145 0] (revolve :offset 0 (polygon :corners [[0 0] [0.027 0] [0.022 0.035] [0.01 0.06] [0 0.065]]))))
+  (materialize :material "steel" (translate :offset [0 0.214 0] (sphere :r 0.008)) (translate :offset [0.08 0.075 0] (bowl :r 0.018 :cut 0.0 :thickness 0.002)))
+  (materialize :material "salt" (translate :offset [0.08 0.035 0] (cylinder :r 0.016 :height 0.07 :round 0.003))))

@@ -6,10 +6,9 @@
 namespace Objects {
 
 Object Bookshelf(Scene& scene, uint32_t seed) {
-    // The seed picks the books, which decide the covers there are.
-    ShapeConstants constants = {{"seed", seed}};
-    Shape shape = LoadShape("bookshelf", constants);
-    // The frame, then a cover per color the books of this seed have.
+    // The seed picks the books as the shelf runs, so the shape paints the covers of every seed's books.
+    Shape shape = LoadShape("bookshelf");
+    // The frame, then a cover per color the books have.
     MaterialNames materials = {{"wood", scene.AddMaterial(Textured("ShelfWood", "bookshelf/DarkWood", 1.5f, 0.6f, 0.85f))}};
     const std::vector<std::string>& slots = shape.MaterialSlots();
     auto book = [&](const char* slot, const char* name, float3 color) {
@@ -21,9 +20,7 @@ Object Bookshelf(Scene& scene, uint32_t seed) {
     book("book-tan", "BookTan", {0.7f, 0.6f, 0.35f});
     book("book-purple", "BookPurple", {0.35f, 0.2f, 0.4f});
     book("book-white", "BookWhite", {0.75f, 0.75f, 0.7f});
-    Object shelf("Bookshelf", shape, materials);
-    shelf.constants = constants;
-    return shelf;
+    return Object("Bookshelf", shape, {{"seed", seed}}, materials);
 }
 
 }  // namespace Objects

@@ -1,8 +1,8 @@
-// Generated from grapes.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from grapes.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "grape" 2 "stem" (0 unused).
 import sdf;
 
-public struct SealGrapes : IShape {
+public struct SlimeGrapes : IShape {
     public struct Params {
     }
 

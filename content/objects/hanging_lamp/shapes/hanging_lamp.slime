@@ -1,0 +1,12 @@
+; hanging_lamp.slime: hanging_lamp.slang in Slime.
+
+(def cord {:color [0.1 0.1 0.1] :orm [1 0.8 0]})
+(def bulb {:color [0 0 0] :emission [4 3.4 2.4]})
+
+(def bulb-radius 0.1)  ; kHangingLampBulbRadius in content/objects/Objects.h
+
+(defn hanging-lamp [(cord-length 0.75)]
+  "A bulb on a cord going straight up cord-length meters. Origin at the bulb's center."
+  (paint cord
+    (translate :offset (vec3 0 (- (+ bulb-radius (* 0.5 cord-length)) 0.02) 0) (cylinder :r 0.012 :height cord-length)))
+  (paint bulb (sphere :r bulb-radius)))

@@ -1,8 +1,8 @@
-// Generated from hot_air_balloon.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from hot_air_balloon.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wicker" 2 "leather" 3 "steel" 4 "flame" 5 "yellow" 6 "red" (0 unused).
 import sdf;
 
-public struct SealHotAirBalloon : IShape {
+public struct SlimeHotAirBalloon : IShape {
     public struct Params {
     }
 

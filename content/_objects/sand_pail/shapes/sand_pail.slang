@@ -1,8 +1,8 @@
-// Generated from sand_pail.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from sand_pail.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "pail" 2 "sand" 3 "spade" (0 unused).
 import sdf;
 
-public struct SealSandPail : IShape {
+public struct SlimeSandPail : IShape {
     public struct Params {
     }
 

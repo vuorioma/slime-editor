@@ -1,8 +1,8 @@
-// Generated from television.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from television.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "trim" 3 "black" 4 "screen" 5 "led" (0 unused).
 import sdf;
 
-public struct SealTelevision : IShape {
+public struct SlimeTelevision : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from mixing_bowl.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from mixing_bowl.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "glaze" 2 "batter" 3 "wood" (0 unused).
 import sdf;
 
-public struct SealMixingBowl : IShape {
+public struct SlimeMixingBowl : IShape {
     public struct Params {
     }
 

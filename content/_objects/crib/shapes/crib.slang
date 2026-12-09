@@ -1,8 +1,8 @@
-// Generated from crib.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from crib.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "paint" 2 "mattress" 3 "blanket" (0 unused).
 import sdf;
 
-public struct SealCrib : IShape {
+public struct SlimeCrib : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from toy_rocket.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from toy_rocket.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "white" 2 "red" 3 "brass" 4 "glass" 5 "steel" 6 "flame" (0 unused).
 import sdf;
 
-public struct SealToyRocket : IShape {
+public struct SlimeToyRocket : IShape {
     public struct Params {
     }
 

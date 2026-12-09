@@ -1,8 +1,8 @@
-// Generated from sofa.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from sofa.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "fabric" 2 "wood" (0 unused).
 import sdf;
 
-public struct SealSofa : IShape {
+public struct SlimeSofa : IShape {
     public struct Params {
     }
 

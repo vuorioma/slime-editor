@@ -1,9 +1,0 @@
-; basin.seal: the kinematic example's bowl, a basin sunk in the floor.
-
-(defshape basin [(radius 3.0) (margin 0.5)]
-  "A block with a half sphere of radius hollowed out of its top, margin of the block left around it and under it.
-   Origin at the middle of the top, which is level with the floor."
-  (let [half (+ radius margin)]
-    (subtract
-      (translate :offset (vec3 0 (* -0.5 half) 0) (box :size (vec3 (* 2 half) half (* 2 half))))
-      (sphere :r radius))))

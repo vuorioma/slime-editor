@@ -1,0 +1,15 @@
+; spiral_staircase.slime
+; A metal spiral staircase 1.6 m across and 3 m tall to its landing, standing on Y = 0.
+
+(defshape spiral-staircase []
+  "A central column, sixteen wedge treads winding up a full turn, a baluster at each tread's outer end, a helical
+   handrail, and a landing at the top."
+  (materialize :material "iron"
+    (translate :offset [0 1.55 0] (cylinder :r 0.06 :height 3.1))
+    (for [i (range 16)]
+      (rotate :axis [0 1 0] :deg (* i 22.5)
+        (translate :offset (vec3 0 (* (+ i 1) 0.18) 0)
+          (rotate :axis [1 0 0] :deg -90 (extrude :depth 0.03 (pie :r 0.8 :aperture 24)))
+          (cylinder :r 0.012 :from [0.74 0 0.0] :to [0.74 0.9 0.0]))))
+    (translate :offset [0 1.9 0] (rotate :axis [0 1 0] :deg -78 (helix :r 0.74 :pitch 2.88 :height 2.88 :thickness 0.04)))
+    (translate :offset [0 3.06 -0.4] (box :size [1.0 0.04 0.8] :round 0.01))))

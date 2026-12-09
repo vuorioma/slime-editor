@@ -1,8 +1,8 @@
-// Generated from tape_dispenser.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from tape_dispenser.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "body" 2 "tape" 3 "steel" (0 unused).
 import sdf;
 
-public struct SealTapeDispenser : IShape {
+public struct SlimeTapeDispenser : IShape {
     public struct Params {
     }
 

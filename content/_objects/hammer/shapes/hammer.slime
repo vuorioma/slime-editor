@@ -1,0 +1,13 @@
+; hammer.slime
+; A claw hammer 33 cm long lying on its side on Y = 0, its handle along Z and its head across X at +Z.
+
+(defshape hammer []
+  "An oval wooden handle through a steel head: a round striking face on -X and a split claw on +X, curving back toward
+   the handle."
+  (materialize :material "wood" (translate :offset [0 0.014 0.01] (extrude :depth 0.33 (inflate :d 0.002 (ellipse :radii [0.014 0.011])))))
+  (materialize :material "steel"
+    (translate :offset [0 0.015 0.165] (box :size [0.09 0.03 0.028] :round 0.003))
+    (cylinder :r 0.016 :from [-0.04 0.015 0.165] :to [-0.07 0.015 0.165] :round 0.003)
+    (subtract
+      (cone :bottom 0.014 :top 0.004 :from [0.04 0.015 0.165] :to [0.11 0.015 0.135])
+      (translate :offset [0.09 0.015 0.15] (rotate :axis [0 1 0] :deg -25 (box :size [0.08 0.005 0.012]))))))

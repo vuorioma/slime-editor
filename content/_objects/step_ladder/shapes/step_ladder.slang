@@ -1,8 +1,8 @@
-// Generated from step_ladder.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from step_ladder.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "aluminium" 2 "rubber" (0 unused).
 import sdf;
 
-public struct SealStepLadder : IShape {
+public struct SlimeStepLadder : IShape {
     public struct Params {
     }
 

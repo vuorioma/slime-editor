@@ -1,8 +1,8 @@
-// Generated from ping_pong_paddle.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from ping_pong_paddle.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "rubber" 2 "wood" 3 "ball" (0 unused).
 import sdf;
 
-public struct SealPingPongPaddle : IShape {
+public struct SlimePingPongPaddle : IShape {
     public struct Params {
     }
 

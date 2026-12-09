@@ -1,8 +1,8 @@
-// Generated from toy_train.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from toy_train.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "green" 2 "yellow" 3 "red" 4 "blue" 5 "log" 6 "white" (0 unused).
 import sdf;
 
-public struct SealToyTrain : IShape {
+public struct SlimeToyTrain : IShape {
     public struct Params {
     }
 

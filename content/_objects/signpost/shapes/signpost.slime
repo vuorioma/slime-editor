@@ -1,0 +1,18 @@
+; signpost.slime
+; A wooden fingerpost 2.2 m tall with three arrow boards pointing different ways, standing on Y = 0.
+
+(defshape arrow-board [(height 1.95) (around 0)]
+  "One arrow board at `height`, turned `around` degrees about Y from +X, pointing outward."
+  (rotate :axis [0 1 0] :deg around
+    (translate :offset (vec3 0.33 height 0.0)
+      (extrude :depth 0.03 (union (rectangle :size [0.52 0.14] :round 0.01) (translate :offset [0.29 0] (rotate :deg -90 (triangle :a [-0.09 0] :b [0.09 0] :c [0 0.08]))))))))
+
+(defshape signpost []
+  "A square post with a pointed cap, three arrow boards at different heights and angles, and a stone at its foot."
+  (materialize :material "wood"
+    (translate :offset [0 1.1 0] (box :size [0.1 2.2 0.1] :round 0.01))
+    (translate :offset [0 2.23 0] (pyramid :base 0.12 :height 0.08))
+    (arrow-board :height 1.95 :around 0)
+    (arrow-board :height 1.75 :around 130)
+    (arrow-board :height 1.55 :around -60))
+  (materialize :material "stone" (translate :offset [0.12 0.08 0.08] (noise :amplitude 0.015 :frequency 8 :octaves 2 (ellipsoid :radii [0.18 0.1 0.15])))))

@@ -1,0 +1,20 @@
+; flower_bed.slime
+; A raised flower bed 1.6 m long along X and 60 cm wide, of tulips, standing on Y = 0.
+
+(defshape tulip []
+  "One tulip: a stem 30 cm tall with two leaves and a cupped red bloom."
+  (materialize :material "stem"
+    (cylinder :r 0.004 :from [0 0 0] :to [0 0.3 0])
+    (wire :r 0.008 :taper 0 :curve (bezier :points [[0 0.02 0] [0.03 0.08 0] [0.045 0.15 0]]))
+    (wire :r 0.008 :taper 0 :curve (bezier :points [[0 0.03 0] [-0.025 0.09 0.01] [-0.04 0.17 0.02]])))
+  (materialize :material "bloom"
+    (translate :offset [0 0.33 0] (intersect (scale :factor [1 1.4 1] (skin :thickness 0.003 :side 0 (sphere :r 0.022))) (half-space :normal [0 1 0] :offset 0.02)))))
+
+(defshape flower-bed []
+  "A wooden border round a bed of soil, five rows of twelve tulips scattered in it."
+  (materialize :material "wood"
+    (subtract
+      (translate :offset [0 0.09 0] (box :size [1.6 0.18 0.6] :round 0.01))
+      (translate :offset [0 0.12 0] (box :size [1.5 0.2 0.5]))))
+  (materialize :material "soil" (translate :offset [0 0.12 0] (box :size [1.52 0.04 0.52])))
+  (translate :offset [0 0.14 0] (scatter :spacing [0.12 0 0.1] :counts [12 1 5] :jitter [0.01 0.0 0.005] :turn 180 (tulip))))

@@ -1,8 +1,8 @@
-// Generated from street_bin.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from street_bin.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "iron" 2 "band" (0 unused).
 import sdf;
 
-public struct SealStreetBin : IShape {
+public struct SlimeStreetBin : IShape {
     public struct Params {
     }
 

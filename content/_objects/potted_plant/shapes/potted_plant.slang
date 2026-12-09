@@ -1,8 +1,8 @@
-// Generated from potted_plant.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from potted_plant.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "terracotta" 2 "soil" 3 "leaf" (0 unused).
 import sdf;
 
-public struct SealPottedPlant : IShape {
+public struct SlimePottedPlant : IShape {
     public struct Params {
     }
 

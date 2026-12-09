@@ -1,8 +1,8 @@
-// Generated from fire_hydrant.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from fire_hydrant.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "red" 2 "metal" (0 unused).
 import sdf;
 
-public struct SealFireHydrant : IShape {
+public struct SlimeFireHydrant : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from candle.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from candle.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "brass" 2 "wax" 3 "wick" 4 "flame" (0 unused).
 import sdf;
 
-public struct SealCandle : IShape {
+public struct SlimeCandle : IShape {
     public struct Params {
     }
 

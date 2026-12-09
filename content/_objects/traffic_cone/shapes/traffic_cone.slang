@@ -1,8 +1,8 @@
-// Generated from traffic_cone.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from traffic_cone.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "base" 2 "band" 3 "orange" (0 unused).
 import sdf;
 
-public struct SealTrafficCone : IShape {
+public struct SlimeTrafficCone : IShape {
     public struct Params {
     }
 

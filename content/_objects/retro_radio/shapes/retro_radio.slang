@@ -1,8 +1,8 @@
-// Generated from retro_radio.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from retro_radio.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "cloth" 3 "fret" 4 "dial" 5 "knob" (0 unused).
 import sdf;
 
-public struct SealRetroRadio : IShape {
+public struct SlimeRetroRadio : IShape {
     public struct Params {
     }
 

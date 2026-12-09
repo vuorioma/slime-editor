@@ -1,8 +1,8 @@
-// Generated from scroll.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from scroll.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "parchment" 2 "ink" 3 "wood" 4 "wax" (0 unused).
 import sdf;
 
-public struct SealScroll : IShape {
+public struct SlimeScroll : IShape {
     public struct Params {
     }
 

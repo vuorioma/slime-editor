@@ -1,8 +1,8 @@
-// Generated from donut.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from donut.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "dough" 2 "icing" 3 "red" 4 "blue" (0 unused).
 import sdf;
 
-public struct SealDonut : IShape {
+public struct SlimeDonut : IShape {
     public struct Params {
     }
 

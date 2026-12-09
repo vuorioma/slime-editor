@@ -1,0 +1,19 @@
+; stove.slime
+; A gas cooker 60 cm wide along X, 60 cm deep and 90 cm tall, its oven door toward +Z, standing on Y = 0.
+
+(defshape stove []
+  "A cabinet with four burners under cast-iron grates, a row of five knobs, and an oven door with a glass window and
+   a long handle."
+  (materialize :material "enamel" (translate :offset [0 0.45 0] (box :size [0.6 0.9 0.6] :round 0.01)))
+  (materialize :material "dark"
+    (translate :offset [0 0.47 0.3] (box :size [0.5 0.36 0.012] :round 0.005))
+    (translate :offset [0 0.905 0] (box :size [0.58 0.01 0.58] :round 0.004)))
+  (materialize :material "glass" (translate :offset [0 0.47 0.307] (box :size [0.42 0.26 0.004] :round 0.002)))
+  (materialize :material "steel"
+    (cylinder :r 0.012 :from [-0.24 0.7 0.33] :to [0.24 0.7 0.33] :round 0.004)
+    (mirror :normal [1 0 0] (cylinder :r 0.01 :from [0.22 0.7 0.3] :to [0.22 0.7 0.33]))
+    (translate :offset [0 0.83 0.305] (repeat :spacing [0.1 0 0] :counts [5 1 1] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.02 :height 0.02 :round 0.005))))
+    (translate :offset [0 0.915 0]
+      (repeat :spacing [0.26 0 0.26] :counts [2 1 2]
+        (cylinder :r 0.05 :height 0.02 :round 0.006)
+        (translate :offset [0 0.025 0] (repeat-polar :count 4 (translate :offset [0.07 0 0] (box :size [0.12 0.012 0.012] :round 0.003))))))))

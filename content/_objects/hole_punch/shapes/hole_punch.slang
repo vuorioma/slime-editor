@@ -1,8 +1,8 @@
-// Generated from hole_punch.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from hole_punch.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "steel" 2 "lever" 3 "grip" 4 "guide" (0 unused).
 import sdf;
 
-public struct SealHolePunch : IShape {
+public struct SlimeHolePunch : IShape {
     public struct Params {
     }
 

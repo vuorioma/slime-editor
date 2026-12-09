@@ -1,0 +1,13 @@
+; wrench.slime
+; A combination wrench 21 cm long lying flat on Y = 0 along X: an open jaw at +X, a ring at -X.
+
+(defshape wrench []
+  "One steel outline 6 mm thick: a handle between an open jaw and a ring with a hexagonal hole."
+  (materialize :material "steel"
+    (translate :offset [0 0.003 0]
+      (rotate :axis [1 0 0] :deg 90
+        (extrude :depth 0.006
+          (union
+            (rectangle :size [0.15 0.016] :round 0.004)
+            (translate :offset [0.085 0] (subtract (circle :r 0.02) (translate :offset [0.014 0] (rectangle :size [0.032 0.016]))))
+            (translate :offset [-0.085 0] (subtract (circle :r 0.018) (regular-polygon :r 0.011 :sides 6)))))))))

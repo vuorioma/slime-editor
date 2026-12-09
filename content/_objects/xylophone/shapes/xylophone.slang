@@ -1,8 +1,8 @@
-// Generated from xylophone.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from xylophone.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "frame" 2 "red" 3 "orange" 4 "yellow" 5 "green" 6 "teal" 7 "blue" 8 "violet" (0 unused).
 import sdf;
 
-public struct SealXylophone : IShape {
+public struct SlimeXylophone : IShape {
     public struct Params {
     }
 

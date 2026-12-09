@@ -1,0 +1,19 @@
+; step_ladder.slime
+; An aluminium step ladder 1.2 m tall and 50 cm wide along X, opened into an A: its steps at the front (+Z), its
+; back legs toward -Z, standing on Y = 0.
+
+(defshape step-ladder []
+  "Two front rails with four flat steps, a platform at the top, two back legs, and spreaders on each side."
+  (materialize :material "aluminium"
+    (mirror :normal [1 0 0]
+      (cylinder :r 0.02 :from [0.23 0 0.3] :to [0.21 1.18 0.02])
+      (cylinder :r 0.016 :from [0.23 0 -0.32] :to [0.21 1.15 -0.02])
+      (cylinder :r 0.006 :from [0.22 0.5 0.18] :to [0.22 0.5 -0.18]))
+    (for [i (range 4)]
+      (let [up (* (+ i 1) 0.24)]
+        (translate :offset (vec3 0 up (- 0.3 (* up 0.237))) (box :size [0.42 0.025 0.1] :round 0.004))))
+    (translate :offset [0 1.2 0] (box :size [0.48 0.03 0.2] :round 0.008)))
+  (materialize :material "rubber"
+    (mirror :normal [1 0 0]
+      (translate :offset [0.23 0.02 0.3] (box :size [0.05 0.04 0.06] :round 0.008))
+      (translate :offset [0.23 0.02 -0.32] (box :size [0.05 0.04 0.06] :round 0.008)))))

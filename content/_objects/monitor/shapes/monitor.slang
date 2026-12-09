@@ -1,8 +1,8 @@
-// Generated from monitor.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from monitor.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "plastic" 2 "screen" (0 unused).
 import sdf;
 
-public struct SealMonitor : IShape {
+public struct SlimeMonitor : IShape {
     public struct Params {
     }
 

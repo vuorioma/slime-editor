@@ -1,8 +1,0 @@
-; orange.seal
-; An orange 8 cm across, resting on Y = 0.
-
-(defshape orange []
-  "A round orange, its peel finely dimpled, a small stem button and its leaf on top."
-  (materialize :material "peel" (translate :offset [0 0.039 0] (noise :amplitude 0.0007 :frequency 110 :octaves 1 (ellipsoid :radii [0.04 0.038 0.04]))))
-  (materialize :material "stem" (translate :offset [0 0.077 0] (cylinder :r 0.004 :height 0.004 :round 0.0015)))
-  (materialize :material "leaf" (translate :offset [0.012 0.079 0] (rotate :axis [0 0 1] :deg -80 (extrude :depth 0.0012 (lens :width 0.014 :height 0.035))))))

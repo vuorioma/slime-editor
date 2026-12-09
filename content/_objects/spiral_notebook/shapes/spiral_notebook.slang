@@ -1,8 +1,8 @@
-// Generated from spiral_notebook.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from spiral_notebook.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "cover" 2 "paper" 3 "wire" 4 "band" 5 "pencil" 6 "wood" 7 "eraser" (0 unused).
 import sdf;
 
-public struct SealSpiralNotebook : IShape {
+public struct SlimeSpiralNotebook : IShape {
     public struct Params {
     }
 

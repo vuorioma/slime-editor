@@ -1,8 +1,8 @@
-// Generated from toothbrush_cup.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from toothbrush_cup.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "ceramic" 2 "blue" 3 "bristle" 4 "green" 5 "tube" (0 unused).
 import sdf;
 
-public struct SealToothbrushCup : IShape {
+public struct SlimeToothbrushCup : IShape {
     public struct Params {
     }
 

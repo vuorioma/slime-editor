@@ -1,8 +1,8 @@
-// Generated from toolbox.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from toolbox.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "dark" 2 "red" 3 "steel" (0 unused).
 import sdf;
 
-public struct SealToolbox : IShape {
+public struct SlimeToolbox : IShape {
     public struct Params {
     }
 

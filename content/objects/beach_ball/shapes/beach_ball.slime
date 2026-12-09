@@ -1,0 +1,23 @@
+; beach_ball.slime
+; An inflatable beach ball 40 cm across resting on Y = 0, in six colored gores with white caps.
+
+(def white {:color [0.94 0.94 0.92] :orm [1 0.4 0]})
+(def yellow {:color [0.95 0.8 0.1] :orm [1 0.25 0]})
+(def blue {:color [0.1 0.3 0.8] :orm [1 0.25 0]})
+(def red {:color [0.8 0.08 0.06] :orm [1 0.4 0]})
+
+(defn beach-ball []
+  "A ball in six gores of three colors, each pair opposite, white caps at the poles and a little valve."
+  (translate :offset [0 0.2 0]
+    (paint white
+      (union (translate :offset [0 0.18 0] (cylinder :r 0.07 :height 0.06)) (translate :offset [0 -0.18 0] (cylinder :r 0.07 :height 0.06)))
+      (paint yellow
+        (rotate :axis [0 1 0] :deg 60 (intersect (half-space :normal [0 0 1]) (rotate :axis [0 1 0] :deg 60 (half-space :normal [0 0 -1]))))
+        (paint yellow
+          (rotate :axis [0 1 0] :deg 240 (intersect (half-space :normal [0 0 1]) (rotate :axis [0 1 0] :deg 60 (half-space :normal [0 0 -1]))))
+          (paint blue
+            (rotate :axis [0 1 0] :deg 120 (intersect (half-space :normal [0 0 1]) (rotate :axis [0 1 0] :deg 60 (half-space :normal [0 0 -1]))))
+            (paint blue
+              (rotate :axis [0 1 0] :deg 300 (intersect (half-space :normal [0 0 1]) (rotate :axis [0 1 0] :deg 60 (half-space :normal [0 0 -1]))))
+              (paint red (sphere :r 0.2)))))))
+    (paint white (translate :offset [0.0 0.0 0.2] (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.012 :height 0.012 :round 0.004))))))

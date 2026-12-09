@@ -1,8 +1,8 @@
-// Generated from toaster.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from toaster.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "chrome" 2 "black" 3 "toast" (0 unused).
 import sdf;
 
-public struct SealToaster : IShape {
+public struct SlimeToaster : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from cherries.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from cherries.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "cherry" 2 "stem" 3 "leaf" (0 unused).
 import sdf;
 
-public struct SealCherries : IShape {
+public struct SlimeCherries : IShape {
     public struct Params {
     }
 

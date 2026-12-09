@@ -1,8 +1,8 @@
-// Generated from hand_saw.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from hand_saw.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "steel" 2 "wood" 3 "brass" (0 unused).
 import sdf;
 
-public struct SealHandSaw : IShape {
+public struct SlimeHandSaw : IShape {
     public struct Params {
     }
 

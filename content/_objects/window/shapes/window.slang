@@ -1,8 +1,8 @@
-// Generated from window.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from window.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wall" 2 "stone" 3 "paint" 4 "glass" 5 "box" 6 "flower" (0 unused).
 import sdf;
 
-public struct SealWindow : IShape {
+public struct SlimeWindow : IShape {
     public struct Params {
     }
 

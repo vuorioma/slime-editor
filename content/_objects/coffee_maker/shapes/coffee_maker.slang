@@ -1,8 +1,8 @@
-// Generated from coffee_maker.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from coffee_maker.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "body" 2 "steel" 3 "glass" 4 "coffee" 5 "switch" (0 unused).
 import sdf;
 
-public struct SealCoffeeMaker : IShape {
+public struct SlimeCoffeeMaker : IShape {
     public struct Params {
     }
 

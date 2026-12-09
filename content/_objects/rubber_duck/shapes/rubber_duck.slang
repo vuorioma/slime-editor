@@ -1,8 +1,8 @@
-// Generated from rubber_duck.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from rubber_duck.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "yellow" 2 "orange" 3 "black" (0 unused).
 import sdf;
 
-public struct SealRubberDuck : IShape {
+public struct SlimeRubberDuck : IShape {
     public struct Params {
     }
 

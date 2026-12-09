@@ -1,0 +1,19 @@
+; garden_gate.slime
+; A wrought iron garden gate 1.2 m wide along X and 1.5 m tall between two stone posts, standing on Y = 0.
+
+(defshape garden-gate []
+  "Two square stone posts with ball finials, and between them an iron gate: a frame, vertical bars with spear tips,
+   an arched top rail and scrolls along its bottom."
+  (materialize :material "stone"
+    (mirror :normal [1 0 0]
+      (translate :offset [0.8 0.7 0] (box :size [0.3 1.4 0.3] :round 0.02))
+      (translate :offset [0.8 1.43 0] (box :size [0.36 0.06 0.36] :round 0.01))
+      (translate :offset [0.8 1.56 0] (sphere :r 0.12))))
+  (materialize :material "iron"
+    (mirror :normal [1 0 0] (translate :offset [0.62 0.7 0] (box :size [0.04 1.3 0.04])))
+    (translate :offset [0 0.1 0] (box :size [1.24 0.04 0.04]))
+    (translate :offset [0 0.5 0] (box :size [1.24 0.03 0.03]))
+    (translate :offset [0 0.15 0] (intersect (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.04 (stroke :thickness 0.04 (arc-curve :r 1.6 :from-deg 67 :to-deg 113)))) (box :size [1.24 3 1])))
+    (translate :offset [0 0.8 0] (repeat :spacing [0.11 0 0] :counts [11 1 1] (box :size [0.018 1.3 0.018])))
+    (translate :offset [0 1.55 0] (repeat :spacing [0.11 0 0] :counts [11 1 1] (cone :bottom 0.02 :top 0.0 :height 0.08)))
+    (translate :offset [0 0.3 0] (repeat :spacing [0.22 0 0] :counts [5 1 1] (rotate :axis [1 0 0] :deg 90 (torus :r 0.07 :thickness 0.012))))))

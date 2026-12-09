@@ -1,8 +1,8 @@
-// Generated from starfish.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from starfish.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "body" 2 "bump" (0 unused).
 import sdf;
 
-public struct SealStarfish : IShape {
+public struct SlimeStarfish : IShape {
     public struct Params {
     }
 

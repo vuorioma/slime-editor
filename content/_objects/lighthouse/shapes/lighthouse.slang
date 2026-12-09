@@ -1,8 +1,8 @@
-// Generated from lighthouse.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from lighthouse.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "rock" 2 "white" 3 "red" 4 "dark" 5 "glass" 6 "lamp" (0 unused).
 import sdf;
 
-public struct SealLighthouse : IShape {
+public struct SlimeLighthouse : IShape {
     public struct Params {
     }
 

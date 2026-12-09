@@ -1,8 +1,8 @@
-// Generated from hourglass.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from hourglass.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "glass" 3 "sand" (0 unused).
 import sdf;
 
-public struct SealHourglass : IShape {
+public struct SlimeHourglass : IShape {
     public struct Params {
     }
 

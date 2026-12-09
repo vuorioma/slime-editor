@@ -1,8 +1,8 @@
-// Generated from ice_cream_cone.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from ice_cream_cone.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wire" 2 "waffle" 3 "strawberry" 4 "vanilla" (0 unused).
 import sdf;
 
-public struct SealIceCreamCone : IShape {
+public struct SlimeIceCreamCone : IShape {
     public struct Params {
     }
 

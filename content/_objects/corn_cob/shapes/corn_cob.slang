@@ -1,8 +1,8 @@
-// Generated from corn_cob.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from corn_cob.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "kernel" 2 "husk" (0 unused).
 import sdf;
 
-public struct SealCornCob : IShape {
+public struct SlimeCornCob : IShape {
     public struct Params {
     }
 

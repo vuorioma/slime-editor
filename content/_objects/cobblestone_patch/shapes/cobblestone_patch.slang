@@ -1,8 +1,8 @@
-// Generated from cobblestone_patch.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from cobblestone_patch.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "earth" 2 "stone" (0 unused).
 import sdf;
 
-public struct SealCobblestonePatch : IShape {
+public struct SlimeCobblestonePatch : IShape {
     public struct Params {
     }
 

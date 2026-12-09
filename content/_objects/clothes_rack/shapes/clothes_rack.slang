@@ -1,8 +1,8 @@
-// Generated from clothes_rack.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from clothes_rack.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "chrome" 2 "rubber" 3 "white" 4 "wire" 5 "blue" 6 "red" 7 "green" 8 "yellow" (0 unused).
 import sdf;
 
-public struct SealClothesRack : IShape {
+public struct SlimeClothesRack : IShape {
     public struct Params {
     }
 

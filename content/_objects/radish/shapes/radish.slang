@@ -1,8 +1,8 @@
-// Generated from radish.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from radish.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "white" 2 "red" 3 "leaf" 4 "string" (0 unused).
 import sdf;
 
-public struct SealRadish : IShape {
+public struct SlimeRadish : IShape {
     public struct Params {
     }
 

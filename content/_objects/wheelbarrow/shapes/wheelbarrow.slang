@@ -1,8 +1,8 @@
-// Generated from wheelbarrow.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from wheelbarrow.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "paint" 2 "steel" 3 "rubber" 4 "grip" (0 unused).
 import sdf;
 
-public struct SealWheelbarrow : IShape {
+public struct SlimeWheelbarrow : IShape {
     public struct Params {
     }
 

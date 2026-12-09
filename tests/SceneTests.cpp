@@ -1,4 +1,3 @@
-#include "Hall.h"
 #include "core/Primitives.h"
 #include "objects/Objects.h"
 #include "core/MaterialBuilders.h"
@@ -6,7 +5,6 @@
 
 #include <doctest/doctest.h>
 
-#include <map>
 
 namespace {
 
@@ -49,31 +47,6 @@ TEST_CASE("validation finds missing materials and bad parents") {
     orphan.parent = 7;
     scene.Add(orphan);
     CHECK(scene.Validate().size() == 3);
-}
-
-TEST_CASE("the hall builds and is consistent") {
-    Scene hall = BuildHall();
-    CHECK(hall.Validate().empty());
-
-    std::map<uint32_t, int> uses;
-    int shapes = 0, pointLights = 0, suns = 0, cameras = 0;
-    for (const Object& object : hall.objects) {
-        if (object.shape) {
-            ++shapes;
-            ++uses[object.shapeIndex];
-        }
-    }
-    for (const Light& light : hall.lights) (light.type == Light::Type::Point ? pointLights : suns)++;
-    cameras = (int)hall.cameras.size();
-    CHECK(shapes == 45);
-    CHECK(pointLights == 6);
-    CHECK(suns == 0);  // the sun comes from the sky image
-    CHECK(!hall.environment.sky.empty());
-    CHECK(cameras == 1);
-    // A shape is its file, whatever values the Objects give it: the hall's boxes are all one shape. Its defconsts are
-    // another matter: the second bookshelf's seed makes a variant of its own.
-    CHECK(hall.shapes.size() == 13);
-    CHECK(std::any_of(uses.begin(), uses.end(), [](auto& use) { return use.second == 8; }));
 }
 
 TEST_CASE("a PBR material names its base color, ORM and normal maps") {

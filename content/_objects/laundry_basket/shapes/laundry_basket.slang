@@ -1,8 +1,8 @@
-// Generated from laundry_basket.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from laundry_basket.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wicker" (0 unused).
 import sdf;
 
-public struct SealLaundryBasket : IShape {
+public struct SlimeLaundryBasket : IShape {
     public struct Params {
     }
 

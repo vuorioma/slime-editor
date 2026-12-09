@@ -1,0 +1,27 @@
+; window.slime
+; A sash window 1 m wide along X and 1.5 m tall in a stone surround, its glass toward +Z, its sill 0.9 m up, standing
+; on a section of wall on Y = 0.
+
+(defshape box-frame [(size [1 1 1]) (thickness 0.05)]
+  "The twelve edges of a box size big, as bars thickness thick, inside the box."
+  (let [in (- size (* 2 thickness))  long (* 2 size)]
+    (subtract (box :size size)
+              (box :size (vec3 (x in) (y in) (z long)))
+              (box :size (vec3 (x in) (y long) (z in)))
+              (box :size (vec3 (x long) (y in) (z in))))))
+
+(defshape window []
+  "A section of plastered wall with an opening, a stone sill and lintel, a painted frame with two sashes of six panes
+   each, and a flower box under it."
+  (materialize :material "wall"
+    (subtract (translate :offset [0 1.3 0] (box :size [1.8 2.6 0.3])) (translate :offset [0 1.65 0] (box :size [1.0 1.5 0.4]))))
+  (materialize :material "stone"
+    (translate :offset [0 0.88 0.05] (box :size [1.2 0.06 0.4] :round 0.01))
+    (translate :offset [0 2.45 0.02] (box :size [1.2 0.2 0.34] :round 0.01)))
+  (materialize :material "paint"
+    (subtract (translate :offset [0 1.65 0] (box :size [1.0 1.5 0.08])) (translate :offset [0 1.65 0] (box :size [0.88 1.38 0.2])))
+    (translate :offset [0 1.65 0.0] (box :size [0.9 0.05 0.06]))
+    (translate :offset [0 1.65 0.02] (repeat :spacing [0.293 0.343 0] :counts [3 4 1] (box-frame :size [0.29 0.34 0.03] :thickness 0.014))))
+  (materialize :material "glass" (translate :offset [0 1.65 0.0] (box :size [0.88 1.38 0.008])))
+  (materialize :material "box" (translate :offset [0 0.98 0.2] (box :size [0.9 0.14 0.18] :round 0.01)))
+  (materialize :material "flower" (translate :offset [0 1.08 0.2] (scatter :spacing [0.1 0 0.07] :counts [8 1 2] :jitter [0.02 0.02 0.01] :turn 0 (sphere :r 0.03)))))

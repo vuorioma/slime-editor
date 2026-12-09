@@ -1,0 +1,18 @@
+; apple.slime
+; A red apple 8.4 cm across and 10 cm tall to its stem, standing on Y = 0.
+
+(def peel {:color [0.65 0.05 0.05] :orm [1 0.3 0]})
+(def stem {:color [0.3 0.2 0.1] :orm [1 0.8 0]})
+(def leaf {:color [0.16 0.4 0.1] :orm [1 0.55 0]})
+
+(defn apple []
+  "A round fruit dimpled at the top and bottom, a brown stem and a leaf."
+  (paint peel
+    (translate :offset [0 0.04 0]
+      (smooth-subtract :k 0.015
+        (ellipsoid :radii [0.042 0.04 0.042])
+        (translate :offset [0 0.044 0] (sphere :r 0.014))
+        (translate :offset [0 -0.045 0] (sphere :r 0.012)))))
+  (paint stem (capsule :r 0.0022 :from [0 0.07 0] :to [0.004 0.095 0]))
+  (paint leaf
+    (translate :offset [-0.014 0.09 0] (rotate :axis [0 0 1] :deg 60 (extrude :depth 0.0015 (lens :width 0.016 :height 0.042))))))

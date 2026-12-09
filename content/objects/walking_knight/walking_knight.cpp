@@ -32,9 +32,4 @@ RigAsset WalkingKnightRig() {
     return asset;
 }
 
-Sound WalkingKnightStep(uint32_t variant) {
-    return {.file = "walking_knight/step_" + std::to_string(variant % kWalkingKnightSteps + 1) + ".ogg", .volume = 0.5f,
-            .reference = 2, .range = 30};
-}
-
 }  // namespace Objects

@@ -1,8 +1,8 @@
-// Generated from book_stack.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from book_stack.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "red" 2 "pages" 3 "green" 4 "blue" 5 "brown" (0 unused).
 import sdf;
 
-public struct SealBookStack : IShape {
+public struct SlimeBookStack : IShape {
     public struct Params {
     }
 

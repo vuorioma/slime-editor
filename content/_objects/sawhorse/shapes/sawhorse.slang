@@ -1,8 +1,8 @@
-// Generated from sawhorse.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from sawhorse.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "plank" (0 unused).
 import sdf;
 
-public struct SealSawhorse : IShape {
+public struct SlimeSawhorse : IShape {
     public struct Params {
     }
 

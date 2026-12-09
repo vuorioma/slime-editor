@@ -10,6 +10,8 @@
 #include "SceneGpu.h"
 #include "Upscaler.h"
 #include "common/Shared.h"
+
+#include <utility>
 #include "core/Camera.h"
 #include "core/Scene.h"
 
@@ -34,7 +36,7 @@ struct RenderSettings {
     float exposure = 0.35f;  // the HDR sky is bright; 0.3 matches the reference look
     float aoStrength = 2.0f;  // 0 turns ambient occlusion off; 2 darkens twice as much as 1
     float shadowStrength = 1.0f;  // 0 to 1: how dark the sun's shadows are
-    // The steps of the shadow rays traced live while shading (the bake's are its own): fewer is faster, and coarser.
+    // The steps of the shadow rays traced while shading: fewer is faster, and coarser.
     int sunShadowSteps = 12;
     int pointShadowSteps = 8;
     int aoSteps = 2;  // ambient occlusion's distance samples: fewer is faster, and flatter
@@ -87,7 +89,12 @@ public:
     // Draws and presents the loading screen (LoadingScreen.h), while LoadScene runs.
     void RenderLoadingScreen(const std::string& step);
     void Shutdown();
+    // The back buffer's size: the window's client area. The view follows it unless SetView placed it.
     void Resize(uint32_t width, uint32_t height);
+    // Where the scene is drawn in the back buffer, in pixels from its top left; the image is rendered at that size, and
+    // the camera's aspect is its. A width or height of 0 is the whole back buffer. Around it the back buffer is black,
+    // under the UI.
+    void SetView(uint32_t x, uint32_t y, uint32_t width, uint32_t height);
 
     // Waits until this frame's slot is free on the GPU and starts the ImGui frame. UI for the
     // frame can be built between BeginFrame and Render.
@@ -97,13 +104,6 @@ public:
     // Moves a dynamic Object of the loaded scene for the next frame (see SceneGpu::PlaceObject).
     void PlaceObject(uint32_t sceneObject, const Transform& world) { m_scene->PlaceObject(sceneObject, world); }
     void HideObject(uint32_t sceneObject) { m_scene->HideObject(sceneObject); }
-    // Spawn slots after the loaded scene's Objects, once the GPU is done with the frames before (see
-    // SceneGpu::AddSpawnSlots), and an Object put in one (SceneGpu::Spawn).
-    void AddSpawnSlots(uint32_t count) {
-        WaitForGpu();
-        m_scene->AddSpawnSlots(count);
-    }
-    void Spawn(const Scene& scene, uint32_t sceneObject) { m_scene->Spawn(scene, sceneObject); }
     // The loaded shapes' layouts, one per shape of the scene.
     const std::vector<ShapeLayout>& ShapeLayouts() const { return m_scene->Layouts(); }
     // The box around an Object of the loaded scene in the world (see SceneGpu::WorldBounds).
@@ -111,20 +111,20 @@ public:
     // Places a rigged Object with its bones in pose, every frame (see SceneGpu::PoseObject).
     void PoseObject(uint32_t sceneObject, const Transform& world, Pose pose) { m_scene->PoseObject(sceneObject, world, pose); }
 
-    // Compiles the shape files of scene, the loaded one with its files read again (Scene::ReloadFiles), on threads
-    // of their own; frames go on drawing the shapes from before until FinishReload. A reload asked for while one
-    // compiles waits for it. Throws ShapeError when the files cannot be put together (CollectShapeModules).
+    // Compiles the shapes of scene on threads of their own; frames go on drawing the scene from before until
+    // FinishReload. scene is the loaded one with its files read again (Scene::ReloadFiles), or any other: Objects
+    // added, removed or given other shapes or materials, lights and sky changed. A reload asked for while one compiles
+    // waits for it. Throws ShapeError when the files cannot be put together (CollectShapeModules).
     void ReloadShapes(const Scene& scene);
     bool Reloading() const { return m_reloading.has_value(); }
-    // Call between frames. When a reload's compile is done and it worked, puts its code, the Objects' values and
-    // the static Objects' new boxes in place and returns the Scene it was for. When it did not compile, or an
-    // Object's values no longer fit its shape's Params, error says why and the shapes from before stay. Otherwise
-    // returns nothing and leaves error empty.
-    std::optional<Scene> FinishReload(std::string& error);
+    // Call between frames. When a reload's compile is done and it worked, puts it in place and returns the Scene it
+    // was for: when only the shapes' code and the Objects' values changed, the loaded scene takes them; otherwise
+    // (rebuilt is then set) the scene is made again on the GPU, without the loading screen. When it did not compile,
+    // or an Object's values no longer fit its shape's Params, error says why and the scene from before stays.
+    // Otherwise returns nothing and leaves error empty.
+    std::optional<Scene> FinishReload(std::string& error, bool* rebuilt = nullptr);
     // The update function changed the values of an Object's Params: they reach the next frame (SceneGpu::SetParams).
     void SetParams(uint32_t sceneObject, const Object& object) { m_scene->SetParams(sceneObject, object); }
-    // Whether the sun and point light visibility is still baking over the frames (SceneGpu::BakePending).
-    bool BakePending() const { return m_scene->BakePending(); }
 
     const std::vector<GpuProfiler::Timing>& GpuTimings() const { return m_profiler.Timings(); }
     // The last rendered frame's inputs for a temporal upscaler.
@@ -136,13 +136,18 @@ public:
 
     // Saves the next frame, before the UI is drawn, as a 24-bit BMP.
     void CaptureNextFrame(std::string path) { m_capturePath = std::move(path); }
+    // Picking: the scene Object drawn at a pixel of the window (its client area, in pixels from its top left, not the
+    // view's), read
+    // back when the next frame is done: Render waits for it. Picked returns the answer once, then nothing until the
+    // next Pick: the Object's index, or -1 for none (the sky, or a pixel outside the image).
+    void Pick(float x, float y) { m_pickRequest = {x, y}; }
+    std::optional<int32_t> Picked() { return std::exchange(m_picked, std::nullopt); }
 
     bool vsync = false;
     // Whether the app starts frames at most maxFps times a second (App.cpp paces the loop; the stats window toggles it).
     bool capFps = false;
     uint32_t maxFps = 120;
     bool statsWindow = true;  // the ImGui window of GPU times, settings and debug views
-    bool showColliders = false;  // toggled in the stats window; RunApp draws them over the frame
     RenderSettings settings;
 
 private:
@@ -193,11 +198,15 @@ private:
     Gui m_gui;
     LoadingScreen m_loadingScreen;
     std::unique_ptr<SceneGpu> m_scene;  // the loaded scene; LoadScene makes it again for another
+    Scene m_loadedScene;                // what it was made from, or last reloaded with
     // The Scene whose shapes compile now, with what reflection finds in its files (filled on the compile's thread),
     // and the Scene asked for since, which compiles next.
     struct Reload {
         Scene scene;
         std::shared_ptr<std::vector<ShapeLayout>> layouts;
+        // Whether the scene is made again on the GPU: its Objects, materials, lights or sky differ from the loaded
+        // one's, or a shape's parts did (set on the compile's thread).
+        std::shared_ptr<bool> rebuild;
     };
     std::optional<Reload> m_reloading;
     std::optional<Scene> m_nextReload;
@@ -216,6 +225,7 @@ private:
     RenderTarget m_depth;
     RenderTarget m_motionVectors;
     RenderTarget m_reactive;
+    RenderTarget m_objectId;  // Object entries, for picking (MarchConstants::objectIdIndex)
     RenderTarget m_upscaled;  // display size, only with an upscaler
     bool m_transparency = false;  // the scene has a transparent material: csTransmit runs after csMain
     // Written by csMain for csReflect (MarchConstants), always in UNORDERED_ACCESS.
@@ -249,11 +259,20 @@ private:
     bool m_debugLayer = false;
 
     std::string m_capturePath;
+    // Picking (Pick): the pixel asked for, the texel copied back, and the answer.
+    std::optional<float2> m_pickRequest;
+    bool m_pickPending = false;
+    ComPtr<ID3D12Resource> m_pickReadback;
+    std::optional<int32_t> m_picked;
     ComPtr<ID3D12Resource> m_captureReadback;
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT m_captureFootprint = {};
 
     uint32_t m_width = 0;  // render size
     uint32_t m_height = 0;
-    uint32_t m_displayWidth = 0;  // back buffer size
+    uint32_t m_displayWidth = 0;  // view size, which the image is made for
     uint32_t m_displayHeight = 0;
+    uint32_t m_viewX = 0, m_viewY = 0;  // the view's top left in the back buffer
+    bool m_viewPlaced = false;  // SetView gave the view, else it is the whole back buffer
+    uint32_t m_outputWidth = 0;  // back buffer size
+    uint32_t m_outputHeight = 0;
 };

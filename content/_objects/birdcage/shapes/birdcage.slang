@@ -1,8 +1,8 @@
-// Generated from birdcage.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from birdcage.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "brass" 2 "bird" 3 "beak" 4 "eye" (0 unused).
 import sdf;
 
-public struct SealBirdcage : IShape {
+public struct SlimeBirdcage : IShape {
     public struct Params {
     }
 

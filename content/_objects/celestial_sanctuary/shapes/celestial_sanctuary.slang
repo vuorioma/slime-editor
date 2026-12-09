@@ -1,8 +1,8 @@
-// Generated from celestial_sanctuary.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from celestial_sanctuary.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "dark-basalt" 2 "burnished-brass" 3 "lamp-glow" 4 "alabaster-stone" 5 "equinox-sapphire" 6 "aged-bronze" 7 "solstice-ruby" 8 "starlight-gold" 9 "rune-glow" 10 "sun-fire" 11 "verdigris-copper" (0 unused).
 import sdf;
 
-public struct SealCelestialSanctuary : IShapeParts, IShadowShape {
+public struct SlimeCelestialSanctuary : IShapeParts, IShadowShape {
     public struct Params {
         public float time;
         public float spin;

@@ -1,8 +1,8 @@
-// Generated from bowling_pins.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from bowling_pins.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "stripe" 2 "white" 3 "ball" (0 unused).
 import sdf;
 
-public struct SealBowlingPins : IShape {
+public struct SlimeBowlingPins : IShape {
     public struct Params {
     }
 

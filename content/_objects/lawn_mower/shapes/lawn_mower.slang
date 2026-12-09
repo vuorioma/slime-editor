@@ -1,8 +1,8 @@
-// Generated from lawn_mower.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from lawn_mower.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "deck" 2 "tyre" 3 "hub" 4 "engine" 5 "black" (0 unused).
 import sdf;
 
-public struct SealLawnMower : IShape {
+public struct SlimeLawnMower : IShape {
     public struct Params {
     }
 

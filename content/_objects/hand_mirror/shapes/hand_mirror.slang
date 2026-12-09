@@ -1,8 +1,8 @@
-// Generated from hand_mirror.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from hand_mirror.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "silver" 2 "glass" (0 unused).
 import sdf;
 
-public struct SealHandMirror : IShape {
+public struct SlimeHandMirror : IShape {
     public struct Params {
     }
 

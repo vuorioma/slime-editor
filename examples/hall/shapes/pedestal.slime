@@ -1,0 +1,5 @@
+(def surface {:color "../textures/Concrete_Albedo.jpg" :orm [1 0.85 0] :scale 2})
+
+(defn pedestal [(size [1 1 1]) (round 0.0)]
+  "A box size wide, tall and deep, its edges rounded by round. Origin at its center."
+  (paint surface (box :size size :round round)))

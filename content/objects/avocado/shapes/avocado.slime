@@ -1,0 +1,27 @@
+; avocado.slime
+; An avocado cut in half lying on Y = 0: one half cut side up with its stone, the other skin side up beside it.
+
+(def flesh {:color [0.65 0.8 0.3] :orm [1 0.4 0]})
+(def pale {:color [0.9 0.9 0.45] :orm [1 0.4 0]})
+(def peel {:color [0.08 0.12 0.05] :orm [1 0.6 0]})
+(def stone {:color [0.4 0.22 0.1] :orm [1 0.3 0]})
+
+(defn avocado-half []
+  "Half an avocado lying cut side up: the egg-shaped fruit cut lengthwise, its dark rough skin, pale green flesh
+   shading to yellow near the stone. Its long axis along X."
+  (paint flesh
+    (half-space :normal [0 -1 0] :offset 0.005)
+    (paint pale
+      (intersect (translate :offset [0.01 0 0] (scale :factor [1.1 1 1] (sphere :r 0.028))) (half-space :normal [0 -1 0] :offset 0.003))
+      (paint peel
+        (intersect
+          (noise :amplitude 0.0007 :frequency 80 :octaves 1 (rotate :axis [0 0 1] :deg -90 (revolve :offset 0 (egg :r 0.035 :top 0.02))))
+          (half-space :normal [0 1 0]))))))
+
+(defn avocado []
+  "The half with the stone, cut side up, its skin resting on the floor; and the other half beside it at +Z, resting
+   on its cut face, skin side up. A half spans 3.5 cm below its cut face."
+  (translate :offset [0 0.035 0]
+    (avocado-half)
+    (paint stone (translate :offset [0.012 0.0 0] (scale :factor [1.1 1 1] (sphere :r 0.02)))))
+  (translate :offset [0 0.0 0.08] (rotate :axis [1 0 0] :deg 180 (avocado-half))))

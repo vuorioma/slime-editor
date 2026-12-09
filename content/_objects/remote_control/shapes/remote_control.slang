@@ -1,8 +1,8 @@
-// Generated from remote_control.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from remote_control.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "body" 2 "power" 3 "key" (0 unused).
 import sdf;
 
-public struct SealRemoteControl : IShape {
+public struct SlimeRemoteControl : IShape {
     public struct Params {
     }
 

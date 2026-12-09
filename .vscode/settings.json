@@ -5,5 +5,8 @@
     "cmake.useCMakePresets": "always",
 
     // IntelliSense from the release build's compile database.
-    "C_Cpp.default.compileCommands": "${workspaceFolder}/build/release/compile_commands.json"
+    "C_Cpp.default.compileCommands": "${workspaceFolder}/build/release/compile_commands.json",
+
+    // The same for clangd (VSCodium and other editors without Microsoft's C/C++ extension).
+    "clangd.arguments": ["--compile-commands-dir=${workspaceFolder}/build/release"]
 }

@@ -1,0 +1,16 @@
+; toilet.slime
+; A toilet 40 cm wide along X, 70 cm deep and 78 cm tall to its cistern, facing +Z, standing on Y = 0.
+
+(defshape toilet []
+  "A pedestal blending into a rounded bowl, an open seat and lid raised against the cistern, and a flush button."
+  (materialize :material "porcelain"
+    (smooth-union :k 0.05
+      (translate :offset [0 0.2 0.05] (taper :bottom 0.75 :top 1.0 :height 0.4 (elongate :length [0 0 0.06] (cylinder :r 0.13 :height 0.4 :round 0.03))))
+      (subtract
+        (translate :offset [0 0.33 0.1] (elongate :length [0 0 0.08] (cylinder :r 0.18 :height 0.14 :round 0.04)))
+        (translate :offset [0 0.42 0.1] (scale :factor [1 0.8 1.2] (sphere :r 0.14)))))
+    (translate :offset [0 0.6 -0.2] (box :size [0.4 0.36 0.16] :round 0.03)))
+  (materialize :material "seat"
+    (translate :offset [0 0.415 0.1] (elongate :length [0 0 0.08] (torus :r 0.14 :thickness 0.04)))
+    (translate :offset [0 0.62 -0.11] (rotate :axis [1 0 0] :deg -80 (translate :offset [0 0 0.14] (elongate :length [0 0 0.08] (cylinder :r 0.18 :height 0.02 :round 0.008))))))
+  (materialize :material "chrome" (translate :offset [0 0.785 -0.2] (cylinder :r 0.025 :height 0.01 :round 0.003))))

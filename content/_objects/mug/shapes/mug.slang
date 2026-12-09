@@ -1,8 +1,8 @@
-// Generated from mug.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from mug.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "ceramic" 2 "coffee" (0 unused).
 import sdf;
 
-public struct SealMug : IShape {
+public struct SlimeMug : IShape {
     public struct Params {
     }
 

@@ -1,8 +1,8 @@
-// Generated from hose_reel.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from hose_reel.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "plastic" 2 "hose" 3 "steel" 4 "nozzle" (0 unused).
 import sdf;
 
-public struct SealHoseReel : IShape {
+public struct SlimeHoseReel : IShape {
     public struct Params {
     }
 

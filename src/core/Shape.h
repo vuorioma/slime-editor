@@ -1,8 +1,8 @@
 #pragma once
 
 // Shapes: what an Object looks like. A shape is written in Slang (see README.md): one .slang file that declares a
-// struct with Params, bounds and eval (IShape in slang/sdf/core.slang). Or it is written in SEAL (seal/docs/seal.txt):
-// a .seal file, which loading evaluates and turns into such a Slang file, with its bounds worked out and its
+// struct with Params, bounds and eval (IShape in slang/sdf/core.slang). Or it is written in Slime (slime/docs/SKILL.md):
+// a .slime file, which loading evaluates and turns into such a Slang file, with its bounds worked out and its
 // material slots named, and writes beside it as the .slang of the same name. C++ names the file, places Objects that show it, gives each slot its material and sets the
 // values of Params per Object. Nothing here evaluates a shape: that only happens on the GPU.
 //
@@ -26,6 +26,11 @@ struct Skeleton;
 class ShapeError : public std::runtime_error {
 public:
     using std::runtime_error::runtime_error;
+    // A Slime file's error: where it is, line and column from 1; 0 when the error is not in the file's text.
+    ShapeError(const std::string& message, uint32_t line, uint32_t column) : std::runtime_error(message), line(line), column(column) {}
+
+    uint32_t line = 0;
+    uint32_t column = 0;
 };
 
 // The value of one field of a shape's Params: up to four numbers.
@@ -49,22 +54,35 @@ struct ParamValue {
 
 // The values of a shape's Params for one Object, by field name.
 using ShapeParams = std::map<std::string, ParamValue, std::less<>>;
-// Values for the defconsts of a .seal file, by name, in place of their defaults: one number (an int defconst takes a
-// whole one, a bool defconst 0 or 1) or a vector. Each set of values makes a shape of its own (Shape::Load).
-using ShapeConstants = std::map<std::string, ParamValue, std::less<>>;
 // The joints an Object's Bone fields follow: field name to joint name in its rig's skeleton.
 using BoneBindings = std::map<std::string, std::string, std::less<>>;
+
+// One value of a material a .slime file defines: its numbers (a bool as 0 or 1), or a texture: its name, as the renderer
+// finds it, and its image file, which the export writes.
+struct ShapeMaterialValue {
+    std::vector<float> numbers;
+    std::string text;
+    std::string file;
+};
+// A material a .slime file defines (slime/docs/SKILL.md, Part 6). Its values, by key without the colon: "color"
+// {0.8, 0.2, 0.1}, "orm" {1, 0.4, 0}, "scale" {1.2}, or a texture as the renderer names it, "color"
+// "crate/CrateWood_Albedo".
+struct ShapeMaterial {
+    std::map<std::string, ShapeMaterialValue, std::less<>> values;
+};
 
 // A shape: a file, with its text as it was read, or one of the primitives built into the shader core
 // (slang/sdf/primitives.slang). Copies share it.
 class Shape {
 public:
-    // A .slang file with a .seal file beside it is the .seal file's: loading reads that, and writes the .slang again
-    // when it is not what the .seal file makes. The shape's path is the .seal file's, which reloading watches.
-    // constants sets the .seal file's defconsts: values other than their defaults make a variant, whose module and
-    // .slang file are named after them (tree_kind1.slang). Throws ShapeError when the file cannot be read or written,
-    // a .seal file has an error, or constants are given for a Slang shape.
-    static Shape Load(const std::string& path, const ShapeConstants& constants = {});
+    // A .slang file with a .slime file beside it is the .slime file's: loading reads that, and writes the .slang again
+    // when it is not what the .slime file makes. The shape's path is the .slime file's, which reloading watches. Throws
+    // ShapeError when the file cannot be read or written, or a .slime file has an error.
+    static Shape Load(const std::string& path);
+    // The shape of a .slime file's text, as Load would make it from the file, but writing nothing: for text not saved
+    // yet. path is the file's, which errors name. warnings, when given, gets what compiles but may not do what it
+    // seems to, each a line of text. Throws ShapeError, with the line and column of the error in text.
+    static Shape FromSlimeText(const std::string& path, const std::string& text, std::vector<std::string>* warnings = nullptr);
     // A shape from text; path is what errors call it and where its imports are looked for.
     static Shape FromSource(std::string path, std::string source);
     // The primitive of this struct in slang/sdf/primitives.slang, such as "Box" (see core/Primitives.h).
@@ -74,20 +92,23 @@ public:
     const std::string& Path() const { return m_file->path; }
     const std::string& Source() const { return m_file->source; }  // empty for a built-in one
     bool IsBuiltin() const { return !m_file->type.empty(); }
-    // The Slang module the shape is in: a file's name without the folder and the extension, or sdf.primitives; a
-    // variant's has the defconsts it sets after it, tree_kind1.
+    // The Slang module the shape is in: a file's name without the folder and the extension, or sdf.primitives.
     std::string Module() const;
-    // The values its defconsts were loaded with (Load).
-    const ShapeConstants& Constants() const { return m_file->constants; }
-    // The name of each material slot of a .seal file's shape, which the scene gives a material by name
+    // The name of each material slot of a .slime file's shape, which the scene gives a material by name
     // (Object::materialNames): slot 0 is "default", the fallback that a part inside no materialize is painted with.
     // Empty for a Slang one, whose slots are numbers.
     const std::vector<std::string>& MaterialSlots() const { return m_file->materials; }
-    // Whether a .seal file's shape paints anything with the fallback, slot 0.
+    // Whether a .slime file's shape paints anything with the fallback, slot 0.
     bool PaintsFallback() const { return m_file->fallback; }
-    // A .seal file's shape's parameters' defaults, which Scene::Add gives an Object for what it leaves out; empty for
+    // The material a .slime file defines for a slot, (def red {:color [0.8 0.2 0.1] :orm [1 0.4 0]}), or null for a
+    // slot whose material the scene gives by name. Scene::Add makes the Object's material from it (MaterialOf).
+    const ShapeMaterial* DefinedMaterial(std::string_view slot) const;
+    // A .slime file's shape's parameters' defaults, which Scene::Add gives an Object for what it leaves out; empty for
     // a Slang shape, whose Objects give every value.
     const ShapeParams& ParamDefaults() const { return m_file->paramDefaults; }
+    // A .slime file's shape's parameters, by field name, in the order its Params lists them, each with its Slang type:
+    // float, int, float2 to float4, or uint for a bool. Empty for a Slang shape.
+    const std::vector<std::pair<std::string, std::string>>& ParamTypes() const { return m_file->paramTypes; }
     // The struct that is the shape: empty for a file, which holds one.
     const std::string& Type() const { return m_file->type; }
 
@@ -98,9 +119,9 @@ private:
         std::string type;
         std::vector<std::string> materials;
         bool fallback = false;
-        ShapeConstants constants;
-        std::string module;  // a variant's; empty for the file's own name
         ShapeParams paramDefaults;
+        std::vector<std::pair<std::string, std::string>> paramTypes;
+        std::map<std::string, ShapeMaterial, std::less<>> definitions;
     };
     std::shared_ptr<const File> m_file;
 };

@@ -1,8 +1,8 @@
-// Generated from curtains.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from curtains.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "brass" 3 "fabric" 4 "tie" (0 unused).
 import sdf;
 
-public struct SealCurtains : IShape {
+public struct SlimeCurtains : IShape {
     public struct Params {
     }
 

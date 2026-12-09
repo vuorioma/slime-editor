@@ -1,8 +1,8 @@
-// Generated from pedestal_sink.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from pedestal_sink.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "porcelain" 2 "chrome" (0 unused).
 import sdf;
 
-public struct SealPedestalSink : IShape {
+public struct SlimePedestalSink : IShape {
     public struct Params {
     }
 

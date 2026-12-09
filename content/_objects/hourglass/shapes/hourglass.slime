@@ -1,0 +1,21 @@
+; hourglass.slime
+; An hourglass 26 cm tall, its sand half run through, standing on Y = 0.
+
+(defshape hourglass []
+  "Two wooden end plates joined by three turned posts, a glass of two bulbs meeting at a narrow neck, sand in the
+   bottom bulb in a heap, a little left above, and a thread falling between."
+  (materialize :material "wood"
+    (translate :offset [0 0.01 0] (cylinder :r 0.07 :height 0.02 :round 0.005))
+    (translate :offset [0 0.25 0] (cylinder :r 0.07 :height 0.02 :round 0.005))
+    (repeat-polar :count 3 (translate :offset [0.058 0.13 0] (cylinder :r 0.006 :height 0.22))))
+  (materialize :material "glass"
+    (translate :offset [0 0.13 0]
+      (skin :thickness 0.002 :side 0
+        (smooth-union :k 0.012
+          (translate :offset [0 -0.055 0] (scale :factor [1 1.2 1] (sphere :r 0.048)))
+          (translate :offset [0 0.055 0] (scale :factor [1 1.2 1] (sphere :r 0.048)))))))
+  (materialize :material "sand"
+    (translate :offset [0 0.073 0]
+      (intersect (scale :factor [1 1.2 1] (sphere :r 0.045)) (translate :offset [0 -0.03 0] (cone :bottom 0.06 :top 0.0 :height 0.06))))
+    (translate :offset [0 0.21 0] (intersect (scale :factor [1 1.2 1] (sphere :r 0.045)) (translate :offset [0 -0.04 0] (cone :bottom 0.0 :top 0.05 :height 0.04))))
+    (cylinder :r 0.0008 :from [0 0.13 0] :to [0 0.08 0])))

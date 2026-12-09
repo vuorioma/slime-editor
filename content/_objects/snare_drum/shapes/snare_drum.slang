@@ -1,8 +1,8 @@
-// Generated from snare_drum.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from snare_drum.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "shell" 2 "head" 3 "chrome" 4 "wood" (0 unused).
 import sdf;
 
-public struct SealSnareDrum : IShape {
+public struct SlimeSnareDrum : IShape {
     public struct Params {
     }
 

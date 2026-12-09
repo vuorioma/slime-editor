@@ -1,8 +1,8 @@
-// Generated from jewelry_box.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from jewelry_box.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "wood" 2 "velvet" 3 "mirror" 4 "brass" 5 "pearl" (0 unused).
 import sdf;
 
-public struct SealJewelryBox : IShape {
+public struct SlimeJewelryBox : IShape {
     public struct Params {
     }
 

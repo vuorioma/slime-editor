@@ -1,0 +1,11 @@
+; cutting_board.slime
+; A wooden cutting board 40 cm long along X, 25 cm wide and 2 cm thick, lying on Y = 0, a hole to hang it by at +X.
+
+(defshape cutting-board []
+  "A board with rounded edges and corners, a juice groove round its top face, and a hole near one end."
+  (materialize :material "wood"
+    (subtract
+      (translate :offset [0 0.01 0] (box :size [0.4 0.02 0.25] :round 0.005))
+      (translate :offset [0.165 0.01 0] (cylinder :r 0.014 :height 0.04))
+      ; The groove, 1 cm in from the edge.
+      (translate :offset [0 0.02 0] (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.012 (skin :thickness 0.006 :side 0 (rectangle :size [0.36 0.21] :round 0.02))))))))

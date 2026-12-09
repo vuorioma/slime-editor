@@ -1,9 +1,0 @@
-; stool.seal
-; A three-legged wooden stool 47 cm tall with a round seat 34 cm across, standing on Y = 0.
-
-(defshape stool []
-  "A thick round seat on three splayed legs, joined by a ring a third of the way up."
-  (materialize :material "wood"
-    (translate :offset [0 0.45 0] (cylinder :r 0.17 :height 0.04 :round 0.01))
-    (repeat-polar :count 3 (cylinder :r 0.018 :from [0.11 0.44 0] :to [0.2 0 0] :round 0.004))
-    (translate :offset [0 0.16 0] (torus :r 0.168 :thickness 0.022))))

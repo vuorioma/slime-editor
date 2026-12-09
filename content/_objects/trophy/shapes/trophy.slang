@@ -1,8 +1,8 @@
-// Generated from trophy.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from trophy.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "black" 2 "gold" (0 unused).
 import sdf;
 
-public struct SealTrophy : IShape {
+public struct SlimeTrophy : IShape {
     public struct Params {
     }
 

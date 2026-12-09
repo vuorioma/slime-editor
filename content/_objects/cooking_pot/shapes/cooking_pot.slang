@@ -1,8 +1,8 @@
-// Generated from cooking_pot.seal by the SEAL compiler (seal/src/seal/SlangShape.cpp): edit that file.
+// Generated from cooking_pot.slime by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.
 // Material slots: 0 "default" 1 "steel" 2 "knob" (0 unused).
 import sdf;
 
-public struct SealCookingPot : IShape {
+public struct SlimeCookingPot : IShape {
     public struct Params {
     }
 

@@ -1,7 +1,7 @@
 # Makes the package of one program (the layout is in src/core/Paths.h), run as a script by its <name>_package
 # target: cmake -DNAME= -DBIN_DIR= -DSOURCE_DIR= -DASSET_DIR= -DPACKAGE_DIR= -DRUNTIME_LIBS= -P Package.cmake.
 # RUNTIME_LIBS is the MSVC runtime's DLLs, separated by |. The package is made afresh each time, then the program
-# runs in it with --precompile, which fills its cache/ with the shaders and bakes of its scene alone.
+# runs in it with --precompile, which fills its cache/ with the shaders of its scene alone.
 
 file(REMOVE_RECURSE "${PACKAGE_DIR}")
 file(MAKE_DIRECTORY "${PACKAGE_DIR}/D3D12")
@@ -17,17 +17,13 @@ file(COPY "${SOURCE_DIR}/slang/" DESTINATION "${PACKAGE_DIR}/shaders")
 file(COPY "${SOURCE_DIR}/resources/splash.png" DESTINATION "${PACKAGE_DIR}/resources")
 file(COPY "${SOURCE_DIR}/resources/fonts/ProggyClean.ttf" DESTINATION "${PACKAGE_DIR}/resources/fonts")
 file(COPY "${ASSET_DIR}/${NAME}/textures/" DESTINATION "${PACKAGE_DIR}/textures")
-if(EXISTS "${SOURCE_DIR}/examples/${NAME}/sounds")
-    file(COPY "${SOURCE_DIR}/examples/${NAME}/sounds/" DESTINATION "${PACKAGE_DIR}/sounds")
-endif()
 if(EXISTS "${ASSET_DIR}/objects")
     file(COPY "${ASSET_DIR}/objects/" DESTINATION "${PACKAGE_DIR}/objects")
 endif()
 
-# Every shape file and rig, and the object library's sounds, at their paths in the source tree: which ones a program
-# loads is up to its code.
+# Every shape file and rig, at their paths in the source tree: which ones a program loads is up to its code.
 file(GLOB_RECURSE content RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/content/*.slang" "${SOURCE_DIR}/content/*.glb" "${SOURCE_DIR}/examples/*.slang"
-     "${SOURCE_DIR}/examples/*.glb" "${SOURCE_DIR}/content/*.ogg" "${SOURCE_DIR}/content/*.wav")
+     "${SOURCE_DIR}/examples/*.glb" "${SOURCE_DIR}/examples/*.slime" "${SOURCE_DIR}/examples/*.json" "${SOURCE_DIR}/editor/*.slime")
 foreach(file ${content})
     get_filename_component(dir "${file}" DIRECTORY)
     file(COPY "${SOURCE_DIR}/${file}" DESTINATION "${PACKAGE_DIR}/${dir}")

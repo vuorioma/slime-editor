@@ -1,11 +1,10 @@
-# SDF Engine
+# SDF Editor
 
-A real-time renderer for scenes made of signed distance fields (SDFs), on Windows and Direct3D 12. Shapes are
-written in Slang, from a library of primitives, modifiers and smooth operations or from any shader math, and
-scenes are built from them in C++. The renderer sphere-traces them in compute shaders, shades them with physically
-based materials under an HDR sky, and upscales the result with DLSS or FSR.
-
-![The Hall example](resources/ss.png)
+The base of an editor for Slime shapes (see [EDITOR.md](EDITOR.md)): a real-time renderer for signed distance fields
+(SDFs) on Windows and Direct3D 12, stripped down from the SDF engine to what previewing a shape needs. Shapes are
+written in Slime or Slang, from a library of primitives, modifiers and smooth operations or from any shader math. The
+renderer sphere-traces them in compute shaders, shades them with physically based materials under an HDR sky, and
+upscales the result with DLSS or FSR.
 
 ## Getting started
 
@@ -14,26 +13,23 @@ configure time.
 
 ```
 scripts\build.cmd release
-build\release\bin\hall.exe
+build\release\bin\editor.exe examples\hall\hall.json
 ```
 
-In VS Code, F5 builds and asks which example to run. In a running example, F1 walks (Source movement), F2 walks in
-third person and F3 flies (WASD, Q and E): every example runs a `PlayerController` (`src/PlayerController.h`) in its
-update function, with a capsule body of its own and an avatar Object. Escape releases the mouse and holds the camera still; Escape again takes
-the mouse back. Every example takes the options listed in `src/Engine.h`, such as `--size 1920x1080`, and
+In VS Code, F5 builds and runs the Slime editor (`editor/`, see EDITOR.md), which starts with a placeholder cube
+(File > Open file... adds a `.slime` file, File > Open scene... opens a scene). Its camera orbits: right drag turns,
+middle drag pans, the wheel zooms. Every program takes the options listed in `src/Engine.h`, such as `--size 1920x1080`, and
 `--frames n --capture dir` for a scripted run: it steps a fixed sixtieth of a second and takes no input, so it
 draws the same frames every time. `--capture-frames dir` saves every frame of it instead (`frame_00000.bmp`...), for a
 60 fps video: `ffmpeg -framerate 60 -i dir/frame_%05d.bmp -c:v libx264 -crf 16 -pix_fmt yuv420p shot.mp4`.
 
-To ship one, `scripts\build.cmd release wall_package` makes `build\release\package\wall\`: a folder that runs
+To ship it, `scripts\build.cmd release editor_package` makes `build\release\package\editor\`: a folder that runs
 on another Windows machine with a D3D12 GPU, with the program, its DLLs (the MSVC runtime too), the shaders,
-textures and shape files, and its shaders compiled and its scene baked in its `cache/` (layout in
-`src/core/Paths.h`). `packages` makes every example's. Run from a package, a program is a release run: no shape
-file watching, stats window or debug views (`--dev` gives them back).
+textures and shape files, and its shaders compiled in its `cache/` (layout in `src/core/Paths.h`). Run from a
+package, a program is a release run: no shape file watching, stats window or debug views (`--dev` gives them back).
 
-The examples, in [`examples/`](examples/README.md): `hello` (a few objects and a lamp), `hall` (the reference
-scene, a furnished hall), `courtyard` (a castle courtyard), `city`, `gallery` (every primitive, modifier and
-operation), `rig` (a mannequin following a glTF skeleton) and `materials`.
+The one program is the editor, in `editor/`; [`examples/`](examples/README.md) holds scenes for it. The library
+viewer is kept in `examples/_viewer`, out of the build.
 
 ## A scene
 
@@ -46,7 +42,6 @@ int main(int argc, char** argv) {
     Scene scene;
     uint32_t stone = scene.AddMaterial(Plain("Stone", {0.55f, 0.53f, 0.5f}, 0.8f));
     Object floor("Floor", Primitives::Box({20, 1, 20}), {stone});
-    floor.colliders = {Collider::Box({20, 1, 20})};
     scene.Add(floor.At({0, -0.5f, 0}));
 
     Object blob = Objects::Blob(scene, 0.6f, 0.2f);  // a ready-made Object: shape and materials
@@ -76,18 +71,14 @@ int main(int argc, char** argv) {
   or `<object>/<stem>` for an object's. The build compresses JPEGs and PNGs to BC7 DDS files.
 - **Mirrors**: a material with `roughness` 0 reflects the scene (csReflect traces one bounce: a mirror in a mirror
   shows the sky, and transparent Objects are not seen); a rougher one reflects the sky alone, blurred by its
-  roughness. `hello`'s gold ring is one.
+  roughness.
 - **Transparency**: a material with `transmission` (glTF's, with `attenuationColor` and `attenuationDistance` for
   absorption) makes its Object transparent. The camera sees through it one layer deep, in a straight line (light does
   not bend): what is behind keeps what the surface does not reflect, tinted, and darkened by the thickness the ray
-  crosses. A static transparent Object's shadow is tinted, in the bake; a dynamic one casts none, unless its shape has
-  a shadow shape, which casts a whole shadow. `hello` has a glass ball, and the slime is half see-through jelly.
-- **Dynamic** Objects can be moved every frame, and are left out of the baked sun shadows and ambient occlusion,
-  which a static Object is in: their sun shadows and occlusion are traced live.
-- **Collision**: an Object collides as the boxes, balls and capsules in `colliders`, which become a static Jolt body. They
-  are declared in C++, not taken from the shape. A dynamic Object's body follows it wherever update moves it, and
-  pushes the player out of its way. A **kinematic** Object (`kinematic`, which needs `dynamic` and colliders) is
-  simulated by Jolt: it falls, bounces and tumbles, and the engine places the Object where its body is each frame.
+  crosses. A transparent Object casts no shadow, unless its shape has a shadow shape, which casts a whole shadow. The
+  slime is half see-through jelly.
+- **Dynamic** Objects can be moved every frame: they have BVHs of their own, rebuilt every frame, where the static
+  Objects' is built once. Every shadow and all ambient occlusion are traced live, through every Object.
 
 ## A shape file
 
@@ -146,15 +137,21 @@ public struct Blob : IShape {
 - **Imports**: a file can import a file beside it, or an object's shape file by name (`import fluted_column;`).
 - **Live editing**: a saved file compiles in the background while the program runs, and the frames draw the
   shapes from before until it is done. An error shows on screen with Slang's file, line and column, and leaves the
-  shapes as they were. A static Object's baked light stays as it was until the next start.
+  shapes as they were.
 
-A shape can also be written in SEAL (`seal/docs/seal.txt`), a small S-expression language of primitives,
-operations and modifiers: a `.seal` file loads like a `.slang` one, and the engine generates its Slang, its bounds and
-its parts. Its material slots have names, which the Object gives materials:
+A shape can also be written in Slime (`slime/docs/SKILL.md`), a small S-expression language in which a shape is a
+function of a point that gives its signed distance, a profile the same in 2D, a curve a function of `t` and a material
+a function of the surface's UV that gives a dictionary. Built-in primitives and operations make these functions, and a
+file can write its own, `(fn [p] (- (length p) 0.5))`, which becomes a differentiable Slang function. A `.slime` file
+loads like a `.slang` one, and the engine generates its Slang and its bounds: a function's box is found by sampling it,
+when the file compiles if it reads only its point, else in the bounds pass. A material whose values vary with the UV
+or a Param is worked out per pixel by the shape's generated `surface` function. Its material slots have names, which
+the Object gives materials:
 `Object("Chair", Objects::LoadShape("chair"), MaterialNames{{"wood", wood}})`. Slot 0 is the fallback, `"default"`,
-which a part inside no `materialize` is painted with. A `.seal` file's defconsts are set per Object,
-`tree.constants = {{"kind", 1}}`, and each set of values compiles a variant of its own. Loading a `.seal` file writes
-the `.slang` beside it; `seal chair.seal --slang` prints it.
+which a part inside no `paint` is painted with. A Slime shape comes in parts (below), one per shape its unions join
+(through `paint`, `translate`, `rotate` and `scale`, which each part takes for its own; up to 32, past which
+neighbouring ones share a part), has no shadow shape, and has no compile-time constants an Object sets: a choice between shapes is a bool Param, `(if arched (arch) (square))`, which
+compiles both. Loading a `.slime` file writes the `.slang` beside it; `slime chair.slime --slang` prints it.
 
 ## A shape in parts
 
@@ -181,8 +178,7 @@ public struct Knight : IShapeParts {
   limb, the cut inside the body's part (`examples/rig/shapes/mannequin.slang`).
 - A rigged shape's part boxes follow their bones (`content/objects/walking_knight/shapes/walking_knight.slang`).
 - Changing `kParts` while the program runs needs a restart; the reload says so.
-- The knight, the sports car, the walking knight, the mannequin and the courtyard's wing are in parts; `ACCEL.md`
-  has what it measured.
+- The knight, the sports car and the walking knight are in parts.
 
 ## Rigs
 
@@ -205,36 +201,7 @@ hero.rig = Rig{&asset, /*clip*/ 0};  // the update function advances hero.rig->t
 Each part is rigid to its bone; the shape joins neighboring bones' parts with `R.opSmoothUnion`, which hides the
 joints. `apply` also sets where the surface was last frame, so the upscalers get motion vectors that follow the
 bones. The shape's `bounds` moves its parts' rest positions with `Bone.apply`, and runs every frame for the pose
-the frame draws. See `examples/rig`.
-
-## Sound
-
-Sound plays through XAudio2 (`src/Audio.h`), heard from the camera: each sound is panned by where it is and turned
-down with its distance (`SoundGain` in `src/core/Sound.h`: full within `reference`, half as loud at each doubling past
-it, silent at `range`). Walls do not muffle it yet.
-
-```cpp
-Object fountain("Fountain", Shape::Load(...), {stone});
-fountain.sounds = {{.file = "water.ogg", .loop = true, .offset = {0, 1, 0}, .reference = 2, .range = 25}};
-
-RunApp(argc, argv, scene, {.title = "Garden", .music = "theme.ogg"}, [&](Frame& frame) {
-    if (landed) frame.audio.Play(Objects::WalkingKnightStep(n), knight);  // follows the knight while it plays
-});
-```
-
-The wall torch crackles (its builder gives it the sound), and the wall example plays a knight's step at each foot as
-it lands, found in the run by `Footfalls` (`core/Rig.h`).
-
-- **Files**: `.ogg` or `.wav`, in the example's `sounds/` folder (read as they are, copied into a package's `sounds/`),
-  or `<object>/<file>` for one in `content/objects/<object>/sounds/`. A sound on an Object is played mono.
-- **An Object's sounds** (`Object::sounds`) start with the scene, looping ones each at their own point in the file,
-  and follow the Object as it moves.
-- **One-shots**: `frame.audio.Play(sound, object)` or `PlayAt(sound, point)`. One out of range is not started, nor one
-  past the 64 already playing.
-- **Music** belongs to the program, not the scene: `AppSettings::music` starts it before the loading screen, and
-  `frame.audio.PlayMusic` / `StopMusic` change it with a cross-fade. It streams on its own thread (`.ogg` only), so it
-  plays on while a scene loads.
-- `--mute` runs without sound; a precompile has none.
+the frame draws. See `content/objects/walking_knight`.
 
 ## How it works
 
@@ -244,17 +211,15 @@ it lands, found in the run by `Footfalls` (`core/Rig.h`).
   on the CPU.
 - **Frame** (`src/Renderer.cpp`, `slang/`): a bounds pass calls each shape's `bounds`, or each part's (at load and
   when a static Object's values change; every frame for dynamic ones), a GPU-built BVH over the static Objects'
-  boxes (a box per part), per-tile Object lists and start depths, sphere tracing, PBR shading with soft shadows, the mirrors' reflections (csReflect), the transparent Objects over that (csTransmit), baked sun visibility and ambient
-  occlusion for the static Objects (in bricks: only those near their surfaces keep samples, `src/core/SunVisibility.h`), then DLSS or FSR 3.1 and a present pass (tone mapping, haze, grading).
+  boxes (a box per part), per-tile Object lists and start depths, sphere tracing, PBR shading with soft shadows and ambient occlusion, the mirrors' reflections (csReflect), the transparent Objects
+  over that (csTransmit), then DLSS or FSR 3.1 and a present pass (tone mapping, haze, grading).
 - **Compile cost**: DXC is nearly all of it, and it grows with the scene's code times its call sites: each call of
   `mapDist` or `mapGradient` in a kernel compiles every shape again, so the march kernels make their calls from loops
   (the sun and the point lights' shadows through one `softShadow`, a normal and its motion through one gradient), and
   a dev run leaves the gradient out (tetrahedral normals). Compiled
-  shaders are cached in `build/<preset>/cache` by their inputs. The `<example>_precompile` targets (all of them:
-  `precompile`) fill it at build time by running the program with `--precompile`, which also bakes the sun and
-  point light visibility (`sun_*.vis`) there, so its first start reads both; a shape file changed since compiles,
-  and a changed scene bakes, at start as before. A package (`<example>_package`) has a cache of its own, filled
-  the same way when it is made.
+  shaders are cached in `build/<preset>/cache` by their inputs, so a second start with the same shapes compiles
+  nothing. A package (`editor_package`) has a cache of its own, filled when it is made by running the program with
+  `--precompile`.
 
 ## Tests
 
@@ -265,12 +230,14 @@ surface.
 ## Layout
 
 ```
-src/core/         scene, shapes, rigs, collision, math, the scene module's generation; no D3D12
-src/              renderer, GPU resources, upscalers, audio, app (the sdf_engine library)
+src/core/         scene, shapes, rigs, math, the scene module's generation; no D3D12
+src/              renderer, GPU resources, upscalers, app (the sdf_engine library)
 slang/            Slang: sdf/ (what shapes are written with, and the built-in primitives), march/, accel/, shade/,
                   post/; common/Shared.h is shared with C++
-content/objects/  the object library: <name>/<name>.cpp, shapes/<name>.slang, textures/
-examples/         programs built on the engine, each with its own shapes/ and textures/
+content/objects/  the object library: <name>/<name>.cpp, shapes/<name>.slime or .slang, textures/
+slime/             Slime: the shape language's reader, evaluator, Slang generator, slime.exe and its tests
+editor/           the Slime editor (EDITOR.md)
+examples/         scenes for the editor (hall/: hall.json, its shapes and textures); _viewer/, out of the build
 tests/            doctest
 ```
 
@@ -283,6 +250,5 @@ tests/            doctest
 - **A shape file edit recompiles the scene module** for every pass (a few seconds to tens of seconds on the
   larger examples); value edits never compile.
 - **Lighting is direct light plus sky**: no bounce light, no refraction, and only mirrors (roughness 0) reflect the
-  scene. The sun is baked
-  and cannot move. This is a choice, for performance.
-- **Next**: the steps to game development are in [ROADMAP.md](ROADMAP.md).
+  scene. This is a choice, for performance.
+- **Next**: the editor, in [EDITOR.md](EDITOR.md).

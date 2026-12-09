@@ -106,7 +106,9 @@ void ShaderCompiler::StartLibraryWorkers() {
     if (m_pool) return;
     m_pool = std::make_unique<LibraryPool>();
     // A session holds the Slang core module and the shape library: a thread costs memory as well as time to start.
+    // SLIME_COMPILE_THREADS sets fewer, for runs that compile little, several at once (previews).
     unsigned count = std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
+    if (const char* threads = getenv("SLIME_COMPILE_THREADS")) count = std::clamp((unsigned)atoi(threads), 1u, count);
     for (unsigned i = 0; i < count; ++i) m_pool->threads.emplace_back([this] { RunLibraryWorker(); });
 }
 

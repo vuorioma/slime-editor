@@ -651,6 +651,18 @@ public:
     void CheckDisk(float time) {
         if (time - m_diskCheckedAt < kDiskCheckInterval || m_changedOnDisk >= 0) return;
         m_diskCheckedAt = time;
+        // The scene file, written by another program: read again with the camera kept, unless something is unsaved here.
+        if (!scenePath.empty()) {
+            std::filesystem::file_time_type now = WrittenAt(scenePath);
+            if (now != m_sceneWritten && now != std::filesystem::file_time_type{}) {
+                m_sceneWritten = now;
+                if (SceneDirty() || FilesDirty())
+                    message = SceneName() + " changed on disk, but has unsaved changes here: it was not read again";
+                else
+                    ReloadScene(time);
+                return;
+            }
+        }
         for (size_t i = 0; i < files.size(); ++i) {
             SlimeFile& file = files[i];
             if (file.untitled) continue;
@@ -720,6 +732,7 @@ public:
     // and the selection are saved, but moving them is not a change to save.
 
     std::string scenePath;  // empty until the scene is saved or opened
+    std::filesystem::file_time_type m_sceneWritten{};  // when the scene file was last read or written here
 
     std::string SceneName() const { return scenePath.empty() ? "Untitled scene" : std::filesystem::path(scenePath).filename().string(); }
     bool SceneDirty() const { return m_revision != m_savedRevision || m_exportChanged; }
@@ -763,6 +776,7 @@ public:
             return false;
         }
         scenePath = std::filesystem::absolute(path).string();
+        m_sceneWritten = WrittenAt(scenePath);
         MarkSceneSaved();
         return true;
     }
@@ -787,6 +801,17 @@ public:
     // The scene of a file in place of this one. An Object whose file cannot be read stays, not compiled; a Param its
     // file does not have, or of another size, is left out. What was left out, and the files that do not compile, are
     // in message. False when the file is not a scene (and the scene stays as it was).
+    // The scene file read again, the camera and the selection as they are.
+    void ReloadScene(float time) {
+        Orbit kept = orbit;
+        int keptSelected = selected;
+        std::string path = scenePath;
+        if (!LoadScene(path, time)) return;
+        orbit = kept;
+        m_framePending = false;
+        if (keptSelected < (int)objects.size()) selected = keptSelected;
+    }
+
     bool LoadScene(const std::string& path, float time) {
         std::vector<std::string> warnings;
         SceneFile scene;
@@ -798,6 +823,7 @@ public:
         }
         ClearScene();
         scenePath = std::filesystem::absolute(path).string();
+        m_sceneWritten = WrittenAt(scenePath);
         for (const SceneFileObject& in : scene.objects) {
             size_t file = (size_t)OpenFile(in.file, time, true);
             EditorObject o;

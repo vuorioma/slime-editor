@@ -14,7 +14,8 @@
 // Params, the camera, the selection and the export settings; Open scene reads one back, as does naming it on the
 // command line (editor room.json). New scene, Open scene, Quit and the window's close button ask first about a scene or
 // files with unsaved changes. The menu bar names the scene, with a * while it has some. A file another program changes
-// on disk is read again, within a second; one with unsaved edits asks first whether to reload it or keep them.
+// on disk is read again, within a quarter of a second; one with unsaved edits asks first whether to reload it or keep
+// them.
 //
 // With no window: --export path.glb [--voxel meters] [--triangles n] [--keep share] writes the file's mesh, simplified
 // toward n triangles (10000 by default, 0 for all of them) or keep of them, where fewer, or a scene file's Objects, at
@@ -144,7 +145,7 @@ const float3 kPalette[] = {{0.8f, 0.55f, 0.35f}, {0.35f, 0.55f, 0.8f}, {0.45f, 0
 // How long after the last key a file's text is evaluated.
 constexpr float kEvaluateDelay = 0.3f;
 // How often the open files are checked for changes made on disk by another program.
-constexpr float kDiskCheckInterval = 1.0f;
+constexpr float kDiskCheckInterval = 0.25f;
 
 // When the file at path was last written, or the epoch when it cannot be read.
 std::filesystem::file_time_type WrittenAt(const std::string& path) {

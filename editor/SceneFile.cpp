@@ -125,6 +125,13 @@ public:
         out = {(*j)[0].get<float>(), (*j)[1].get<float>(), (*j)[2].get<float>()};
     }
 
+    void Bool(const char* key, bool& out) const {
+        const Json* j = Find(key);
+        if (!j) return;
+        if (!j->is_boolean()) return Warn(key, "not true or false");
+        out = j->get<bool>();
+    }
+
     void String(const char* key, std::string& out) const {
         const Json* j = Find(key);
         if (!j) return;
@@ -185,13 +192,29 @@ std::string SceneFileText(const SceneFile& scene, const std::string& folder) {
     Json objects = Json::array();
     for (const SceneFileObject& o : scene.objects) {
         Json params = Json::object();
-        for (const auto& [name, value] : o.params) {
-            if (o.bools.contains(name)) params[name] = value.v[0] != 0.0f;
-            else if (value.count == 1) params[name] = value.v[0];
-            else params[name] = Array(value.v, value.count);
+        const char* type = "shape";
+        if (o.type == SceneObjectType::Light) {
+            type = "light";
+            const SceneLight& l = o.light;
+            params = {{"kind", l.directional ? "directional" : "point"}, {"color", Array(l.color)}, {"intensity", l.intensity},
+                      {"range", l.range}, {"radius", l.radius}, {"shadows", l.shadows}};
+        } else if (o.type == SceneObjectType::Camera) {
+            type = "camera";
+            params = {{"fov", o.fov}};
+        } else {
+            for (const auto& [name, value] : o.params) {
+                if (o.bools.contains(name)) params[name] = value.v[0] != 0.0f;
+                else if (value.count == 1) params[name] = value.v[0];
+                else params[name] = Array(value.v, value.count);
+            }
         }
-        objects.push_back({{"name", o.name}, {"file", RelativePath(o.file, folder)}, {"position", Array(o.position)},
-                           {"rotation", Array(o.rotation)}, {"scale", o.scale}, {"params", std::move(params)}});
+        Json object = {{"type", type}, {"name", o.name}};
+        if (o.type == SceneObjectType::Shape) object["file"] = RelativePath(o.file, folder);
+        object["position"] = Array(o.position);
+        object["rotation"] = Array(o.rotation);
+        object["scale"] = o.scale;
+        object["params"] = std::move(params);
+        objects.push_back(std::move(object));
     }
     root["objects"] = std::move(objects);
     std::string text;
@@ -263,18 +286,51 @@ SceneFile ParseSceneFile(const std::string& text, const std::string& folder, std
             }
             Fields f(j, where + ".", warnings);
             SceneFileObject o;
-            f.String("file", o.file);
-            if (o.file.empty()) {
-                warnings.push_back(where + ": no file; left out");
+            std::string type = "shape";
+            f.String("type", type);
+            if (type == "light") {
+                o.type = SceneObjectType::Light;
+                o.name = "light";
+            } else if (type == "camera") {
+                o.type = SceneObjectType::Camera;
+                o.name = "camera";
+            } else if (type != "shape") {
+                warnings.push_back(std::format("{}: type {} is not shape, light or camera; left out", where, type));
                 continue;
+            } else {
+                f.String("file", o.file);
+                if (o.file.empty()) {
+                    warnings.push_back(where + ": no file; left out");
+                    continue;
+                }
+                o.file = AbsolutePath(o.file, folder);
+                o.name = std::filesystem::path(o.file).stem().string();
             }
-            o.file = AbsolutePath(o.file, folder);
-            o.name = std::filesystem::path(o.file).stem().string();
             f.String("name", o.name);
             f.Vector("position", o.position);
             f.Vector("rotation", o.rotation);
             f.Number("scale", o.scale, [](float s) { return s > 0.0f; }, "not more than 0");
-            if (const Json* params = f.Find("params")) ReadParams(*params, f, o, warnings);
+            const Json* params = f.Find("params");
+            if (params && !params->is_object()) {
+                f.Warn("params", "not an object");
+            } else if (params && o.type == SceneObjectType::Light) {
+                Fields p(*params, where + ".params.", warnings);
+                std::string kind = "point";
+                p.String("kind", kind);
+                if (kind != "point" && kind != "directional") p.Warn("kind", "not point or directional");
+                SceneLight& l = o.light;
+                l.directional = kind == "directional";
+                p.Vector("color", l.color);
+                p.Number("intensity", l.intensity, [](float x) { return x >= 0.0f; }, "less than 0");
+                p.Number("range", l.range, [](float x) { return x > 0.0f; }, "not more than 0");
+                p.Number("radius", l.radius, [](float x) { return x >= 0.0f; }, "less than 0");
+                p.Bool("shadows", l.shadows);
+            } else if (params && o.type == SceneObjectType::Camera) {
+                Fields p(*params, where + ".params.", warnings);
+                p.Number("fov", o.fov, [](float x) { return x > 1.0f && x < 179.0f; }, "not between 1 and 179 degrees");
+            } else if (params) {
+                ReadParams(*params, f, o, warnings);
+            }
             scene.objects.push_back(std::move(o));
         }
     }

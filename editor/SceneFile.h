@@ -8,15 +8,23 @@
 //   "selected": 0,
 //   "export": {"scope": "selected", "voxel": 0.005, "padding": 0, "brickCells": 8, "triangles": 10000, "keep": 1, "error": 0.002},
 //   "objects": [
-//     {"name": "crate", "file": "crate.slime", "position": [0, 0, 1.2], "rotation": [0, 45, 0], "scale": 1,
-//      "params": {"size": 0.9, "arched": true}}
+//     {"type": "shape", "name": "crate", "file": "crate.slime", "position": [0, 0, 1.2], "rotation": [0, 45, 0],
+//      "scale": 1, "params": {"size": 0.9, "arched": true}},
+//     {"type": "light", "name": "lamp", "position": [0, 2.5, 0], "rotation": [0, 0, 0], "scale": 1,
+//      "params": {"kind": "point", "color": [1, 0.9, 0.8], "intensity": 6, "range": 8, "radius": 0.05, "shadows": true}},
+//     {"type": "camera", "name": "door", "position": [0, 1.6, 5], "rotation": [-10, 180, 0], "scale": 1,
+//      "params": {"fov": 60}}
 //   ]
 // }
 //
-// A file's path is relative to the scene file's folder (absolute when it is on another drive). Rotation is in degrees
-// about X, then Y, then Z; the camera's yaw and pitch are in degrees too. An Object's params are only the ones set in
-// the editor: a number, an array of 2 to 4, or true and false for a bool. Reading is lenient: a value of the wrong
-// kind is a warning, and the default takes its place; only text that is not JSON, or a newer version, is an error.
+// An Object is a shape (the default when "type" is left out), a light or a camera: each with a name, a transform and
+// params. A shape's file's path is relative to the scene file's folder (absolute when it is on another drive), and its
+// params are only the ones set in the editor: a number, an array of 2 to 4, or true and false for a bool. A light's
+// params: point or directional, which shines along the Object's +Z; its color, times intensity; a point light's range
+// and bulb radius; whether it casts shadows. A camera's: its vertical field of view in degrees; it looks along its +Z.
+// Rotation is in degrees about X, then Y, then Z; the scene camera's yaw and pitch are in degrees too. Reading is
+// lenient: a value of the wrong kind is a warning, and the default takes its place; only text that is not JSON, or a
+// newer version, is an error.
 
 #include "Export.h"
 
@@ -26,7 +34,21 @@
 #include <string>
 #include <vector>
 
+// What an Object is.
+enum class SceneObjectType { Shape, Light, Camera };
+
+// A light Object's params.
+struct SceneLight {
+    bool directional = false;
+    float3 color = {1.0f, 0.92f, 0.8f};
+    float intensity = 6.0f;
+    float range = 8.0f;    // a point light's: it fades to nothing here
+    float radius = 0.05f;  // a point light's bulb
+    bool shadows = true;
+};
+
 struct SceneFileObject {
+    SceneObjectType type = SceneObjectType::Shape;
     std::string name;
     std::string file;  // absolute
     float3 position;
@@ -34,6 +56,8 @@ struct SceneFileObject {
     float scale = 1.0f;
     ShapeParams params;
     std::set<std::string, std::less<>> bools;  // the params written as true and false
+    SceneLight light;   // a light's
+    float fov = 60.0f;  // a camera's
 };
 
 // The orbit camera: the point it turns about, how far from it, and its turn about Y and above the ground, in degrees.

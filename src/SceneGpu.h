@@ -45,6 +45,9 @@ public:
     // Objects' new boxes, and with them the BVH's and the scene's. Dynamic Objects take theirs when next placed.
     // Where the layouts changed, the GPU must be done with the frames before.
     void UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts, PipelineCache& pipelines);
+    // The lights moved or changed: the next frame lights with these. False, and nothing changes, when there are not as
+    // many point and directional lights as the scene was made with: that takes a scene made again.
+    bool UpdateLights(const std::vector<Light>& lights);
     // The values of an Object's Params changed: they reach the next frame. Throws ShapeError when they do not fit
     // the shape's Params, and leaves the values from before.
     void SetParams(uint32_t sceneObject, const Object& object);

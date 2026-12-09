@@ -67,6 +67,8 @@ struct Light {
     float range = 10.0f;           // point lights fade to nothing here
     float bulbRadius = 0.0f;       // shadow rays stop this far short of a point light, so its bulb doesn't shadow it
     bool castsShadows = true;
+
+    bool operator==(const Light&) const = default;
 };
 
 // The material of each named slot of a Slime shape (Shape::MaterialSlots): {{"wood", wood}, {"iron", iron}}, and

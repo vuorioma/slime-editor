@@ -3,12 +3,12 @@
   "camera": {
     "target": [
       0,
-      0.8,
-      0
+      1.2,
+      -1
     ],
-    "distance": 21,
+    "distance": 6,
     "yaw": 35,
-    "pitch": 32
+    "pitch": 15
   },
   "selected": 0,
   "objects": [
@@ -25,7 +25,42 @@
         0.0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
+    },
+    {
+      "type": "shape",
+      "name": "walls",
+      "file": "shapes/walls.slime",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "ceiling",
+      "file": "shapes/ceiling.slime",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
     },
     {
       "name": "fridges 1",
@@ -40,7 +75,8 @@
         0.0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "fridges 2",
@@ -55,7 +91,8 @@
         0.0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "fridges 3",
@@ -70,7 +107,8 @@
         0.0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "fridges 4",
@@ -85,7 +123,8 @@
         0.0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "banner",
@@ -100,7 +139,8 @@
         0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "bakery",
@@ -115,7 +155,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "bakery 2",
@@ -130,7 +171,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "produce 1",
@@ -145,7 +187,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "produce 2",
@@ -160,7 +203,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "aisle 1",
@@ -175,7 +219,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "aisle 1 sign",
@@ -190,7 +235,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "aisle 2",
@@ -205,7 +251,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "aisle 2 sign",
@@ -220,7 +267,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "aisle 3",
@@ -235,7 +283,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "aisle 3 sign",
@@ -250,7 +299,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "aisle 4",
@@ -265,7 +315,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "aisle 4 sign",
@@ -280,7 +331,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "promo 1",
@@ -295,7 +347,8 @@
         0.0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "promo 2",
@@ -310,7 +363,8 @@
         0.0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "freezer 1",
@@ -325,7 +379,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "freezer 2",
@@ -340,7 +395,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "checkout 1",
@@ -355,7 +411,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "checkout 2",
@@ -370,7 +427,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "checkout 3",
@@ -385,7 +443,8 @@
         90,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "cart 1",
@@ -400,7 +459,8 @@
         180,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "cart 2",
@@ -415,7 +475,8 @@
         180,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "cart 3",
@@ -430,7 +491,8 @@
         180,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "cart 4",
@@ -445,7 +507,8 @@
         180,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "cart in aisle",
@@ -460,7 +523,8 @@
         160,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "baskets 1",
@@ -475,7 +539,8 @@
         0.0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "baskets 2",
@@ -490,7 +555,8 @@
         0.0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
     },
     {
       "name": "water",
@@ -505,7 +571,368 @@
         0.0,
         0
       ],
-      "scale": 1
+      "scale": 1,
+      "type": "shape"
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 1",
+      "position": [
+        -4.5,
+        3.2,
+        -3.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 2",
+      "position": [
+        -1.5,
+        3.2,
+        -3.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 3",
+      "position": [
+        1.5,
+        3.2,
+        -3.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 4",
+      "position": [
+        4.5,
+        3.2,
+        -3.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 5",
+      "position": [
+        -4.5,
+        3.2,
+        0.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 6",
+      "position": [
+        -1.5,
+        3.2,
+        0.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 7",
+      "position": [
+        1.5,
+        3.2,
+        0.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 8",
+      "position": [
+        4.5,
+        3.2,
+        0.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 9",
+      "position": [
+        -4.5,
+        3.2,
+        3.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 10",
+      "position": [
+        -1.5,
+        3.2,
+        3.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 11",
+      "position": [
+        1.5,
+        3.2,
+        3.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "light",
+      "name": "ceiling light 12",
+      "position": [
+        4.5,
+        3.2,
+        3.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "kind": "point",
+        "color": [
+          1,
+          0.95,
+          0.88
+        ],
+        "intensity": 5,
+        "range": 7,
+        "radius": 0.1,
+        "shadows": true
+      }
+    },
+    {
+      "type": "camera",
+      "name": "entrance",
+      "position": [
+        -6.0,
+        1.7,
+        5.3
+      ],
+      "rotation": [
+        4.5,
+        145.6,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "fov": 60
+      }
+    },
+    {
+      "type": "camera",
+      "name": "overview",
+      "position": [
+        7.3,
+        3.0,
+        5.4
+      ],
+      "rotation": [
+        10.8,
+        -132.1,
+        0
+      ],
+      "scale": 1,
+      "params": {
+        "fov": 60
+      }
     }
   ]
 }

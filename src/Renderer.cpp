@@ -239,6 +239,12 @@ void Renderer::ReloadShapes(const Scene& scene) {
     m_reloading = std::move(reload);
 }
 
+bool Renderer::UpdateLights(const std::vector<Light>& lights) {
+    if (!m_scene || !m_scene->UpdateLights(lights)) return false;
+    m_loadedScene.lights = lights;
+    return true;
+}
+
 std::optional<Scene> Renderer::FinishReload(std::string& error, bool* rebuilt) {
     error.clear();
     if (rebuilt) *rebuilt = false;
@@ -926,7 +932,7 @@ void Renderer::DrawStatsWindow() {
     FeatureCheckbox("Point lights", settings.skip, kSkipPointLights);
     ImGui::SliderInt("Point shadow steps", &settings.pointShadowSteps, 1, 64);
     FeatureCheckbox("Ambient occlusion", settings.skip, kSkipAmbientOcclusion);
-    ImGui::SliderInt("AO steps", &settings.aoSteps, 1, 8);
+    ImGui::SliderInt("AO steps", &settings.aoSteps, 1, 32);
     FeatureCheckbox("Transparency", settings.skip, kSkipTransparency);
     FeatureCheckbox("Mirror reflections", settings.skip, kSkipReflections);
     FeatureCheckbox("Cone marching", settings.skip, kSkipTileDepth);

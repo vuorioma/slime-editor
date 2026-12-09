@@ -234,6 +234,7 @@ struct RunningScene {
         }
         if (watch) watcher.Watch(WatchedPaths(world));
         shapesScene = world;
+        appliedLights = world.lights;
         appliedParams.resize(world.objects.size());
         for (uint32_t i = 0; i < world.objects.size(); ++i)
             if (world.objects[i].shape) appliedParams[i] = world.objects[i].params;
@@ -251,8 +252,9 @@ struct RunningScene {
     float nextFileCheck = 0.0f;
     float reloadStart = 0.0f;
     std::string reloadError;
-    // Per Object, the values of its shape's Params that the renderer has.
+    // Per Object, the values of its shape's Params that the renderer has; and the lights it has.
     std::vector<ShapeParams> appliedParams;
+    std::vector<Light> appliedLights;
 };
 
 }  // namespace
@@ -540,6 +542,8 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         input.looking = window.captured && window.focused;
         if (!input.looking) input.mouseDelta = {};
         if (ImGui::GetIO().WantCaptureKeyboard) memset(input.keyDown, 0, sizeof(input.keyDown));
+        // F1 shows and hides the stats window, with its GPU times, render settings and debug views.
+        if (!release && input.keyDown[ScanCode::F1] && !previousInput.keyDown[ScanCode::F1]) renderer.statsWindow = !renderer.statsWindow;
         bool closing = false;
         std::optional<Scene> rebuild;
         std::string capture;
@@ -586,6 +590,12 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             }
             run.appliedParams[i] = object.params;
             run.shapesScene.objects[i].params = object.params;
+        }
+        // The lights as update left them, in place when there are as many of each kind as the renderer has; else they
+        // wait for the scene a Rebuild makes with them.
+        if (world.lights != run.appliedLights && renderer.UpdateLights(world.lights)) {
+            run.appliedLights = world.lights;
+            run.shapesScene.lights = world.lights;
         }
         // The dynamic Objects, where update left them; the rigged ones with each clip sampled at its time.
         if (!run.rigged.empty() || !run.moving.empty()) {

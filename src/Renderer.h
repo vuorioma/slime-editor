@@ -38,9 +38,9 @@ struct RenderSettings {
     float aoStrength = 2.0f;  // 0 turns ambient occlusion off; 2 darkens twice as much as 1
     float shadowStrength = 1.0f;  // 0 to 1: how dark the sun's shadows are
     // The steps of the shadow rays traced while shading: fewer is faster, and coarser.
-    int sunShadowSteps = 12;
-    int pointShadowSteps = 8;
-    int aoSteps = 2;  // ambient occlusion's distance samples: fewer is faster, and flatter
+    int sunShadowSteps = 32;
+    int pointShadowSteps = 32;
+    int aoSteps = 16;  // ambient occlusion's distance samples: fewer is faster, and flatter
     uint32_t skip = 0;  // kSkip* flags, for profiling
     // The most Objects a tile lists (kMaxTileObjects at most): one that sees more keeps the nearest, and its rays see
     // only those.
@@ -118,6 +118,9 @@ public:
     // waits for it. Throws ShapeError when the files cannot be put together (CollectShapeModules).
     void ReloadShapes(const Scene& scene);
     bool Reloading() const { return m_reloading.has_value(); }
+    // The loaded scene's lights changed (moved, recolored): the next frame lights with these. False when their number
+    // of each kind changed, which takes a reload (ReloadShapes) instead.
+    bool UpdateLights(const std::vector<Light>& lights);
     // Call between frames. When a reload's compile is done and it worked, puts it in place and returns the Scene it
     // was for: when only the shapes' code and the Objects' values changed, the loaded scene takes them; otherwise
     // (rebuilt is then set) the scene is made again on the GPU, without the loading screen. When it did not compile,

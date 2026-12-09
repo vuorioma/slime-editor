@@ -36,6 +36,26 @@ constexpr float kLateBoundsMargin = 0.05f;
 
 Aabb Grown(const Aabb& box) { return box.Expand(box.HalfSize() * kLateBoundsGrowth + float3{kLateBoundsMargin, kLateBoundsMargin, kLateBoundsMargin}); }
 
+// The scene's lights as the GPU has them: the point lights, and the directional ones apart.
+void GpuLights(const std::vector<Light>& in, std::vector<GpuLight>& points, std::vector<GpuDirectionalLight>& directional) {
+    for (const Light& light : in) {
+        if (light.type == Light::Type::Directional) {
+            GpuDirectionalLight gpu = {};
+            gpu.towardLight = -Normalize(light.direction);
+            gpu.castsShadows = light.castsShadows ? 1 : 0;
+            gpu.color = light.color;
+            directional.push_back(gpu);
+        } else {
+            GpuLight gpu = {};
+            gpu.position = light.position;
+            gpu.range = light.range;
+            gpu.color = light.color;
+            gpu.bulbRadius = light.castsShadows ? light.bulbRadius : -1.0f;
+            points.push_back(gpu);
+        }
+    }
+}
+
 // The light an Object lets through in shadows (Scene::ShadowTint), 8 bits a channel.
 uint32_t PackTint(float3 tint) {
     auto channel = [](float c) { return (uint32_t)std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f); };
@@ -177,22 +197,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     }
     // The lights, which shading lights with every frame.
     std::vector<GpuDirectionalLight> directionalLights;
-    for (const Light& light : scene.lights) {
-        if (light.type == Light::Type::Directional) {
-            GpuDirectionalLight gpu = {};
-            gpu.towardLight = -Normalize(light.direction);
-            gpu.castsShadows = light.castsShadows ? 1 : 0;
-            gpu.color = light.color;
-            directionalLights.push_back(gpu);
-        } else {
-            GpuLight gpu = {};
-            gpu.position = light.position;
-            gpu.range = light.range;
-            gpu.color = light.color;
-            gpu.bulbRadius = light.castsShadows ? light.bulbRadius : -1.0f;
-            lights.push_back(gpu);
-        }
-    }
+    GpuLights(scene.lights, lights, directionalLights);
     // Static Objects first: the BVH covers the first m_bvhCount, and the dynamic ones follow them.
     std::vector<GpuObject> objects = staticGpu;
     objects.insert(objects.end(), dynamicGpu.begin(), dynamicGpu.end());
@@ -358,6 +363,18 @@ void SceneGpu::UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& 
     }
     m_shapeCount = (uint32_t)scene.shapes.size();
     ComputeBounds(pipelines);
+}
+
+bool SceneGpu::UpdateLights(const std::vector<Light>& lights) {
+    std::vector<GpuLight> points;
+    std::vector<GpuDirectionalLight> directional;
+    GpuLights(lights, points, directional);
+    if (points.size() != m_lightCount || directional.size() != m_directionalLightCount) return false;
+    // The uploader's copies wait for the frames before on the queue, which read the lights as they were.
+    if (!points.empty()) m_uploader->UploadBuffer(m_lights.Get(), points.data(), points.size() * sizeof(GpuLight));
+    if (!directional.empty())
+        m_uploader->UploadBuffer(m_directionalLights.Get(), directional.data(), directional.size() * sizeof(GpuDirectionalLight));
+    return true;
 }
 
 void SceneGpu::RebuildStaticBounds() {

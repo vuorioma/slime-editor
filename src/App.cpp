@@ -528,6 +528,8 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         RunningScene& run = *running;
         Scene& world = run.world;
         renderer.BeginFrame();
+        // A scripted run keeps its resolution, so that every run of it draws the same frames.
+        if (!frameLimit) renderer.AdaptResolution(dt);
 
         if (appSettings.showCompiles && (renderer.Reloading() || !run.reloadError.empty())) {
             ImGui::SetNextWindowPos({10, 10});

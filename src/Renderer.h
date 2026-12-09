@@ -48,6 +48,9 @@ struct RenderSettings {
     bool jitter = false;  // sub-pixel projection jitter without an upscaler (one always jitters), to look at the inputs
     UpscalerChoice upscaler = UpscalerChoice::Dlss;
     UpscalerQuality quality = UpscalerQuality::Performance;
+    // The quality steps with the frame rate the GPU allows (Renderer::AdaptResolution): a tier down after 2 s below 30
+    // fps, a tier up after 2 s above 120.
+    bool dynamicResolution = true;
     float sharpness = 0.5f;  // 0 to 1, FSR only
 
     // The look, applied by the present pass to the lit image.
@@ -131,6 +134,9 @@ public:
     void SetParams(uint32_t sceneObject, const Object& object) { m_scene->SetParams(sceneObject, object); }
 
     const std::vector<GpuProfiler::Timing>& GpuTimings() const { return m_profiler.Timings(); }
+    // Dynamic resolution (RenderSettings::dynamicResolution), each frame of an interactive run, dt seconds after the
+    // last: the frame rate is the GPU's time for a frame, smoothed, which vsync does not cap as it does the frames shown.
+    void AdaptResolution(float dt);
     // The last rendered frame's inputs for a temporal upscaler.
     const UpscalerInputs& LastUpscalerInputs() const { return m_upscalerInputs; }
 
@@ -244,6 +250,9 @@ private:
     // Upscalers, each null when unavailable, and the one in use.
     std::unique_ptr<Upscaler> m_dlss;
     std::unique_ptr<Upscaler> m_fsr;
+    float m_gpuFrameMs = 0.0f;  // smoothed, for AdaptResolution; 0 after a change, until a frame at the new size
+    float m_slowFor = 0.0f;     // how long the frame rate has been below the step down's, in seconds
+    float m_fastFor = 0.0f;     // above the step up's
     bool m_dlssMade = false;  // whether m_dlss was tried: null after that when the GPU or driver has no DLSS
     bool m_fsrMade = false;
     Upscaler* m_upscaler = nullptr;

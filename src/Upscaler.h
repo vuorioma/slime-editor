@@ -14,9 +14,11 @@
 
 // Render scale presets, as both upscalers name them: the render resolution is the display
 // resolution divided by UpscaleRatio on each axis.
-enum class UpscalerQuality { NativeAA, Quality, Balanced, Performance, UltraPerformance, Count };
+// From the most pixels to the fewest. Lowest is below the upscalers' own modes: DLSS takes it as Ultra Performance's
+// with fewer pixels in, and when it will not, FSR, which takes any size.
+enum class UpscalerQuality { NativeAA, Quality, Balanced, Performance, UltraPerformance, Lowest, Count };
 
-float UpscaleRatio(UpscalerQuality quality);  // 1, 1.5, 1.7, 2, 3
+float UpscaleRatio(UpscalerQuality quality);  // 1, 1.5, 1.7, 2, 3, 4
 const char* QualityName(UpscalerQuality quality);
 
 // What a temporal upscaler takes from a frame, all at render resolution. The images are readable

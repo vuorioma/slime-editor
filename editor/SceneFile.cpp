@@ -182,7 +182,7 @@ std::string SceneFileText(const SceneFile& scene, const std::string& folder) {
     root["version"] = kVersion;
     if (scene.camera) {
         const SceneFileCamera& c = *scene.camera;
-        root["camera"] = {{"target", Array(c.target)}, {"distance", c.distance}, {"yaw", c.yaw}, {"pitch", c.pitch}};
+        root["camera"] = {{"target", Array(c.target)}, {"distance", c.distance}, {"yaw", c.yaw}, {"pitch", c.pitch}, {"fov", c.fov}};
     }
     root["selected"] = scene.selected;
     const MeshSettings& mesh = scene.exportSettings;
@@ -198,9 +198,6 @@ std::string SceneFileText(const SceneFile& scene, const std::string& folder) {
             const SceneLight& l = o.light;
             params = {{"kind", l.directional ? "directional" : "point"}, {"color", Array(l.color)}, {"intensity", l.intensity},
                       {"range", l.range}, {"radius", l.radius}, {"shadows", l.shadows}};
-        } else if (o.type == SceneObjectType::Camera) {
-            type = "camera";
-            params = {{"fov", o.fov}};
         } else {
             for (const auto& [name, value] : o.params) {
                 if (o.bools.contains(name)) params[name] = value.v[0] != 0.0f;
@@ -249,6 +246,7 @@ SceneFile ParseSceneFile(const std::string& text, const std::string& folder, std
             c.Number("distance", out.distance, [](float d) { return d > 0.0f; }, "not more than 0");
             c.Number("yaw", out.yaw);
             c.Number("pitch", out.pitch, [](float p) { return std::abs(p) <= 90.0f; }, "not between -90 and 90");
+            c.Number("fov", out.fov, [](float f) { return f > 1.0f && f < 179.0f; }, "not between 1 and 179 degrees");
         } else {
             top.Warn("camera", "not an object");
         }
@@ -291,11 +289,8 @@ SceneFile ParseSceneFile(const std::string& text, const std::string& folder, std
             if (type == "light") {
                 o.type = SceneObjectType::Light;
                 o.name = "light";
-            } else if (type == "camera") {
-                o.type = SceneObjectType::Camera;
-                o.name = "camera";
             } else if (type != "shape") {
-                warnings.push_back(std::format("{}: type {} is not shape, light or camera; left out", where, type));
+                warnings.push_back(std::format("{}: type {} is not shape or light; left out", where, type));
                 continue;
             } else {
                 f.String("file", o.file);
@@ -325,9 +320,6 @@ SceneFile ParseSceneFile(const std::string& text, const std::string& folder, std
                 p.Number("range", l.range, [](float x) { return x > 0.0f; }, "not more than 0");
                 p.Number("radius", l.radius, [](float x) { return x >= 0.0f; }, "less than 0");
                 p.Bool("shadows", l.shadows);
-            } else if (params && o.type == SceneObjectType::Camera) {
-                Fields p(*params, where + ".params.", warnings);
-                p.Number("fov", o.fov, [](float x) { return x > 1.0f && x < 179.0f; }, "not between 1 and 179 degrees");
             } else if (params) {
                 ReadParams(*params, f, o, warnings);
             }

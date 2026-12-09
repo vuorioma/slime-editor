@@ -1,9 +1,9 @@
-// The Slime editor (EDITOR.md): a scene of Objects, each a shape (a .slime file), a light or a camera, placed by a
-// translation, a rotation and a scale. The Scene window, in the top left corner, lists them with an icon for each kind,
-// to select, add (Add: a shape, a point or directional light, or a camera where the view is) and remove; the Object
-// window under it has the selected one's name, transform and params: a shape's Params (a float time Param follows the
-// editor's clock, played, paused and scrubbed there) and its file's errors, a light's color, intensity, range, bulb and
-// shadows, a camera's field of view, to look through it. Lights and cameras show as icons over the view, which a click
+// The Slime editor (EDITOR.md): a scene of Objects, each a shape (a .slime file) or a light, placed by a translation, a
+// rotation and a scale, and its one camera, the view. The Scene window, in the top left corner, lists the camera and
+// the Objects with an icon for each kind, to select, add (Add: a shape, or a point or directional light) and remove;
+// the Object window under it has the selected one's name, transform and params: a shape's Params (a float time Param
+// follows the editor's clock, played, paused and scrubbed there) and its file's errors, a light's color, intensity,
+// range, bulb and shadows, the camera's field of view, live. Lights show as icons over the view, which a click
 // selects. Right of them, the view is on top, with what it shows (preview, rendered, step count, normals...) picked at
 // its top right, and the File window under it has the selected Object's file,
 // empty when none is, in a text editor (ImGuiColorTextEdit, coloured for Slime), errors marked at their lines;
@@ -133,8 +133,8 @@ struct SlimeFile {
 };
 
 // An Object of the scene: a file, placed. Rotation is in degrees about X, then Y, then Z.
-// An Object of the scene: a shape from a .slime file, a light, or a camera (a viewpoint to look through). Each has a
-// name, a transform and params; a light shines, and a camera looks, along its +Z.
+// An Object of the scene: a shape from a .slime file, or a light. Each has a name, a transform and params; a
+// directional light shines along its +Z.
 struct EditorObject {
     uint32_t id = 0;
     std::string name;
@@ -145,7 +145,6 @@ struct EditorObject {
     float scale = 1.0f;
     ShapeParams params;  // a shape's values set in the editor; the file's defaults for the rest
     SceneLight light;    // a light's
-    float fov = 60.0f;   // a camera's vertical field of view, in degrees
 
     bool IsShape() const { return kind == SceneObjectType::Shape; }
 };
@@ -210,7 +209,7 @@ Light LightOf(const EditorObject& o) {
 }
 
 // A small picture of what an Object is, centered at c and s pixels across: a cube for a shape; a bulb with rays for a
-// point light, a sun with parallel beams for a directional one, both filled with their color; a camera's body and lens.
+// point light, a sun with parallel beams for a directional one, both filled with their color.
 void DrawKindIcon(ImDrawList* draw, ImVec2 c, float s, const EditorObject& o, ImU32 color) {
     float h = 0.5f * s, w = std::max(1.0f, s / 10.0f);
     auto at = [&](float x, float y) { return ImVec2{c.x + x * h, c.y + y * h}; };
@@ -221,7 +220,7 @@ void DrawKindIcon(ImDrawList* draw, ImVec2 c, float s, const EditorObject& o, Im
         draw->AddLine(at(0.4f, -0.4f), at(0.8f, -0.8f), color, w);
         draw->AddLine(at(0.8f, -0.8f), at(0.8f, 0.4f), color, w);
         draw->AddLine(at(0.4f, 0.8f), at(0.8f, 0.4f), color, w);
-    } else if (o.kind == SceneObjectType::Light) {
+    } else {
         float3 tint = o.light.color / std::max({o.light.color.x, o.light.color.y, o.light.color.z, 1e-3f});
         ImU32 fill = IM_COL32((int)(255 * tint.x), (int)(255 * tint.y), (int)(255 * tint.z), 255);
         if (o.light.directional) {
@@ -236,12 +235,17 @@ void DrawKindIcon(ImDrawList* draw, ImVec2 c, float s, const EditorObject& o, Im
                 draw->AddLine(at(0.62f * x, 0.62f * y), at(0.95f * x, 0.95f * y), color, w);
             }
         }
-    } else {
-        draw->AddRectFilled(at(-0.95f, -0.5f), at(0.25f, 0.55f), color, 0.15f * h);
-        draw->AddTriangleFilled(at(0.2f, 0.0f), at(0.95f, -0.5f), at(0.95f, 0.55f), color);
-        draw->AddCircleFilled(at(-0.6f, -0.72f), 0.22f * h, color);
-        draw->AddCircleFilled(at(-0.1f, -0.72f), 0.22f * h, color);
     }
+}
+
+// The camera's picture, as DrawKindIcon draws an Object's: its body, lens and film reels.
+void DrawCameraIcon(ImDrawList* draw, ImVec2 c, float s, ImU32 color) {
+    float h = 0.5f * s;
+    auto at = [&](float x, float y) { return ImVec2{c.x + x * h, c.y + y * h}; };
+    draw->AddRectFilled(at(-0.95f, -0.35f), at(0.25f, 0.65f), color, 0.15f * h);
+    draw->AddTriangleFilled(at(0.2f, 0.15f), at(0.95f, -0.35f), at(0.95f, 0.65f), color);
+    draw->AddCircleFilled(at(-0.6f, -0.62f), 0.26f * h, color);
+    draw->AddCircleFilled(at(-0.05f, -0.62f), 0.26f * h, color);
 }
 
 std::string Tag(uint32_t id) { return "#" + std::to_string(id); }
@@ -822,7 +826,6 @@ public:
             out.rotation = o.rotation;
             out.scale = o.scale;
             out.light = o.light;
-            out.fov = o.fov;
             if (o.IsShape()) {
                 const SlimeFile& file = files[o.file];
                 out.file = file.path;
@@ -835,7 +838,7 @@ public:
             scene.objects.push_back(std::move(out));
         }
         scene.selected = selected;
-        scene.camera = SceneFileCamera{orbit.target, orbit.distance, orbit.yaw * kDegrees, orbit.pitch * kDegrees};
+        scene.camera = SceneFileCamera{orbit.target, orbit.distance, orbit.yaw * kDegrees, orbit.pitch * kDegrees, orbit.fovDegrees};
         scene.exportScene = exportScene;
         scene.exportSettings = exportSettings;
         scene.exportOptions = exportOptions;
@@ -913,7 +916,6 @@ public:
             o.rotation = in.rotation;
             o.scale = in.scale;
             o.light = in.light;
-            o.fov = in.fov;
             if (!o.IsShape()) {
                 objects.push_back(std::move(o));
                 continue;
@@ -943,6 +945,7 @@ public:
             orbit.distance = std::clamp(scene.camera->distance, 0.05f, 500.0f);
             orbit.yaw = Radians(scene.camera->yaw);
             orbit.pitch = Radians(std::clamp(scene.camera->pitch, -89.0f, 89.0f));
+            orbit.fovDegrees = scene.camera->fov;
             m_framePending = false;
         } else {
             m_framePending = true;
@@ -1156,7 +1159,8 @@ private:
     int m_changedOnDisk = -1;  // the file changed on disk while it has unsaved edits, asking what to keep; -1 for none
     std::filesystem::file_time_type m_changedOnDiskAt;  // and when it was written
     std::optional<float3> m_previewTarget;  // --target and --distance, for --preview
-    std::vector<std::pair<int, ImVec2>> m_icons;  // the lights' and cameras' icons this frame: Object and pixel
+    std::vector<std::pair<int, ImVec2>> m_icons;  // the lights' icons this frame: Object and pixel
+    bool m_cameraSelected = false;  // the Scene window's Camera is, in place of an Object
     std::vector<PreviewSide> m_previewSides;
     uint32_t m_framesPerSide = 1;
     uint32_t m_previewFrame = 0;  // frames drawn so far
@@ -1462,10 +1466,6 @@ private:
                 if (ImGui::MenuItem("Directional light")) AddLight(true);
                 ImGui::EndMenu();
             }
-            if (ImGui::BeginMenu("Camera")) {
-                if (ImGui::MenuItem("From the view")) AddCamera();
-                ImGui::EndMenu();
-            }
             ImGui::Separator();
             if (ImGui::MenuItem("Copy of the selected", "Ctrl+D", false, selected >= 0)) CopySelected();
             ImGui::EndPopup();
@@ -1478,6 +1478,16 @@ private:
         // The list fills the window, and scrolls beyond it.
         ImGui::BeginChild("objects", {0, 0}, ImGuiChildFlags_Borders);
         float iconSize = ImGui::GetTextLineHeight();
+        // The camera, the scene's one, which is the view: first, always there.
+        {
+            ImVec2 row = ImGui::GetCursorScreenPos();
+            DrawCameraIcon(ImGui::GetWindowDrawList(), {row.x + 0.5f * iconSize, row.y + 0.5f * iconSize}, iconSize, ImGui::GetColorU32(ImGuiCol_Text));
+            ImGui::SetCursorScreenPos({row.x + iconSize + 6.0f, row.y});
+            if (ImGui::Selectable("Camera", m_cameraSelected)) {
+                m_cameraSelected = true;
+                selected = -1;
+            }
+        }
         for (int i = 0; i < (int)objects.size(); ++i) {
             const EditorObject& o = objects[i];
             ImGui::PushID((int)o.id);
@@ -1525,6 +1535,9 @@ private:
         ImGui::SetNextWindowPos({0, top});
         ImGui::SetNextWindowSize({kSideWidth, display.y - top});
         ImGui::Begin("Object", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+        // An Object selected anywhere (a click in the view, a new one) leaves the camera.
+        if (selected >= 0) m_cameraSelected = false;
+        if (m_cameraSelected) CameraPanel();
         if (selected >= 0) {
             EditorObject& o = objects[selected];
             // Each edit is one step to undo: the state before it is kept as it starts.
@@ -1551,7 +1564,6 @@ private:
             }
             ImGui::SeparatorText("Params");
             if (o.kind == SceneObjectType::Light) started |= LightControls(o);
-            if (o.kind == SceneObjectType::Camera) started |= CameraControls(o);
             if (started) {
                 std::swap(objects[selected], before);
                 Remember();
@@ -1572,10 +1584,34 @@ private:
         ImGui::End();
     }
 
-    // What an Object is, under its name: a shape's file, or the kind of light, or a camera.
+    // The camera's name, transform and params, as an Object's: where the view is and which way it looks, which move it,
+    // and its field of view, live.
+    void CameraPanel() {
+        Camera view = orbit.ToCamera();
+        std::string name = "Camera";
+        ImGui::BeginDisabled();
+        InputText("Name", name);
+        ImGui::EndDisabled();
+        ImGui::TextDisabled("The view");
+        ImGui::SeparatorText("Transform");
+        float3 position = view.position;
+        if (ImGui::DragFloat3("Position", &position.x, 0.01f, 0, 0, "%.3f m")) orbit.target = orbit.target + (position - view.position);
+        float3 rotation = FacingRotation(orbit.target - view.position);
+        if (ImGui::DragFloat3("Rotation", &rotation.x, 0.5f, 0, 0, "%.1f deg")) {
+            // Turned about where it stands.
+            rotation.x = std::clamp(rotation.x, -89.0f, 89.0f);
+            float3 forward = ForwardOf({rotation.x, rotation.y, 0.0f});
+            orbit.yaw = std::atan2(-forward.x, -forward.z);
+            orbit.pitch = std::asin(std::clamp(-forward.y, -1.0f, 1.0f));
+            orbit.target = view.position + forward * orbit.distance;
+        }
+        ImGui::SeparatorText("Params");
+        ImGui::DragFloat("Field of view", &orbit.fovDegrees, 0.2f, 5.0f, 150.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
+    }
+
+    // What an Object is, under its name: a shape's file, or the kind of light.
     std::string KindName(const EditorObject& o) const {
         if (o.IsShape()) return files[o.file].Name();
-        if (o.kind == SceneObjectType::Camera) return "Camera";
         return o.light.directional ? "Directional light" : "Point light";
     }
 
@@ -1603,33 +1639,6 @@ private:
         return started;
     }
 
-    // A camera's params, and looking through it or placing it where the view is.
-    bool CameraControls(EditorObject& o) {
-        bool started = false;
-        ImGui::DragFloat("Field of view", &o.fov, 0.2f, 5.0f, 150.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
-        started |= ImGui::IsItemActivated();
-        if (ImGui::Button("View through")) ViewThrough(o);
-        ImGui::SameLine();
-        if (ImGui::Button("Set from view")) {
-            started = true;
-            Camera view = orbit.ToCamera();
-            o.position = view.position;
-            o.rotation = FacingRotation(orbit.target - view.position);
-            o.fov = orbit.fovDegrees;
-        }
-        return started;
-    }
-
-    // The view from a camera Object: from where it stands, along its +Z, with its field of view.
-    void ViewThrough(const EditorObject& o) {
-        float3 forward = ForwardOf(o.rotation);
-        orbit.distance = 2.0f;
-        orbit.target = o.position + forward * orbit.distance;
-        orbit.yaw = std::atan2(-forward.x, -forward.z);
-        orbit.pitch = std::asin(std::clamp(-forward.y, -1.0f, 1.0f));
-        orbit.fovDegrees = o.fov;
-    }
-
     // A light where the camera looks, 2 m above it; a directional one shining down and ahead.
     void AddLight(bool directional) {
         Remember();
@@ -1645,23 +1654,8 @@ private:
         rebuild = true;
     }
 
-    // A camera where the view is, looking where it looks.
-    void AddCamera() {
-        Remember();
-        EditorObject o;
-        o.id = m_nextId++;
-        o.kind = SceneObjectType::Camera;
-        o.name = "camera";
-        Camera view = orbit.ToCamera();
-        o.position = view.position;
-        o.rotation = FacingRotation(orbit.target - view.position);
-        o.fov = orbit.fovDegrees;
-        objects.push_back(std::move(o));
-        selected = (int)objects.size() - 1;
-    }
-
-    // The lights' and cameras' icons over the view, where they stand (a camera's, and a directional light's, with a
-    // line the way it points), and where each landed, for a click to pick.
+    // The lights' icons over the view, where they stand (a directional light's with a line the way it shines), and
+    // where each landed, for a click to pick.
     void DrawIcons(const Frame& frame) {
         m_icons.clear();
         Projector projector(frame.camera, m_view);
@@ -1673,7 +1667,7 @@ private:
             if (!projector.Pixel(o.position, p)) continue;
             if (p.x < m_view.x || p.y < m_view.y || p.x > m_view.x + m_view.z || p.y > m_view.y + m_view.w) continue;
             ImU32 color = i == selected ? IM_COL32(255, 200, 80, 255) : IM_COL32(235, 235, 235, 235);
-            if (o.kind == SceneObjectType::Camera || o.light.directional)
+            if (o.light.directional)
                 projector.Line(draw, o.position, o.position + ForwardOf(o.rotation) * 0.6f, color, 1.5f);
             draw->AddCircleFilled(p, 13.0f, IM_COL32(20, 20, 20, 160));
             DrawKindIcon(draw, p, 18.0f, o, color);
@@ -1681,7 +1675,7 @@ private:
         }
     }
 
-    // The light or camera whose icon is under the mouse, or -1.
+    // The light whose icon is under the mouse, or -1.
     int IconAt(ImVec2 mouse) const {
         for (const auto& [index, p] : m_icons)
             if (PixelLength({mouse.x - p.x, mouse.y - p.y}) <= 13.0f) return index;

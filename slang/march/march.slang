@@ -450,6 +450,19 @@ float3 objectNormal(GpuObject o, float3 local, float h) {
 // along the ray: a point light's bulb), it narrows again towards the light, down to the light's
 // size: what is next to a light shadows only as much of it as it covers. Without, a lamp's fitting next to its bulb
 // would darken a wide ring of floor, in bands as the steps fall differently near it.
+//
+// The first step is shortened by a different amount at each point and frame, so neighbouring pixels sample the
+// occluders at different distances: the penumbra comes out noisy, which the temporal upscaler averages, rather than in
+// bands where every pixel's steps fall alike.
+float shadowDither(float3 p) {
+    uint3 u = asuint(p) ^ (asuint(g_frame.jitter.xyx) * uint3(0x9E3779B9u, 0x85EBCA6Bu, 0xC2B2AE35u));
+    uint h = u.x * 0x27D4EB2Du ^ u.y * 0x165667B1u ^ u.z;
+    h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+    h = (h ^ (h >> 12)) * 0x297A2D39u;
+    h ^= h >> 15;
+    return float(h >> 8) * (1.0 / 16777216.0);
+}
+
 float softShadow(float3 origin, float3 direction, float tEnd, float k, uint maxSteps, float maxStep, uint objects,
                  uint self, float tOffset = 0.0, float lightDistance = 0.0, float lightRadius = -1.0) {
     // An Object farther than (tEnd + tOffset) / k from the whole ray never has k * h / travelled
@@ -467,6 +480,7 @@ float softShadow(float3 origin, float3 direction, float tEnd, float k, uint maxS
     float result = 1.0;
     float t = 0.02;
     float previousH = 1000.0;
+    float dither = shadowDither(origin);
     for (uint i = 0; i < maxSteps && t < tEnd; ++i) {
         float travelled = t + tOffset;
         float3 p = origin + direction * t;
@@ -480,7 +494,7 @@ float softShadow(float3 origin, float3 direction, float tEnd, float k, uint maxS
         if (result < 0.001) break;
         previousH = h;
         // Capped so the penumbra of thin shapes (beams, legs) is sampled.
-        t += clamp(h, 0.02, maxStep);
+        t += clamp(h, 0.02, maxStep) * (i == 0 ? lerp(0.25, 1.0, dither) : 1.0);
     }
     result = saturate(result);
     return result * result * (3.0 - 2.0 * result);
@@ -497,10 +511,14 @@ float ambientOcclusion(float3 p, float3 n, uint self) {
     float spacing = 3.0 / float(steps);
     float decay = pow(0.6, spacing);
     float w = spacing;
+    // The samples shift by up to half their spacing either way, differently at each point and frame (as the shadows'
+    // first step does), so the occlusion fades smoothly rather than in rings where every pixel's samples fall alike.
+    float dither = shadowDither(p) - 0.5;
     // Not unrolled: each pass would get a copy of the scene's distance code.
     [loop]
     for (uint i = 1; i <= steps; ++i) {
-        float h = 0.06 * spacing * float(i);  // four times the reach of the first version: stands in for the rays not traced
+        // four times the reach of the first version: stands in for the rays not traced
+        float h = 0.06 * spacing * (float(i) + dither);
         float3 q = p + n * h;
         uint unused, unusedTint;
         float d = objectsDistance(q, kSourceAllShadows, emptyRayList(), unused, unusedTint, kAoReach, self, seeThrough);
@@ -542,7 +560,7 @@ float3 skyIrradiance(float3 n) {
 
 // How many point lights cast shadows at a point: the nearest ones in range. The others light it unshadowed. Their
 // shadows are traced through every Object.
-static const uint kShadowedPointLights = 1;
+static const uint kShadowedPointLights = 2;
 // The sharpness of point light shadows (softShadow's k).
 static const float kPointShadowSharpness = 8.0;
 
@@ -1106,6 +1124,34 @@ void rgMain() {
 // A ray that meets nothing, or runs out of steps, reflects the sky, as rgMain would have. One bounce: a mirror seen in a
 // mirror reflects only the sky. The transparent Objects that rgTransmit draws are not seen in a mirror (light goes
 // straight through them).
+// What a mirror reflects along r from `from` (off its surface), the ray having come travelled before it: what the ray
+// meets, shaded as rgMain shades (its own reflection of the sky included) and fogged over the way, or the sky, by
+// skyWeight. The transparent Objects that rgTransmit draws are not seen (light goes straight through them).
+float3 mirrorLight(float3 from, float3 r, float travelled, float skyWeight) {
+    Hit hit = march(from, r, 0.0, g_pass.maxDistance, kSourceAll, kInvalidIndex, travelled, g_pass.seeThrough != 0);
+    if (!hit.hit) return skyReflection(r, 0.0) * skyWeight;
+    float3 p = from + r * hit.t;
+    GpuObject o = loadObject(hit.object);
+    float3 local = toLocal(o, p);
+    float3 hitNormal = objectNormal(o, local, max(g_pass.hitEpsilon * (travelled + hit.t), 1e-4) / o.scale);
+    float3 localNormal = rotateInverse(o.rotation, hitNormal);
+    SurfaceUv uv;
+    float3 localMotion;
+    MaterialSet materials = surfaceMaterials(o, local, uv, localMotion);
+    uv.uv *= o.scale;
+    uv.wrap *= o.scale;
+    float3 v = -r;
+    // The pixel's footprint spreads over the whole way, as if the mirror were flat.
+    float footprint = (travelled + hit.t) * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(hitNormal, v)), 0.05));
+    Surface s = blendedSurface(materials, o, local, localNormal, footprint, uv);
+    float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
+    float4 unusedReflection;
+    float3 light = shade(p, hitNormal, shadingNormal, v, s, o.object, false, unusedReflection);
+    // The fog between the mirror and what it shows.
+    float fog = 1.0 - exp(-g_frame.fogDensity * hit.t * hit.t);
+    return lerp(light, skyIrradiance(r) * 0.31830989, fog);
+}
+
 [shader("raygeneration")]
 void rgReflect() {
     uint3 id = DispatchRaysIndex();
@@ -1123,31 +1169,7 @@ void rgReflect() {
     float3 r = reflect(direction, n);
     // Off the surface by a few times the hit tolerance, so the ray does not meet the mirror it leaves.
     float3 from = g_frame.cameraPosition + direction * travelled + n * (4.0 * max(g_pass.hitEpsilon * travelled, 1e-4));
-    Hit hit = march(from, r, 0.0, g_pass.maxDistance, kSourceAll, kInvalidIndex, travelled, g_pass.seeThrough != 0);
-
-    float3 light = skyReflection(r, 0.0) * weight.a;
-    if (hit.hit) {
-        float3 p = from + r * hit.t;
-        GpuObject o = loadObject(hit.object);
-        float3 local = toLocal(o, p);
-        float3 hitNormal = objectNormal(o, local, max(g_pass.hitEpsilon * (travelled + hit.t), 1e-4) / o.scale);
-        float3 localNormal = rotateInverse(o.rotation, hitNormal);
-        SurfaceUv uv;
-        float3 localMotion;
-        MaterialSet materials = surfaceMaterials(o, local, uv, localMotion);
-        uv.uv *= o.scale;
-        uv.wrap *= o.scale;
-        float3 v = -r;
-        // The pixel's footprint spreads over the whole way, as if the mirror were flat.
-        float footprint = (travelled + hit.t) * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(hitNormal, v)), 0.05));
-        Surface s = blendedSurface(materials, o, local, localNormal, footprint, uv);
-        float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
-        float4 unusedReflection;
-        light = shade(p, hitNormal, shadingNormal, v, s, o.object, false, unusedReflection);
-        // The fog between the mirror and what it shows.
-        float fog = 1.0 - exp(-g_frame.fogDensity * hit.t * hit.t);
-        light = lerp(light, skyIrradiance(r) * 0.31830989, fog);
-    }
+    float3 light = mirrorLight(from, r, travelled, weight.a);
 
     RWTexture2D<float4> colorOut = ResourceDescriptorHeap[g_pass.colorIndex];
     RWTexture2D<float> reactiveOut = ResourceDescriptorHeap[g_pass.reactiveIndex];
@@ -1222,8 +1244,12 @@ void rgTransmit() {
     Surface s = blendedSurface(materials, o, local, localNormal, footprint, uv);
     float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
 
-    float4 unusedReflection;
-    float3 light = shade(p, n, shadingNormal, v, s, o.object, false, unusedReflection);
+    // Mirror-smooth glass reflects the scene, as rgReflect does for an opaque mirror; other glass the sky alone.
+    bool mirror = g_pass.mirrors != 0 && s.roughness <= kMirrorRoughness;
+    float4 reflection;
+    float3 light = shade(p, n, shadingNormal, v, s, o.object, mirror, reflection);
+    if (mirror)
+        light += reflection.rgb * mirrorLight(p + shadingNormal * (4.0 * tolerance), reflect(direction, shadingNormal), t, reflection.a);
     float fog = 1.0 - exp(-g_frame.fogDensity * t * t);
 
     RWTexture2D<float4> colorOut = ResourceDescriptorHeap[g_pass.colorIndex];

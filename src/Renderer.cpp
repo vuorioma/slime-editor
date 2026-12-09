@@ -239,6 +239,27 @@ void Renderer::ReloadShapes(const Scene& scene) {
     m_reloading = std::move(reload);
 }
 
+void Renderer::AdaptResolution(float dt) {
+    constexpr float kSlowFps = 30.0f, kFastFps = 120.0f, kHold = 2.0f;
+    if (!settings.dynamicResolution || !m_upscaler || settings.quality != m_appliedQuality) return;
+    float ms = 0.0f;
+    for (const GpuProfiler::Timing& timing : m_profiler.Timings())
+        if (timing.depth == 0 && strcmp(timing.name, "Frame") == 0) ms = timing.ms;
+    if (ms <= 0.0f) return;
+    m_gpuFrameMs = m_gpuFrameMs <= 0.0f ? ms : m_gpuFrameMs + (ms - m_gpuFrameMs) * (1.0f - std::exp(-dt / 0.25f));
+    float fps = 1000.0f / m_gpuFrameMs;
+    m_slowFor = fps < kSlowFps ? m_slowFor + dt : 0.0f;
+    m_fastFor = fps > kFastFps ? m_fastFor + dt : 0.0f;
+    int tier = (int)settings.quality;
+    if (m_slowFor > kHold && tier + 1 < (int)UpscalerQuality::Count) ++tier;
+    else if (m_fastFor > kHold && tier > 0) --tier;
+    else return;
+    printf("Dynamic resolution: %.0f fps on the GPU, %s\n", fps, QualityName((UpscalerQuality)tier));
+    settings.quality = (UpscalerQuality)tier;
+    m_slowFor = m_fastFor = m_gpuFrameMs = 0.0f;
+    m_profiler.ResetAverages();
+}
+
 bool Renderer::UpdateLights(const std::vector<Light>& lights) {
     if (!m_scene || !m_scene->UpdateLights(lights)) return false;
     m_loadedScene.lights = lights;
@@ -947,6 +968,7 @@ void Renderer::DrawStatsWindow() {
     ImGui::Text("In use: %s", m_upscaler ? m_upscaler->Name() : "none");
     ImGui::BeginDisabled(!m_upscaler);
     int quality = (int)settings.quality;
+    ImGui::Checkbox("Dynamic resolution", &settings.dynamicResolution);
     if (ImGui::BeginCombo("Quality", QualityName(settings.quality))) {
         for (int i = 0; i < (int)UpscalerQuality::Count; ++i)
             if (ImGui::Selectable(QualityName((UpscalerQuality)i), i == quality)) settings.quality = (UpscalerQuality)i;

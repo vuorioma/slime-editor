@@ -8,7 +8,8 @@
     ],
     "distance": 6,
     "yaw": 35,
-    "pitch": 15
+    "pitch": 15,
+    "fov": 60
   },
   "selected": 0,
   "objects": [
@@ -896,42 +897,6 @@
         "range": 7,
         "radius": 0.1,
         "shadows": true
-      }
-    },
-    {
-      "type": "camera",
-      "name": "entrance",
-      "position": [
-        -6.0,
-        1.7,
-        5.3
-      ],
-      "rotation": [
-        4.5,
-        145.6,
-        0
-      ],
-      "scale": 1,
-      "params": {
-        "fov": 60
-      }
-    },
-    {
-      "type": "camera",
-      "name": "overview",
-      "position": [
-        7.3,
-        3.0,
-        5.4
-      ],
-      "rotation": [
-        10.8,
-        -132.1,
-        0
-      ],
-      "scale": 1,
-      "params": {
-        "fov": 60
       }
     }
   ]

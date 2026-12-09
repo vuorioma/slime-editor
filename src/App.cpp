@@ -542,6 +542,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         if (ImGui::GetIO().WantCaptureKeyboard) memset(input.keyDown, 0, sizeof(input.keyDown));
         bool closing = false;
         std::optional<Scene> rebuild;
+        std::string capture;
         if (update) {
             Frame frame{dt, time, camera, input, previousInput, world};
             frame.scripted = frameLimit != 0;
@@ -563,6 +564,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
             closing = frame.close;
             renderer.settings.view = frame.view;
             rebuild = std::move(frame.rebuild);
+            capture = std::move(frame.capture);
             if (frame.pick) renderer.Pick(frame.pick->x, frame.pick->y);
         }
         if (rebuild) {
@@ -617,8 +619,11 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         FrameView view;
         view.camera = &camera;
         view.time = time;
-        // With --frames and --capture, the last frame of each skip setting is saved; with --capture-frames, every frame.
-        if (frameLimit && !framesDir.empty()) {
+        // A frame update asked to save; with --frames and --capture, the last frame of each skip setting is saved; with
+        // --capture-frames, every frame.
+        if (!capture.empty()) {
+            renderer.CaptureNextFrame(capture);
+        } else if (frameLimit && !framesDir.empty()) {
             char name[32];
             snprintf(name, sizeof(name), "/frame_%05u.bmp", scriptedFrame - 1);
             renderer.CaptureNextFrame(framesDir + name);

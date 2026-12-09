@@ -22,7 +22,9 @@
 // its export settings where these are not given; --preview path.bmp|path.png [--yaw degrees] [--pitch degrees]
 // [--target x,y,z] [--distance meters] [--frames n] [--size WxH] draws the scene, framed whole, from that side, and
 // writes the last of its n frames (30 by default) as an image; --target and --distance put the camera's orbit point and
-// its distance from it in place of the framing's. Both return when done.
+// its distance from it in place of the framing's. --yaw and --pitch take comma-separated lists for several sides in one
+// run (one list may have a single angle, for every side), each drawn n frames and written beside path with its angles
+// in the name: view_30_25.png. Both return when done.
 //
 // The editor keeps its own list of Objects and files, and hands the engine a Scene made from them whenever one is
 // added or removed, or a file's text compiles to a new shape (Frame::Rebuild): the frames draw the scene from before
@@ -842,14 +844,20 @@ public:
         return true;
     }
 
-    // --preview: the scene drawn, framed whole from this side, with no window and no panels; --target and --distance,
-    // where given, take the place of the framing's.
+    // --preview: the scene drawn, framed whole from each side in turn (yaw and pitch in degrees), framesPerSide frames
+    // each, the last saved at the side's path; with no window and no panels. --target and --distance, where given, take
+    // the place of the framing's.
+    struct PreviewSide {
+        float yaw = 0.0f;
+        float pitch = 0.0f;
+        std::string path;
+    };
     bool preview = false;
-    void PreviewFrom(float yawDegrees, float pitchDegrees, std::optional<float3> target, std::optional<float> distance) {
+    void PreviewFrom(std::vector<PreviewSide> sides, uint32_t framesPerSide, std::optional<float3> target, std::optional<float> distance) {
         preview = true;
         m_framePending = true;  // framed whole, even when a scene file has a camera
-        orbit.yaw = Radians(yawDegrees);
-        orbit.pitch = Radians(pitchDegrees);
+        m_previewSides = std::move(sides);
+        m_framesPerSide = std::max(framesPerSide, 1u);
         m_previewTarget = target;
         m_previewDistance = distance;
     }
@@ -936,6 +944,11 @@ public:
     void Update(Frame& frame) {
         if (preview) {
             FrameAll(frame);
+            size_t side = std::min<size_t>(m_previewFrame / m_framesPerSide, m_previewSides.size() - 1);
+            orbit.yaw = Radians(m_previewSides[side].yaw);
+            orbit.pitch = Radians(m_previewSides[side].pitch);
+            if (m_previewFrame % m_framesPerSide == m_framesPerSide - 1) frame.capture = m_previewSides[side].path;
+            ++m_previewFrame;
             frame.camera = orbit.ToCamera();
             Sync(frame);
             return;
@@ -1017,6 +1030,9 @@ private:
     int m_changedOnDisk = -1;  // the file changed on disk while it has unsaved edits, asking what to keep; -1 for none
     std::filesystem::file_time_type m_changedOnDiskAt;  // and when it was written
     std::optional<float3> m_previewTarget;  // --target and --distance, for --preview
+    std::vector<PreviewSide> m_previewSides;
+    uint32_t m_framesPerSide = 1;
+    uint32_t m_previewFrame = 0;  // frames drawn so far
     std::optional<float> m_previewDistance;
     // An export under way (RunExport): its result, how far it has got, and the file it writes, or none for a preview.
     std::future<ExportResult> m_exporting;
@@ -1823,28 +1839,42 @@ static bool SavePng(const std::filesystem::path& from, const std::filesystem::pa
     return ok;
 }
 
+// A comma-separated list of angles in degrees, as --yaw and --pitch take them: 0,90,180.
+static std::vector<float> Angles(const char* text) {
+    std::vector<float> angles;
+    for (const char* at = text; *at;) {
+        char* end = nullptr;
+        float angle = strtof(at, &end);
+        if (end == at) return {};
+        angles.push_back(angle);
+        at = *end == ',' ? end + 1 : end;
+        if (*end && *end != ',') return {};
+    }
+    return angles;
+}
+
 int main(int argc, char** argv) {
     // The first .slime file on the command line, if any, and the first scene file (.json), if any.
     std::string first, sceneFile, glb, preview;
     std::optional<float> voxel, keep;
     std::optional<uint32_t> triangles;
-    float yaw = 35.0f, pitch = 25.0f;
+    std::vector<float> yaws = {35.0f}, pitches = {25.0f};
+    uint32_t framesPerSide = 30;
     std::optional<float3> target;
     std::optional<float> distance;
-    bool frames = false;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--export") == 0 && i + 1 < argc) glb = argv[++i];
         else if (strcmp(argv[i], "--voxel") == 0 && i + 1 < argc) voxel = (float)atof(argv[++i]);
         else if (strcmp(argv[i], "--keep") == 0 && i + 1 < argc) keep = std::clamp((float)atof(argv[++i]), 0.01f, 1.0f);
         else if (strcmp(argv[i], "--triangles") == 0 && i + 1 < argc) triangles = (uint32_t)std::max(atoi(argv[++i]), 0);
         else if (strcmp(argv[i], "--preview") == 0 && i + 1 < argc) preview = argv[++i];
-        else if (strcmp(argv[i], "--yaw") == 0 && i + 1 < argc) yaw = (float)atof(argv[++i]);
-        else if (strcmp(argv[i], "--pitch") == 0 && i + 1 < argc) pitch = (float)atof(argv[++i]);
+        else if (strcmp(argv[i], "--yaw") == 0 && i + 1 < argc) yaws = Angles(argv[++i]);
+        else if (strcmp(argv[i], "--pitch") == 0 && i + 1 < argc) pitches = Angles(argv[++i]);
         else if (strcmp(argv[i], "--target") == 0 && i + 1 < argc) {
             float3 t;
             if (sscanf_s(argv[++i], "%f,%f,%f", &t.x, &t.y, &t.z) == 3) target = t;
         } else if (strcmp(argv[i], "--distance") == 0 && i + 1 < argc) distance = std::max((float)atof(argv[++i]), 0.05f);
-        else if (strcmp(argv[i], "--frames") == 0) frames = true;
+        else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) framesPerSide = (uint32_t)std::max(atoi(argv[++i]), 1);
         else if (first.empty() && std::filesystem::path(argv[i]).extension() == ".slime") first = argv[i];
         else if (sceneFile.empty() && std::filesystem::path(argv[i]).extension() == ".json") sceneFile = argv[i];
     }
@@ -1897,34 +1927,56 @@ int main(int argc, char** argv) {
     auto update = [&](Frame& frame) { editor.Update(frame); };
     if (preview.empty()) return RunApp(argc, argv, scene, settings, update);
 
-    // A preview is a scripted run in a hidden window: n frames, the last captured into a folder of its own, then moved
-    // to where it was asked for.
-    editor.PreviewFrom(yaw, pitch, target, distance);
+    // A preview is a scripted run in a hidden window: n frames a side, the last of each captured into a folder of its own,
+    // then written where it was asked for.
+    if (yaws.empty() || pitches.empty() || (yaws.size() > 1 && pitches.size() > 1 && yaws.size() != pitches.size())) {
+        fprintf(stderr, "--yaw and --pitch: lists of angles, of the same length unless one has a single angle\n");
+        return 2;
+    }
     std::filesystem::path folder = std::filesystem::temp_directory_path() / std::format("slime_preview_{}", GetCurrentProcessId());
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
-    std::string folderText = folder.string();
-    std::vector<char*> args(argv, argv + argc);
-    char hidden[] = "--hidden", capture[] = "--capture", framesFlag[] = "--frames", thirty[] = "30";
-    args.insert(args.end(), {hidden, capture, folderText.data()});
-    if (!frames) args.insert(args.end(), {framesFlag, thirty});
-    int code = RunApp((int)args.size(), args.data(), scene, settings, update);
-    std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
-        if (entry.path().extension() != ".bmp") continue;
-        if (previewKind == ".png") {
-            if (SavePng(entry.path(), preview)) printf("wrote %s\n", preview.c_str());
-            break;
+    size_t count = std::max(yaws.size(), pitches.size());
+    std::vector<Editor::PreviewSide> sides;
+    std::vector<std::filesystem::path> outputs;
+    for (size_t i = 0; i < count; ++i) {
+        float yaw = yaws[yaws.size() == 1 ? 0 : i], pitch = pitches[pitches.size() == 1 ? 0 : i];
+        sides.push_back({yaw, pitch, (folder / std::format("side_{}.bmp", i)).string()});
+        std::filesystem::path output = preview;
+        if (count > 1) output.replace_filename(std::format("{}_{}_{}{}", output.stem().string(), yaw, pitch, previewKind));
+        outputs.push_back(output);
+    }
+    editor.PreviewFrom(sides, framesPerSide, target, distance);
+    // The command line, but the frames: every side's.
+    std::vector<char*> args;
+    for (int i = 0; i < argc; ++i) {
+        if (strcmp(argv[i], "--frames") == 0) {
+            ++i;
+            continue;
         }
-        std::filesystem::rename(entry.path(), preview, error);
-        if (error) std::filesystem::copy_file(entry.path(), preview, std::filesystem::copy_options::overwrite_existing, error);
-        if (!error) printf("wrote %s\n", preview.c_str());
-        break;
+        args.push_back(argv[i]);
     }
+    std::string total = std::to_string(framesPerSide * count);
+    char hidden[] = "--hidden", framesFlag[] = "--frames";
+    args.insert(args.end(), {hidden, framesFlag, total.data()});
+    int code = RunApp((int)args.size(), args.data(), scene, settings, update);
+    bool drawn = true;
+    for (size_t i = 0; i < count; ++i) {
+        std::error_code error;
+        const std::filesystem::path& output = outputs[i];
+        if (!std::filesystem::exists(sides[i].path)) {
+            fprintf(stderr, "%s: no image was drawn\n", output.string().c_str());
+            drawn = false;
+            continue;
+        }
+        if (previewKind == ".png") {
+            if (SavePng(sides[i].path, output.string())) printf("wrote %s\n", output.string().c_str());
+            continue;
+        }
+        std::filesystem::copy_file(sides[i].path, output, std::filesystem::copy_options::overwrite_existing, error);
+        if (!error) printf("wrote %s\n", output.string().c_str());
+    }
+    std::error_code error;
     std::filesystem::remove_all(folder, error);
-    if (!std::filesystem::exists(preview)) {
-        fprintf(stderr, "%s: no image was drawn\n", preview.c_str());
-        return code ? code : 1;
-    }
-    return code;
+    return code ? code : drawn ? 0 : 1;
 }

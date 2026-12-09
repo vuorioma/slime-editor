@@ -94,6 +94,8 @@ struct Frame {
     // compiling. ShapeError when next's shapes cannot be put together is put in compileError too.
     void Rebuild(Scene next) { rebuild = std::move(next); }
     std::optional<Scene> rebuild;  // the engine's: what Rebuild asked for
+    // Set to save this frame, before the UI is drawn, as a 24-bit BMP at this path.
+    std::string capture;
 
     // Each Object's box in the world, as the renderer has it (a little large, a few frames late for a dynamic one);
     // empty for one that is not drawn.

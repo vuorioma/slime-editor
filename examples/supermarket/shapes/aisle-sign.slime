@@ -1,0 +1,51 @@
+; aisle-sign.slime
+; A two-sided aisle sign hanging on two cables: a green panel 1.4 by 0.5 m with a number disc.
+; Origin at the ceiling hooks (y = 0), the panel's top 0.8 m below. Both faces (+Z and -Z) look the same.
+
+(def store-green {:color [0.1 0.5 0.3] :orm [1 0.5 0]})
+(def border-green {:color [0.04 0.24 0.14] :orm [1 0.45 0]})
+(def disc-white {:color [0.92 0.93 0.92] :orm [1 0.4 0]})
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]})
+
+(defn hanger [x]
+  "A ceiling hook plate, a cable down 0.8 m and a clip on the panel's top edge, at x."
+  (paint chrome
+    (cylinder :r 0.003 :from [x -0.012 0] :to [x -0.79 0])
+    (translate :offset [x -0.81 0] (cylinder :r 0.008 :height 0.03)))
+  (paint trim
+    (translate :offset [x 0 0] (cylinder :r 0.025 :height 0.012 :align [0 1 0] :round 0.003))
+    (translate :offset [x -0.012 0] (cylinder :r 0.006 :height 0.012 :align [0 1 0]))
+    (translate :offset [x -0.8 0] (box :size [0.05 0.03 0.056] :round 0.004))))
+
+(defn face []
+  "One face's graphics on the +Z side of the panel: a white number disc on the left and two white label bands."
+  (let [dx -0.44]
+    (paint disc-white
+      (translate :offset [dx 0 0.024] (cylinder :r 0.165 :height 0.008 :axis [0 0 1] :round 0.002)))
+    (paint border-green
+      (translate :offset [dx 0 0.026] (cylinder :r 0.14 :height 0.008 :axis [0 0 1])))
+    (paint disc-white
+      (translate :offset [dx 0 0.028] (cylinder :r 0.118 :height 0.008 :axis [0 0 1])))
+    (paint border-green
+      (translate :offset [dx 0 0.031]
+        (box :size [0.034 0.13 0.006] :round 0.002)
+        (translate :offset [0 -0.06 0] (box :size [0.08 0.022 0.006] :round 0.002))
+        (beam :from [0 0.06 0] :to [-0.045 0.03 0] :section [0.03 0.006] :round 0.002)))
+    (paint disc-white
+      (translate :offset [0.2 0.07 0.024] (box :size [0.62 0.07 0.008] :round 0.003))
+      (translate :offset [0.12 -0.07 0.024] (box :size [0.46 0.05 0.008] :round 0.003)))))
+
+(defn aisle-sign []
+  "A two-sided green aisle sign 1.4 by 0.5 m hanging 0.8 m below its ceiling hooks on two cables,
+   a white number disc and white label bands on each face, a darker green border. Both faces read the same."
+  (smooth-union :k 0.001
+    (hanger -0.55)
+    (hanger 0.55))
+  (translate :offset [0 -1.05 0]
+    (smooth-union :k 0.001
+      (paint border-green (box :size [1.4 0.5 0.04] :round 0.008))
+      (paint store-green (box :size [1.33 0.43 0.046] :round 0.004)))
+    (smooth-union :k 0.001
+      (for [d [0 180]]
+        (rotate :axis [0 1 0] :deg d (face))))))

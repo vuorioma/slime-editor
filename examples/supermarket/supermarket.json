@@ -1,0 +1,511 @@
+{
+  "version": 1,
+  "camera": {
+    "target": [
+      0,
+      0.8,
+      0
+    ],
+    "distance": 21,
+    "yaw": 35,
+    "pitch": 32
+  },
+  "selected": 0,
+  "objects": [
+    {
+      "name": "shell",
+      "file": "shapes/shell.slime",
+      "position": [
+        0,
+        0.0,
+        0
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "fridges 1",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        -4.5,
+        0.0,
+        -5.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "fridges 2",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        -1.5,
+        0.0,
+        -5.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "fridges 3",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        1.5,
+        0.0,
+        -5.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "fridges 4",
+      "file": "shapes/fridge-wall.slime",
+      "position": [
+        4.5,
+        0.0,
+        -5.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "banner",
+      "file": "shapes/wall-banner.slime",
+      "position": [
+        0,
+        2.55,
+        -6.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "bakery",
+      "file": "shapes/bakery-rack.slime",
+      "position": [
+        -7.7,
+        0.0,
+        -3.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "bakery 2",
+      "file": "shapes/bakery-rack.slime",
+      "position": [
+        -7.7,
+        0.0,
+        -1.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "produce 1",
+      "file": "shapes/produce-stand.slime",
+      "position": [
+        -7.3,
+        0.0,
+        1.2
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "produce 2",
+      "file": "shapes/produce-stand.slime",
+      "position": [
+        -5.2,
+        0.0,
+        1.2
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "aisle 1",
+      "file": "shapes/aisle-groceries.slime",
+      "position": [
+        -3.0,
+        0.0,
+        -1.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "aisle 1 sign",
+      "file": "shapes/aisle-sign.slime",
+      "position": [
+        -3.0,
+        3.5,
+        -1.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "aisle 2",
+      "file": "shapes/aisle-groceries.slime",
+      "position": [
+        -0.6,
+        0.0,
+        -1.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "aisle 2 sign",
+      "file": "shapes/aisle-sign.slime",
+      "position": [
+        -0.6,
+        3.5,
+        -1.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "aisle 3",
+      "file": "shapes/aisle-drinks.slime",
+      "position": [
+        1.8,
+        0.0,
+        -1.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "aisle 3 sign",
+      "file": "shapes/aisle-sign.slime",
+      "position": [
+        1.8,
+        3.5,
+        -1.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "aisle 4",
+      "file": "shapes/aisle-household.slime",
+      "position": [
+        4.2,
+        0.0,
+        -1.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "aisle 4 sign",
+      "file": "shapes/aisle-sign.slime",
+      "position": [
+        4.2,
+        3.5,
+        -1.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "promo 1",
+      "file": "shapes/promo-display.slime",
+      "position": [
+        -3.0,
+        0.0,
+        1.15
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "promo 2",
+      "file": "shapes/promo-display.slime",
+      "position": [
+        1.8,
+        0.0,
+        1.15
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "freezer 1",
+      "file": "shapes/freezer-chest.slime",
+      "position": [
+        6.6,
+        0.0,
+        -2.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "freezer 2",
+      "file": "shapes/freezer-chest.slime",
+      "position": [
+        6.6,
+        0.0,
+        0.3
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "checkout 1",
+      "file": "shapes/checkout.slime",
+      "position": [
+        -0.8,
+        0.0,
+        3.8
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "checkout 2",
+      "file": "shapes/checkout.slime",
+      "position": [
+        1.8,
+        0.0,
+        3.8
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "checkout 3",
+      "file": "shapes/checkout.slime",
+      "position": [
+        4.4,
+        0.0,
+        3.8
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "cart 1",
+      "file": "shapes/shopping-cart.slime",
+      "position": [
+        -6.6,
+        0.0,
+        4.4
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "cart 2",
+      "file": "shapes/shopping-cart.slime",
+      "position": [
+        -6.6,
+        0.0,
+        4.08
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "cart 3",
+      "file": "shapes/shopping-cart.slime",
+      "position": [
+        -6.6,
+        0.0,
+        3.7600000000000002
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "cart 4",
+      "file": "shapes/shopping-cart.slime",
+      "position": [
+        -6.6,
+        0.0,
+        3.4400000000000004
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "cart in aisle",
+      "file": "shapes/shopping-cart.slime",
+      "position": [
+        -1.8,
+        0.0,
+        -0.6
+      ],
+      "rotation": [
+        0,
+        160,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "baskets 1",
+      "file": "shapes/basket-stack.slime",
+      "position": [
+        -5.4,
+        0.0,
+        4.6
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "baskets 2",
+      "file": "shapes/basket-stack.slime",
+      "position": [
+        -2.2,
+        0.0,
+        4.4
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "name": "water",
+      "file": "shapes/water-pallet.slime",
+      "position": [
+        6.6,
+        0.0,
+        3.4
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": 1
+    }
+  ]
+}

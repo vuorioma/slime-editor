@@ -1,0 +1,86 @@
+; shopping-cart.slime
+; A wire shopping cart, 0.55 m wide, 1.0 m tall, 0.95 m long along Z, handle at -Z, four castors.
+; Origin on the floor under its middle, front facing +Z.
+
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def green-plastic {:color [0.1 0.5 0.3] :orm [1 0.4 0]})
+(def flap-plastic {:color [0.14 0.56 0.36] :orm [1 0.5 0]})
+(def dark-trim {:color [0.2 0.21 0.22] :orm [1 0.5 0]})
+(def tyre {:color [0.06 0.06 0.065] :orm [1 0.8 0]})
+
+; basket corners: top rim y 0.955, x +-0.26, z -0.40..0.47; bottom y 0.46, x +-0.23, z -0.36..0.36
+(defn basket-solid []
+  "The basket's volume, wider and longer at its top, its front sloping out."
+  (intersect
+    (translate :offset [0 0.71 0.04] (box :size [0.6 0.5 1.0]))
+    (half-space :normal [0 -0.2149 0.9766] :offset 0.2527)
+    (half-space :normal [0 -0.0797 -0.9968] :offset 0.3222)
+    (half-space :normal [0.9982 -0.0599 0] :offset 0.2020)
+    (half-space :normal [-0.9982 -0.0599 0] :offset 0.2020)))
+
+(defn mesh-grid []
+  "Thin plates in three directions; the basket's shell inside them is its wires."
+  (translate :offset [0 0.71 0]
+    (repeat :spacing [0.05 0 0] :counts [9 1 1] (box :size [0.006 1.2 1.2]))
+    (repeat :spacing [0 0.06 0] :counts [1 9 1] (box :size [1.2 0.006 1.2]))
+    (repeat :spacing [0 0 0.06] :counts [1 1 12] (box :size [1.2 1.2 0.006]))))
+
+(defn basket-wires []
+  "The wire mesh basket: its open shell cut down to a grid, with rims and corner wires."
+  (smooth-union :k 0.001
+    (intersect
+      (subtract (skin :thickness 0.006 :side 0 (basket-solid))
+                (half-space :normal [0 -1 0] :offset -0.95))
+      (mesh-grid))
+    ; top rim
+    (wire :r 0.008 :curve (polyline :closed true :points [[0.26 0.955 -0.40] [0.26 0.955 0.47]
+                                                          [-0.26 0.955 0.47] [-0.26 0.955 -0.40]]))
+    ; bottom rim
+    (wire :r 0.005 :curve (polyline :closed true :points [[0.23 0.46 -0.36] [0.23 0.46 0.36]
+                                                          [-0.23 0.46 0.36] [-0.23 0.46 -0.36]]))
+    ; corner wires
+    (mirror :normal [1 0 0]
+      (capsule :r 0.005 :from [0.23 0.46 0.36] :to [0.26 0.955 0.47])
+      (capsule :r 0.005 :from [0.23 0.46 -0.36] :to [0.26 0.955 -0.40]))))
+
+(defn tray-wires []
+  "The low wire tray between the chassis rails."
+  (intersect
+    (translate :offset [0 0.13 0] (box :size [0.38 0.006 0.66]))
+    (union
+      (repeat :spacing [0.05 0 0] :counts [8 1 1] (box :size [0.006 1 1]))
+      (translate :offset [0 0 0] (repeat :spacing [0 0 0.11] :counts [1 1 7] (box :size [1 1 0.006]))))))
+
+(defn chassis []
+  "Rails, uprights to the handle, front struts and cross bars."
+  (smooth-union :k 0.001
+    (mirror :normal [1 0 0]
+      (capsule :r 0.011 :from [0.2 0.105 -0.38] :to [0.2 0.105 0.40])
+      (capsule :r 0.011 :from [0.21 0.105 -0.36] :to [0.25 0.955 -0.40])
+      (capsule :r 0.009 :from [0.2 0.105 0.34] :to [0.21 0.46 0.30])
+      (capsule :r 0.009 :from [0.25 0.955 -0.40] :to [0.25 0.99 -0.455]))
+    (capsule :r 0.009 :from [-0.2 0.105 0.40] :to [0.2 0.105 0.40])
+    (capsule :r 0.009 :from [-0.2 0.105 -0.38] :to [0.2 0.105 -0.38])
+    (tray-wires)))
+
+(defn castor []
+  "One castor at +X +Z: a dark wheel in a chrome fork."
+  (translate :offset [0.2 0 0.36]
+    (paint tyre (cylinder :axis [1 0 0] :r 0.048 :height 0.026 :round 0.008 :align [0 -1 0]))
+    (paint chrome
+      (translate :offset [0 0.048 0] (cylinder :axis [1 0 0] :r 0.014 :height 0.036))
+      (subtract (translate :offset [0 0.07 0] (box :size [0.042 0.07 0.05] :round 0.004))
+                (translate :offset [0 0.05 0] (box :size [0.03 0.08 0.12]))))))
+
+(defn shopping-cart []
+  "A chrome wire shopping cart, 0.55 m wide, 1.0 m tall, 0.95 m long: wire basket on a chassis, a green handle
+   at -Z, a child seat flap at the handle end and four castors."
+  (paint chrome (basket-wires) (chassis))
+  ; handle bar
+  (paint green-plastic
+    (capsule :r 0.019 :from [-0.25 0.99 -0.455] :to [0.25 0.99 -0.455]))
+  ; child seat flap, folded down across the back of the basket
+  (paint flap-plastic
+    (translate :offset [0 0.972 -0.30]
+      (rotate :axis [1 0 0] :deg -4 (box :size [0.46 0.016 0.18] :round 0.006))))
+  (mirror :normal [[1 0 0] [0 0 1]] (castor)))

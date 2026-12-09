@@ -1,0 +1,145 @@
+; aisle-drinks.slime
+; A double-sided gondola shelf, 3.6 x 1.8 x 1.0 m (origin on the floor under its middle, front facing +Z),
+; stocked on both long faces with bottled water, soda bottles, juice cartons and multipacks of cans.
+
+; fixture
+(def metal {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
+(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]})
+(def strip {:color [0.92 0.93 0.9] :orm [1 0.35 0]})
+(def store-green {:color [0.1 0.5 0.3] :orm [1 0.45 0.2]})
+
+; bottles
+(def water {:color [0.55 0.78 0.95] :orm [1 0.12 0]})
+(def water-cap {:color [0.08 0.3 0.75] :orm [1 0.4 0]})
+(def soda-green {:color [0.12 0.45 0.2] :orm [1 0.12 0]})
+(def soda-cola {:color [0.22 0.08 0.04] :orm [1 0.12 0]})
+(def soda-orange {:color [0.95 0.45 0.08] :orm [1 0.15 0]})
+(def cap-red {:color [0.8 0.08 0.06] :orm [1 0.4 0]})
+(def cap-white {:color [0.92 0.92 0.9] :orm [1 0.4 0]})
+(def cap-green {:color [0.15 0.6 0.2] :orm [1 0.4 0]})
+(def label-red {:color [0.85 0.08 0.07] :orm [1 0.4 0]})
+(def label-yellow {:color [0.95 0.78 0.1] :orm [1 0.4 0]})
+(def label-blue {:color [0.1 0.3 0.8] :orm [1 0.4 0]})
+(def label-white {:color [0.92 0.93 0.95] :orm [1 0.4 0]})
+(def label-teal {:color [0.1 0.6 0.65] :orm [1 0.4 0]})
+(def label-pink {:color [0.9 0.3 0.55] :orm [1 0.4 0]})
+
+; cartons
+(def carton-orange {:color [0.97 0.55 0.08] :orm [1 0.55 0]})
+(def carton-apple {:color [0.45 0.75 0.15] :orm [1 0.55 0]})
+(def carton-berry {:color [0.6 0.1 0.35] :orm [1 0.55 0]})
+
+; cans
+(def can-red {:color [0.8 0.06 0.08] :orm [1 0.3 0.8]})
+(def can-silver {:color [0.75 0.76 0.78] :orm [1 0.25 1]})
+(def can-blue {:color [0.08 0.2 0.7] :orm [1 0.3 0.8]})
+(def can-lime {:color [0.5 0.85 0.15] :orm [1 0.3 0.8]})
+
+; layout: three bays of 1.18 m along X; one stocked face on +Z, mirrored to -Z
+(def bay 1.18)
+(def zc 0.26)                              ; middle of the stock, front to back
+
+(defn bays [f]
+  "f called with the bay index 0..2, moved to that bay's middle."
+  (for [i (range 3)]
+    (translate :offset [(* (- i 1) bay) 0 0] (f i))))
+
+(defn bottle [r h body cap label]
+  "A bottle r in radius, h tall, standing on the floor: body, cone shoulder, neck and cap, a label band round it."
+  (let [bh (* h 0.62)
+        sh (* h 0.2)
+        nk (* h 0.08)]
+    (paint :region (translate :offset [0 (* h 0.38) 0] (box :size [(* r 3) (* h 0.22) (* r 3)]))
+      label
+      (paint body
+        (cylinder :r r :height bh :round (* r 0.25) :align [0 -1 0])
+        (translate :offset [0 bh 0] (cone :bottom r :top (* r 0.36) :height sh :align [0 -1 0]))
+        (translate :offset [0 (+ bh sh) 0] (cylinder :r (* r 0.33) :height nk :align [0 -1 0]))))
+    (paint cap
+      (translate :offset [0 (- h (* h 0.1)) 0] (cylinder :r (* r 0.4) :height (* h 0.1) :align [0 -1 0])))))
+
+(defn on-shelf [k part]
+  "part standing on deck k, at the stock's middle depth."
+  (translate :offset [0 (pick k 0.12 0.48 0.84 1.2 1.56) zc] part))
+
+(defn big-water [i]
+  (repeat :spacing [0.118 0 0.13] :counts [10 1 3]
+    (bottle 0.052 0.31 water (pick i water-cap cap-white water-cap) (pick i label-blue label-teal label-white))))
+
+(defn cans [i]
+  "Two layers of six-packs of cans, each in a printed paperboard sleeve, standing on the floor."
+  (let [c (pick i can-red can-blue can-lime)
+        sleeve (pick i label-yellow label-white label-red)]
+    (translate :offset [0 0.128 0]
+      (repeat :spacing [0.234 0.13 0.14] :counts [5 2 3]
+        (paint :region (box :size [0.25 0.016 0.16]) sleeve
+          (paint c (box :size [0.206 0.06 0.138] :round 0.006)))
+        (repeat :spacing [0.068 0 0.068] :counts [3 1 2]
+          (paint :region (translate :offset [0 0.05 0] (box :size [0.1 0.02 0.1])) can-silver
+            (paint c (cylinder :r 0.032 :height 0.116 :round 0.006))))))))
+
+(defn soda [i]
+  (repeat :spacing [0.118 0 0.13] :counts [10 1 3]
+    (bottle 0.05 0.31 (pick i soda-green soda-cola soda-orange)
+            (pick i cap-green cap-red cap-white)
+            (pick i label-yellow label-red label-blue))))
+
+(defn carton [body]
+  "A gable-top juice carton 0.085 m square, 0.26 m tall, standing on the floor, a white band and a cap."
+  (paint :region (translate :offset [0 0.17 0] (box :size [0.1 0.04 0.1])) label-white
+    (paint body
+      (box :size [0.085 0.22 0.085] :align [0 -1 0])
+      (translate :offset [0 0.22 0]
+        (extrude :axis [1 0 0] :depth 0.085 (triangle :a [-0.0425 0] :b [0.0425 0] :c [0 0.03])))
+      (translate :offset [0 0.255 0] (box :size [0.085 0.012 0.004]))))
+  (paint cap-white
+    (translate :offset [0 0.232 0.02] (rotate :axis [1 0 0] :deg 34 (cylinder :r 0.012 :height 0.014)))))
+
+(defn juice [i]
+  (repeat :spacing [0.098 0 0.1] :counts [12 1 4]
+    (carton (pick i carton-orange carton-apple carton-berry))))
+
+(defn small-water [i]
+  (repeat :spacing [0.078 0 0.08] :counts [15 1 5]
+    (bottle 0.031 0.2 (pick i water soda-green water)
+            (pick i water-cap cap-green cap-red)
+            (pick i label-pink label-white label-yellow))))
+
+(defn frame []
+  "The gondola: plinth, back panel, end panels, decks with front edges and price strips, top cap."
+  (smooth-union :k 0.001
+    (paint trim
+      (box :size [3.54 0.1 0.94] :align [0 -1 0]))
+    (paint metal
+      (box :size [3.54 1.78 0.04] :align [0 -1 0])
+      ; base deck
+      (translate :offset [0 0.1 0] (box :size [3.54 0.02 0.98] :align [0 -1 0]))
+      ; end panels
+      (mirror :normal [1 0 0]
+        (translate :offset [1.785 0 0] (box :size [0.03 1.8 1.0] :align [0 -1 0] :round 0.005))))
+    (paint store-green
+      (translate :offset [0 1.78 0] (box :size [3.56 0.02 0.12] :align [0 -1 0] :round 0.004)))
+    (mirror :normal [0 0 1]
+      (paint :region (translate :offset [0 0.06 0.5] (box :size [3.6 0.03 0.04])) strip
+        (paint trim (translate :offset [0 0 0.475] (box :size [3.54 0.1 0.02] :align [0 -1 0]))))
+      (for [y [0.48 0.84 1.2 1.56]]
+        (translate :offset [0 y 0]
+          (paint metal (box :size [3.54 0.022 0.46] :align [0 1 -1]))
+          (paint :region (translate :offset [0 -0.03 0.5] (box :size [3.6 0.03 0.04])) strip
+            (paint trim (translate :offset [0 0.004 0.47] (box :size [3.54 0.05 0.02] :align [0 1 1]))))))
+)))
+
+(defn stock []
+  "Both faces' products."
+  (mirror :normal [0 0 1]
+    (bays (fn [i] (on-shelf 0 (big-water i))))
+    (bays (fn [i] (on-shelf 1 (cans i))))
+    (bays (fn [i] (on-shelf 2 (soda i))))
+    (bays (fn [i] (on-shelf 3 (juice i))))
+    (bays (fn [i] (on-shelf 4 (small-water i))))))
+
+(defn aisle-drinks []
+  "A double-sided drinks gondola 3.6 m long, 1.8 m tall, 1.0 m deep, standing on the floor: white powder-coated
+   fixture with dark shelf edges and price strips, stocked both sides with water, soda, juice and cans."
+  (frame)
+  (stock))

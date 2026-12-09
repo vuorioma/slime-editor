@@ -1,0 +1,93 @@
+; wall-banner.slime
+; A long store banner for the back wall above the fridges: 6.0 x 0.9 x 0.1 m, its back at the origin (z = 0),
+; centered in X and Y, facing +Z. Store green with a white stripe, a leaf-and-basket logo on the left
+; and a row of simple fruit icons. No text.
+
+(def trim {:color [0.2 0.21 0.22] :orm [1 0.45 0.6]})
+(def store-green {:color [0.1 0.5 0.3] :orm [1 0.55 0]})
+(def white {:color [0.92 0.93 0.92] :orm [1 0.45 0]})
+(def lime {:color [0.55 0.8 0.2] :orm [1 0.5 0]})
+(def leaf-green {:color [0.25 0.65 0.2] :orm [1 0.5 0]})
+(def basket {:color [0.7 0.45 0.2] :orm [1 0.6 0]})
+(def apple-red {:color [0.75 0.08 0.06] :orm [1 0.4 0]})
+(def banana-yellow {:color [0.95 0.78 0.12] :orm [1 0.45 0]})
+(def grape-purple {:color [0.4 0.12 0.45] :orm [1 0.4 0]})
+(def orange {:color [0.95 0.45 0.05] :orm [1 0.45 0]})
+(def stem-brown {:color [0.35 0.22 0.1] :orm [1 0.7 0]})
+
+(def face 0.06)   ; front of the green panel
+(def icon-z (+ face 0.012))
+
+(defn flat [profile (depth 0.016)]
+  "A profile as a thin raised plate sitting on the panel's face."
+  (translate :offset [0 0 (+ face (* 0.5 depth))] (extrude :depth depth :round 0.003 profile)))
+
+(defn leaf [(len 0.1) (w 0.05) (deg 0)]
+  (rotate :deg deg (lens :width w :height len)))
+
+(defn apple-icon []
+  (paint apple-red
+    (flat (union (translate :offset [-0.05 0] (circle :r 0.1))
+                 (translate :offset [0.05 0] (circle :r 0.1)))))
+  (paint stem-brown (flat :depth 0.02 (translate :offset [0 0.12] (rectangle :size [0.016 0.07] :round 0.006))))
+  (paint leaf-green (flat :depth 0.02 (translate :offset [0.06 0.14] (leaf :len 0.1 :w 0.045 :deg -60)))))
+
+(defn banana-icon []
+  (paint banana-yellow
+    (flat (translate :offset [0 0.12]
+            (stroke :thickness 0.07 :taper 0.5 (arc-curve :r 0.2 :from-deg 200 :to-deg 330)))))
+  (paint stem-brown (flat :depth 0.02 (translate :offset [-0.175 0.05] (circle :r 0.014)))))
+
+(defn grapes-icon []
+  (paint grape-purple
+    (flat (union (for [p [[-0.075 0.06] [0 0.06] [0.075 0.06] [-0.0375 -0.005] [0.0375 -0.005] [0 -0.07]]]
+            (translate :offset p (circle :r 0.042))))))
+  (paint leaf-green (flat :depth 0.02 (translate :offset [0.03 0.13] (leaf :len 0.11 :w 0.06 :deg -70))))
+  (paint stem-brown (flat :depth 0.02 (translate :offset [-0.01 0.12] (rectangle :size [0.014 0.06])))))
+
+(defn orange-icon []
+  (paint orange (flat (circle :r 0.11)))
+  (paint leaf-green (flat :depth 0.02 (translate :offset [0.04 0.12] (leaf :len 0.09 :w 0.045 :deg -55)))))
+
+(defn fruit-row []
+  "Four fruit icons, 0.5 m apart, centered on the origin."
+  (translate :offset [-0.825 0 0] (apple-icon))
+  (translate :offset [-0.275 0 0] (banana-icon))
+  (translate :offset [0.275 0 0] (grapes-icon))
+  (translate :offset [0.825 0 0] (orange-icon)))
+
+(defn logo []
+  "A white disc with a woven basket and two leaves sprouting from it, centered on the origin."
+  (paint white (flat :depth 0.01 (circle :r 0.33)))
+  (translate :offset [0 0 0.01]
+    (paint basket
+      (flat :depth 0.014
+        (translate :offset [0 -0.09] (trapezoid :bottom 0.26 :top 0.36 :height 0.16))))
+    (paint store-green
+      (flat :depth 0.02 (union
+        (for [y [-0.13 -0.08 -0.03]]
+          (translate :offset [0 y] (rectangle :size [0.32 0.012])))
+        (translate :offset [0 -0.01]
+          (stroke :thickness 0.022 (arc-curve :r 0.15 :from-deg 0 :to-deg 180))))))
+    (paint leaf-green
+      (flat :depth 0.018 (union
+        (translate :offset [-0.06 0.1] (leaf :len 0.2 :w 0.09 :deg 30))
+        (translate :offset [0.07 0.11] (leaf :len 0.22 :w 0.1 :deg -35)))))
+    (paint lime
+      (flat :depth 0.022
+        (translate :offset [0.005 0.08] (leaf :len 0.15 :w 0.06 :deg 0))))))
+
+(defn wall-banner []
+  "A 6 by 0.9 m store banner, its back at the origin, facing +Z: a green panel in a dark frame with a white stripe,
+   a leaf-and-basket logo on the left and fruit icons along it."
+  (smooth-union :k 0.001
+    (paint trim (box :size [6.0 0.9 0.04] :align [0 0 -1] :round 0.01))
+    (paint store-green (box :size [5.92 0.82 face] :align [0 0 -1] :round 0.012)))
+  (smooth-union :k 0.001
+    (paint white (translate :offset [0.35 -0.27 (+ face 0.004)] (box :size [5.2 0.09 0.008])))
+    (paint lime (translate :offset [0.35 -0.345 (+ face 0.004)] (box :size [5.2 0.02 0.008])))
+    (paint white (translate :offset [0.35 0.34 (+ face 0.003)] (box :size [5.2 0.012 0.006]))))
+  (smooth-union :k 0.001 (translate :offset [-2.45 0 0] (logo)))
+  (smooth-union :k 0.001
+    (translate :offset [0.5 0.04 0]
+      (repeat :spacing [2.2 0 0] :counts [2 1 1] (fruit-row)))))

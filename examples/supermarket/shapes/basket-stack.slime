@@ -1,0 +1,70 @@
+; basket-stack.slime
+; A stack of six red plastic shopping baskets with folded handles, 0.5 x 0.6 x 0.35 m
+; (origin on the floor under its middle, front facing +Z).
+
+(def red-plastic {:color [0.72 0.05 0.04] :orm [1 0.4 0]})
+(def slot-red {:color [0.22 0.01 0.01] :orm [1 0.7 0]})
+(def handle-black {:color [0.03 0.03 0.035] :orm [1 0.45 0]})
+(def base-grey {:color [0.42 0.43 0.44] :orm [1 0.6 0]})
+
+(def nest 0.068)      ; how far each basket sits above the one below it
+(def floor-y 0.04)    ; top of the grey base
+(def bh 0.2)          ; basket height
+(def bsize [0.44 bh 0.31])
+
+(defn basket-y [i] (+ floor-y (* nest i)))
+
+(defn basket-body [y0]
+  "One basket's solid tapered body with its rim lip, bottom at y0."
+  (translate :offset [0 (+ y0 (* 0.5 bh)) 0]
+    (taper :bottom 0.85 :top 1 :height bh (box :size bsize :round 0.01)))
+  (translate :offset [0 (+ y0 bh -0.006) 0]
+    (box :size [0.46 0.014 0.33] :round 0.004)))
+
+(defn cavity [y0]
+  "The hollow of the top basket."
+  (translate :offset [0 (+ y0 (* 0.5 bh) 0.012) 0]
+    (taper :bottom 0.85 :top 1 :height bh (box :size [0.41 bh 0.28] :round 0.008))))
+
+(defn slots []
+  "Dark slot bands on the visible strip of each basket's walls."
+  (let [cy (+ (basket-y 2.5) 0.166)]
+    (translate :offset [0 cy 0]
+      (repeat :spacing [0.034 nest 1] :counts [12 6 1] (box :size [0.014 0.03 1]))
+      (repeat :spacing [1 nest 0.034] :counts [1 6 8] (box :size [1 0.03 0.014]))))
+  ; a grid of holes in the top basket's floor
+  (translate :offset [0 (+ (basket-y 5) 0.012) 0]
+    (repeat :spacing [0.034 1 0.034] :counts [10 1 7] (box :size [0.02 0.01 0.02])))
+  ; the bottom basket shows its whole wall
+  (translate :offset [0 (+ floor-y 0.085) 0]
+    (repeat :spacing [0.034 0.04 1] :counts [12 3 1] (box :size [0.014 0.026 1]))
+    (repeat :spacing [1 0.04 0.034] :counts [1 3 8] (box :size [1 0.026 0.014]))))
+
+(defn handle [y0]
+  "A folded handle hanging down along the front of a basket, mirrored to the back."
+  (let [ry (+ y0 bh -0.004)
+        z 0.172]
+    (mirror :normal [0 0 1]
+      (wire :r 0.0045
+        :curve (polyline :round 0.02
+                 :points [[-0.2 ry z] [-0.15 (- ry 0.045) (+ z 0.004)]
+                          [0.15 (- ry 0.045) (+ z 0.004)] [0.2 ry z]]))
+      (capsule :r 0.008 :from [-0.07 (- ry 0.045) (+ z 0.006)] :to [0.07 (- ry 0.045) (+ z 0.006)])
+      (for [sx [-1 1]]
+        (translate :offset [(* sx 0.2) ry (- z 0.004)]
+          (cylinder :axis [0 0 1] :r 0.01 :height 0.01))))))
+
+(defn basket-stack []
+  "Six red plastic shopping baskets nested in a stack on a small grey base, their black handles folded down."
+  (paint base-grey
+    (translate :offset [0 0.006 0] (box :size [0.5 0.028 0.35] :round 0.006 :align [0 -1 0]))
+    (for [sx [-1 1]] (for [sz [-1 1]]
+      (translate :offset [(* sx 0.21) 0 (* sz 0.135)] (cylinder :r 0.016 :height 0.01 :align [0 -1 0]))))
+    (translate :offset [0 0.034 0] (box :size [0.4 0.008 0.27] :round 0.003 :align [0 -1 0])))
+  (paint :region (slots) slot-red
+    (paint red-plastic
+      (subtract
+        (union (for [i (range 6)] (basket-body (basket-y i))))
+        (cavity (basket-y 5)))))
+  (paint handle-black
+    (smooth-union :k 0.001 (for [i (range 6)] (handle (basket-y i))))))

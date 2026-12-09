@@ -1,0 +1,130 @@
+; aisle-groceries.slime
+; A double-sided gondola shelf: 3.6 x 1.8 x 1.0 m, origin on the floor under its middle, front facing +Z.
+; Both long faces (+Z and -Z) are stocked: five shelves a side of cereal boxes, cans, jars and pasta.
+
+; fixtures
+(def fixture {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
+(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]})
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def store-green {:color [0.1 0.5 0.3] :orm [1 0.5 0]})
+(def tag {:color [0.92 0.92 0.88] :orm [1 0.6 0]})
+
+; packaging
+(def red {:color [0.75 0.1 0.08] :orm [1 0.45 0]})
+(def yellow {:color [0.92 0.7 0.08] :orm [1 0.45 0]})
+(def blue {:color [0.1 0.28 0.7] :orm [1 0.45 0]})
+(def orange {:color [0.92 0.42 0.08] :orm [1 0.45 0]})
+(def green {:color [0.15 0.55 0.2] :orm [1 0.45 0]})
+(def purple {:color [0.45 0.15 0.55] :orm [1 0.45 0]})
+(def cream {:color [0.92 0.88 0.76] :orm [1 0.5 0]})
+(def brown {:color [0.4 0.2 0.08] :orm [1 0.5 0]})
+(def white {:color [0.95 0.95 0.93] :orm [1 0.45 0]})
+(def teal {:color [0.05 0.55 0.6] :orm [1 0.45 0]})
+(def pasta-gold {:color [0.9 0.72 0.35] :orm [1 0.7 0]})
+(def sauce {:color [0.6 0.08 0.04] :orm [1 0.2 0]})
+(def honey {:color [0.85 0.5 0.08] :orm [1 0.15 0]})
+(def pickle {:color [0.35 0.45 0.12] :orm [1 0.2 0]})
+(def gold-lid {:color [0.85 0.65 0.25] :orm [1 0.3 1]})
+
+; shelf geometry (the +Z face; mirrored to -Z)
+(def run 3.48)     ; between the end panels
+(def x0 -1.73)        ; first usable x
+(def zc 0.26)         ; middle of the stock, front to back
+(defn top [i] (pick i 0.14 0.49 0.82 1.12 1.48))
+
+(defn row [a b y h n sx m sz item]
+  "n copies of item (centered) across x from a to b, m deep, standing on height y, item h tall."
+  (translate :offset [(* 0.5 (+ a b)) (+ y (* 0.5 h)) zc]
+    (repeat :spacing [sx 1 sz] :counts [n 1 m] item)))
+
+; products, each centered on the origin
+(defn cereal [w h d body band]
+  (paint :region (translate :offset [0 (* 0.12 h) 0] (box :size [1 (* 0.22 h) 1])) band
+    (paint :region (translate :offset [0 (* 0.47 h) 0] (box :size [1 (* 0.06 h) 1])) white
+      (paint body (box :size [w h d] :round 0.004)))))
+
+(defn can [body]
+  (paint :region (translate :offset [0 0.0 0] (box :size [1 0.03 1])) white
+    (paint :region (box :size [1 0.104 0.2]) body
+      (paint chrome (cylinder :r 0.035 :height 0.112 :round 0.005)))))
+
+(defn jar [contents lid label]
+  (union
+    (paint :region (translate :offset [0 -0.02 0] (box :size [1 0.09 1])) label
+      (paint contents (translate :offset [0 -0.015 0] (cylinder :r 0.047 :height 0.17 :round 0.016))))
+    (paint lid (translate :offset [0 0.084 0] (cylinder :r 0.04 :height 0.032 :round 0.005)))))
+
+(defn pasta [body]
+  (paint :region (translate :offset [0 0.01 0.03] (box :size [0.07 0.1 0.03])) pasta-gold
+    (paint :region (translate :offset [0 0.09 0] (box :size [1 0.04 1])) white
+      (paint body (box :size [0.12 0.21 0.06] :round 0.015)))))
+
+(defn stock []
+  "Every product on the +Z face."
+  (smooth-union :k 0.001
+    ; shelf 1: family-size cereal
+    (let [y (top 0)]
+      (row -1.73 -0.53 y 0.28 5 0.24 4 0.1 (cereal 0.22 0.28 0.08 red yellow))
+      (row -0.53 0.43 y 0.28 4 0.24 4 0.1 (cereal 0.22 0.28 0.08 blue white))
+      (row 0.43 1.73 y 0.28 5 0.26 4 0.1 (cereal 0.22 0.28 0.08 yellow red))))
+  (smooth-union :k 0.001
+    ; shelf 2: cans stacked two high
+    (let [y (top 1)]
+      (row -1.73 -0.45 y 0.232 16 0.08 5 0.08 (repeat :spacing [1 0.116 1] :counts [1 2 1] (can red)))
+      (row -0.45 0.67 y 0.232 14 0.08 5 0.08 (repeat :spacing [1 0.116 1] :counts [1 2 1] (can green)))
+      (row 0.67 1.73 y 0.232 13 0.0815 5 0.08 (repeat :spacing [1 0.116 1] :counts [1 2 1] (can teal)))))
+  (smooth-union :k 0.001
+    ; shelf 3: jars
+    (let [y (top 2)]
+      (row -1.73 -0.33 y 0.2 14 0.1 4 0.1 (jar sauce gold-lid cream))
+      (row -0.33 0.77 y 0.2 11 0.1 4 0.1 (jar honey red white))
+      (row 0.77 1.73 y 0.2 9 0.1066 4 0.1 (jar pickle white yellow))))
+  (smooth-union :k 0.001
+    ; shelf 4: cereal
+    (let [y (top 3)]
+      (row -1.73 -0.89 y 0.29 4 0.21 4 0.1 (cereal 0.19 0.29 0.065 orange blue))
+      (row -0.89 0.37 y 0.29 6 0.21 4 0.1 (cereal 0.19 0.29 0.065 purple yellow))
+      (row 0.37 1.21 y 0.29 4 0.21 4 0.1 (cereal 0.19 0.29 0.065 cream green))
+      (row 1.21 1.73 y 0.29 2 0.26 4 0.1 (cereal 0.19 0.29 0.065 brown orange))))
+  (smooth-union :k 0.001
+    ; shelf 5: pasta
+    (let [y (top 4)]
+      (row -1.73 -0.33 y 0.21 10 0.14 5 0.08 (pasta blue))
+      (row -0.33 0.65 y 0.21 7 0.14 5 0.08 (pasta yellow))
+      (row 0.65 1.73 y 0.21 8 0.135 5 0.08 (pasta green)))))
+
+(defn shelves []
+  "The shelf boards and price strips on the +Z face."
+  (smooth-union :k 0.001
+    (paint fixture
+      (for [i (range 1 5)]
+        (translate :offset [0 (- (top i) 0.015) 0.245]
+          (box :size [run 0.03 0.45] :round 0.003)))
+      ; brackets under each shelf at the uprights
+      (for [i (range 1 5)]
+        (translate :offset [0 (- (top i) 0.05) 0.2]
+          (repeat :spacing [1.16 1 1] :counts [4 1 1]
+            (box :size [0.02 0.05 0.36])))))
+    (for [i (range 0 5)]
+      (translate :offset [0 (- (top i) 0.022) 0.478]
+        (paint :region (translate :offset [0 0 0.008] (repeat :spacing [0.29 1 1] :counts [12 1 1] (box :size [0.08 0.034 0.03]))) tag
+          (paint trim (box :size [run 0.05 0.016] :round 0.003)))))))
+
+(defn aisle-groceries []
+  "A double-sided supermarket gondola 3.6 m long, 1.8 m tall and 1.0 m deep, standing on the floor: a dark plinth,
+   a back panel down the middle, five stocked shelves a side with price strips, and an end panel at each end."
+  ; plinth and base deck
+  (paint trim (box :size [run 0.12 0.96] :align [0 -1 0]))
+  (paint fixture (translate :offset [0 0.12 0] (box :size [run 0.02 0.98] :align [0 -1 0])))
+  ; back panel with a dark cap
+  (paint fixture (translate :offset [0 0.14 0] (box :size [run 1.6 0.04] :align [0 -1 0])))
+  (paint trim (translate :offset [0 1.74 0] (box :size [run 0.03 0.06] :align [0 -1 0] :round 0.005)))
+  ; end panels
+  (mirror :normal [1 0 0]
+    (paint :region (translate :offset [1.8 1.6 0] (box :size [0.1 0.1 1.2])) store-green
+      (paint :region (translate :offset [1.8 0.06 0] (box :size [0.1 0.12 1.2])) trim
+        (paint fixture (translate :offset [1.78 0 0] (box :size [0.04 1.8 1.0] :align [0 -1 0] :round 0.008))))))
+  ; both shopping faces
+  (mirror :normal [0 0 1]
+    (shelves)
+    (stock)))

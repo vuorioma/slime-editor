@@ -1,0 +1,194 @@
+; checkout.slime
+; A checkout counter, 2.6 x 1.0 x 0.9 m (origin on the floor under its middle, front facing +Z).
+; The belt runs along X from -X toward the cashier; the customer side faces +Z, the cashier sits on the -Z side.
+
+(def fixture {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
+(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]})
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def green {:color [0.1 0.5 0.3] :orm [1 0.45 0.2]})
+(def top-mat {:color [0.72 0.73 0.74] :orm [1 0.35 0.1]})
+(def rubber {:color [0.04 0.04 0.045] :orm [1 0.8 0]})
+(def glass-dark {:color [0.02 0.03 0.04] :orm [1 0.08 0]})
+(def screen-mat {:color [0.05 0.12 0.18] :orm [1 0.1 0] :emission [0.08 0.25 0.35]})
+(def fabric {:color [0.12 0.13 0.15] :orm [1 0.9 0]})
+(def red {:color [0.8 0.1 0.08] :orm [1 0.5 0]})
+(def yellow {:color [0.95 0.75 0.1] :orm [1 0.5 0]})
+(def blue {:color [0.1 0.3 0.8] :orm [1 0.5 0]})
+(def orange {:color [0.95 0.45 0.05] :orm [1 0.5 0]})
+(def purple {:color [0.45 0.15 0.6] :orm [1 0.5 0]})
+(def white {:color [0.92 0.92 0.9] :orm [1 0.5 0]})
+(def lime {:color [0.45 0.75 0.15] :orm [1 0.5 0]})
+(def kraft {:color [0.6 0.42 0.25] :orm [1 0.85 0]})
+
+(def top-y 0.8)    ; counter top
+(def belt-y 0.83)  ; belt surface
+
+(defn counter-body []
+  "The main counter, its top, kick plate, green front panel and knee recess for the cashier."
+  (smooth-union :k 0.001
+    (paint fixture
+      (subtract
+        (translate :offset [-0.225 0.06 0.2] (box :size [2.15 (- top-y 0.09) 0.5] :align [0 -1 0]))
+        ; knee recess under the till, on the cashier side
+        (translate :offset [0.3 0.0 -0.05] (box :size [0.42 1.4 0.4]))))
+    (paint trim
+      (translate :offset [-0.225 0 0.21] (box :size [2.13 0.06 0.46] :align [0 -1 0]))
+      (translate :offset [1.075 0 0.21] (box :size [0.43 0.06 0.46] :align [0 -1 0])))
+    (paint top-mat
+      (translate :offset [-0.225 (- top-y 0.03) 0.2] (box :size [2.17 0.03 0.52] :round 0.008 :align [0 -1 0])))
+    ; green front panel on the customer side, with a dark trim line
+    (paint green
+      (translate :offset [-0.225 0.14 0.452] (box :size [2.1 0.5 0.012] :round 0.004 :align [0 -1 0])))
+    (paint trim
+      (translate :offset [-0.225 0.66 0.452] (box :size [2.1 0.025 0.014] :align [0 -1 0])))))
+
+(defn bagging []
+  "The bagging area at +X: a lower counter with a lipped top and a chrome bag rack."
+  (smooth-union :k 0.001
+    (paint fixture
+      (translate :offset [1.075 0.06 0.2] (box :size [0.43 0.62 0.5] :align [0 -1 0])))
+    (paint top-mat
+      (translate :offset [1.075 0.68 0.2] (box :size [0.45 0.03 0.52] :round 0.008 :align [0 -1 0])))
+    (paint green
+      (translate :offset [1.075 0.14 0.452] (box :size [0.4 0.46 0.012] :round 0.004 :align [0 -1 0])))
+    (paint chrome
+      ; lip rails round the bagging top
+      (beam :from [0.87 0.73 0.44] :to [1.28 0.73 0.44] :section [0.015 0.015] :round 0.006)
+      (beam :from [0.87 0.73 -0.04] :to [1.28 0.73 -0.04] :section [0.015 0.015] :round 0.006)
+      ; bag rack: two posts and a top bar with hooks
+      (cylinder :r 0.012 :from [1.27 0.71 -0.02] :to [1.27 1.0 -0.02])
+      (cylinder :r 0.012 :from [1.27 0.71 0.42] :to [1.27 1.0 0.42])
+      (cylinder :r 0.012 :from [1.27 1.0 -0.02] :to [1.27 1.0 0.42])
+      (cylinder :r 0.008 :from [1.15 0.97 0.06] :to [1.27 0.97 0.06])
+      (cylinder :r 0.008 :from [1.15 0.97 0.34] :to [1.27 0.97 0.34]))
+    ; a paper bag waiting to be filled
+    (paint kraft
+      (translate :offset [1.02 0.71 0.2]
+        (subtract (box :size [0.26 0.28 0.16] :align [0 -1 0])
+                  (translate :offset [0 0.02 0] (box :size [0.24 0.4 0.14] :align [0 -1 0])))))))
+
+(defn belt []
+  "The conveyor belt, its chrome side rails, end rollers and the dark scanner glass."
+  (smooth-union :k 0.001
+    (paint rubber
+      (translate :offset [-0.625 (- belt-y 0.04) 0.225] (box :size [1.25 0.04 0.34] :round 0.016 :align [0 -1 0])))
+    (paint chrome
+      (beam :from [-1.27 (+ belt-y 0.008) 0.03] :to [0.02 (+ belt-y 0.008) 0.03] :section [0.025 0.02] :round 0.006)
+      (beam :from [-1.27 (+ belt-y 0.008) 0.42] :to [0.02 (+ belt-y 0.008) 0.42] :section [0.025 0.02] :round 0.006)
+      (cylinder :r 0.014 :from [0.015 (- belt-y 0.014) 0.06] :to [0.015 (- belt-y 0.014) 0.39]))
+    ; the scanner: glass in the top and a tower on the customer side
+    (paint glass-dark
+      (translate :offset [0.24 (- top-y 0.004) 0.2] (box :size [0.24 0.01 0.26])))
+    (paint trim
+      (translate :offset [0.24 top-y 0.4] (box :size [0.3 0.17 0.08] :round 0.02 :align [0 -1 0])))
+    (paint glass-dark
+      (translate :offset [0.24 (+ top-y 0.09) 0.36] (box :size [0.2 0.1 0.006])))))
+
+(defn divider []
+  "A green triangular divider bar lying across the belt."
+  (paint green
+    (translate :offset [-0.6 belt-y 0.225]
+      (extrude :depth 0.33 :round 0.004 (triangle :a [-0.03 0] :b [0.03 0] :c [0 0.045])))))
+
+(defn till []
+  "The till: a base and cash drawer, a screen on a pole facing the cashier, a card reader for the customer."
+  (smooth-union :k 0.001
+    (paint trim
+      ; base on the counter and the cash drawer under it on the cashier side
+      (translate :offset [0.66 top-y 0.08] (box :size [0.3 0.06 0.22] :round 0.01 :align [0 -1 0]))
+      (translate :offset [0.67 (- top-y 0.18) -0.06] (box :size [0.34 0.14 0.03] :round 0.006 :align [0 -1 0]))
+      ; pole and screen
+      (cylinder :r 0.018 :from [0.66 (+ top-y 0.05) 0.1] :to [0.66 0.9 0.1])
+      (translate :offset [0.66 0.925 0.08]
+        (rotate :axis [1 0 0] :deg -15 (box :size [0.3 0.2 0.035] :round 0.008))))
+    (paint screen-mat
+      (translate :offset [0.66 0.925 0.08]
+        (rotate :axis [1 0 0] :deg -15
+          (translate :offset [0 0 -0.016] (box :size [0.26 0.16 0.01])))))
+    ; small customer display on the back of the pole, facing +Z
+    (paint trim
+      (translate :offset [0.66 0.88 0.2] (rotate :axis [1 0 0] :deg 10 (box :size [0.16 0.09 0.03] :round 0.008))))
+    (paint screen-mat
+      (translate :offset [0.66 0.88 0.2] (rotate :axis [1 0 0] :deg 10 (translate :offset [0 0 0.015] (box :size [0.13 0.065 0.006])))))
+    (paint trim
+      (cylinder :r 0.01 :from [0.66 0.88 0.1] :to [0.66 0.88 0.19]))
+    ; keyboard
+    (paint fixture
+      (translate :offset [0.6 top-y -0.01] (rotate :axis [1 0 0] :deg 6 (box :size [0.28 0.02 0.1] :round 0.005 :align [0 -1 0]))))
+    ; card reader on a short stalk, on the customer side
+    (paint chrome
+      (cylinder :r 0.012 :from [0.48 top-y 0.38] :to [0.48 0.88 0.38]))
+    (paint trim
+      (translate :offset [0.48 0.9 0.385]
+        (rotate :axis [1 0 0] :deg -35 (box :size [0.085 0.16 0.035] :round 0.01))))
+    (paint screen-mat
+      (translate :offset [0.48 0.9 0.385]
+        (rotate :axis [1 0 0] :deg -35
+          (translate :offset [0 0.035 0.017] (box :size [0.06 0.05 0.006])))))
+    (paint white
+      (translate :offset [0.48 0.9 0.385]
+        (rotate :axis [1 0 0] :deg -35
+          (translate :offset [0 -0.03 0.016]
+            (repeat :spacing [0.018 0.016 1] :counts [3 4 1] (box :size [0.012 0.01 0.006]))))))))
+
+(defn chair []
+  "A cashier's swivel chair: five-star base on castors, gas column, padded seat and back, facing +Z."
+  (translate :offset [0.3 0 -0.24]
+    (smooth-union :k 0.001
+      (paint trim
+        (repeat-polar :count 5
+          (beam :from [0.02 0.06 0] :to [0.18 0.04 0] :section [0.03 0.025] :round 0.008)
+          (translate :offset [0.18 0 0] (sphere :r 0.025 :align [0 -1 0]))))
+      (paint chrome
+        (cylinder :r 0.022 :from [0 0.05 0] :to [0 0.5 0]))
+      (paint trim
+        (translate :offset [0 0.42 0] (cylinder :r 0.035 :height 0.1 :align [0 -1 0]))
+        (beam :from [0 0.5 -0.08] :to [0 0.52 -0.18] :section [0.05 0.015])
+        (beam :from [0 0.5 -0.18] :to [0 0.72 -0.19] :section [0.05 0.015]))
+      (paint fabric
+        (translate :offset [0 0.5 0] (cylinder :r 0.2 :height 0.07 :round 0.03 :align [0 -1 0]))
+        (translate :offset [0 0.83 -0.19] (rotate :axis [1 0 0] :deg -8 (box :size [0.36 0.26 0.06] :round 0.03)))))))
+
+(defn band-box [mat band size]
+  "A product box standing on its base, painted mat with a band of colour round its middle."
+  (paint :region (translate :offset [0 (* 0.55 (y size)) 0] (box :size [1 (* 0.3 (y size)) 1]))
+    band
+    (paint mat (box :size size :round 0.004 :align [0 -1 0]))))
+
+(defn band-can [mat band r h]
+  "A can or jar standing on its base, painted mat with a label band."
+  (paint :region (translate :offset [0 (* 0.5 h) 0] (box :size [1 (* 0.45 h) 1]))
+    band
+    (paint mat (cylinder :r r :height h :round 0.004 :align [0 -1 0]))))
+
+(defn bottle [mat cap r h]
+  "A plastic bottle lying on its side along Z, with a coloured cap."
+  (translate :offset [0 r 0]
+    (paint mat (capsule :r r :height h :axis [0 0 1]))
+    (paint cap (translate :offset [0 0 (* 0.5 h)] (cylinder :r (* 0.45 r) :height 0.03 :axis [0 0 1])))))
+
+(defn products []
+  "A few groceries waiting on the belt, on both sides of the divider."
+  (translate :offset [0 belt-y 0]
+    ; the customer being served
+    (translate :offset [-0.12 0 0.15] (band-box red white [0.16 0.24 0.06]))
+    (translate :offset [-0.22 0 0.32] (band-can yellow blue 0.04 0.12))
+    (translate :offset [-0.33 0 0.3] (band-can white green 0.035 0.09))
+    (translate :offset [-0.4 0 0.12] (bottle blue white 0.045 0.3))
+    (translate :offset [-0.5 0 0.3] (band-box orange purple [0.1 0.07 0.14]))
+    ; the next customer, behind the divider
+    (translate :offset [-0.75 0 0.2] (band-box lime white [0.2 0.12 0.14]))
+    (translate :offset [-0.9 0 0.32] (band-can purple yellow 0.045 0.16))
+    (translate :offset [-0.98 0 0.12] (band-box white red [0.12 0.2 0.08]))
+    (translate :offset [-1.1 0 0.28] (bottle orange green 0.04 0.22))))
+
+(defn checkout []
+  "A checkout counter 2.6 m long along X and 0.9 m deep: a conveyor belt with a divider and waiting groceries,
+   a scanner, a till with a screen and a card reader, a bagging area at +X, and the cashier's swivel chair on -Z."
+  (counter-body)
+  (bagging)
+  (belt)
+  (divider)
+  (till)
+  (chair)
+  (products))

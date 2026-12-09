@@ -1,0 +1,164 @@
+; aisle-household.slime
+; A double-sided gondola shelf: 3.6 x 1.8 x 1.0 m, origin on the floor under its middle, front facing +Z.
+; Both long faces (+Z and -Z) are stocked: detergent jugs, toilet-roll packs, kitchen-roll packs, spray cleaners,
+; dish soap and sponges.
+
+; fixtures
+(def fixture {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
+(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]})
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def store-green {:color [0.1 0.5 0.3] :orm [1 0.5 0]})
+(def tag {:color [0.92 0.92 0.88] :orm [1 0.6 0]})
+
+; packaging
+(def red {:color [0.75 0.1 0.08] :orm [1 0.35 0]})
+(def yellow {:color [0.92 0.7 0.08] :orm [1 0.4 0]})
+(def blue {:color [0.1 0.28 0.7] :orm [1 0.3 0]})
+(def sky {:color [0.25 0.55 0.85] :orm [1 0.3 0]})
+(def orange {:color [0.92 0.42 0.08] :orm [1 0.3 0]})
+(def green {:color [0.15 0.55 0.2] :orm [1 0.3 0]})
+(def lime {:color [0.5 0.75 0.1] :orm [1 0.3 0]})
+(def purple {:color [0.45 0.15 0.55] :orm [1 0.3 0]})
+(def pink {:color [0.85 0.35 0.55] :orm [1 0.4 0]})
+(def teal {:color [0.05 0.55 0.6] :orm [1 0.3 0]})
+(def white {:color [0.95 0.95 0.93] :orm [1 0.4 0]})
+(def paper {:color [0.96 0.96 0.94] :orm [1 0.85 0]})
+(def cap-white {:color [0.9 0.9 0.9] :orm [1 0.3 0]})
+(def sponge-yellow {:color [0.95 0.78 0.15] :orm [1 0.95 0]})
+(def sponge-pink {:color [0.9 0.45 0.5] :orm [1 0.95 0]})
+(def scourer {:color [0.12 0.45 0.18] :orm [1 0.95 0]})
+
+; shelf geometry (the +Z face; mirrored to -Z), the same fixture as aisle-groceries
+(def run 3.48)        ; between the end panels
+(def zc 0.26)         ; middle of the stock, front to back
+(defn top [i] (pick i 0.14 0.49 0.82 1.12 1.48))
+
+(defn row [a b y h n sx m sz item]
+  "n copies of item (centered) across x from a to b, m deep, standing on height y, item h tall."
+  (translate :offset [(* 0.5 (+ a b)) (+ y (* 0.5 h)) zc]
+    (repeat :spacing [sx 1 sz] :counts [n 1 m] item)))
+
+; products, each centered on the origin
+(defn jug [body label]
+  "A detergent jug 0.255 tall: a rounded body, a loop handle on its right, a cap on its left."
+  (union
+    (paint :region (translate :offset [0 -0.04 0.05] (box :size [0.12 0.11 0.02])) label
+      (paint body
+        (translate :offset [0 -0.0275 0] (box :size [0.15 0.2 0.1] :round 0.018))
+        (translate :offset [-0.035 0.08 0] (box :size [0.07 0.05 0.08] :round 0.015))
+        (translate :offset [0.035 0.0725 0] (torus :axis [0 0 1] :r 0.032 :thickness 0.018))))
+    (paint cap-white (translate :offset [-0.04 0.1125 0] (cylinder :r 0.022 :height 0.03 :round 0.004)))))
+
+(defn toilet-pack [band]
+  "A pack of twelve toilet rolls, 3 wide, 2 high, 2 deep: 0.33 x 0.22 x 0.22."
+  (union
+    (paint :region (translate :offset [0 0 0.11] (box :size [0.17 0.13 0.04])) band
+      (paint :region (repeat :spacing [1 0.11 1] :counts [1 2 1] (box :size [1 0.03 1])) band
+        (paint paper
+          (repeat :spacing [0.11 0.11 0.11] :counts [3 2 2]
+            (cylinder :r 0.054 :height 0.106 :round 0.01)))))
+    (paint band (translate :offset [0 0.112 0] (box :size [0.05 0.006 0.2] :round 0.002)))))
+
+(defn kitchen-pack [band]
+  "A pack of four kitchen rolls, 2 wide, 2 deep: 0.24 x 0.25 x 0.24."
+  (paint :region (translate :offset [0 0 0.12] (box :size [0.12 0.1 0.04])) band
+  (paint :region (translate :offset [0 0.07 0] (box :size [1 0.06 1])) band
+    (paint :region (translate :offset [0 -0.095 0] (box :size [1 0.02 1])) band
+      (paint paper
+        (repeat :spacing [0.12 1 0.12] :counts [2 1 2]
+          (cylinder :r 0.058 :height 0.25 :round 0.012)))))))
+
+(defn spray [body head]
+  "A spray cleaner 0.26 tall, its trigger head and nozzle facing +Z."
+  (union
+    (paint :region (translate :offset [0 -0.06 0.04] (box :size [0.1 0.08 0.02])) white
+      (paint body (translate :offset [0 -0.035 0] (cylinder :r 0.04 :height 0.19 :round 0.012))))
+    (paint head
+      (translate :offset [0 0.07 0] (cylinder :r 0.016 :height 0.03))
+      (translate :offset [0 0.105 0.01] (box :size [0.036 0.05 0.08] :round 0.01))
+      (translate :offset [0 0.06 0.042] (rotate :axis [1 0 0] :deg -15 (box :size [0.014 0.05 0.012] :round 0.004))))
+    (paint trim (translate :offset [0 0.108 0.055] (cylinder :axis [0 0 1] :r 0.008 :height 0.012)))))
+
+(defn dish-soap [body]
+  "A slim dish-soap bottle 0.22 tall with a flip cap."
+  (union
+    (paint :region (translate :offset [0 -0.03 0] (box :size [1 0.07 1])) white
+      (paint body (translate :offset [0 -0.015 0] (box :size [0.075 0.19 0.045] :round 0.02))))
+    (paint cap-white (translate :offset [0 0.095 0] (cylinder :r 0.014 :height 0.03 :round 0.004)))))
+
+(defn sponges [soft]
+  "A stack of four sponges with their green scourer tops: 0.1 x 0.16 x 0.13."
+  (repeat :spacing [1 0.04 1] :counts [1 4 1]
+    (paint soft (translate :offset [0 -0.004 0] (box :size [0.1 0.03 0.13] :round 0.006)))
+    (paint scourer (translate :offset [0 0.0145 0] (box :size [0.1 0.009 0.13] :round 0.003)))))
+
+(defn stock []
+  "Every product on the +Z face."
+  (smooth-union :k 0.001
+    ; shelf 1: detergent jugs
+    (let [y (top 0)]
+      (row -1.73 -0.53 y 0.255 7 0.17 4 0.11 (jug blue orange))
+      (row -0.53 0.65 y 0.255 7 0.17 4 0.11 (jug orange blue))
+      (row 0.65 1.73 y 0.255 6 0.18 4 0.11 (jug green white))))
+  (smooth-union :k 0.001
+    ; shelf 2: toilet-roll packs
+    (let [y (top 1)]
+      (row -1.73 -0.41 y 0.22 4 0.33 2 0.22 (toilet-pack sky))
+      (row -0.41 0.91 y 0.22 4 0.33 2 0.22 (toilet-pack pink))
+      (row 0.91 1.73 y 0.22 2 0.41 2 0.22 (toilet-pack green))))
+  (smooth-union :k 0.001
+    ; shelf 3: kitchen-roll packs
+    (let [y (top 2)]
+      (row -1.73 -0.53 y 0.25 5 0.24 2 0.24 (kitchen-pack red))
+      (row -0.53 0.67 y 0.25 5 0.24 2 0.24 (kitchen-pack teal))
+      (row 0.67 1.73 y 0.25 4 0.265 2 0.24 (kitchen-pack yellow))))
+  (smooth-union :k 0.001
+    ; shelf 4: spray cleaners
+    (let [y (top 3)]
+      (row -1.73 -0.83 y 0.26 10 0.09 3 0.14 (spray lime white))
+      (row -0.83 0.07 y 0.26 10 0.09 3 0.14 (spray sky blue))
+      (row 0.07 0.97 y 0.26 10 0.09 3 0.14 (spray yellow red))
+      (row 0.97 1.73 y 0.26 8 0.095 3 0.14 (spray purple white))))
+  (smooth-union :k 0.001
+    ; shelf 5: dish soap and sponges
+    (let [y (top 4)]
+      (row -1.73 -0.65 y 0.22 12 0.09 5 0.085 (dish-soap green))
+      (row -0.65 0.07 y 0.16 6 0.12 3 0.14 (sponges sponge-yellow))
+      (row 0.07 0.79 y 0.16 6 0.12 3 0.14 (sponges sponge-pink))
+      (row 0.79 1.73 y 0.22 10 0.094 5 0.085 (dish-soap purple)))))
+
+(defn shelves []
+  "The shelf boards and price strips on the +Z face."
+  (smooth-union :k 0.001
+    (paint fixture
+      (for [i (range 1 5)]
+        (translate :offset [0 (- (top i) 0.015) 0.245]
+          (box :size [run 0.03 0.45] :round 0.003)))
+      ; brackets under each shelf at the uprights
+      (for [i (range 1 5)]
+        (translate :offset [0 (- (top i) 0.05) 0.2]
+          (repeat :spacing [1.16 1 1] :counts [4 1 1]
+            (box :size [0.02 0.05 0.36])))))
+    (for [i (range 0 5)]
+      (translate :offset [0 (- (top i) 0.022) 0.478]
+        (paint :region (translate :offset [0 0 0.008] (repeat :spacing [0.29 1 1] :counts [12 1 1] (box :size [0.08 0.034 0.03]))) tag
+          (paint trim (box :size [run 0.05 0.016] :round 0.003)))))))
+
+(defn aisle-household []
+  "A double-sided supermarket gondola 3.6 m long, 1.8 m tall and 1.0 m deep, standing on the floor: a dark plinth,
+   a back panel down the middle, five shelves a side of household goods with price strips, and an end panel at each end."
+  ; plinth and base deck
+  (paint trim (box :size [run 0.12 0.96] :align [0 -1 0]))
+  (paint fixture (translate :offset [0 0.12 0] (box :size [run 0.02 0.98] :align [0 -1 0])))
+  ; back panel with a dark cap
+  (paint fixture (translate :offset [0 0.14 0] (box :size [run 1.6 0.04] :align [0 -1 0])))
+  (paint trim (translate :offset [0 1.74 0] (box :size [run 0.03 0.06] :align [0 -1 0] :round 0.005)))
+  ; end panels
+  (mirror :normal [1 0 0]
+    (paint :region (translate :offset [1.8 1.6 0] (box :size [0.1 0.1 1.2])) store-green
+      (paint :region (translate :offset [1.8 0.06 0] (box :size [0.1 0.12 1.2])) trim
+        (paint fixture (translate :offset [1.78 0 0] (box :size [0.04 1.8 1.0] :align [0 -1 0] :round 0.008))))))
+  ; both shopping faces
+  (mirror :normal [0 0 1]
+    (shelves)
+    (stock)))

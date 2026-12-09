@@ -1,0 +1,79 @@
+; water-pallet.slime
+; A wooden pallet stacked with shrink-wrapped six-packs of bottled water, 1.2 x 1.2 x 1.0 m
+; (origin on the floor under its middle, front facing +Z).
+
+(def wood {:color [0.8 0.62 0.38] :orm [1 0.8 0]})
+(def wood-end {:color [0.68 0.5 0.3] :orm [1 0.85 0]})
+(def cardboard {:color [0.55 0.4 0.25] :orm [1 0.9 0]})
+(def bottle-plastic {:color [0.55 0.75 0.9] :orm [1 0.12 0]})
+(def water-cap {:color [0.05 0.3 0.75] :orm [1 0.4 0]})
+(def label-blue {:color [0.1 0.45 0.85] :orm [1 0.5 0]})
+(def label-white {:color [0.9 0.93 0.95] :orm [1 0.5 0]})
+(def wrap {:color [0.75 0.88 1.0] :orm [1 0.05 0]})
+
+(def deck-y 0.144)    ; top of the pallet
+(def layer-h 0.341)   ; one layer: cardboard sheet + packs
+(def sheet-t 0.006)
+(def pack-h 0.335)
+
+(defn pallet []
+  "A light wood pallet 1.2 x 1.0 m, 0.144 m tall: bottom boards, blocks, stringers and top deck."
+  (paint wood
+    ; bottom boards and stringers along X
+    (repeat :spacing [0 0 0.45] :counts [1 1 3]
+      (box :size [1.2 0.022 0.1] :align [0 -1 0] :chamfer 0.003)
+      (translate :offset [0 0.1 0] (box :size [1.2 0.022 0.1] :align [0 -1 0] :chamfer 0.003)))
+    ; top deck boards along Z
+    (translate :offset [0 0.122 0]
+      (repeat :spacing [0.1833 0 0] :counts [7 1 1]
+        (box :size [0.1 0.022 1.0] :align [0 -1 0] :chamfer 0.003))))
+  (paint wood-end
+    ; blocks
+    (translate :offset [0 0.022 0]
+      (repeat :spacing [0.55 0 0.45] :counts [3 1 3]
+        (box :size [0.12 0.078 0.1] :align [0 -1 0])))))
+
+(defn bottle []
+  "A 1.5 l water bottle 0.325 m tall standing at y = 0, labelled with blue and white bands, a blue cap."
+  (paint :region (translate :offset [0 0.09 0] (cylinder :r 0.06 :height 0.08)) label-blue
+    (paint :region (translate :offset [0 0.09 0] (cylinder :r 0.06 :height 0.025)) label-white
+      (paint bottle-plastic
+        (smooth-union :k 0.01
+          (cylinder :r 0.042 :height 0.22 :align [0 -1 0] :round 0.012)
+          (translate :offset [0 0.215 0] (cone :bottom 0.042 :top 0.014 :height 0.07 :align [0 -1 0]))
+          (cylinder :r 0.014 :height 0.305 :align [0 -1 0])))))
+  (paint water-cap
+    (translate :offset [0 0.3 0] (cylinder :r 0.016 :height 0.022 :align [0 -1 0] :round 0.002))))
+
+(defn stacked [pack]
+  "pack (centered, pack-h tall) copied 4 x 5 per layer, three layers high on the pallet."
+  (translate :offset [0 (+ deck-y (* 1.5 layer-h) (* 0.5 sheet-t)) 0]
+    (repeat :spacing [0.272 layer-h 0.182] :counts [4 3 5] pack)))
+
+(defn six-bottles []
+  "Six bottles, 3 x 2, 0.27 x 0.18 m, centered on the origin, pack-h tall."
+  (translate :offset [0 (* -0.5 pack-h) 0]
+    (repeat :spacing [0.088 0 0.088] :counts [3 1 2] (bottle))))
+
+(defn shrink-wrap []
+  "The clear blue film round one six-pack, centered like six-bottles: tight bands at the bottom and over the
+   shoulders, and the gathered eye on each short end. (Opaque and glossy: suggested, not see-through.)"
+  (let [band (fn [h] (extrude :axis [0 1 0] :depth h
+                       (skin :thickness 0.003 (rectangle :size [0.268 0.178] :round 0.035))))]
+    (translate :offset [0 (* -0.5 pack-h) 0]
+      (paint wrap
+        (translate :offset [0 0.016 0] (band 0.032))
+        (translate :offset [0 0.205 0] (band 0.03))
+        (mirror :normal [1 0 0]
+          (translate :offset [0.1315 0.12 0]
+            (torus :axis [1 0 0] :r 0.04 :thickness 0.005)))))))
+
+(defn water-pallet []
+  "A wooden pallet stacked with three layers of shrink-wrapped six-packs of bottled water, cardboard between layers."
+  (pallet)
+  (paint cardboard
+    (translate :offset [0 (+ deck-y (* 1.5 layer-h) (* 0.5 sheet-t)) 0]
+      (repeat :spacing [0 layer-h 0] :counts [1 4 1]
+        (box :size [1.12 sheet-t 0.92]))))
+  (stacked (six-bottles))
+  (stacked (shrink-wrap)))

@@ -1,0 +1,136 @@
+; freezer-chest.slime
+; An open-top chest freezer: 2.4 x 0.9 x 0.9 m (origin on the floor under its middle, front facing +Z).
+; Long side along X. White body on a dark grey base, chrome rim, two sliding dark-glass lids (one slid over to
+; leave an end open), a cool light strip inside, and frozen goods: ice cream tubs, pizza boxes, bags of peas.
+
+(def body-white {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
+(def inner-white {:color [0.78 0.82 0.86] :orm [1 0.5 0.2]})
+(def trim {:color [0.2 0.21 0.22] :orm [1 0.6 0]})
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def store-green {:color [0.1 0.5 0.3] :orm [1 0.5 0]})
+(def cool-light {:color [0.8 0.9 1] :orm [1 0.3 0] :emission [1.2 1.7 2.4]})
+(def display {:color [0.1 0.6 0.9] :orm [1 0.3 0] :emission [0.2 1.2 2.0]})
+
+; product colours
+(def tub-pink {:color [0.85 0.25 0.45] :orm [1 0.4 0]})
+(def tub-brown {:color [0.35 0.18 0.08] :orm [1 0.4 0]})
+(def tub-lid {:color [0.95 0.93 0.85] :orm [1 0.35 0]})
+(def tub-blue {:color [0.15 0.35 0.8] :orm [1 0.4 0]})
+(def pizza-red {:color [0.8 0.12 0.08] :orm [1 0.55 0]})
+(def pizza-yellow {:color [0.95 0.7 0.1] :orm [1 0.55 0]})
+(def pizza-black {:color [0.08 0.08 0.1] :orm [1 0.5 0]})
+(def pizza-white {:color [0.95 0.95 0.95] :orm [1 0.5 0]})
+(def peas-green {:color [0.15 0.6 0.15] :orm [1 0.35 0]})
+(def berry-purple {:color [0.4 0.1 0.5] :orm [1 0.35 0]})
+(def veg-orange {:color [0.95 0.45 0.05] :orm [1 0.35 0]})
+(def band-white {:color [0.95 0.95 0.95] :orm [1 0.4 0]})
+
+(def top 0.84)      ; top of the white body
+(def well 0.62)     ; floor of the well
+
+(defn tub [colour]
+  "An ice cream tub 0.14 across, 0.1 tall, standing on y = 0, a cream lid and a white band."
+  (paint :region (translate :offset [0 0.045 0] (box :size [0.2 0.03 0.2])) colour
+    (paint tub-lid (cylinder :r 0.068 :height 0.09 :align [0 -1 0])))
+  (paint colour (translate :offset [0 0.09 0] (cylinder :r 0.071 :height 0.014 :round 0.004 :align [0 -1 0]))))
+
+(defn pizza [colour stripe]
+  "A pizza box 0.3 square, 0.04 tall, on y = 0, a stripe across its top."
+  (paint :region (translate :offset [0 0.04 0.06] (box :size [0.4 0.02 0.07])) stripe
+    (paint colour (box :size [0.3 0.04 0.3] :round 0.004 :align [0 -1 0]))))
+
+(defn bag [colour]
+  "A soft frozen-veg bag lying flat on y = 0, a white band across it."
+  (paint :region (translate :offset [0 0 0.05] (box :size [0.3 0.2 0.04])) band-white
+    (paint colour (box :size [0.19 0.062 0.25] :round 0.028 :align [0 -1 0]))))
+
+(defn cabinet []
+  "The body: dark base, white tub with a well cut in from the top, a green band on the front."
+  (paint trim (box :size [2.32 0.1 0.82] :round 0.01 :align [0 -1 0]))
+  (paint :region (translate :offset [0 0.7 0.46] (box :size [2.5 0.05 0.06])) store-green
+    (paint inner-white
+      (paint body-white
+        (subtract
+          (translate :offset [0 0.08 0] (box :size [2.4 (- top 0.08) 0.9] :round 0.025 :align [0 -1 0]))
+          (translate :offset [0 well 0] (box :size [2.3 1 0.8] :align [0 -1 0]))))
+      ; inner liner floor, painted inner colour
+      (translate :offset [0 (- well 0.01) 0] (box :size [2.3 0.02 0.8])))))
+
+(defn rim []
+  "Chrome rim round the top edge, with the lid track."
+  (paint chrome
+    (subtract
+      (translate :offset [0 (- top 0.01) 0] (box :size [2.42 0.05 0.92] :round 0.012 :align [0 -1 0]))
+      (translate :offset [0 (- top 0.1) 0] (box :size [2.3 0.3 0.8] :align [0 -1 0])))
+    ; middle bar and the two section dividers inside
+    (translate :offset [0 (+ top 0.025) 0] (box :size [0.03 0.02 0.8]))))
+
+(defn lid [x y]
+  "A sliding lid 1.16 x 0.8 with chrome edges and a handle, its middle at x, at height y. Its glass is left out:
+   a see-through material hides the goods of its own object (one layer of transparency per object)."
+  (translate :offset [x y 0]
+    (paint chrome
+
+      (translate :offset [0 0 0] (mirror :normal [0 0 1] (translate :offset [0 0 0.39] (box :size [1.16 0.016 0.02] :round 0.004))))
+      (translate :offset [-0.57 0 0] (box :size [0.02 0.016 0.8] :round 0.004))
+      (translate :offset [0.57 0 0] (box :size [0.02 0.016 0.8] :round 0.004))
+      ; handle near the front
+      (translate :offset [0.45 0.012 0.33] (box :size [0.16 0.012 0.03] :round 0.005)))))
+
+(defn grid [part (sp [1 1 1]) (n [1 1 1])]
+  "Copies of part (made standing on y = 0, under sp's height tall) on a grid of n, spacing sp, standing on y = 0."
+  (translate :offset [0 (* 0.5 (y n) (y sp)) 0]
+    (repeat :spacing sp :counts n
+      (translate :offset [0 (* -0.5 (y sp)) 0] part))))
+
+(defn goods []
+  "Frozen products in three sections: tubs left, pizza middle, bags right."
+  ; ice cream tubs: x -1.12..-0.42, two layers
+  (smooth-union :k 0.001
+    (for [i (range 4)]
+      (translate :offset [(+ -1.04 (* 0.16 i)) well 0]
+        (grid :sp [0.16 0.104 0.155] :n [1 2 5] (tub (pick i tub-pink tub-brown tub-blue tub-pink))))))
+  ; pizza boxes: two stacks of five side by side, two deep
+  (smooth-union :k 0.001
+    (translate :offset [-0.17 well 0.19]
+      (grid :sp [0.34 0.042 0.38] :n [1 5 1] (pizza pizza-red pizza-yellow)))
+    (translate :offset [0.17 well 0.19]
+      (grid :sp [0.34 0.042 0.38] :n [1 3 1] (pizza pizza-black pizza-red)))
+    (translate :offset [-0.17 well -0.19]
+      (grid :sp [0.34 0.042 0.38] :n [1 4 1] (pizza pizza-white pizza-red)))
+    (translate :offset [0.17 well -0.19]
+      (grid :sp [0.34 0.042 0.38] :n [1 4 1] (pizza pizza-yellow pizza-black))))
+  ; bags: peas at the front, berries and carrots behind, piled two deep
+  (smooth-union :k 0.001
+    (translate :offset [0.75 well 0.2]
+      (grid :sp [0.22 0.072 0.28] :n [3 3 1] (bag peas-green)))
+    (translate :offset [0.75 well -0.06]
+      (grid :sp [0.22 0.072 0.28] :n [3 2 1] (bag veg-orange)))
+    (translate :offset [0.75 well -0.26]
+      (grid :sp [0.22 0.072 0.28] :n [3 3 1] (bag berry-purple)))))
+
+(defn freezer-chest []
+  "An open-top chest freezer 2.4 m long along X, 0.9 m tall and deep, standing on the floor, front +Z: white body on
+   a dark base, chrome rim, two sliding glass lids, frozen goods and a cool light strip inside."
+  (cabinet)
+  (rim)
+  ; dividers between the sections
+  (paint chrome
+    (translate :offset [-0.4 well 0] (box :size [0.012 0.2 0.78] :align [0 -1 0]))
+    (translate :offset [0.4 well 0] (box :size [0.012 0.2 0.78] :align [0 -1 0])))
+  ; light strip under the back rim, and frost on the inner walls' top edge
+  (paint cool-light (translate :offset [0 (- top 0.05) -0.392] (box :size [2.2 0.02 0.014] :round 0.004)))
+  ; dark corner bumpers up the four vertical edges
+  (paint trim
+    (mirror :normal [[1 0 0] [0 0 1]]
+      (translate :offset [1.19 0.08 0.44] (box :size [0.04 0.74 0.04] :round 0.015 :align [0 -1 0]))))
+  ; thermometer display on the front, right of middle
+  (paint trim (translate :offset [0.85 0.6 0.45] (box :size [0.14 0.05 0.012] :round 0.004)))
+  (paint display (translate :offset [0.85 0.6 0.456] (box :size [0.08 0.025 0.004])))
+  ; vent slots in the base
+  (paint pizza-black
+    (translate :offset [0 0.05 0.411] (repeat :spacing [0.06 0 0] :counts [24 1 1] (box :size [0.03 0.05 0.004]))))
+  (goods)
+  ; lids: one over the left end, the other slid back over it, leaving the rest open
+  (lid -0.57 (+ top 0.035))
+  (lid -0.42 (+ top 0.055)))

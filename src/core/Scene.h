@@ -41,7 +41,8 @@ struct Material {
     float attenuationDistance = 0.0f;
 };
 
-static constexpr uint32_t kMaxMaterials = 256;  // material IDs are 8-bit
+// Material IDs are 32-bit everywhere; past this many, a scene is surely built wrong (a material per Object in a loop).
+static constexpr uint32_t kMaxMaterials = 65536;
 
 // The Material of one a .slime file defines (Shape::DefinedMaterial), named name: :color, :orm (occlusion, roughness,
 // metalness) and :emission, each a vec3 or a texture; :normal a texture; :alpha, as transmission 1 - alpha; and :scale,
@@ -158,7 +159,8 @@ public:
 
 private:
     // The Material of each slot whose material a .slime file defines, by shape path and slot: "path|slot".
-    std::map<std::string, uint32_t, std::less<>> m_definedMaterials;
+    std::map<std::string, uint32_t, std::less<>> m_definedMaterials;  // by file and slot
+    std::map<std::string, uint32_t, std::less<>> m_definedByValue;    // by their values, which files may share
     // The ID of path's slot's defined material, made once.
     uint32_t DefinedMaterialId(const Shape& shape, const std::string& slot, const ShapeMaterial& defined);
 

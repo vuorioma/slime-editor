@@ -1,0 +1,168 @@
+; cleaning-cart.slime
+; A janitor's cleaning cart, 1.0 m long along X, 1.0 m tall (mop handle top), 0.5 m deep.
+; Origin on the floor under its middle, front facing +Z. Bucket and wringer at -X, shelf unit in the middle,
+; black trash bag hanging at +X.
+
+(def cart-grey {:color [0.42 0.44 0.46] :orm [1 0.55 0]})
+(def dark-trim {:color [0.2 0.21 0.22] :orm [1 0.5 0]})
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def tyre {:color [0.06 0.06 0.065] :orm [1 0.8 0]})
+(def yellow {:color [0.95 0.72 0.05] :orm [1 0.4 0]})
+(def water {:color [0.35 0.42 0.4] :orm [1 0.1 0]})
+(def bag-black {:color [0.03 0.03 0.035] :orm [1 0.3 0]})
+(def mop-white {:color [0.85 0.83 0.78] :orm [1 0.9 0]})
+(def handle-blue {:color [0.1 0.3 0.7] :orm [1 0.4 0]})
+(def towel-white {:color [0.92 0.92 0.9] :orm [1 0.85 0]})
+(def bottle-blue {:color [0.1 0.4 0.85] :orm [1 0.3 0]})
+(def bottle-green {:color [0.15 0.7 0.25] :orm [1 0.3 0]})
+(def bottle-pink {:color [0.85 0.2 0.45] :orm [1 0.3 0]})
+(def label-white {:color [0.9 0.9 0.88] :orm [1 0.5 0]})
+(def trigger-white {:color [0.88 0.88 0.86] :orm [1 0.45 0]})
+(def dustpan-red {:color [0.8 0.15 0.1] :orm [1 0.45 0]})
+(def cloth-green {:color [0.1 0.5 0.3] :orm [1 0.9 0]})
+
+; shelf unit spans x -0.12 .. 0.30; base deck top at y 0.12
+(def deck-top 0.12)
+
+(defn castors []
+  "Four swivel castors under the base deck."
+  (repeat :spacing [0.84 0 0.36] :counts [2 1 2]
+    (paint dark-trim (translate :offset [0 0.075 0] (box :size [0.04 0.03 0.04] :round 0.005)))
+    (paint tyre (translate :offset [0 0.035 0] (cylinder :axis [0 0 1] :r 0.035 :height 0.025 :round 0.006)))))
+
+(defn cart-body []
+  "The grey plastic base deck, shelf sides, middle and top shelves, and the push handle."
+  (smooth-union :k 0.001
+    (paint cart-grey
+      ; base deck with a raised rim
+      (translate :offset [0 0.09 0] (box :size [0.96 0.06 0.46] :round 0.015))
+      ; shelf unit side panels
+      (for [x [-0.12 0.30]]
+        (translate :offset [x 0.12 0] (box :size [0.03 0.74 0.44] :align [0 -1 0] :round 0.01)))
+      ; middle shelf with lip
+      (translate :offset [0.09 0.46 0]
+        (box :size [0.42 0.025 0.44] :round 0.006)
+        (subtract (box :size [0.42 0.05 0.44] :round 0.008)
+                  (box :size [0.38 0.1 0.40])))
+      ; top shelf tray with lip
+      (translate :offset [0.09 0.86 0]
+        (box :size [0.46 0.03 0.46] :round 0.01)
+        (subtract (box :size [0.46 0.06 0.46] :round 0.01)
+                  (box :size [0.42 0.1 0.42] :round 0.01))))
+    ; push handle on the bag end
+    (paint dark-trim
+      (wire :r 0.014 :curve (polyline :round 0.04 :points [[0.30 0.84 -0.19] [0.38 0.92 -0.19]
+                                                           [0.38 0.92 0.19] [0.30 0.84 0.19]])))))
+
+(defn bucket []
+  "A yellow mop bucket with grey water and a wringer on its back half, at x -0.29 on the deck."
+  (translate :offset [-0.29 deck-top 0]
+    (smooth-union :k 0.001
+      (paint yellow
+        (subtract
+          (taper :bottom 0.88 :top 1.0 :height 0.3
+            (translate :offset [0 0.15 0] (box :size [0.36 0.3 0.42] :round 0.03)))
+          (translate :offset [0 0.32 0] (box :size [0.31 0.4 0.37] :round 0.025)))
+        ; rim
+        (translate :offset [0 0.295 0]
+          (subtract (box :size [0.375 0.02 0.435] :round 0.01) (box :size [0.35 0.1 0.41])))
+        ; wringer housing over the back half
+        (translate :offset [0 0.38 -0.1]
+          (box :size [0.3 0.16 0.16] :round 0.02))
+        (translate :offset [0 0.32 -0.1]
+          (box :size [0.22 0.08 0.2] :round 0.015)))
+      ; wringer lever
+      (paint chrome
+        (wire :r 0.01 :curve (polyline :round 0.03 :points [[-0.13 0.42 -0.1] [-0.15 0.6 -0.17] [-0.15 0.72 -0.2]])))
+      (paint dark-trim
+        (translate :offset [-0.15 0.74 -0.2] (capsule :r 0.016 :height 0.1)))
+      ; water
+      (paint water (translate :offset [0 0.2 0.07] (box :size [0.31 0.01 0.2]))))))
+
+(defn mop []
+  "A mop standing in the front half of the bucket, its tufts over the rim, its handle leaning back toward -X."
+  (smooth-union :k 0.001
+    (paint mop-white
+      (translate :offset [-0.29 0.4 0.08]
+        (noise :amplitude 0.012 :frequency 30
+          (ellipsoid :radii [0.11 0.07 0.09]))))
+    (paint handle-blue
+      (capsule :r 0.014 :from [-0.29 0.42 0.08] :to [-0.42 0.985 -0.08]))
+    (paint dark-trim
+      (capsule :r 0.024 :from [-0.295 0.45 0.075] :to [-0.305 0.5 0.065]))))
+
+(defn trash-bag []
+  "A black bag hanging from a hoop at the +X end."
+  (smooth-union :k 0.001
+    (paint dark-trim
+      (translate :offset [0.41 0.74 0]
+        (scale :factor [0.55 1 1] (torus :r 0.16 :thickness 0.018))))
+    (paint bag-black
+      (translate :offset [0.41 0.43 0]
+        (noise :amplitude 0.012 :frequency 12
+          (ellipsoid :radii [0.075 0.31 0.18])))
+      ; the bag's top folded over the hoop
+      (translate :offset [0.41 0.73 0]
+        (scale :factor [0.55 1 1] (torus :r 0.16 :thickness 0.04))))))
+
+(defn spray-bottle [body]
+  "A trigger spray bottle 0.24 m tall standing on the origin, nozzle toward +Z."
+  (smooth-union :k 0.001
+    (paint body
+      (paint :region (translate :offset [0 0.08 0] (box :size [0.1 0.06 0.1])) label-white
+        (cylinder :r 0.032 :height 0.15 :align [0 -1 0] :round 0.01))
+      (translate :offset [0 0.15 0] (cone :bottom 0.032 :top 0.014 :height 0.03 :align [0 -1 0])))
+    (paint trigger-white
+      (translate :offset [0 0.2 0.01] (box :size [0.03 0.04 0.06] :round 0.008))
+      (translate :offset [0 0.205 0.045] (cylinder :axis [0 0 1] :r 0.007 :height 0.02))
+      (translate :offset [0 0.165 0.03] (box :size [0.012 0.05 0.012] :round 0.004)))))
+
+(defn bottles []
+  "Spray bottles on the middle shelf and the top tray, in three colours."
+  (translate :offset [0.0 0.4725 0.08]
+    (repeat :spacing [0.09 0 0] :counts [3 1 1] (spray-bottle bottle-blue)))
+  (translate :offset [0.0 0.4725 -0.08]
+    (repeat :spacing [0.09 0 0] :counts [3 1 1] (spray-bottle bottle-green)))
+  (translate :offset [0.22 0.4725 0]
+    (spray-bottle bottle-pink))
+  (translate :offset [0.0 0.875 0.12]
+    (repeat :spacing [0.08 0 0] :counts [2 1 1] (spray-bottle bottle-pink))))
+
+(defn towels []
+  "Paper towel rolls on the base shelf and one on the top tray."
+  (paint towel-white
+    (translate :offset [0.09 deck-top 0.1]
+      (repeat :spacing [0.12 0 0] :counts [3 1 1]
+        (subtract (cylinder :r 0.055 :height 0.24 :align [0 -1 0] :round 0.005)
+                  (cylinder :r 0.02 :height 0.6))))
+    (translate :offset [0.15 0.93 -0.08]
+      (subtract (cylinder :axis [1 0 0] :r 0.055 :height 0.24 :round 0.005)
+                (cylinder :axis [1 0 0] :r 0.02 :height 0.6)))))
+
+(defn dustpan []
+  "A red dustpan lying on the base shelf behind the towels, its handle toward +X."
+  (paint dustpan-red
+    (translate :offset [0.06 (+ deck-top 0.004) -0.1]
+      (box :size [0.2 0.012 0.2] :align [0 -1 0] :round 0.004)
+      (subtract (box :size [0.2 0.05 0.2] :align [0 -1 0] :round 0.006)
+                (translate :offset [-0.01 0 0] (box :size [0.22 0.2 0.18])))
+      (capsule :r 0.014 :from [0.1 0.03 0] :to [0.19 0.08 0]))))
+
+(defn cloths []
+  "Folded green cloths on the top tray."
+  (paint cloth-green
+    (translate :offset [-0.03 0.875 -0.08]
+      (box :size [0.12 0.04 0.12] :align [0 -1 0] :round 0.012))))
+
+(defn cleaning-cart []
+  "A janitor's cleaning cart: a grey plastic cart with a yellow mop bucket and wringer, a mop leaning in it, a black
+   trash bag hanging on one end, spray bottles, rolls of paper towel and a dustpan on its shelves."
+  (castors)
+  (cart-body)
+  (bucket)
+  (mop)
+  (trash-bag)
+  (bottles)
+  (towels)
+  (dustpan)
+  (cloths))

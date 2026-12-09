@@ -1,0 +1,169 @@
+; service-desk.slime
+; A customer service desk, 2.4 x 1.1 x 1.0 m (origin on the floor under its middle, front facing +Z).
+; A customer service desk: a counter 2.4 m long along X with a raised front ledge for customers (+Z side), a till and a screen on the staff side, a small 'i' information disc on a green header panel on a pole (shapes, no text), a rack of lottery tickets and a staff stool behind. Front faces +Z.
+
+(def fixture {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
+(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]})
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def green {:color [0.1 0.5 0.3] :orm [1 0.45 0.2]})
+(def top-mat {:color [0.72 0.73 0.74] :orm [1 0.35 0.1]})
+(def white {:color [0.93 0.93 0.92] :orm [1 0.4 0]})
+(def rubber {:color [0.04 0.04 0.045] :orm [1 0.8 0]})
+(def screen-mat {:color [0.05 0.12 0.18] :orm [1 0.1 0] :emission [0.08 0.25 0.35]})
+(def fabric {:color [0.12 0.13 0.15] :orm [1 0.9 0]})
+(def red {:color [0.8 0.1 0.08] :orm [1 0.5 0]})
+(def yellow {:color [0.95 0.75 0.1] :orm [1 0.5 0]})
+(def blue {:color [0.1 0.3 0.8] :orm [1 0.5 0]})
+(def orange {:color [0.95 0.45 0.05] :orm [1 0.5 0]})
+(def purple {:color [0.45 0.15 0.6] :orm [1 0.5 0]})
+(def lime {:color [0.45 0.75 0.15] :orm [1 0.5 0]})
+(def paper {:color [0.95 0.94 0.9] :orm [1 0.7 0]})
+
+(def work-y 0.78)   ; staff worktop
+(def ledge-y 1.0)   ; customer ledge top
+
+(defn counter []
+  "The counter: a raised front cabinet with the customer ledge, the staff worktop behind, end panels and a pedestal."
+  (smooth-union :k 0.001
+    ; raised front cabinet, customer side
+    (paint fixture
+      (translate :offset [0 0.06 0.34] (box :size [2.34 (- ledge-y 0.1) 0.28] :align [0 -1 0])))
+    (paint trim
+      (translate :offset [0 0 0.33] (box :size [2.3 0.06 0.26] :align [0 -1 0])))
+    ; customer ledge, overhanging the front
+    (paint top-mat
+      (translate :offset [0 (- ledge-y 0.04) 0.33] (box :size [2.4 0.04 0.34] :round 0.01 :align [0 -1 0])))
+    (paint trim
+      (translate :offset [0 (- ledge-y 0.045) 0.33] (box :size [2.38 0.01 0.32] :align [0 -1 0])))
+    ; green front panel with a dark trim line and a white band
+    (paint green
+      (translate :offset [0 0.12 0.485] (box :size [2.2 0.62 0.012] :round 0.004 :align [0 -1 0])))
+    (paint white
+      (translate :offset [0 0.6 0.493] (box :size [2.2 0.05 0.006] :align [0 -1 0])))
+    (paint trim
+      (translate :offset [0 0.75 0.488] (box :size [2.2 0.02 0.014] :align [0 -1 0])))
+    ; staff worktop
+    (paint top-mat
+      (translate :offset [0 (- work-y 0.035) -0.03] (box :size [2.38 0.035 0.46] :round 0.008 :align [0 -1 0])))
+    ; end panels under the worktop
+    (paint fixture
+      (mirror :normal [1 0 0]
+        (translate :offset [1.17 0 -0.03] (box :size [0.03 (- work-y 0.035) 0.44] :align [0 -1 0]))))
+    ; drawer pedestal on the staff side, -X end
+    (paint fixture
+      (translate :offset [-0.85 0.04 -0.04] (box :size [0.44 (- work-y 0.08) 0.42] :align [0 -1 0])))
+    (paint trim
+      (translate :offset [-0.85 0 -0.04] (box :size [0.42 0.04 0.4] :align [0 -1 0]))
+      (for [i (range 3)]
+        (translate :offset [-0.85 (+ 0.2 (* i 0.22)) -0.255]
+          (box :size [0.16 0.02 0.02] :round 0.006))))))
+
+(defn till []
+  "A till on the worktop: a cash drawer, a sloped keypad, a receipt printer and a small customer display."
+  (translate :offset [0.25 work-y 0.0]
+    (smooth-union :k 0.001
+      (paint trim
+        (box :size [0.4 0.1 0.36] :round 0.01 :align [0 -1 0]))
+      (paint chrome
+        (translate :offset [0 0.05 -0.181] (box :size [0.14 0.012 0.008] :round 0.003)))
+      ; keypad, sloped toward the staff
+      (paint rubber
+        (translate :offset [-0.06 0.13 -0.02]
+          (rotate :axis [1 0 0] :deg -18 (box :size [0.22 0.05 0.18] :round 0.008))))
+      (paint fixture
+        (translate :offset [-0.06 0.162 -0.03]
+          (rotate :axis [1 0 0] :deg -18
+            (repeat :spacing [0.04 0 0.035] :counts [4 1 4]
+              (box :size [0.03 0.012 0.026] :round 0.004)))))
+      ; receipt printer with a paper curl
+      (paint fixture
+        (translate :offset [0.12 0.1 0.0] (box :size [0.12 0.1 0.15] :round 0.012 :align [0 -1 0])))
+      (paint paper
+        (translate :offset [0.12 0.2 -0.04] (box :size [0.07 0.05 0.003])))
+      ; customer pole display facing +Z
+      (paint chrome
+        (cylinder :r 0.01 :from [0.0 0.1 0.12] :to [0.0 0.24 0.12]))
+      (paint trim
+        (translate :offset [0 0.26 0.12] (box :size [0.16 0.06 0.03] :round 0.008)))
+      (paint screen-mat
+        (translate :offset [0 0.26 0.136] (box :size [0.13 0.035 0.004]))))))
+
+(defn screen []
+  "A flat monitor on a stand, facing the staff side."
+  (translate :offset [-0.3 work-y -0.02]
+    (smooth-union :k 0.001
+      (paint trim
+        (box :size [0.18 0.012 0.14] :round 0.005 :align [0 -1 0])
+        (cylinder :r 0.018 :from [0 0 0.02] :to [0 0.12 0.02])
+        (translate :offset [0 0.17 0.01]
+          (rotate :axis [1 0 0] :deg 8
+            (box :size [0.4 0.24 0.025] :round 0.008))))
+      (paint screen-mat
+        (translate :offset [0 0.17 0.01]
+          (rotate :axis [1 0 0] :deg 8
+            (translate :offset [0 0 -0.013] (box :size [0.37 0.21 0.004]))))))))
+
+(defn info-sign []
+  "A chrome pole rising from the worktop at the -X end, carrying a green header panel with a white disc and a green 'i'."
+  (translate :offset [-1.0 0 0.06]
+    (smooth-union :k 0.001
+      (paint chrome
+        (cylinder :r 0.016 :from [0 work-y 0] :to [0 1.0 0])
+        (cylinder :r 0.035 :from [0 work-y 0] :to [0 (+ work-y 0.012) 0]))
+      (paint green
+        (translate :offset [0 1.075 0] (box :size [0.36 0.15 0.025] :round 0.008)))
+      (paint white
+        (mirror :normal [0 0 1]
+          (translate :offset [0 1.075 0.014]
+            (cylinder :r 0.058 :height 0.006 :axis [0 0 1]))))
+      (paint green
+        (mirror :normal [0 0 1]
+          (translate :offset [0 1.062 0.018]
+            (box :size [0.018 0.05 0.006] :round 0.003)
+            (translate :offset [0 0.042 0] (cylinder :r 0.011 :height 0.006 :axis [0 0 1]))))))))
+
+(defn ticket-stack [mat]
+  "A pocket's stack of scratch cards poking out above a pocket."
+  (paint mat
+    (box :size [0.068 0.07 0.006])))
+
+(defn lottery-rack []
+  "A dark slanted rack on the customer ledge at +X, its pockets full of colourful scratch cards, facing the customers."
+  (translate :offset [0.85 ledge-y 0.28]
+    (rotate :axis [1 0 0] :deg -15
+      (smooth-union :k 0.001
+        (paint trim
+          (box :size [0.44 0.13 0.03] :round 0.006 :align [0 -1 0])
+          (translate :offset [0 0 0.04] (box :size [0.44 0.012 0.1] :round 0.004 :align [0 -1 0])))
+        (paint chrome
+          (for [r (range 2)]
+            (translate :offset [0 (+ 0.025 (* r 0.06)) 0.024]
+              (box :size [0.42 0.025 0.012] :round 0.003))))
+        (for [r (range 2)]
+          (for [c (range 5)]
+            (translate :offset [(+ -0.168 (* c 0.084)) (+ 0.05 (* r 0.06)) 0.021]
+              (ticket-stack (pick (mod (+ c (* r 3)) 6) red yellow blue orange purple lime)))))))))
+
+(defn stool []
+  "A staff stool on the -Z side: round base, chrome post, dark padded seat."
+  (translate :offset [-0.2 0 -0.33]
+    (smooth-union :k 0.001
+      (paint chrome
+        (cylinder :r 0.17 :height 0.025 :round 0.01 :align [0 -1 0])
+        (cylinder :r 0.025 :from [0 0.02 0] :to [0 0.6 0])
+        (translate :offset [0 0.28 0] (torus :r 0.12 :thickness 0.014))
+        (for [i (range 3)]
+          (rotate :axis [0 1 0] :deg (* i 120)
+            (beam :from [0 0.28 0] :to [0.12 0.28 0] :section [0.012 0.012]))))
+      (paint fabric
+        (translate :offset [0 0.6 0] (cylinder :r 0.16 :height 0.06 :round 0.025 :align [0 -1 0]))))))
+
+(defn service-desk []
+  "A customer service desk 2.4 m long: a raised customer ledge at the front (+Z), a staff worktop behind with a till,
+   a monitor and a lottery ticket rack, an information sign on a pole, and a staff stool."
+  (counter)
+  (till)
+  (screen)
+  (info-sign)
+  (lottery-rack)
+  (stool))

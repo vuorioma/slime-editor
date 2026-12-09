@@ -1,0 +1,57 @@
+; fittings.slime
+; The building's small fittings, as one shape placed at the store's origin: an exit sign lit green over the doors,
+; fire extinguishers on red wall plates, dome security cameras and smoke detectors on the ceiling. The store is 24 by
+; 18 m, its ceiling at 3.5 m; the doors are at x = -8.5 in the front wall (z = 9).
+
+(def exit-green {:color [0.05 0.6 0.25] :orm [1 0.4 0] :emission [0.3 2.4 0.9]})
+(def white {:color [0.93 0.93 0.9] :orm [1 0.45 0]})
+(def red {:color [0.75 0.06 0.04] :orm [1 0.35 0]})
+(def black {:color [0.04 0.04 0.04] :orm [1 0.4 0]})
+(def smoked {:color [0.08 0.08 0.1] :orm [1 0.05 0]})
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+
+(defn exit-sign []
+  "A lit exit sign, 0.4 by 0.15 m, its back at the origin, facing +Z: a running figure and an arrow in white."
+  (paint white (box :size [0.42 0.17 0.04] :align [0 0 -1] :round 0.005))
+  (paint exit-green (translate :offset [0 0 0.041] (box :size [0.38 0.13 0.002])))
+  (paint white
+    (translate :offset [-0.1 0 0.043]
+      (translate :offset [0 0.04 0] (sphere :r 0.012))
+      (capsule :r 0.007 :from [0 0.025 0] :to [0.005 -0.015 0])
+      (capsule :r 0.006 :from [0.005 -0.015 0] :to [0.025 -0.05 0])
+      (capsule :r 0.006 :from [0.005 -0.015 0] :to [-0.02 -0.045 0])
+      (capsule :r 0.005 :from [0 0.015 0] :to [0.025 0.0 0])
+      (capsule :r 0.005 :from [0 0.015 0] :to [-0.02 0.025 0]))
+    (translate :offset [0.08 0 0.043]
+      (box :size [0.09 0.02 0.002])
+      (translate :offset [0.05 0 0] (rotate :axis [0 0 1] :deg 45 (box :size [0.04 0.04 0.002]))))))
+
+(defn extinguisher []
+  "A fire extinguisher on a red wall plate, the plate's back at the origin, facing +Z, the cylinder's foot 0.3 m up."
+  (paint red
+    (translate :offset [0 0.75 0] (box :size [0.3 0.9 0.01] :align [0 0 -1]))
+    (translate :offset [0 0.3 0.1] (cylinder :r 0.075 :height 0.5 :align [0 -1 0] :round 0.03)))
+  (paint black
+    (translate :offset [0 0.84 0.1] (cylinder :r 0.03 :height 0.08))
+    (capsule :r 0.008 :from [0.02 0.86 0.1] :to [0.09 0.6 0.16]))
+  (paint chrome (translate :offset [0 0.9 0.1] (box :size [0.1 0.015 0.03]))))
+
+(defn dome-camera []
+  "A ceiling security camera: a white base and a smoked dome below the origin."
+  (paint white (translate :offset [0 -0.02 0] (cylinder :r 0.09 :height 0.04)))
+  (paint smoked (translate :offset [0 -0.04 0] (sphere :r 0.07))))
+
+(defn smoke-detector []
+  "A round smoke detector below the origin."
+  (paint white (translate :offset [0 -0.02 0] (cylinder :r 0.06 :height 0.035 :round 0.01))))
+
+(defn fittings []
+  "Every fitting in its place."
+  (translate :offset [-8.5 2.75 8.98] (rotate :axis [0 1 0] :deg 180 (exit-sign)))
+  (translate :offset [-12 0 3.5] (rotate :axis [0 1 0] :deg 90 (extinguisher)))
+  (translate :offset [0 0 -9] (extinguisher))
+  (translate :offset [12 0 -3] (rotate :axis [0 1 0] :deg -90 (extinguisher)))
+  (for [p [[-10 -7] [10 -7] [-10 5] [10 5] [0 -1]]]
+    (translate :offset [(x p) 3.5 (y p)] (dome-camera)))
+  (repeat :spacing [6 0 6] :counts [4 1 3]
+    (translate :offset [0 3.5 0] (smoke-detector))))

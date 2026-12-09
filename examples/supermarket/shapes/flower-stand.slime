@@ -1,0 +1,150 @@
+; flower-stand.slime
+; A tiered flower stand, 1.6 x 1.4 x 0.8 m (origin on the floor under its middle, front facing +Z).
+; Three wooden steps rising toward the back, each with a row of five galvanised buckets holding bouquets wrapped in
+; paper cones (tulips, roses, sunflowers, greenery), and four potted plants on the floor in front.
+
+(def wood {:color [0.62 0.45 0.28] :orm [1 0.7 0]})
+(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0]})
+(def store-green {:color [0.1 0.5 0.3] :orm [1 0.5 0]})
+(def zinc {:color [0.78 0.8 0.82] :orm [1 0.35 0.6]})
+(def zinc-dark {:color [0.6 0.62 0.64] :orm [1 0.45 0.6]})
+(def kraft {:color [0.62 0.45 0.26] :orm [1 0.85 0]})
+(def paper-white {:color [0.9 0.9 0.88] :orm [1 0.8 0]})
+(def paper-pink {:color [0.9 0.6 0.68] :orm [1 0.8 0]})
+(def paper-mint {:color [0.6 0.82 0.7] :orm [1 0.8 0]})
+(def foliage {:color [0.1 0.3 0.07] :orm [1 0.7 0]})
+(def leaf {:color [0.2 0.45 0.12] :orm [1 0.6 0]})
+(def eucalyptus {:color [0.38 0.55 0.45] :orm [1 0.7 0]})
+(def tulip-red {:color [0.8 0.05 0.06] :orm [1 0.4 0]})
+(def tulip-yellow {:color [0.95 0.75 0.05] :orm [1 0.4 0]})
+(def tulip-pink {:color [0.9 0.3 0.5] :orm [1 0.4 0]})
+(def tulip-purple {:color [0.4 0.1 0.5] :orm [1 0.4 0]})
+(def rose-red {:color [0.6 0.02 0.05] :orm [1 0.5 0]})
+(def rose-white {:color [0.92 0.88 0.85] :orm [1 0.5 0]})
+(def petal-yellow {:color [0.98 0.7 0.02] :orm [1 0.5 0]})
+(def seed-brown {:color [0.2 0.1 0.04] :orm [1 0.9 0]})
+(def bloom-white {:color [0.95 0.95 0.95] :orm [1 0.7 0]})
+(def terracotta {:color [0.62 0.28 0.15] :orm [1 0.8 0]})
+(def soil {:color [0.15 0.1 0.06] :orm [1 0.95 0]})
+(def orchid-pink {:color [0.85 0.35 0.75] :orm [1 0.5 0]})
+
+(def step-d 0.18)   ; each step's depth
+(def step-h 0.27)   ; each step's rise
+(def width 1.5)     ; the stand's width
+(def front 0.15)    ; z of the front step's face
+(def bucket-h 0.22)
+(def sp 0.29)       ; bucket spacing along X
+
+(defn tier-z [i] (- front (* step-d (+ i 0.5))))
+(defn tier-y [i] (* step-h (+ i 1)))
+
+(defn stand []
+  "Three wooden steps on a dark plinth, each step with a green edge strip on its front."
+  (smooth-union :k 0.001
+    (paint trim (translate :offset [0 0 (tier-z 1)] (box :size [(- width 0.04) 0.05 (* 3 step-d)] :align [0 -1 0])))
+    (for [i (range 3)]
+      (translate :offset [0 0.05 (tier-z i)]
+        (paint wood (box :size [width (- (tier-y i) 0.05) step-d] :align [0 -1 0] :chamfer 0.004))
+        (paint store-green
+          (translate :offset [0 (- (tier-y i) 0.07) (* 0.5 step-d)]
+            (box :size [(+ width 0.01) 0.035 0.012])))))))
+
+(defn bucket []
+  "A galvanised bucket standing on y = 0, a rolled rim and two ribs."
+  (paint zinc
+    (paint :region (for [y [0.06 0.15]] (translate :offset [0 y 0] (box :size [1 0.012 1]))) zinc-dark
+      (cone :bottom 0.07 :top 0.088 :height bucket-h :align [0 -1 0]))
+    (translate :offset [0 bucket-h 0] (torus :r 0.088 :thickness 0.012))))
+
+(defn buckets []
+  (smooth-union :k 0.001
+    (for [i (range 3)]
+      (translate :offset [0 (tier-y i) (tier-z i)]
+        (repeat :spacing [sp 0 0] :counts [5 1 1] (bucket))))))
+
+(defn ring [n r tilt part]
+  "n copies of part round Y, r out, leaning tilt degrees outward, plus one in the middle a little higher."
+  (repeat-polar :count n
+    (translate :offset [r 0 0] (rotate :axis [0 0 1] :deg (- tilt) part)))
+  (translate :offset [0 0.02 0] part))
+
+(defn tulips [mat]
+  (paint mat (ring 6 0.05 18 (ellipsoid :radii [0.02 0.034 0.02])))
+  (paint leaf (repeat-polar :count 5 (translate :offset [0.07 -0.03 0] (rotate :axis [0 0 1] :deg -40
+                (ellipsoid :radii [0.012 0.06 0.025]))))))
+
+(defn roses [mat]
+  (paint mat (ring 6 0.052 20 (sphere :r 0.028)))
+  (paint foliage (repeat-polar :count 7 (translate :offset [0.085 -0.035 0] (ellipsoid :radii [0.03 0.012 0.022])))))
+
+(defn sunflowers []
+  (ring 4 0.055 35
+    (union (paint petal-yellow (cylinder :r 0.045 :height 0.012 :round 0.004))
+           (paint seed-brown (translate :offset [0 0.007 0] (cylinder :r 0.02 :height 0.008 :round 0.003)))))
+  (paint leaf (repeat-polar :count 4 (translate :offset [0.08 -0.04 0] (rotate :axis [0 0 1] :deg -60
+                (ellipsoid :radii [0.012 0.05 0.035]))))))
+
+(defn greenery []
+  (paint eucalyptus (ring 7 0.045 25 (capsule :r 0.016 :height 0.16)))
+  (paint bloom-white (translate :offset [0 0.04 0] (repeat-polar :count 5 (translate :offset [0.034 0 0] (sphere :r 0.017))))))
+
+(defn bouquet [paper heads]
+  (translate :offset [0 -0.15 0]
+    (paint paper (cone :bottom 0.03 :top 0.11 :height 0.27 :align [0 -1 0])))
+  (paint foliage (translate :offset [0 0.12 0] (ellipsoid :radii [0.1 0.04 0.1])))
+  (translate :offset [0 0.15 0] (scale :factor 1.3 heads)))
+
+(defn flowers [kind c]
+  (pick kind
+    (tulips (pick c tulip-red tulip-yellow tulip-pink tulip-purple))
+    (roses (pick c rose-red rose-white tulip-pink rose-red))
+    (sunflowers)
+    (greenery)))
+
+(defn bouquets []
+  (smooth-union :k 0.001
+    (for [i (range 3)]
+      (for [j (range 5)]
+        (translate :offset [(* sp (- j 2)) (+ (tier-y i) bucket-h) (tier-z i)]
+          (rotate :axis [0 0 1] :deg (* 4 (- (mod (* 3 (+ i j)) 5) 2))
+            (bouquet (pick (mod (+ i j) 4) kraft paper-white paper-pink paper-mint)
+                     (flowers (mod (+ j (* 2 i)) 4) (mod (+ (* 3 j) i) 4)))))))))
+
+(defn pot [r h]
+  "A terracotta pot r across the rim, h tall, soil on top, standing on y = 0."
+  (paint terracotta
+    (cone :bottom (* 0.75 r) :top r :height h :align [0 -1 0])
+    (translate :offset [0 (- h 0.015) 0] (cylinder :r (+ r 0.008) :height 0.03)))
+  (paint soil (translate :offset [0 h 0] (cylinder :r (- r 0.01) :height 0.01))))
+
+(defn plants []
+  (smooth-union :k 0.001
+    ; a leafy round shrub
+    (translate :offset [-0.58 0 0.27]
+      (pot 0.1 0.17)
+      (paint foliage (translate :offset [0 0.28 0] (noise :amplitude 0.015 :frequency 25 (sphere :r 0.13)))))
+    ; a flowering plant, pink blooms over leaves
+    (translate :offset [-0.18 0 0.28]
+      (pot 0.09 0.15)
+      (paint leaf (translate :offset [0 0.2 0] (ellipsoid :radii [0.11 0.07 0.11])))
+      (paint orchid-pink (translate :offset [0 0.25 0] (ring 6 0.06 30 (sphere :r 0.025)))))
+    ; a tall plant, long leaves fanning up
+    (translate :offset [0.2 0 0.27]
+      (pot 0.1 0.2)
+      (paint leaf (translate :offset [0 0.2 0]
+        (repeat-polar :count 6 (rotate :axis [0 0 1] :deg -20
+          (translate :offset [0 0.16 0] (ellipsoid :radii [0.015 0.17 0.035]))))
+        (ellipsoid :radii [0.02 0.22 0.04] :align [0 -1 0]))))
+    ; a small yellow-flowering pot
+    (translate :offset [0.58 0 0.28]
+      (pot 0.085 0.14)
+      (paint foliage (translate :offset [0 0.18 0] (ellipsoid :radii [0.095 0.06 0.095])))
+      (paint petal-yellow (translate :offset [0 0.22 0] (ring 5 0.05 25 (sphere :r 0.022)))))))
+
+(defn flower-stand []
+  "A tiered flower stand 1.6 x 1.4 x 0.8 m: three wooden steps of galvanised buckets holding mixed bouquets in paper
+   cones, and four potted plants on the floor in front. Front faces +Z."
+  (stand)
+  (buckets)
+  (bouquets)
+  (plants))

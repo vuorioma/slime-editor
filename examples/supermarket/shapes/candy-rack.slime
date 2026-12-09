@@ -1,0 +1,201 @@
+; candy-rack.slime
+; An impulse rack beside a checkout lane: 0.5 x 1.4 x 0.35 m, origin on the floor under its middle, front facing +Z.
+; A narrow chrome wire stand of five shelves of colourful sweets, chocolate bars, gum and small drinks,
+; with a header panel in the store green.
+
+; fixtures
+(def fixture {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
+(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]})
+(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
+(def store-green {:color [0.1 0.5 0.3] :orm [1 0.5 0]})
+(def tag {:color [0.92 0.92 0.88] :orm [1 0.6 0]})
+
+; packaging
+(def red {:color [0.78 0.08 0.07] :orm [1 0.4 0]})
+(def yellow {:color [0.95 0.72 0.06] :orm [1 0.4 0]})
+(def blue {:color [0.08 0.25 0.72] :orm [1 0.4 0]})
+(def orange {:color [0.95 0.42 0.05] :orm [1 0.4 0]})
+(def lime {:color [0.45 0.78 0.12] :orm [1 0.4 0]})
+(def pink {:color [0.92 0.3 0.55] :orm [1 0.4 0]})
+(def purple {:color [0.42 0.12 0.58] :orm [1 0.4 0]})
+(def teal {:color [0.05 0.58 0.62] :orm [1 0.4 0]})
+(def choc {:color [0.3 0.14 0.06] :orm [1 0.45 0]})
+(def white {:color [0.95 0.95 0.93] :orm [1 0.4 0]})
+(def silver {:color [0.75 0.75 0.78] :orm [1 0.3 1]})
+(def gold {:color [0.85 0.62 0.2] :orm [1 0.3 1]})
+(def clear-pink {:color [0.95 0.55 0.7] :orm [1 0.1 0]})
+
+; geometry
+(defn shelf-y [i] (pick i 0.08 0.32 0.56 0.8 1.04)) ; top of each shelf
+
+(defn row [x y n sx m sz item]
+  "n across by m deep copies of item (centered on its own origin), centered on x, at height y."
+  (translate :offset [x y 0]
+    (repeat :spacing [sx 1 sz] :counts [n 1 m] item)))
+
+; ---------------------------------------------------------------- frame
+(defn frame []
+  (smooth-union :k 0.001
+    ; base plinth
+    (paint trim (box :size [0.48 0.07 0.33] :round 0.006 :align [0 -1 0]))
+    (paint chrome
+      ; corner posts
+      (mirror :normal [[1 0 0] [0 0 1]]
+        (cylinder :r 0.008 :from [0.235 0.07 0.155] :to [0.235 1.2 0.155]))
+      ; header posts
+      (mirror :normal [1 0 0]
+        (cylinder :r 0.008 :from [0.2 1.0 -0.16] :to [0.2 1.25 -0.16]))
+      ; side rails
+      (mirror :normal [1 0 0]
+        (translate :offset [0.235 0.66 0]
+          (repeat :spacing [1 0.12 1] :counts [1 9 1]
+            (cylinder :r 0.004 :height 0.31 :axis [0 0 1]))))
+      ; back mesh
+      (translate :offset [0 0.64 -0.16]
+        (repeat :spacing [0.04 1 1] :counts [12 1 1]
+          (cylinder :r 0.003 :height 1.12))
+        (repeat :spacing [1 0.08 1] :counts [1 14 1]
+          (cylinder :r 0.003 :height 0.47 :axis [1 0 0])))
+      ; top rails
+      (mirror :normal [0 0 1]
+        (cylinder :r 0.007 :from [-0.235 1.2 0.155] :to [0.235 1.2 0.155])))))
+
+(defn header []
+  (smooth-union :k 0.001
+    (translate :offset [0 1.315 -0.15]
+      (paint :region (translate :offset [0 -0.06 0] (box :size [1 0.022 1])) white
+        (paint store-green (box :size [0.5 0.17 0.02] :round 0.008)))
+      ; a yellow promo burst
+      (paint yellow
+        (translate :offset [0.15 0.015 0.012]
+          (extrude :depth 0.006 (star :r 0.055 :inner 0.04 :points 12))))
+      (paint red
+        (translate :offset [0.15 0.015 0.016] (cylinder :r 0.022 :height 0.004 :axis [0 0 1])))
+      ; white stripes suggesting a slogan
+      (paint white
+        (translate :offset [-0.07 0.03 0.011] (box :size [0.24 0.032 0.004] :round 0.002))
+        (translate :offset [-0.1 -0.01 0.011] (box :size [0.18 0.016 0.004] :round 0.002))))))
+
+(defn shelves []
+  (smooth-union :k 0.001
+    (paint chrome
+      (for [i (range 1 5)]
+        (translate :offset [0 (shelf-y i) 0]
+          (translate :offset [0 -0.004 0] (box :size [0.47 0.008 0.31]))
+          (cylinder :r 0.004 :from [-0.235 0.035 0.157] :to [0.235 0.035 0.157]))))
+    ; price strips on every shelf front
+    (for [i (range 5)]
+      (translate :offset [0 (- (shelf-y i) 0.012) 0.162]
+        (paint :region (translate :offset [0 -0.009 0] (box :size [1 0.006 1])) store-green
+          (paint tag (box :size [0.47 0.026 0.006])))))))
+
+; ---------------------------------------------------------------- products
+(defn can [body]
+  "A drink can 0.12 tall, centered."
+  (paint :region (box :size [1 0.07 1]) body
+    (paint silver (cylinder :r 0.03 :height 0.12 :round 0.006))))
+
+(defn bottle [body cap]
+  "A small drink bottle 0.18 tall, centered."
+  (union
+    (paint :region (translate :offset [0 -0.03 0] (box :size [1 0.05 1])) white
+      (paint body
+        (translate :offset [0 -0.03 0] (cylinder :r 0.028 :height 0.12 :round 0.008))
+        (translate :offset [0 0.045 0] (cone :bottom 0.026 :top 0.012 :height 0.04))))
+    (paint cap (translate :offset [0 0.075 0] (cylinder :r 0.013 :height 0.024 :round 0.002)))))
+
+(defn drinks []
+  (smooth-union :k 0.001
+    (row -0.155 (+ (shelf-y 0) 0.06) 2 0.068 4 0.072 (can red))
+    (row -0.02 (+ (shelf-y 0) 0.06) 1 0.068 4 0.072 (can lime))
+    (row 0.125 (+ (shelf-y 0) 0.09) 3 0.064 4 0.072 (bottle orange white))))
+
+(defn bar [body band]
+  "A chocolate bar lying flat, 0.13 wide, centered."
+  (paint :region (box :size [0.07 1 1]) band
+    (paint body (box :size [0.13 0.016 0.05] :round 0.003))))
+
+(defn pile [x n body band]
+  "n bars stacked, 5 piles deep, on shelf 1."
+  (row x (+ (shelf-y 1) 0.009 (* 0.009 (- n 1))) 1 1 5 0.056
+    (repeat :spacing [1 0.018 1] :counts [1 n 1] (bar body band))))
+
+(defn chocolate []
+  (smooth-union :k 0.001
+    (pile -0.155 7 choc gold)
+    (pile 0.0 6 purple white)
+    (pile 0.155 7 red yellow)))
+
+(defn gum-pack [body band]
+  (paint :region (translate :offset [0 0.022 0] (box :size [1 0.012 1])) band
+    (paint body (box :size [0.024 0.075 0.013] :round 0.002))))
+
+(defn gum-tray [x body band]
+  (union
+    (translate :offset [x (+ (shelf-y 2) 0.008) 0]
+      (paint trim (box :size [0.108 0.016 0.29] :round 0.002)))
+    (row x (+ (shelf-y 2) 0.054) 4 0.026 8 0.034 (gum-pack body band))))
+
+(defn gum []
+  (smooth-union :k 0.001
+    (gum-tray -0.172 lime white)
+    (gum-tray -0.058 blue white)
+    (gum-tray 0.058 white teal)
+    (gum-tray 0.172 pink white)))
+
+(defn bag [body band]
+  "A pillow bag of sweets 0.15 tall, centered, crimped band at top and bottom."
+  (paint :region (box :size [1 0.11 1]) body
+    (paint band (box :size [0.1 0.15 0.034] :round 0.014))))
+
+(defn sweets []
+  (smooth-union :k 0.001
+    (for [i (range 4)]
+      (row (+ -0.1725 (* i 0.115)) (+ (shelf-y 3) 0.077) 1 1 3 0.095
+        (rotate :axis [1 0 0] :deg -8
+          (pick i (bag pink white) (bag orange yellow) (bag purple pink) (bag yellow red)))))))
+
+(defn tub [body lid]
+  "A round tub of sweets 0.1 tall, centered."
+  (union
+    (paint :region (box :size [1 0.04 1]) white
+      (paint body (cylinder :r 0.034 :height 0.09 :round 0.004)))
+    (paint lid (translate :offset [0 0.048 0] (cylinder :r 0.036 :height 0.012 :round 0.004)))))
+
+(defn lolly [c p]
+  (paint c (translate :offset p (cylinder :r 0.024 :height 0.012 :axis [0 0 1] :round 0.004))))
+
+(defn lollipops []
+  "A jar of lollipops in the middle of the top shelf."
+  (translate :offset [0 (shelf-y 4) 0.02]
+    (paint clear-pink (cylinder :r 0.05 :height 0.09 :round 0.006 :align [0 -1 0]))
+    (paint white
+      (cylinder :r 0.003 :from [-0.02 0.08 0] :to [-0.04 0.165 0])
+      (cylinder :r 0.003 :from [0.02 0.08 0.01] :to [0.04 0.175 0.016])
+      (cylinder :r 0.003 :from [0 0.08 -0.02] :to [0 0.16 -0.045])
+      (cylinder :r 0.003 :from [0 0.08 0.02] :to [0 0.168 0.045])
+      (cylinder :r 0.003 :from [0 0.08 0] :to [-0.012 0.185 0]))
+    (lolly red [-0.04 0.175 0])
+    (lolly yellow [0.04 0.185 0.016])
+    (lolly lime [0 0.17 -0.045])
+    (lolly orange [0 0.178 0.045])
+    (lolly purple [-0.012 0.198 0])))
+
+(defn top-shelf []
+  (smooth-union :k 0.001
+    (row -0.16 (+ (shelf-y 4) 0.051) 2 0.078 3 0.09 (tub teal red))
+    (row 0.16 (+ (shelf-y 4) 0.051) 2 0.078 3 0.09 (tub yellow blue))
+    (lollipops)))
+
+; ---------------------------------------------------------------- main
+(defn candy-rack []
+  "A narrow chrome wire impulse rack, 0.5 x 1.4 x 0.35 m: five shelves of drinks, chocolate, gum, sweets and tubs,
+   a green header panel on top. Origin on the floor under its middle, front facing +Z."
+  (frame)
+  (shelves)
+  (header)
+  (drinks)
+  (chocolate)
+  (gum)
+  (sweets)
+  (top-shelf))

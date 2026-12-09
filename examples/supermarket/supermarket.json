@@ -66,6 +66,23 @@
     },
     {
       "type": "shape",
+      "name": "fittings",
+      "file": "shapes/fittings.slime",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
       "name": "cart 1",
       "file": "shapes/shopping-cart.slime",
       "position": [
@@ -1742,6 +1759,142 @@
         "radius": 0.1,
         "shadows": true
       }
+    },
+    {
+      "type": "shape",
+      "name": "service desk",
+      "file": "shapes/service-desk.slime",
+      "position": [
+        10.9,
+        0,
+        7.3
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "bottle return",
+      "file": "shapes/bottle-return.slime",
+      "position": [
+        6.5,
+        0,
+        8.45
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "flowers",
+      "file": "shapes/flower-stand.slime",
+      "position": [
+        2.5,
+        0,
+        8.35
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "candy rack 1",
+      "file": "shapes/candy-rack.slime",
+      "position": [
+        -3.2,
+        0,
+        3.95
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "candy rack 2",
+      "file": "shapes/candy-rack.slime",
+      "position": [
+        -0.19999999999999996,
+        0,
+        3.95
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "candy rack 3",
+      "file": "shapes/candy-rack.slime",
+      "position": [
+        2.8,
+        0,
+        3.95
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "candy rack 4",
+      "file": "shapes/candy-rack.slime",
+      "position": [
+        5.8,
+        0,
+        3.95
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "scale": 1,
+      "params": {}
+    },
+    {
+      "type": "shape",
+      "name": "cleaning cart",
+      "file": "shapes/cleaning-cart.slime",
+      "position": [
+        -8.6,
+        0,
+        -7.5
+      ],
+      "rotation": [
+        0,
+        25,
+        0
+      ],
+      "scale": 1,
+      "params": {}
     }
   ]
 }

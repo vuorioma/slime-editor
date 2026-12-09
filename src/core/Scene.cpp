@@ -121,9 +121,17 @@ uint32_t Scene::DefinedMaterialId(const Shape& shape, const std::string& slot, c
     std::string key = shape.Path() + "|" + slot;
     auto it = m_definedMaterials.find(key);
     if (it != m_definedMaterials.end()) return it->second;
-    uint32_t id = AddMaterial(MaterialOf(slot, defined));
-    m_definedMaterials.emplace(key, id);
-    return id;
+    // Files that define a material alike (a "chrome" in each) share one: a scene of many files stays few materials.
+    Material material = MaterialOf(slot, defined);
+    const Material& m = material;
+    std::string values = std::format("{} {} {}|{}|{}|{}|{} {} {} {} {} {} {}|{} {} {} {} {}", m.baseColor.x, m.baseColor.y, m.baseColor.z,
+                                     m.baseColorTexture, m.ormTexture, m.normalTexture, m.emissiveTexture, m.textureScale, m.metallic,
+                                     m.roughness, m.occlusion, m.emissive.x, m.emissive.y, m.emissive.z, m.transmission,
+                                     m.attenuationColor.x, m.attenuationColor.y, m.attenuationColor.z, m.attenuationDistance);
+    auto [shared, added] = m_definedByValue.try_emplace(values, 0u);
+    if (added) shared->second = AddMaterial(std::move(material));
+    m_definedMaterials.emplace(key, shared->second);
+    return shared->second;
 }
 
 uint32_t Scene::Add(Object object) {

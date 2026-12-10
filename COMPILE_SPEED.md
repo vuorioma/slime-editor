@@ -79,8 +79,8 @@ working directory.
 
 ## Spike: each part as a DXR callable shader (2026-12-09)
 
-`spike/CallableSpike.cpp` (target `callable_spike`, on branch `spike/callable-shaders`) splits a generated Slime module
-into one module per part and compiles each part's distance and material code as its own callable shader. It then marches
+A throwaway program (`spike/CallableSpike.cpp`, since removed; see commit 8576537) split a generated Slime module
+into one module per part and compiled each part's distance and material code as its own callable shader. It then marched
 one view of `street.slime` (32 parts, RTX 4070, 1280×720) two ways: with every part inlined into one compute kernel (the
 engine's way), and with a ray generation shader that calls a part's callable for each evaluation. The march is simplified:
 box culling, tetrahedral normals and plain lighting, with no shadows or AO.

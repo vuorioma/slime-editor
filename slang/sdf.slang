@@ -11,3 +11,4 @@ __exported import sdf.profiles;
 __exported import sdf.modifiers;
 __exported import sdf.operations;
 __exported import sdf.curves;
+__exported import sdf.surface;

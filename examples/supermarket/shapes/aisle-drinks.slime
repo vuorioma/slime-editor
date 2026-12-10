@@ -3,10 +3,65 @@
 ; stocked on both long faces with bottled water, soda bottles, juice cartons and multipacks of cans.
 
 ; fixture
-(def metal {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
-(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]})
+; --- wear (../wear.py)
+(defn dust-on [m (amount 0.7) (seed 0)]
+  "m with dust settled on what faces up, in drifts."
+  (mix m :factor (* amount (remap (y (normal)) 0.5 0.95) (remap (noise :scale 0.25 :octaves 4 :seed seed) 0.25 0.75))
+       {:color [0.5 0.48 0.44] :roughness 1}))
+
+(defn grimy [m (amount 0.85) (seed 0)]
+  "m with grime gathered in its corners and crevices, in patches."
+  (mix m :factor (* amount (remap (cavity :radius 0.05) 0.1 0.7) (remap (noise :scale 0.06 :octaves 4 :seed (+ seed 1)) 0.3 0.7))
+       {:color [0.09 0.075 0.06] :roughness 0.85}))
+
+(defn wear-paint [m (bare [0.45 0.45 0.47]) (seed 0)]
+  "Painted or powder-coated metal, handled for years: chipped to bare metal at the edges, rust in the deepest chips,
+   smudged where hands go, grimy in its corners, dusty on top."
+  (let [chips (* (remap (edge :radius 0.008) 0.25 0.7) (remap (noise :scale 0.008 :octaves 5 :seed (+ seed 2)) 0.45 0.6))
+        rust (* chips (remap (noise :scale 0.02 :octaves 3 :seed (+ seed 3)) 0.6 0.75))
+        smudge (remap (noise :scale 0.15 :octaves 4 :seed (+ seed 4)) 0.4 0.8)]
+    (-> (merge m {:roughness (+ 0.42 (* 0.12 smudge))})
+        (mix :factor chips {:color bare :roughness 0.35 :metal 1})
+        (mix :factor rust {:color [0.2 0.08 0.03] :roughness 0.9})
+        (grimy :amount 0.5 :seed seed)
+        (dust-on :seed seed))))
+
+(defn wear-chrome [m (seed 0)]
+  "Chrome: fingerprints and smears in its gloss, grime and pitting rust in its crevices."
+  (let [prints (remap (noise :scale 0.02 :octaves 4 :seed (+ seed 5)) 0.45 0.75)
+        pits (* (remap (cavity :radius 0.05) 0.2 0.8) (remap (noise :scale 0.004 :octaves 3 :seed (+ seed 6)) 0.6 0.7))]
+    (-> (merge m {:roughness (+ 0.15 (* 0.35 prints))})
+        (mix :factor pits {:color [0.22 0.09 0.03] :roughness 0.9})
+        (grimy :amount 0.6 :seed seed)
+        (dust-on :amount 0.5 :seed seed))))
+
+(defn wear-plastic [m (seed 0)]
+  "Plastic or rubber: scuffed pale at its edges and bumps, grimy, dusty."
+  (let [scuffs (* (remap (edge :radius 0.01) 0.2 0.7) (remap (noise :scale 0.01 :octaves 4 :seed (+ seed 7)) 0.4 0.65))]
+    (-> m
+        (mix :factor (* 0.6 scuffs) {:color [0.6 0.6 0.58] :roughness 0.9})
+        (grimy :seed seed)
+        (dust-on :seed seed))))
+
+(defn wear-wood [m (seed 0)]
+  "Wood: worn pale at its edges, dark with grime in its joints, dusty."
+  (-> m
+      (mix :factor (* 0.6 (remap (edge :radius 0.01) 0.2 0.8)) {:color [0.62 0.5 0.36] :roughness 0.9})
+      (grimy :seed seed)
+      (dust-on :seed seed)))
+
+(defn wear-card [m (seed 0)]
+  "Cardboard or paper: water stains, crushed pale corners, dust."
+  (let [stains (remap (noise :scale 0.08 :octaves 5 :seed (+ seed 8)) 0.62 0.68)]
+    (-> m
+        (mix :factor (* 0.35 stains) {:color [0.3 0.22 0.12] :roughness 0.95})
+        (mix :factor (* 0.5 (remap (edge :radius 0.01) 0.3 0.9)) {:color [0.75 0.68 0.55] :roughness 1})
+        (dust-on :seed seed))))
+
+(def metal (wear-paint {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]} :seed 1))
+(def trim (wear-paint {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]} :seed 2))
 (def strip {:color [0.92 0.93 0.9] :orm [1 0.35 0]})
-(def store-green {:color [0.1 0.5 0.3] :orm [1 0.45 0.2]})
+(def store-green (wear-paint {:color [0.1 0.5 0.3] :orm [1 0.45 0.2]} :seed 3))
 
 ; bottles
 (def water {:color [0.55 0.78 0.95] :orm [1 0.12 0]})
@@ -35,6 +90,34 @@
 (def can-blue {:color [0.08 0.2 0.7] :orm [1 0.3 0.8]})
 (def can-lime {:color [0.5 0.85 0.15] :orm [1 0.3 0.8]})
 
+; labels: an atlas of 4 x 4 made-up brands per kind of product (../labels.py draws them), 1 m across
+(def drink-labels "../textures/Labels_Drink.png")
+(def carton-labels "../textures/Labels_Carton.png")
+(def dust {:color [0.42 0.4 0.36] :roughness 1})
+(def scuffed {:color [0.75 0.73 0.68] :roughness 0.8})
+
+(defn label [atlas a b base n sx w (sy 1) (off 0) (ph 0.2) (seed 0) (gloss 0.45)]
+  "Each product of a row its own label from atlas, on its faces toward +Z and -Z (read the right way round from
+   either side): the row's n products sx apart between a and b, each w wide, standing at base, stacked every sy; the
+   label off above each product's foot and ph tall. Which label is random per product, by seed. Dust settles on what
+   faces up, and the corners are scuffed white."
+  (let [p (position)
+        c0 (- (* 0.5 (+ a b)) (* 0.5 n sx))
+        i (floor (/ (- (x p) c0) sx))
+        j (floor (/ (- (y p) base) sy))
+        u0 (/ (- (x p) c0 (* i sx) (* 0.5 (- sx w))) w)
+        u (mix :factor (step 0 (z p)) (- 1 u0) u0)
+        v (- 1 (/ (- (y p) base (* j sy) off) ph))
+        k (floor (* 15.99 (random :seed seed (vec3 i j (* 100 base)))))
+        cell [(mod k 4) (floor (/ k 4))]
+        at (vec3 (* 0.25 (+ (x cell) (clamp u 0.01 0.99))) (* 0.25 (+ (y cell) (clamp v 0.01 0.99))) 0)
+        printed {:color (texture atlas :scale 1 :at at) :roughness gloss}
+        dusty (* (remap (y (normal)) 0.6 0.95) (remap (noise :scale 0.05 :seed 3) 0.3 0.7))
+        scuffs (* (edge :radius 0.006) (remap (noise :scale 0.01 :octaves 4 :seed 4) 0.55 0.75))]
+    (-> printed
+        (mix :factor (* 0.4 scuffs) scuffed)
+        (mix :factor (* 0.7 dusty) dust))))
+
 ; layout: three bays of 1.18 m along X; one stocked face on +Z, mirrored to -Z
 (def bay 1.18)
 (def zc 0.26)                              ; middle of the stock, front to back
@@ -58,13 +141,21 @@
     (paint cap
       (translate :offset [0 (- h (* h 0.1)) 0] (cylinder :r (* r 0.4) :height (* h 0.1) :align [0 -1 0])))))
 
+(defn deck [k] (pick k 0.12 0.48 0.84 1.2 1.56))
+
+(defn bay-label [atlas i k n sx w off ph seed]
+  "label for the n products sx apart in bay i on deck k, each w wide: the label off above its foot, ph tall."
+  (let [c (* (- i 1) bay)]
+    (label atlas c c (deck k) n sx w :off off :ph ph :seed (+ seed (* 10 i)) :gloss 0.25)))
+
 (defn on-shelf [k part]
   "part standing on deck k, at the stock's middle depth."
   (translate :offset [0 (pick k 0.12 0.48 0.84 1.2 1.56) zc] part))
 
 (defn big-water [i]
   (repeat :spacing [0.118 0 0.13] :counts [10 1 3]
-    (bottle 0.052 0.31 water (pick i water-cap cap-white water-cap) (pick i label-blue label-teal label-white))))
+    (bottle 0.052 0.31 water (pick i water-cap cap-white water-cap)
+            (bay-label drink-labels i 0 10 0.118 0.104 (* 0.27 0.31) (* 0.22 0.31) 30))))
 
 (defn cans [i]
   "Two layers of six-packs of cans, each in a printed paperboard sleeve, standing on the floor."
@@ -82,10 +173,11 @@
   (repeat :spacing [0.118 0 0.13] :counts [10 1 3]
     (bottle 0.05 0.31 (pick i soda-green soda-cola soda-orange)
             (pick i cap-green cap-red cap-white)
-            (pick i label-yellow label-red label-blue))))
+            (bay-label drink-labels i 2 10 0.118 0.1 (* 0.27 0.31) (* 0.22 0.31) 40))))
 
 (defn carton [body]
-  "A gable-top juice carton 0.085 m square, 0.26 m tall, standing on the floor, a white band and a cap."
+  "A gable-top juice carton 0.085 m square, 0.26 m tall, standing on the floor, its body printed (body a material)
+   but for a white band, and a cap."
   (paint :region (translate :offset [0 0.17 0] (box :size [0.1 0.04 0.1])) label-white
     (paint body
       (box :size [0.085 0.22 0.085] :align [0 -1 0])
@@ -97,13 +189,13 @@
 
 (defn juice [i]
   (repeat :spacing [0.098 0 0.1] :counts [12 1 4]
-    (carton (pick i carton-orange carton-apple carton-berry))))
+    (carton (bay-label carton-labels i 3 12 0.098 0.085 0 0.22 50))))
 
 (defn small-water [i]
   (repeat :spacing [0.078 0 0.08] :counts [15 1 5]
     (bottle 0.031 0.2 (pick i water soda-green water)
             (pick i water-cap cap-green cap-red)
-            (pick i label-pink label-white label-yellow))))
+            (bay-label drink-labels i 4 15 0.078 0.062 (* 0.27 0.2) (* 0.22 0.2) 60))))
 
 (defn frame []
   "The gondola: plinth, back panel, end panels, decks with front edges and price strips, top cap."

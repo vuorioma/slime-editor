@@ -9,7 +9,7 @@
       (translate :offset [0 0.09 0] (taper :bottom 0.78 :top 1.0 :height 0.16 (cylinder :r 0.084 :height 0.16))))
     (translate :offset [0 0.16 0] (torus :r 0.09 :thickness 0.008))
     (translate :offset [0 0.15 0] (rotate :axis [1 0 0] :deg -90 (capped-torus :r 0.092 :thickness 0.005 :aperture 180))))
-  (materialize :material "sand" (translate :offset [0 0.1 0] (noise :amplitude 0.004 :frequency 20 :octaves 1 (intersect (sphere :r 0.08) (half-space :normal [0 -1 0])))))
+  (materialize :material "sand" (translate :offset [0 0.1 0] (displace-noise :amplitude 0.004 :frequency 20 :octaves 1 (intersect (sphere :r 0.08) (half-space :normal [0 -1 0])))))
   (materialize :material "spade"
     (rotate :axis [0 0 1] :deg -18
       (cylinder :r 0.007 :from [0 0.08 0] :to [0 0.28 0] :round 0.003)

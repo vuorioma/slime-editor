@@ -5,7 +5,7 @@
   "A straight trunk under five tiers of drooping boughs, each a ragged cone smaller than the one below."
   (materialize :material "bark" (cone :bottom 0.2 :top 0.05 :from [0 0 0] :to [0 6.2 0]))
   (materialize :material "needles"
-    (noise :amplitude 0.08 :frequency 4 :octaves 2
+    (displace-noise :amplitude 0.08 :frequency 4 :octaves 2
       (for [i (range 5)]
         (let [base (+ 1.0 (* i 1.05))
               r (- 1.5 (* i 0.27))]

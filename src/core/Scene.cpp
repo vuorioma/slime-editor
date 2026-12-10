@@ -114,6 +114,12 @@ Material MaterialOf(std::string name, const ShapeMaterial& defined) {
     number("alpha", alpha);
     m.transmission = 1.0f - alpha;
     number("scale", m.textureScale);
+    if (defined.procedural) {
+        m.code = defined.code;
+        for (const ShapeMaterialValue& t : defined.textures) m.textures.push_back(t.text);
+        m.cavityRadius = defined.cavityRadius;
+        m.edgeRadius = defined.edgeRadius;
+    }
     return m;
 }
 
@@ -128,6 +134,8 @@ uint32_t Scene::DefinedMaterialId(const Shape& shape, const std::string& slot, c
                                      m.baseColorTexture, m.ormTexture, m.normalTexture, m.emissiveTexture, m.textureScale, m.metallic,
                                      m.roughness, m.occlusion, m.emissive.x, m.emissive.y, m.emissive.z, m.transmission,
                                      m.attenuationColor.x, m.attenuationColor.y, m.attenuationColor.z, m.attenuationDistance);
+    values += std::format("|{}|{} {}|{}", m.code, m.cavityRadius, m.edgeRadius, m.textures.size());
+    for (const std::string& t : m.textures) values += "|" + t;
     auto [shared, added] = m_definedByValue.try_emplace(values, 0u);
     if (added) shared->second = AddMaterial(std::move(material));
     m_definedMaterials.emplace(key, shared->second);

@@ -289,7 +289,7 @@ TEST_CASE(":align puts the point of a node's box it names at the origin") {
 TEST_CASE("noise is not evaluated beyond the shell it reaches: there the distance is the part's less the amplitude") {
     // A ball of radius 1, its surface moved in and out by up to 0.1.
     std::filesystem::path folder = Folder("noise_shell");
-    std::ofstream(folder / "lumpy.slime") << "(defn lumpy [] (noise :amplitude 0.1 :frequency 2 :octaves 2 (sphere :r 1)))";
+    std::ofstream(folder / "lumpy.slime") << "(defn lumpy [] (displace-noise :amplitude 0.1 :frequency 2 :octaves 2 (sphere :r 1)))";
     GpuShapes gpu({Object("Lumpy", Shape::Load((folder / "lumpy.slime").string()), std::vector<uint32_t>{0})});
     // Far away, a ray steps the whole way to the shell: 4 to the ball, less 0.1.
     CHECK(gpu.Eval(0, {5, 0, 0}).distance == doctest::Approx(3.9f).epsilon(1e-4));

@@ -4,7 +4,7 @@
 (defshape haystack []
   "A rounded stack of straw roughened by noise, wisps hanging at its foot, and a pitchfork leaning in at its side."
   (materialize :material "straw"
-    (noise :amplitude 0.06 :frequency 6 :octaves 3
+    (displace-noise :amplitude 0.06 :frequency 6 :octaves 3
       (smooth-union :k 0.3
         (translate :offset [0 0.5 0] (cylinder :r 1.25 :height 1.0 :round 0.3))
         (translate :offset [0 1.1 0] (scale :factor [1 1.1 1] (sphere :r 1.15))))))

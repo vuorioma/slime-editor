@@ -116,23 +116,39 @@ enum class MaterialValue {
     Fractions,  // a vec3, each 0 to 1
     Fraction,   // a float from 0 to 1
     Positive,   // a float > 0
+    Meters,     // a float, any sign: a length
     Texture,    // a texture alone: its path, a string
 };
 
 // A key of a material, a dictionary, {:color [1 0 0] :orm [1 0.4 0]}, which the renderer and the export read. Each is
-// optional; left out, it takes its default, so {} is plain white. Its value is constant: a number or vector, or where
-// the key takes one, a texture's path, a string, relative to the file.
+// optional; left out, it takes its default, so {} is plain white. Its value is a number or vector, or where the key
+// takes one, a texture's path, a string, relative to the file; unless it is constant, it may also depend on the point
+// being shaded (SurfaceFunctions) or on a parameter.
 struct MaterialKeySpec {
     std::string name;  // without the colon
     MaterialValue value = MaterialValue::Fraction;
-    std::string defaultSource;  // empty for a texture: none
+    std::string defaultSource;  // empty: none, or what another key gives
     std::string doc;
-    bool texture = false;  // takes a texture's path as well as its value
+    bool texture = false;   // takes a texture's path as well as its value
+    bool constant = false;  // the same all over the surface, and at every value of the parameters
 };
 
 const char* MaterialValueName(MaterialValue value);
 const std::vector<MaterialKeySpec>& MaterialKeys();
 const MaterialKeySpec* FindMaterialKey(std::string_view name);
+
+// The built-ins whose values depend on the surface point a material is evaluated at, which only a material's values
+// take: (texture "bricks.jpg"), (noise), (cavity), (edge), (height), (position), (normal); and mix and remap, which
+// work on them and on constants alike. Their output is an expression whose head starts "surface-" (ReadsSurface).
+struct SurfaceFunctionSpec {
+    std::string name;
+    std::string usage;  // as the docs write it: (texture path :scale 1)
+    std::string doc;
+};
+const std::vector<SurfaceFunctionSpec>& SurfaceFunctions();
+bool IsSurfaceFunction(std::string_view name);
+// Whether an output expression depends on the surface point: holds a (surface-... ) form.
+bool ReadsSurface(const Form& f);
 
 // Every built-in, in the order the docs list them. A name can have two: an operation's form for shapes and its form
 // for profiles (translate, rotate, scale, mirror).

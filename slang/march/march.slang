@@ -16,6 +16,7 @@
 
 import march.shapes;
 import sdf.core;
+import sdf.surface;
 import shade.brdf;
 
 ConstantBuffer<MarchConstants> g_pass : register(b0);
@@ -745,82 +746,69 @@ float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, uint sel
 
 // --- Materials -----------------------------------------------------------------------
 
-// The hit's MaterialSet with slots mapped to the Object's material IDs, its UV, and its motion: where a bone
-// had the surface last frame, relative to local (zero off a rig).
+// The hit's material slots (MaterialSet of the shape's slots, not yet the Object's material IDs), its UV, and its
+// motion: where a bone had the surface last frame, relative to local (zero off a rig).
 MaterialSet surfaceMaterials(GpuObject o, float3 local, out SurfaceUv uv, out float3 motion) {
     MaterialSet slots;
     mapMaterial(o.callable, local, objectPose(o), slots, uv, motion);
+    return slots;
+}
+
+// The material ID the Object gives a slot of its shape. A slot the Object gives no material shows its last one.
+uint slotMaterial(GpuObject o, uint slot) {
     StructuredBuffer<uint> table = ResourceDescriptorHeap[g_frame.objectMaterialsIndex];
-    MaterialSet ids = MaterialSet.empty();
-    // A slot the Object gives no material shows its last one.
-    for (uint i = 0; i < slots.count; ++i) ids.add(table[o.materialsOffset + min(slots.ids[i], o.materialCount - 1)], slots.weights[i]);
-    ids.normalize();
-    return ids;
+    return table[o.materialsOffset + min(slot, o.materialCount - 1)];
 }
 
-// Triplanar: the texture projected along each local axis, blended by how much the normal faces it.
-// footprint is the pixel's size on the surface in meters, which picks the mip level.
-float3 triplanar(uint textureIndex, float3 p, float3 n, float textureScale, float footprint) {
-    Texture2D<float4> texture = ResourceDescriptorHeap[NonUniformResourceIndex(textureIndex)];
-    SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearWrap];
-    uint width, height;
-    texture.GetDimensions(width, height);
-    float lod = log2(max(footprint / textureScale * float(width), 1e-6));
-
-    float3 w = pow(abs(n), 4.0);
-    w /= w.x + w.y + w.z;
-    float3 q = p / textureScale;
-    float3 x = texture.SampleLevel(samplerState, q.zy, lod).rgb;
-    float3 y = texture.SampleLevel(samplerState, q.xz, lod).rgb;
-    float3 z = texture.SampleLevel(samplerState, q.xy, lod).rgb;
-    return x * w.x + y * w.y + z * w.z;
+// How far into a corner the surface at p (world) facing n is, within radius: 0 on an open face, 1 where another
+// surface meets it, falling off evenly over radius. Each sample out along the normal is nearer a surface than its height
+// by as much as something is beside or above it, read from every Object; the strongest counts, so a crevice narrower
+// than radius shows as well as a wide corner. The distances are taken from p's own, as the march stops short of the
+// surface by as much as a small sample's height.
+// How fast o's distance grows along n at p (world), a little way either side: 1 for an exact distance, less for one a
+// modifier scales down to stay an underestimate (displace-noise, twist, bend, taper). Cavity and edge divide their
+// readings by it, or such a shape would read as a crevice all over.
+float distanceSlope(GpuObject o, float3 p, float3 n, float radius) {
+    float e = 0.02 * radius;
+    return clamp((objectDistance(o, p + n * e) - objectDistance(o, p - n * e)) / (2.0 * e), 0.05, 1.0);
 }
 
-// A tangent-space normal from a normal map's color. Green is flipped: image rows run down while the
-// texture's v runs up the world, so a bump's slope along v is the negative of the stored green.
-float3 tangentNormal(float3 color) {
-    return float3(color.x * 2.0 - 1.0, 1.0 - color.y * 2.0, color.z * 2.0 - 1.0);
+float surfaceCavity(float3 p, float3 n, float radius, float slope) {
+    float cavity = 0.0;
+    float d0 = objectsDistance(p, kSourceAll, 2.0 * radius);
+    [loop]
+    for (uint i = 1; i <= 4; ++i) {
+        float h = radius * float(i) * 0.25;
+        cavity = max(cavity, saturate(1.0 - (objectsDistance(p + n * h, kSourceAll, 2.0 * radius) - d0) / (h * slope)));
+    }
+    return cavity;
 }
 
-// Triplanar normal map: each projection's tangent-space normal is turned into the world frame of its
-// axis, then the three are blended (whiteout blend, Ben Golus). Gives the flat geometric normal back
-// where the map is flat. Returns a normal in the same space as localNormal.
-float3 triplanarNormal(uint textureIndex, float3 p, float3 n, float textureScale, float footprint) {
-    Texture2D<float4> texture = ResourceDescriptorHeap[NonUniformResourceIndex(textureIndex)];
-    SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearWrap];
-    uint width, height;
-    texture.GetDimensions(width, height);
-    float lod = log2(max(footprint / textureScale * float(width), 1e-6));
-
-    float3 w = pow(abs(n), 4.0);
-    w /= w.x + w.y + w.z;
-    float3 q = p / textureScale;
-    float3 tx = tangentNormal(texture.SampleLevel(samplerState, q.zy, lod).rgb);
-    float3 ty = tangentNormal(texture.SampleLevel(samplerState, q.xz, lod).rgb);
-    float3 tz = tangentNormal(texture.SampleLevel(samplerState, q.xy, lod).rgb);
-    tx = float3(tx.xy + n.zy, abs(tx.z) * n.x);
-    ty = float3(ty.xy + n.xz, abs(ty.z) * n.y);
-    tz = float3(tz.xy + n.xy, abs(tz.z) * n.z);
-    return normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
+// How near a convex edge the surface of o at p (world) facing n is, within radius: 0 on a flat face, 1 on the edge.
+// The samples are a ring radius across about p in its tangent plane: on a flat face every one is on the surface; within
+// radius of a convex edge, those past it are outside the Object, by more the nearer the edge. Their mean height over
+// the surface is r / pi beside a straight edge (the mean of max(r cos a, 0)), and more on the edge itself, so it is the
+// same whichever way the edge runs, and fades smoothly to 0 at radius. A concave corner's samples are inside, and count
+// as on the surface. Read from o's own part, its distance taken from p's own, as the march stops short of the surface.
+static const uint kEdgeSamples = 8;
+float surfaceEdge(GpuObject o, float3 p, float3 n, float radius, float slope) {
+    float3 t = normalize(cross(n, abs(n.y) < 0.9 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
+    float3 b = cross(n, t);
+    float d0 = objectDistance(o, p);
+    float outside = 0.0;
+    [loop]
+    for (uint i = 0; i < kEdgeSamples; ++i) {
+        float angle = (float(i) + 0.5) * 6.2831853 / float(kEdgeSamples);
+        float3 step = (t * cos(angle) + b * sin(angle)) * radius;
+        outside += max(objectDistance(o, p + step) - d0, 0.0);
+    }
+    return saturate(outside / float(kEdgeSamples) / (radius * 0.31830989 * slope));
 }
 
-// A color texture at a hit: through the primitive's UV where it has one, else projected triplanar.
-// footprint picks the mip level either way.
-float3 sampleTexture(uint textureIndex, float3 localMeters, float3 localNormal, float textureScale, float footprint, SurfaceUv uv) {
-    if (uv.mapped == 0) return triplanar(textureIndex, localMeters, localNormal, textureScale, footprint);
-    Texture2D<float4> texture = ResourceDescriptorHeap[NonUniformResourceIndex(textureIndex)];
-    SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearWrap];
-    uint width, height;
-    texture.GetDimensions(width, height);
-    float lod = log2(max(footprint / textureScale * float(width), 1e-6));
-    // A wrapping axis takes a whole number of repeats around its circle, so its seam lines up with itself.
-    float2 scale = float2(textureScale, textureScale);
-    if (uv.wrap.x > 0.0) scale.x = uv.wrap.x / max(round(uv.wrap.x / textureScale), 1.0);
-    if (uv.wrap.y > 0.0) scale.y = uv.wrap.y / max(round(uv.wrap.y / textureScale), 1.0);
-    return texture.SampleLevel(samplerState, uv.uv / scale, lod).rgb;
-}
-
-Surface materialSurface(uint id, GpuObject o, float3 localMeters, float3 localNormal, float footprint, SurfaceUv uv) {
+// A material's surface at a hit: p in the world, local in the shape's units, localNormal the shape's normal. A
+// procedural material's color, ORM, emission and normal are its code's, which the part that paints slot runs
+// (mapSurface), reading the cavity and edge only if the material does.
+Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localMeters, float3 localNormal, float footprint, SurfaceUv uv) {
     StructuredBuffer<GpuMaterial> materials = ResourceDescriptorHeap[g_frame.materialsIndex];
     GpuMaterial m = materials[id];
     Surface s;
@@ -832,12 +820,45 @@ Surface materialSurface(uint id, GpuObject o, float3 localMeters, float3 localNo
     s.emissive = m.emissive;
     s.transmission = m.transmission;
     s.absorption = m.absorption;
+    if (m.procedural != 0) {
+        SurfaceInput input;
+        input.p = localMeters;
+        input.footprint = footprint;
+        input.n = localNormal;
+        input.world = p;
+        float3 worldNormal = normalize(rotate(o.rotation, localNormal));
+        if (m.cavityRadius > 0.0 || m.edgeRadius > 0.0) {
+            float slope = distanceSlope(o, p, worldNormal, max(m.cavityRadius, m.edgeRadius) * o.scale);
+            // Onto the surface first: the march stops a different way short of it at each pixel, which the masks would
+            // read, and a sharp remap of them make speckle.
+            float3 onSurface = p - worldNormal * (objectDistance(o, p) / slope);
+            input.cavity = m.cavityRadius > 0.0 ? surfaceCavity(onSurface, worldNormal, m.cavityRadius * o.scale, slope) : 0.0;
+            input.edge = m.edgeRadius > 0.0 ? surfaceEdge(o, onSurface, worldNormal, m.edgeRadius * o.scale, slope) : 0.0;
+        } else {
+            input.cavity = 0.0;
+            input.edge = 0.0;
+        }
+        input.uv = uv;
+        input.jitter = shadowDither(p);
+        input.textures = g_frame.materialTexturesIndex;
+        input.texturesOffset = m.texturesOffset;
+        SurfaceValues values;
+        if (mapSurface(o.callable, slot, input, objectPose(o), values)) {
+            s.baseColor = max(values.color, 0.0) * (1.0 - m.transmission.x);
+            s.occlusion = saturate(values.orm.x);
+            s.roughness = saturate(values.orm.y);
+            s.metallic = saturate(values.orm.z);
+            s.emissive = max(values.emission, 0.0);
+            s.normal = values.normal;
+        }
+    }
     // Drawn opaque (kSkipTransparency), a transparent material is a surface of its base color: what it lets through is
     // scattered back instead.
     if ((g_pass.skip & kSkipTransparency) != 0) {
         s.baseColor += s.transmission;
         s.transmission = 0;
     }
+    if (m.procedural != 0) return s;
     if (m.baseColorTexture != kInvalidIndex)
         s.baseColor *= sampleTexture(m.baseColorTexture, localMeters, localNormal, m.textureScale, footprint, uv);
     if (m.ormTexture != kInvalidIndex) {
@@ -854,18 +875,19 @@ Surface materialSurface(uint id, GpuObject o, float3 localMeters, float3 localNo
     return s;
 }
 
-// The MaterialSet's surfaces blended by weight: each material is sampled (textures included) and the sampled values
-// blended, so textured materials blend correctly. A single material takes the fast path. local is the hit in the
-// shape's units.
-Surface blendedSurface(MaterialSet set, GpuObject o, float3 local, float3 localNormal, float footprint, SurfaceUv uv) {
+// The surfaces of the hit's material slots blended by weight: each material is sampled (textures included) and the
+// sampled values blended, so textured materials blend correctly. A single material takes the fast path. p is the hit
+// in the world, local in the shape's units.
+Surface blendedSurface(MaterialSet slots, GpuObject o, float3 p, float3 local, float3 localNormal, float footprint, SurfaceUv uv) {
     float3 localMeters = local * o.scale;
-    if (set.count == 1) return materialSurface(set.ids.x, o, localMeters, localNormal, footprint, uv);
+    if (slots.count == 1) return materialSurface(slotMaterial(o, slots.ids.x), slots.ids.x, o, p, localMeters, localNormal, footprint, uv);
     Surface s = Surface.zero();
     float total = 0.0;
-    for (uint i = 0; i < set.count; ++i) {
-        if (set.weights[i] <= 1.0 / 256.0) continue;
-        s.addWeighted(materialSurface(set.ids[i], o, localMeters, localNormal, footprint, uv), set.weights[i]);
-        total += set.weights[i];
+    for (uint i = 0; i < slots.count; ++i) {
+        if (slots.weights[i] <= 1.0 / 256.0) continue;
+        uint slot = slots.ids[i];
+        s.addWeighted(materialSurface(slotMaterial(o, slot), slot, o, p, localMeters, localNormal, footprint, uv), slots.weights[i]);
+        total += slots.weights[i];
     }
     s.baseColor /= total;
     s.metallic /= total;
@@ -904,9 +926,9 @@ float3 idColor(uint id) {
     return float3((h >> 8) & 255, (h >> 16) & 255, (h >> 24) & 255) / 255.0;
 }
 
-float3 materialColor(MaterialSet set) {
+float3 materialColor(GpuObject o, MaterialSet slots) {
     float3 color = 0;
-    for (uint i = 0; i < set.count; ++i) color += set.weights[i] * idColor(set.ids[i]);
+    for (uint i = 0; i < slots.count; ++i) color += slots.weights[i] * idColor(slotMaterial(o, slots.ids[i]));
     return color;
 }
 
@@ -1043,18 +1065,22 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         float3 v = -direction;
         // The pixel's footprint grows with distance and with how obliquely the ray meets the surface.
         float footprint = t * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(n, v)), 0.05));
-        Surface s = blendedSurface(materials, o, local, localNormal, footprint, uv);
+        Surface s = blendedSurface(materials, o, p, local, localNormal, footprint, uv);
         // The shading normal, after any normal map: what the normals view shows.
         float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
 
         if (g_pass.view == kViewNormals) {
             color = shadingNormal * 0.5 + 0.5;
         } else if (g_pass.view == kViewMaterials) {
-            color = materialColor(materials);
+            color = materialColor(o, materials);
         } else if (g_pass.view == kViewObjects) {
             color = idColor(o.object);
         } else if (g_pass.view == kViewParts) {
             color = idColor(o.part);
+        } else if (g_pass.view == kViewCavity) {
+            color = lerp(0.15 * (0.35 + 0.65 * saturate(dot(n, v))), 1.0, surfaceCavity(p, n, kDebugCavityRadius * o.scale, distanceSlope(o, p, n, kDebugCavityRadius * o.scale)));
+        } else if (g_pass.view == kViewEdge) {
+            color = lerp(0.15 * (0.35 + 0.65 * saturate(dot(n, v))), 1.0, surfaceEdge(o, p, n, kDebugEdgeRadius * o.scale, distanceSlope(o, p, n, kDebugEdgeRadius * o.scale)));
         } else if (g_pass.view == kViewUv) {
             color = uvChecker(uv, local * o.scale, localNormal, footprint, saturate(dot(n, v)));
         } else if (g_pass.view == kViewPreview) {
@@ -1143,7 +1169,7 @@ float3 mirrorLight(float3 from, float3 r, float travelled, float skyWeight) {
     float3 v = -r;
     // The pixel's footprint spreads over the whole way, as if the mirror were flat.
     float footprint = (travelled + hit.t) * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(hitNormal, v)), 0.05));
-    Surface s = blendedSurface(materials, o, local, localNormal, footprint, uv);
+    Surface s = blendedSurface(materials, o, p, local, localNormal, footprint, uv);
     float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
     float4 unusedReflection;
     float3 light = shade(p, hitNormal, shadingNormal, v, s, o.object, false, unusedReflection);
@@ -1241,7 +1267,7 @@ void rgTransmit() {
     uv.wrap *= o.scale;
     float3 v = -direction;
     float footprint = t * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(n, v)), 0.05));
-    Surface s = blendedSurface(materials, o, local, localNormal, footprint, uv);
+    Surface s = blendedSurface(materials, o, p, local, localNormal, footprint, uv);
     float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
 
     // Mirror-smooth glass reflects the scene, as rgReflect does for an opaque mirror; other glass the sky alone.

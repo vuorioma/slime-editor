@@ -382,6 +382,7 @@ private:
 
         Form mainForm = Form::List({Form::Symbol("defn", main.at), Form::Symbol(name, main.at)}, main.at);
         Value body = Body(main.body, scope, mainForm);
+        if (const Form* surface = FindSurface(body.node)) NotOnSurface(*surface, "a shape");
         if (body.type == Type::Profile) Throw(ErrorKind::Type, mainForm, "the main shape is a profile: make it 3D with extrude or revolve");
         if (body.type != Type::Shape)
             Throw(ErrorKind::Type, mainForm, std::format("the main shape is a {}: make a shape of it, with wire or sweep", TypeName(body.type)));
@@ -485,7 +486,7 @@ private:
         auto def = m_values.find(form.text);
         if (def != m_values.end()) return DefValue(def->second, form);
         if (form.text == "pi") return Value::Scalar(Type::Float, std::numbers::pi, form.at);
-        if (IsNodeName(form.text) || IsMathFunction(form.text))
+        if (IsNodeName(form.text) || IsMathFunction(form.text) || IsSurfaceFunction(form.text))
             Throw(ErrorKind::Type, form, std::format("`{}` is called, not used as a value: ({} ...)", form.text, form.text));
         Throw(ErrorKind::Name, form, std::format("unknown `{}`{}", form.text, Suggest(form.text, scope)));
     }
@@ -564,6 +565,8 @@ private:
         }
         if (IsNodeName(head)) return Node(form, scope);
         if (scope.Find(head) || m_values.contains(head)) return CallValue(Lookup(headForm, scope), form, scope);
+        // After the file's own names: a parameter may be called height, and a helper edge.
+        if (IsSurfaceFunction(head)) return SurfaceFunction(form, scope);
         Throw(ErrorKind::Name, headForm, std::format("unknown `{}`{}", head, Suggest(head, scope)));
     }
 
@@ -671,6 +674,7 @@ private:
         if (!condition.runtime) return Evaluate(form.items[condition.v[0] != 0.0 ? 2 : 3], scope);
         Value a = Single(Evaluate(form.items[2], scope), form.items[2]);
         Value b = Single(Evaluate(form.items[3], scope), form.items[3]);
+        if (IsGeometry(a.type) && ReadsSurface(condition.node)) NotOnSurface(form.items[1], "if picking between shapes");
         // A function beside a built-in curve is one too.
         if (a.type == Type::Function && b.type == Type::Function)
             Throw(ErrorKind::Type, form, "a run-time if picks between shapes, profiles or curves, not functions");
@@ -1139,7 +1143,8 @@ private:
     }
 
     // A material's value for key, given as at: what the key takes, an int made a float, a constant within its limits;
-    // or a texture's path, a string, where the key takes one.
+    // a texture's path, a string, where the key takes one; or, where the key is not constant, an expression of the
+    // parameters or of the surface point, a number where a color goes standing for a gray.
     void CheckMaterialValue(const MaterialKeySpec& key, Value& v, const Form& at) const {
         if (v.type == Type::String) {
             if (!key.texture && key.value != MaterialValue::Texture)
@@ -1147,15 +1152,26 @@ private:
             if (v.text.empty()) Throw(ErrorKind::Argument, at, std::format(":{} takes a texture's path, relative to the file", key.name));
             return;
         }
+        if (v.runtime) {
+            if (key.constant)
+                Throw(ErrorKind::Constant, at,
+                      std::format(":{} is constant: the same all over the surface, and depending on no parameter", key.name));
+            if (v.type == Type::Int) v.type = Type::Float;
+            bool color = key.value == MaterialValue::Rgb || key.value == MaterialValue::Fractions || key.value == MaterialValue::Texture;
+            if (color && v.type == Type::Float) v = Value::Runtime(Type::Vec3, Form::List({Form::Symbol("vec3", at.at), v.node}, at.at));
+            if (v.type != (color ? Type::Vec3 : Type::Float))
+                Throw(ErrorKind::Type, at,
+                      std::format(":{} takes {}, got {}", key.name, color ? "a color, a vec3" : "a number", TypeName(v.type)));
+            return;
+        }
         if (key.value == MaterialValue::Texture)
             Throw(ErrorKind::Type, at,
-                  std::format(":{} takes a texture's path, a string, relative to the file: \"../textures/Rock_Normal.png\"", key.name));
-        if (v.runtime) Throw(ErrorKind::Constant, at, std::format(":{} is constant: it depends on no parameter", key.name));
+                  std::format(":{} takes a normal map, (texture \"../textures/Rock_Normal.png\"), or its path", key.name));
         if (v.type == Type::Int) v.type = Type::Float;
         auto expect = [&](bool ok) {
             if (!ok)
                 Throw(ErrorKind::Type, at,
-                      std::format(":{} takes {}{}, got {}", key.name, MaterialValueName(key.value), key.texture ? " or a texture's path" : "",
+                      std::format(":{} takes {}{}, got {}", key.name, MaterialValueName(key.value), key.texture ? " or a texture" : "",
                                   TypeName(v.type)));
         };
         auto within = [&](double lo, double hi, const char* limit) {
@@ -1180,13 +1196,22 @@ private:
                 expect(v.type == Type::Float);
                 if (!(v.v[0] > 0.0)) Throw(ErrorKind::Limit, at, std::format(":{} must be > 0, got {}", key.name, PrintNumber(v.v[0])));
                 break;
+            case MaterialValue::Meters: expect(v.type == Type::Float); break;
             case MaterialValue::Texture: break;
         }
     }
 
+    // The texture at path, repeating every scale meters, as a surface value: what a path in a material is where the
+    // material's values are expressions.
+    static Value TextureValue(const std::string& path, double scale, const Location& at) {
+        return Value::Runtime(Type::Vec3, Form::List({Form::Symbol("surface-texture", at), Form::String(path, at), Form::Float(scale, at)}, at));
+    }
+
     // The material a dictionary describes: every key a material knows, in the order MaterialKeys lists them, each given
-    // or at its default; :normal left out is none.
-    Value MaterialFrom(const Value& d, const Form& form) {
+    // or at its default; :normal left out is none. :roughness, :metal and :occlusion go into :orm. A material whose
+    // values are all constant keeps its textures as paths, and its :scale; one with an expression among them, or any
+    // with expand (mix's), has its textures as (texture path :scale scale) instead, and no :scale.
+    Value MaterialFrom(const Value& d, const Form& form, bool expand = false) {
         for (const Value::Entry& e : d.entries)
             if (!FindMaterialKey(e.key)) {
                 std::string known, near;
@@ -1197,9 +1222,7 @@ private:
                 Throw(ErrorKind::Argument, form,
                       std::format("a material has no :{}{}; it has{}", e.key, near.empty() ? "" : std::format(", did you mean :{}?", near), known));
             }
-        Value m;
-        m.type = Type::Dictionary;
-        m.at = form.at;
+        std::map<std::string, Value, std::less<>> values;
         for (const MaterialKeySpec& key : MaterialKeys()) {
             Value v;
             if (const Value* given = d.Find(key.name)) {
@@ -1210,7 +1233,260 @@ private:
             } else {
                 v = MaterialDefault(key, form);
             }
-            m.entries.push_back({key.name, std::move(v)});
+            values[key.name] = std::move(v);
+        }
+        double scale = values.at("scale").v[0];
+        bool procedural = expand || std::any_of(values.begin(), values.end(), [](const auto& e) { return e.second.runtime; });
+        auto expanded = [&](Value& v) {
+            if (v.type == Type::String) v = TextureValue(v.text, scale, form.at);
+        };
+        const char* parts[3] = {"occlusion", "roughness", "metal"};
+        if (std::any_of(std::begin(parts), std::end(parts), [&](const char* k) { return values.contains(k); })) {
+            Value& orm = values.at("orm");
+            if (orm.type == Type::String) {
+                expanded(orm);
+                procedural = true;
+            }
+            std::vector<Value> components;
+            for (int i = 0; i < 3; ++i) {
+                auto it = values.find(parts[i]);
+                components.push_back(it != values.end() ? it->second : Math(std::string(1, "xyz"[i]), {orm}, form));
+            }
+            orm = Math("vec3", components, form);
+            for (const char* k : parts) values.erase(k);
+            procedural = procedural || orm.runtime;
+        }
+        Value m;
+        m.type = Type::Dictionary;
+        m.at = form.at;
+        for (const MaterialKeySpec& key : MaterialKeys()) {
+            auto it = values.find(key.name);
+            if (it == values.end() || (procedural && key.name == "scale")) continue;
+            if (procedural) expanded(it->second);
+            m.entries.push_back({key.name, std::move(it->second)});
+        }
+        return m;
+    }
+
+    // --- Surface values: what a material's values may depend on besides the parameters (SurfaceFunctions)
+
+    [[noreturn]] void NotOnSurface(const Form& form, const std::string& what) const {
+        Throw(ErrorKind::Type, form,
+              std::format("{} takes no value of the surface point: (texture), (noise), (cavity) and the like go only into a "
+                          "material's values",
+                          what));
+    }
+
+    // The first (surface-...) form in f, or null.
+    static const Form* FindSurface(const Form& f) {
+        if (!f.IsList()) return nullptr;
+        if (f.Head().starts_with("surface-")) return &f;
+        for (const Form& item : f.items)
+            if (const Form* found = FindSurface(item)) return found;
+        return nullptr;
+    }
+
+    // A surface function's arguments: its keywords, each given or at its default, and count values with no keyword.
+    struct SurfaceArgs {
+        std::map<std::string, std::pair<Value, const Form*>, std::less<>> keys;
+        std::vector<std::pair<Value, const Form*>> values;
+    };
+    SurfaceArgs SurfaceArguments(const Form& form, const Scope& scope, const SurfaceFunctionSpec& spec,
+                                 std::initializer_list<std::pair<const char*, const char*>> keys, size_t count) {
+        SurfaceArgs args;
+        for (size_t i = 1; i < form.items.size(); ++i) {
+            const Form& f = form.items[i];
+            if (!f.IsKeyword()) {
+                args.values.push_back({Single(Evaluate(f, scope), f), &f});
+                continue;
+            }
+            auto key = std::find_if(keys.begin(), keys.end(), [&](const auto& k) { return f.text == k.first; });
+            if (key == keys.end()) Throw(ErrorKind::Argument, form, std::format("unknown :{}: {}", f.text, spec.usage));
+            if (i + 1 >= form.items.size()) Throw(ErrorKind::Argument, form, std::format(":{} without a value", f.text));
+            if (args.keys.contains(f.text)) Throw(ErrorKind::Argument, form, std::format(":{} given twice", f.text));
+            args.keys.emplace(f.text, std::make_pair(Single(Evaluate(form.items[i + 1], scope), form.items[i + 1]), &form.items[i + 1]));
+            ++i;
+        }
+        if (args.values.size() != count)
+            Throw(ErrorKind::Argument, form,
+                  std::format("{} takes {} value{} with no keyword, got {}: {}", spec.name, count, count == 1 ? "" : "s", args.values.size(),
+                              spec.usage));
+        for (const auto& [key, source] : keys)
+            if (!args.keys.contains(key)) {
+                Form f = Read(source, form.at.file).at(0);
+                f.at = form.at;
+                Scope empty;
+                args.keys.emplace(key, std::make_pair(Evaluate(f, empty), &form));
+            }
+        return args;
+    }
+
+    // A number argument of a surface function: constant if it must be, > 0 when constant (but a seed), and never of the
+    // surface point.
+    Value SurfaceNumber(const SurfaceArgs& args, const char* key, bool constant) const {
+        const auto& [v, f] = args.keys.at(key);
+        if (v.type != Type::Float && v.type != Type::Int) Throw(ErrorKind::Type, *f, std::format(":{} takes a number, got {}", key, TypeName(v.type)));
+        if (v.runtime && constant) Throw(ErrorKind::Constant, *f, std::format(":{} must be constant", key));
+        if (v.runtime && ReadsSurface(v.node)) NotOnSurface(*f, std::format(":{}", key));
+        if (!v.runtime && !(v.v[0] > 0.0) && std::string_view(key) != "seed")
+            Throw(ErrorKind::Limit, *f, std::format(":{} must be > 0, got {}", key, PrintNumber(v.v[0])));
+        Value out = v;
+        if (out.type == Type::Int) out.type = Type::Float;
+        return out;
+    }
+
+    Value SurfaceFunction(const Form& form, const Scope& scope) {
+        const std::string& name = form.Head();
+        const SurfaceFunctionSpec& spec =
+            *std::find_if(SurfaceFunctions().begin(), SurfaceFunctions().end(), [&](const SurfaceFunctionSpec& f) { return f.name == name; });
+        auto input = [&](const std::string& head, Type type, std::vector<Form> args = {}) {
+            args.insert(args.begin(), Form::Symbol(head, form.at));
+            return Value::Runtime(type, Form::List(std::move(args), form.at));
+        };
+        // A point argument: a vec3; (position) left out of the output, as the surface's own point is the default.
+        auto point = [&](const std::pair<Value, const Form*>& given, std::vector<Form>& args, bool always) {
+            const auto& [v, f] = given;
+            if (v.type != Type::Vec3) Throw(ErrorKind::Type, *f, std::format("{} takes a point, a vec3, got {}", name, TypeName(v.type)));
+            if (always || v.node.Head() != "surface-position") args.push_back(v.ToForm());
+        };
+        if (name == "texture") {
+            SurfaceArgs a = SurfaceArguments(form, scope, spec, {{"scale", "1"}, {"at", "(position)"}}, 1);
+            const auto& [path, at] = a.values[0];
+            if (path.type != Type::String || path.text.empty())
+                Throw(ErrorKind::Type, *at, std::format("texture takes an image's path, a string, relative to the file: {}", spec.usage));
+            Value v = TextureValue(path.text, SurfaceNumber(a, "scale", true).v[0], form.at);
+            point(a.keys.at("at"), v.node.items, false);
+            return v;
+        }
+        if (name == "ridges" || name == "cells") {
+            bool cells = name == "cells";
+            SurfaceArgs a = cells ? SurfaceArguments(form, scope, spec, {{"scale", "1"}, {"jitter", "1"}, {"seed", "0"}, {"at", "(position)"}}, 0)
+                                  : SurfaceArguments(form, scope, spec, {{"scale", "1"}, {"octaves", "3"}, {"seed", "0"}, {"at", "(position)"}}, 0);
+            std::vector<Form> args = {SurfaceNumber(a, "scale", false).ToForm()};
+            if (cells) {
+                const auto& [jitter, jf] = a.keys.at("jitter");
+                if (jitter.type != Type::Float && jitter.type != Type::Int) Throw(ErrorKind::Type, *jf, ":jitter takes a number");
+                if (jitter.runtime && ReadsSurface(jitter.node)) NotOnSurface(*jf, ":jitter");
+                args.push_back(jitter.ToForm());
+            } else {
+                const auto& [octaves, of] = a.keys.at("octaves");
+                if (octaves.type != Type::Int || octaves.runtime) Throw(ErrorKind::Type, *of, ":octaves takes a constant int");
+                if (octaves.v[0] < 1 || octaves.v[0] > 8) Throw(ErrorKind::Limit, *of, std::format(":octaves is 1 to 8, got {}", octaves.v[0]));
+                args.push_back(octaves.ToForm());
+            }
+            args.push_back(SurfaceNumber(a, "seed", false).ToForm());
+            point(a.keys.at("at"), args, false);
+            return input("surface-" + name, cells ? Type::Vec3 : Type::Float, std::move(args));
+        }
+        if (name == "warp") {
+            SurfaceArgs a = SurfaceArguments(form, scope, spec, {{"amount", "0.01"}, {"scale", "0.1"}, {"octaves", "3"}, {"seed", "0"}}, 1);
+            std::vector<Form> args;
+            point(a.values[0], args, true);
+            const auto& [amount, af] = a.keys.at("amount");
+            if (amount.type != Type::Float && amount.type != Type::Int) Throw(ErrorKind::Type, *af, ":amount takes a number");
+            if (amount.runtime && ReadsSurface(amount.node)) NotOnSurface(*af, ":amount");
+            args.push_back(amount.ToForm());
+            args.push_back(SurfaceNumber(a, "scale", false).ToForm());
+            const auto& [octaves, of] = a.keys.at("octaves");
+            if (octaves.type != Type::Int || octaves.runtime) Throw(ErrorKind::Type, *of, ":octaves takes a constant int");
+            if (octaves.v[0] < 1 || octaves.v[0] > 8) Throw(ErrorKind::Limit, *of, std::format(":octaves is 1 to 8, got {}", octaves.v[0]));
+            args.push_back(octaves.ToForm());
+            args.push_back(SurfaceNumber(a, "seed", false).ToForm());
+            return input("surface-warp", Type::Vec3, std::move(args));
+        }
+        if (name == "grow" || name == "blur") {
+            SurfaceArgs a = SurfaceArguments(form, scope, spec, {{"radius", "0.002"}, {"samples", "12"}}, 1);
+            const auto& [v, vf] = a.values[0];
+            if (!IsNumeric(v.type)) Throw(ErrorKind::Type, *vf, std::format("{} takes a number or a color, got {}", name, TypeName(v.type)));
+            const auto& [samples, sf] = a.keys.at("samples");
+            if (samples.type != Type::Int || samples.runtime) Throw(ErrorKind::Type, *sf, ":samples takes a constant int");
+            if (samples.v[0] < 1 || samples.v[0] > 64) Throw(ErrorKind::Limit, *sf, std::format(":samples is 1 to 64, got {}", samples.v[0]));
+            Value radius = SurfaceNumber(a, "radius", false);
+            Type type = v.type == Type::Int ? Type::Float : v.type;
+            // A constant is the same all round.
+            if (!v.runtime) {
+                Value out = v;
+                out.type = type;
+                return out;
+            }
+            return input("surface-" + name, type, {radius.ToForm(), samples.ToForm(), v.node});
+        }
+        if (name == "random") {
+            SurfaceArgs a = SurfaceArguments(form, scope, spec, {{"seed", "0"}}, 1);
+            std::vector<Form> args;
+            point(a.values[0], args, true);
+            args.push_back(SurfaceNumber(a, "seed", false).ToForm());
+            return input("surface-random", Type::Float, std::move(args));
+        }
+        if (name == "noise") {
+            for (size_t i = 1; i < form.items.size(); ++i) {
+                if (form.items[i].IsKeyword()) {
+                    ++i;
+                    continue;
+                }
+                Throw(ErrorKind::Name, form,
+                      "noise is a pattern for materials now: on shapes it is displace-noise, (displace-noise :amplitude 0.01 :frequency 10 ...)");
+            }
+            SurfaceArgs a = SurfaceArguments(form, scope, spec, {{"scale", "1"}, {"octaves", "3"}, {"seed", "0"}, {"at", "(position)"}}, 0);
+            const auto& [octaves, at] = a.keys.at("octaves");
+            if (octaves.type != Type::Int || octaves.runtime) Throw(ErrorKind::Type, *at, ":octaves takes a constant int");
+            if (octaves.v[0] < 1 || octaves.v[0] > 8) Throw(ErrorKind::Limit, *at, std::format(":octaves is 1 to 8, got {}", octaves.v[0]));
+            std::vector<Form> args = {SurfaceNumber(a, "scale", false).ToForm(), octaves.ToForm(), SurfaceNumber(a, "seed", false).ToForm()};
+            // A point given, not the surface's own, is the noise's fourth argument.
+            const auto& [point, pointForm] = a.keys.at("at");
+            if (point.type != Type::Vec3) Throw(ErrorKind::Type, *pointForm, std::format(":at takes a point, a vec3, got {}", TypeName(point.type)));
+            if (point.node.Head() != "surface-position") args.push_back(point.ToForm());
+            return input("surface-noise", Type::Float, std::move(args));
+        }
+        if (name == "cavity" || name == "edge") {
+            SurfaceArgs a = SurfaceArguments(form, scope, spec, {{"radius", name == "cavity" ? "0.1" : "0.02"}}, 0);
+            return input("surface-" + name, Type::Float, {SurfaceNumber(a, "radius", true).ToForm()});
+        }
+        if (name == "height" || name == "position" || name == "normal") {
+            SurfaceArguments(form, scope, spec, {}, 0);
+            return input("surface-" + name, name == "height" ? Type::Float : Type::Vec3);
+        }
+        if (name == "remap") {
+            SurfaceArgs a = SurfaceArguments(form, scope, spec, {}, 3);
+            return Math("smoothstep", {a.values[1].first, a.values[2].first, a.values[0].first}, form);
+        }
+        // mix
+        SurfaceArgs a = SurfaceArguments(form, scope, spec, {{"factor", "0.5"}}, 2);
+        const auto& [factor, factorForm] = a.keys.at("factor");
+        if (factor.type != Type::Float && factor.type != Type::Int)
+            Throw(ErrorKind::Type, *factorForm, std::format(":factor takes a number, got {}", TypeName(factor.type)));
+        Value t = Math("saturate", {factor}, form);
+        const Value& x = a.values[0].first;
+        const Value& y = a.values[1].first;
+        if (x.type == Type::Dictionary && y.type == Type::Dictionary) return MixMaterials(x, y, t, form);
+        for (const auto& [v, f] : a.values)
+            if (!IsNumeric(v.type))
+                Throw(ErrorKind::Type, *f, std::format("mix takes two numbers, two colors or two materials, got {}", TypeName(v.type)));
+        return Math("lerp", {x, y, t}, form);
+    }
+
+    // Two materials blended key by key by t, from 0 to 1: a key one leaves out at its default, the shape's own normal
+    // for :normal and 0 for :height. :alpha is constant, so two materials of different :alpha blend only by a constant.
+    Value MixMaterials(const Value& a, const Value& b, const Value& t, const Form& form) {
+        Value x = MaterialFrom(a, form, true), y = MaterialFrom(b, form, true);
+        Value normal = Value::Runtime(Type::Vec3, Form::List({Form::Symbol("surface-normal", form.at)}, form.at));
+        Value flat = Value::Scalar(Type::Float, 0.0, form.at);
+        Value m;
+        m.type = Type::Dictionary;
+        m.at = form.at;
+        for (const MaterialKeySpec& key : MaterialKeys()) {
+            const Value* p = x.Find(key.name);
+            const Value* q = y.Find(key.name);
+            if (!p && !q) continue;
+            const Value& absent = key.name == "height" ? flat : normal;
+            const Value& u = p ? *p : absent;
+            const Value& v = q ? *q : absent;
+            if (key.name == "alpha" && t.runtime && u.v[0] != v.v[0])
+                Throw(ErrorKind::Constant, form,
+                      std::format(":alpha is constant: materials of :alpha {} and {} mix only by a constant :factor", PrintNumber(u.v[0]),
+                                  PrintNumber(v.v[0])));
+            bool same = !u.runtime && !v.runtime && u.type == v.type && std::equal(u.v, u.v + Components(u.type), v.v);
+            m.entries.push_back({key.name, same ? u : Math("lerp", {u, v, t}, form)});
         }
         return m;
     }
@@ -1292,6 +1568,7 @@ private:
         if (!Accepts(spec.type, v.type))
             Throw(ErrorKind::Type, form, std::format("`{}` expects {}, got {}", spec.name, ArgTypeName(spec.type), TypeName(v.type)));
         if (spec.constant && v.runtime) Throw(ErrorKind::Constant, form, std::format("`{}` must be constant", spec.name));
+        if (v.runtime && ReadsSurface(v.node)) NotOnSurface(form, std::format("`{}`", spec.name));
         if (v.runtime || !IsNumeric(v.type)) return v;
         uint32_t n = Components(v.type);
         for (uint32_t i = 0; i < n; ++i) {

@@ -241,12 +241,81 @@ public:
             }
     }
 
-    // A material's values, {:key value ...}: each a number, a vector, or a texture's path, as the evaluator checked them.
+    // A material's values, {:key value ...}: each a number, a vector, or a texture's path, as the evaluator checked them;
+    // or, in a procedural one, an expression of the parameters and the surface point, which becomes its code.
     void Define(const std::string& name, const Form& map) {
         MaterialDefinition d;
         d.name = name;
-        for (size_t k = 0; k + 1 < map.items.size(); k += 2) d.values.push_back({map.items[k].text, map.items[k + 1]});
+        auto constant = [](const Form& v) {
+            return v.IsNumber() || v.kind == FormKind::String ||
+                   (v.IsVector() && std::all_of(v.items.begin(), v.items.end(), [](const Form& c) { return c.IsNumber(); }));
+        };
+        for (size_t k = 0; k + 1 < map.items.size(); k += 2) d.procedural = d.procedural || !constant(map.items[k + 1]);
+        if (!d.procedural) {
+            for (size_t k = 0; k + 1 < map.items.size(); k += 2) d.values.push_back({map.items[k].text, map.items[k + 1]});
+            m_definitions.push_back(std::move(d));
+            return;
+        }
+        // The code that sets each value of SurfaceValues the material gives; the others keep none's. :height is a function
+        // of its own, which bends the normal by its slope along the surface (SurfaceInput.bumped).
+        m_surface = &d;
+        Code code(*this, 2);
+        std::string height;
+        for (size_t k = 0; k + 1 < map.items.size(); k += 2) {
+            const std::string& key = map.items[k].text;
+            const Form& value = map.items[k + 1];
+            if (key == "alpha") {
+                d.values.push_back({key, value});
+                continue;
+            }
+            if (key == "height") {
+                Code heightCode(*this, 2);
+                height = Expr(value, &heightCode);
+                d.height = heightCode.text + "        return " + height + ";\n";
+                continue;
+            }
+            if (key != "color" && key != "orm" && key != "emission" && key != "normal")
+                Fail(value, std::format("a procedural material has no :{}", key));
+            m_normalMap = key == "normal";
+            std::string e = Expr(value, &code);
+            code.Line(std::format("v.{} = {};", key, m_normalMap ? "normalize(" + e + ")" : e));
+        }
+        m_normalMap = false;
+        m_surface = nullptr;
+        d.code = code.text;
         m_definitions.push_back(std::move(d));
+    }
+
+    // The surface function of each procedural material that nodes paint with, and the function that picks one by its
+    // slot: what a part's callable calls for kCallSurface (slang/sdf/surface.slang).
+    std::string SurfaceFunctions(const Form& nodes) const {
+        std::vector<std::string> painted;
+        CollectPainted(nodes, painted);
+        std::string out, pick;
+        for (const MaterialDefinition& d : m_definitions) {
+            if (!d.procedural || std::find(painted.begin(), painted.end(), d.name) == painted.end()) continue;
+            uint32_t slot = Slot(d.name);
+            std::string bump;
+            if (!d.height.empty()) {
+                out += std::format("\n    static float height{}(SurfaceInput s, Params prm) {{\n{}    }}\n", slot, d.height);
+                bump = std::format("        v.normal = s.bumped(v.normal, height{0}(s, prm), height{0}(s.along(0u), prm), height{0}(s.along(1u), prm));\n",
+                                   slot);
+            }
+            out += d.helpers;
+            out += std::format("\n    // \"{}\"\n    static SurfaceValues surface{}(SurfaceInput s, Params prm) {{\n"
+                               "        SurfaceValues v = SurfaceValues.none(s);\n{}{}        return v;\n    }}\n",
+                               d.name, slot, d.code, bump);
+            pick += std::format("        if (slot == {0}u) {{\n            v = surface{0}(s, prm);\n            return true;\n        }}\n", slot);
+        }
+        return out + "\n    public static bool surface(uint slot, SurfaceInput s, Params prm, out SurfaceValues v) {\n"
+                     "        v = SurfaceValues.none(s);\n" + pick + "        return false;\n    }\n";
+    }
+
+    static void CollectPainted(const Form& f, std::vector<std::string>& painted) {
+        if (!f.IsList()) return;
+        const std::string& h = f.Head();
+        if ((h == "materialize" || h == "paint") && f.items.size() > 1) painted.push_back(f.items[1].text);
+        for (const Form& item : f.items) CollectPainted(item, painted);
     }
 
     SlangShape Generate() {
@@ -277,7 +346,7 @@ public:
         for (const Form& part : parts)
             shape.partSources.push_back("import sdf;\n\npublic struct PartShape {\n" + params + "    public static Aabb bounds(Params prm) {\n" +
                                         BoxBody(part, 2) + "    }\n\n    [Differentiable]\n    public static R eval<R : ISdfValue>(float3 p, Params prm) {\n" +
-                                        EvalBody(part, "R", 2) + "    }\n" + kHelpers + "}\n");
+                                        EvalBody(part, "R", 2) + "    }\n" + SurfaceFunctions(part) + kHelpers + "}\n");
         if (!shape.parts) {
             s += "    public static Aabb bounds(Params prm) {\n" + BoxBody(m_body, 2) + "    }\n\n";
             s += "    [Differentiable]\n    public static R eval<R : ISdfValue>(float3 p, Params prm) {\n" + EvalBody(m_body, "R", 2) + "    }\n";
@@ -336,6 +405,11 @@ public:
                 if (h == "vec2" || h == "vec3" || h == "vec4") return h[3] - '0';
                 if (h == "x" || h == "y" || h == "z" || h == "w" || h == "length" || h == "distance" || h == "dot") return 1;
                 if (h == "cross") return 3;
+                if (h == "surface-texture" || h == "surface-position" || h == "surface-normal" || h == "surface-cells" ||
+                    h == "surface-warp")
+                    return 3;
+                if (h == "surface-blur" || h == "surface-grow") return Dim(f.items[3]);
+                if (h.starts_with("surface-")) return 1;
                 if (h == "if") return Dim(f.items[2]);
                 int d = 1;
                 for (size_t i = 1; i < f.items.size(); ++i) d = std::max(d, Dim(f.items[i]));
@@ -386,6 +460,11 @@ private:
     std::vector<std::string> m_materials = {"default"};
     std::vector<MaterialDefinition> m_definitions;
     mutable bool m_differentiable = false;  // whether the function being written is
+    // The procedural material whose code is being written, which its textures, cavity and edge are noted in; and
+    // whether the value is its :normal, where a texture is a normal map.
+    mutable MaterialDefinition* m_surface = nullptr;
+    mutable int m_helperCount = 0;  // the blur and grow functions written so far, which number the next
+    mutable bool m_normalMap = false;
 
     static constexpr const char* kHelpers = R"slang(
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
@@ -426,6 +505,7 @@ private:
     // differentiable function each call is no_diff, which Slang needs for one it cannot differentiate (smoothstep).
     std::string Call(const Form& f, Code* code) const {
         const std::string& h = f.Head();
+        if (h.starts_with("surface-")) return SurfaceCall(f, code);
         std::vector<std::string> a;
         for (size_t i = 1; i < f.items.size(); ++i) a.push_back(Expr(f.items[i], code));
         auto join = [&](const char* op) {
@@ -442,7 +522,12 @@ private:
         if (h == "-") return a.size() == 1 ? "(-" + a[0] + ")" : join(" - ");
         if (h == "*") return join(" * ");
         if (h == "/") return join(" / ");
-        if (h == "mod") return std::format("({0} - {1} * {2})", a[0], a[1], NoDiff(std::format("floor({} / {})", a[0], a[1])));
+        if (h == "mod") {
+            // modulo (slang/sdf/core.slang), on vectors of the result's size, a number among them spread.
+            int n = Dim(f);
+            std::string type = n == 1 ? "float" : std::format("float{}", n);
+            return NoDiff(std::format("modulo({0}({1}), {0}({2}))", type, a[0], a[1]));
+        }
         if (h == "<" || h == "<=" || h == ">" || h == ">=" || h == "!=") return join((" " + h + " ").c_str());
         if (h == "=") return join(" == ");
         if (h == "and") return join(" && ");
@@ -458,6 +543,79 @@ private:
         if (h == "x" || h == "y" || h == "z" || h == "w") return "(" + a[0] + ")." + h;
         if (h == "if") return std::format("({} ? {} : {})", a[0], a[1], a[2]);
         return call(h);
+    }
+
+    // A value of the surface point, in a procedural material's code, where s is its SurfaceInput.
+    std::string SurfaceCall(const Form& f, Code* code) const {
+        const std::string& h = f.Head();
+        if (!m_surface) Fail(f, "a value of the surface point goes only into a material");
+        auto radius = [&](double& noted, const char* name) {
+            double r = f.items[1].number;
+            if (noted != 0.0 && noted != r)
+                Fail(f, std::format("a material reads ({}) at one :radius, not {} and {}", name, PrintNumber(noted), PrintNumber(r)));
+            noted = r;
+        };
+        if (h == "surface-texture") {
+            std::vector<std::string>& textures = m_surface->textures;
+            const std::string& path = f.items[1].text;
+            size_t k = std::find(textures.begin(), textures.end(), path) - textures.begin();
+            if (k == textures.size()) textures.push_back(path);
+            if (f.items.size() > 3)
+                return std::format("s.{}At({}u, {}, {})", m_normalMap ? "normalMap" : "textureColor", k, Expr(f.items[2], code),
+                                   Expr(f.items[3], code));
+            return std::format("s.{}({}u, {})", m_normalMap ? "normalMap" : "textureColor", k, Expr(f.items[2], code));
+        }
+        if (h == "surface-noise") {
+            std::string at = f.items.size() > 4 ? Expr(f.items[4], code) : "s.p";
+            return std::format("fractalNoise({}, {}, {}u, {})", at, Expr(f.items[1], code), (int64_t)f.items[2].number, Expr(f.items[3], code));
+        }
+        if (h == "surface-ridges") {
+            std::string at = f.items.size() > 4 ? Expr(f.items[4], code) : "s.p";
+            return std::format("ridgedNoise({}, {}, {}u, {})", at, Expr(f.items[1], code), (int64_t)f.items[2].number, Expr(f.items[3], code));
+        }
+        if (h == "surface-cells") {
+            std::string at = f.items.size() > 4 ? Expr(f.items[4], code) : "s.p";
+            return std::format("cellNoise({}, {}, {}, {})", at, Expr(f.items[1], code), Expr(f.items[2], code), Expr(f.items[3], code));
+        }
+        if (h == "surface-warp")
+            return std::format("warpPoint({}, {}, {}, {}u, {})", Expr(f.items[1], code), Expr(f.items[2], code), Expr(f.items[3], code),
+                               (int64_t)f.items[4].number, Expr(f.items[5], code));
+        if (h == "surface-blur" || h == "surface-grow") {
+            // The value as a function of the point, and one that reads it at the samples around it: their mean or their
+            // greatest, the point's own among them for grow.
+            bool blur = h == "surface-blur";
+            int n = Dim(f.items[3]);
+            std::string type = n == 1 ? "float" : std::format("float{}", n);
+            std::string name = std::format("{}{}", blur ? "blurred" : "grown", m_helperCount++);
+            int64_t samples = (int64_t)f.items[2].number;
+            Code inner(*this, 2);
+            std::string value = Expr(f.items[3], &inner);
+            m_surface->helpers += std::format("\n    static {0} {1}Value(SurfaceInput s, Params prm) {{\n{2}        return {3};\n    }}\n",
+                                              type, name, inner.text, value);
+            m_surface->helpers += std::format(
+                "\n    static {0} {1}(SurfaceInput s, Params prm, float radius) {{\n"
+                "        {0} acc = {2};\n"
+                "        [loop]\n        for (uint i = 0; i < {3}u; ++i) {{\n"
+                "            {0} v = {1}Value(s.around(i, {3}u, radius), prm);\n"
+                "            acc = {4};\n        }}\n"
+                "        return {5};\n    }}\n",
+                type, name, blur ? type + "(0.0)" : name + "Value(s, prm)", samples, blur ? "acc + v" : "max(acc, v)",
+                blur ? std::format("acc / {}.0", samples) : "acc");
+            return std::format("{}(s, prm, {})", name, Expr(f.items[1], code));
+        }
+        if (h == "surface-random") return std::format("randomValue({}, {})", Expr(f.items[1], code), Expr(f.items[2], code));
+        if (h == "surface-cavity") {
+            radius(m_surface->cavity, "cavity");
+            return "s.cavity";
+        }
+        if (h == "surface-edge") {
+            radius(m_surface->edge, "edge");
+            return "s.edge";
+        }
+        if (h == "surface-height") return "s.world.y";
+        if (h == "surface-position") return "s.p";
+        if (h == "surface-normal") return "s.n";
+        Fail(f, std::format("no Slang for `{}`", h));
     }
 
     // Whether a leaf is painted with the fallback: inside no materialize, or one that names it. A paint's region is
@@ -857,7 +1015,7 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "shrink") return leaf(std::format("rounded({}, -({}))", Shape(child, p, value, slot), arg(0)));
     if (h == "skin") return leaf(std::format("skinned({}, {}, {}.0)", Shape(child, p, value, slot), H(*a.args[0]), arg(1)));
     if (h == "displace") return leaf(std::format("displaced({}, {}, {}, {})", Shape(child, p, value, slot), p, arg(0), arg(1)));
-    if (h == "noise")
+    if (h == "displace-noise")
         return leaf(std::format("withNoise3({0}, {1}, {2}, {3}, {4}, noise3Factor({2}, {3}, {4}))", Shape(child, p, value, slot), p, arg(0),
                                 arg(1), arg(2)));
     g.Fail(node, std::format("no Slang for `{}`", h));
@@ -1313,7 +1471,7 @@ std::string Code::Box(const Form& node) {
     if (h == "shrink") return b;
     // Outside the surface by half the thickness per side past -1.
     if (h == "skin") return box(std::format("{}.grown(float3({} * {}.0))", b, H(*a.args[0]), a.args[1]->number + 1.0));
-    if (h == "displace" || h == "noise") return box(std::format("{}.grown(float3(abs({})))", b, arg(0)));
+    if (h == "displace" || h == "displace-noise") return box(std::format("{}.grown(float3(abs({})))", b, arg(0)));
     g.Fail(node, std::format("no bounds for `{}`", h));
 }
 

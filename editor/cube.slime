@@ -1,6 +1,0 @@
-(defn cube [(size 0.5)]
-  "A placeholder cube, size on a side, standing on the floor at its center."
-  (paint {:color [0.8 0.55 0.35] :orm [1 0.5 0]}
-    (translate :offset (vec3 0 (* 0.5 size) 0)
-      (box :size (vec3 size) :round 0.01))))
-

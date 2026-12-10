@@ -5,7 +5,7 @@
   "A plump body and round head of brown plush, ears, arms and legs blended on, a pale snout and paw pads, button eyes
    and a black nose."
   (materialize :material "plush"
-    (noise :amplitude 0.002 :frequency 60 :octaves 1
+    (displace-noise :amplitude 0.002 :frequency 60 :octaves 1
       (smooth-union :k 0.025
         (translate :offset [0 0.1 0] (ellipsoid :radii [0.075 0.09 0.065]))
         (translate :offset [0 0.22 0.005] (sphere :r 0.065))

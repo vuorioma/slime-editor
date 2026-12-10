@@ -4,7 +4,7 @@
 (defshape lighthouse []
   "A rocky base, a tapering tower in red and white bands with small windows, a gallery with a railing, a glass lantern
    room round a glowing lamp, and a dark domed cap with a vane."
-  (materialize :material "rock" (translate :offset [0 0.5 0] (noise :amplitude 0.15 :frequency 1.5 :octaves 3 (scale :factor [1 0.4 1] (sphere :r 2.6)))))
+  (materialize :material "rock" (translate :offset [0 0.5 0] (displace-noise :amplitude 0.15 :frequency 1.5 :octaves 3 (scale :factor [1 0.4 1] (sphere :r 2.6)))))
   (paint :material "white"
     (translate :offset [0 3.0 0] (repeat :spacing [0 2.8 0] :counts [1 3 1] (box :size [5 1.4 5])))
     (materialize :material "red" (translate :offset [0 6.0 0] (taper :bottom 1.0 :top 0.62 :height 10.0 (cylinder :r 1.4 :height 10.0)))))

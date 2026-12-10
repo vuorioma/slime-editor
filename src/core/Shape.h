@@ -67,8 +67,16 @@ struct ShapeMaterialValue {
 // A material a .slime file defines (slime/docs/SKILL.md, Part 6). Its values, by key without the colon: "color"
 // {0.8, 0.2, 0.1}, "orm" {1, 0.4, 0}, "scale" {1.2}, or a texture as the renderer names it, "color"
 // "crate/CrateWood_Albedo".
+//
+// A procedural one (slime::MaterialDefinition) is code in the shape's parts: values holds only its constant ones
+// (:alpha), and textures the textures its code reads, in the order it numbers them.
 struct ShapeMaterial {
     std::map<std::string, ShapeMaterialValue, std::less<>> values;
+    bool procedural = false;
+    std::vector<ShapeMaterialValue> textures;
+    float cavityRadius = 0.0f;  // the radius its code reads (cavity) at, 0 for none
+    float edgeRadius = 0.0f;
+    std::string code;           // its code, which tells two procedural materials apart
 };
 
 // A shape: a file, with its text as it was read, or one of the primitives built into the shader core

@@ -12,7 +12,7 @@
 
 (defshape cabbage []
   "A tight round head, veined with noise, inside two rings of loose outer leaves."
-  (materialize :material "heart" (translate :offset [0 0.1 0] (noise :amplitude 0.006 :frequency 18 :octaves 2 (sphere :r 0.085))))
+  (materialize :material "heart" (translate :offset [0 0.1 0] (displace-noise :amplitude 0.006 :frequency 18 :octaves 2 (sphere :r 0.085))))
   (materialize :material "leaf"
     (for [i (range 5)] (cabbage-leaf :around (* i 72) :lean 18))
     (for [i (range 5)] (cabbage-leaf :around (+ 36 (* i 72)) :lean 35))))

@@ -15,7 +15,7 @@
       (intersect (translate :offset [0.01 0 0] (scale :factor [1.1 1 1] (sphere :r 0.028))) (half-space :normal [0 -1 0] :offset 0.003))
       (paint peel
         (intersect
-          (noise :amplitude 0.0007 :frequency 80 :octaves 1 (rotate :axis [0 0 1] :deg -90 (revolve :offset 0 (egg :r 0.035 :top 0.02))))
+          (displace-noise :amplitude 0.0007 :frequency 80 :octaves 1 (rotate :axis [0 0 1] :deg -90 (revolve :offset 0 (egg :r 0.035 :top 0.02))))
           (half-space :normal [0 1 0]))))))
 
 (defn avocado []

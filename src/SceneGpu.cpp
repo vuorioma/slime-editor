@@ -85,7 +85,10 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
 
     // The sky, whose sun the scene's own (Scene::AddSun) replaces.
     report("Loading the sky...");
-    LoadSky(m_environment.sky.empty() ? std::string() : textureDir + "/" + m_environment.sky);
+    // A sky file named by its absolute path (a scene file's) is read from there, else from the texture directory.
+    std::string sky = m_environment.sky;
+    if (!sky.empty() && !std::filesystem::path(sky).is_absolute()) sky = textureDir + "/" + sky;
+    LoadSky(sky);
 
     // Materials, loading each texture once.
     std::unordered_map<std::string, uint32_t> textures;
@@ -101,6 +104,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
         return it->second;
     };
     std::vector<GpuMaterial> materials;
+    std::vector<uint32_t> materialTextures;
     for (const Material& material : scene.materials) {
         report(std::format("Loading materials... ({}/{})", materials.size() + 1, scene.materials.size()));
         GpuMaterial gpu = {};
@@ -117,6 +121,15 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
         gpu.metallic = material.metallic;
         gpu.roughness = material.roughness;
         gpu.occlusion = material.occlusion;
+        if (!material.code.empty()) {
+            // Its code gives the color, which the light it lets through is not tinted by.
+            gpu.procedural = 1;
+            gpu.transmission = float3{1, 1, 1} * material.transmission;
+            gpu.texturesOffset = (uint32_t)materialTextures.size();
+            for (const std::string& stem : material.textures) materialTextures.push_back(textureIndex(stem));
+            gpu.cavityRadius = material.cavityRadius;
+            gpu.edgeRadius = material.edgeRadius;
+        }
         // glTF's attenuation as a coefficient: the light keeps attenuationColor of itself over attenuationDistance.
         if (material.attenuationDistance > 0.0f) {
             auto coefficient = [&](float kept) { return -std::log(std::max(kept, 1e-4f)) / material.attenuationDistance; };
@@ -235,6 +248,9 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_localBounds.assign(m_objectCount, Aabb{});
     m_objectMaterialsSrv = CreateStructuredBuffer(objectMaterials, m_objectMaterials);
     m_materialsSrv = CreateStructuredBuffer(materials, m_materials);
+    // A buffer is never empty: one entry stands in when no material reads a texture.
+    if (materialTextures.empty()) materialTextures.push_back(kInvalidIndex);
+    m_materialTexturesSrv = CreateStructuredBuffer(materialTextures, m_materialTextures);
     m_lightsSrv = CreateStructuredBuffer(lights, m_lights);
     m_directionalLightsSrv = CreateStructuredBuffer(directionalLights, m_directionalLights);
     m_posesSrv = CreateStructuredBuffer(poses, m_poses);
@@ -713,7 +729,7 @@ void SceneGpu::CheckBvh() {
 SceneGpu::~SceneGpu() {
     if (!m_heap) return;  // never loaded
     for (uint32_t srv : m_textureSrvs) m_heap->Free(srv);
-    for (uint32_t descriptor : {m_objectsSrv, m_previousObjectsSrv, m_objectsUav, m_localBoundsUav, m_objectMaterialsSrv, m_materialsSrv,
+    for (uint32_t descriptor : {m_objectsSrv, m_previousObjectsSrv, m_objectsUav, m_localBoundsUav, m_objectMaterialsSrv, m_materialsSrv, m_materialTexturesSrv,
                                 m_lightsSrv, m_directionalLightsSrv, m_posesSrv, m_paramsSrv, m_previousParamsSrv, m_dynamicObjectsSrv,
                                 m_shadowObjectsSrv})
         m_heap->Free(descriptor);
@@ -807,6 +823,7 @@ void SceneGpu::FillFrameConstants(FrameConstants& constants) const {
     constants.previousObjectsIndex = m_previousObjectsSrv;
     constants.objectMaterialsIndex = m_objectMaterialsSrv;
     constants.materialsIndex = m_materialsSrv;
+    constants.materialTexturesIndex = m_materialTexturesSrv;
     constants.lightsIndex = m_lightsSrv;
     constants.directionalLightsIndex = m_directionalLightsSrv;
     constants.directionalLightCount = m_directionalLightCount;

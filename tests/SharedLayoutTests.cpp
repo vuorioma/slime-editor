@@ -78,12 +78,13 @@ TEST_CASE("FrameConstants scene members sit at their constant buffer offsets") {
     CHECK(offsetof(FrameConstants, previousObjectsIndex) == 712);
     CHECK(offsetof(FrameConstants, directionalLightsIndex) == 716);
     CHECK(offsetof(FrameConstants, directionalLightCount) == 720);
+    CHECK(offsetof(FrameConstants, materialTexturesIndex) == 724);
     CHECK(sizeof(FrameConstants) == 736);
 }
 
 TEST_CASE("scene buffer elements match their shader layout") {
     CHECK(offsetof(GpuObject, rotation) == 16);
-    CHECK(offsetof(GpuObject, shape) == 44);
+    CHECK(offsetof(GpuObject, callable) == 44);
     CHECK(offsetof(GpuObject, materialsOffset) == 60);
     CHECK(offsetof(GpuObject, poseOffset) == 64);
     CHECK(offsetof(GpuObject, jointCount) == 68);
@@ -96,5 +97,7 @@ TEST_CASE("scene buffer elements match their shader layout") {
     CHECK(offsetof(GpuMaterial, roughness) == 36);
     CHECK(offsetof(GpuMaterial, ormTexture) == 40);
     CHECK(offsetof(GpuMaterial, normalTexture) == 44);
+    CHECK(offsetof(GpuMaterial, procedural) == 80);
+    CHECK(offsetof(GpuMaterial, edgeRadius) == 92);
     CHECK(offsetof(GpuLight, bulbRadius) == 28);
 }

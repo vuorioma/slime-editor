@@ -5,7 +5,7 @@
   "An oval yellow fruit pointed at both ends, its peel dimpled, a small green stem scar at one tip."
   (translate :offset [0 0.029 0]
     (materialize :material "peel"
-      (noise :amplitude 0.0006 :frequency 90 :octaves 1
+      (displace-noise :amplitude 0.0006 :frequency 90 :octaves 1
         (smooth-union :k 0.015
           (ellipsoid :radii [0.038 0.029 0.029])
           (rotate :axis [0 0 1] :deg 90 (revolve :offset 0 (lens :width 0.03 :height 0.09))))))

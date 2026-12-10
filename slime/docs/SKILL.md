@@ -1,14 +1,14 @@
 ---
 name: slime
-description: The Slime language reference: shapes, operations and materials in .slime files. Use when writing,
-  editing or debugging a .slime file.
+description: The Slime language reference (shapes, operations and materials in .slime files) and how to build a
+  scene live in the Slime editor. Use when writing, editing or debugging a .slime file, or building a scene.
 ---
 
 # Slime Engine Authoring Language (.slime)
 
 Slime describes 3D objects as signed distance fields: for any point in space, a shape tells how far that point is from its surface. There are no triangles to model. Start from built-in shapes, combine them with operations, and paint them with materials.
 
-Version 8. It goes up by one whenever the language changes.
+Version 9. It goes up by one whenever the language changes.
 
 ```
 ; mushroom.slime
@@ -360,7 +360,7 @@ A shape of your own is a helper: a function that returns built-ins, with paramet
       (translate :offset [0 0.02 0] (cylinder :r 0.055 :height (- body 0.04) :align [0 -1 0])))))
 ```
 
-Note: Because shapes are only made of built-ins, every shape has an exact distance, a tight box and its parts' texture coordinates. For surface detail, use `displace`, `noise`, `twist`, `bend` or `taper`.
+Note: Because shapes are only made of built-ins, every shape has an exact distance, a tight box and its parts' texture coordinates. For surface detail, use `displace`, `displace-noise`, `twist`, `bend` or `taper`.
 
 ### Hand-written curves
 
@@ -522,7 +522,7 @@ Changes surface. Sine waves on the surface.
   :amplitude any sign: how far in and out
   :frequency: waves per meter
 
-(noise :amplitude 0.01 :frequency 10 :octaves 2 shapes...)
+(displace-noise :amplitude 0.01 :frequency 10 :octaves 2 shapes...)
 Changes surface. Fractal noise on the surface.
   :amplitude any sign
   :frequency: noise cells per meter
@@ -684,8 +684,8 @@ The main shape's parameters are what changes per object and over time: a crate's
 
 Each parameter has a default, `(defn crate [(size [1 1 1])] ...)`, which is what the shape shows on its own. Objects give their own values, and may change them as they run. The type comes from the default: a float, an int, a vec2 to vec4, or a bool.
 
-- Parameters spread. Anything computed from one changes with it: `(* 0.5 size)`. It goes anywhere a number goes, but not into a material, whose values are constant.
-- Counts stay constant. `for` ranges, `polygon` corners, `repeat` and `repeat-polar` counts, `noise` octaves and a curve's `:segments` cannot come from a parameter.
+- Parameters spread. Anything computed from one changes with it: `(* 0.5 size)`. It goes anywhere a number goes, a material's values too (but `:alpha` and `:scale`).
+- Counts stay constant. `for` ranges, `polygon` corners, `repeat` and `repeat-polar` counts, `displace-noise` octaves and a curve's `:segments` cannot come from a parameter.
 - Choices can. `(if arched (arch) (square))` on a bool parameter keeps both, and picks one as it runs.
 
 ## Animation
@@ -730,7 +730,7 @@ For motion decided from outside, such as a door or a lid, use a 0 to 1 parameter
 ### Rules for moving shapes
 
 - Move, don't create. Counts are fixed: reveal a part by moving it out, growing it, or switching it with `if`.
-- Materials don't animate. Switch between two `paint`s with `if` instead.
+- Materials follow the parameters. A material's color, ORM and emission may be math on a parameter: `{:emission (* glow [1 0.8 0.5])}`.
 - Keep sizes valid. Values from parameters are not checked: keep a size above 0 with `max`.
 
 # Part 5: Materials
@@ -742,12 +742,61 @@ A material is a dictionary of how a surface looks, its colors linear RGB from 0 
 Key | Type | Default | Meaning
 `:color` | vec3, or a texture | `[1 1 1]` | the base color, linear RGB
 `:orm` | vec3, each 0 to 1, or a texture | `[1 0.6 0]` | occlusion (1 open, 0 enclosed), roughness (0 a mirror, 1 fully rough) and metalness (0 a dielectric, 1 a metal)
-`:normal` | texture | none | a tangent-space normal map, OpenGL convention; none: the shape's own normal
+`:roughness` | float, 0 to 1 | `:orm`'s | 0 a mirror, 1 fully rough: in place of :orm's roughness
+`:metal` | float, 0 to 1 | `:orm`'s | 0 a dielectric, 1 a metal: in place of :orm's metalness
+`:occlusion` | float, 0 to 1 | `:orm`'s | 1 open, 0 enclosed: in place of :orm's occlusion
+`:normal` | texture | none | a tangent-space normal map, OpenGL convention, or a mix of them; none: the shape's own normal
+`:height` | float, meters | `:orm`'s | how far the surface stands out, in meters, as the light sees it: it bends the shading normal (bump mapping), and moves nothing; none: flat
 `:emission` | vec3, or a texture | `[0 0 0]` | light it gives off, linear RGB
 `:alpha` | float, 0 to 1 | `1` | how opaque: 1 opaque, 0 clear, the light it lets through tinted by its color
-`:scale` | float, > 0 | `1` | the meters one repeat of its textures covers
+`:scale` | float, > 0 | `1` | the meters one repeat of its textures given by path covers
 
-Values are constant. `:color`, `:orm` and `:emission` also take a texture, the image's path relative to the file. Name ORM and normal maps `..._ORM` and `..._Normal`, which keeps them linear. A texture repeats every `:scale` meters. It follows a built-in's own texture coordinates where it has them, and elsewhere is projected along each axis, with no seams. `:alpha` below 1 lets light through, tinted by the color, as glass does.
+`:color`, `:orm` and `:emission` also take a texture, the image's path relative to the file. Name ORM and normal maps `..._ORM` and `..._Normal`, which keeps them linear. A texture repeats every `:scale` meters. It follows a built-in's own texture coordinates where it has them, and elsewhere is projected along each axis, with no seams. `:alpha` below 1 lets light through, tinted by the color, as glass does. `:alpha` and `:scale` are constant; every other value may change over the surface (below) or with a parameter.
+
+## Values that change over the surface
+
+A material's value may be a function of the point being painted, not only a constant: grime in the corners, paint worn off the edges, moss on the top, rust in patches. These built-ins give such values, numbers from 0 to 1 or colors, and math, `mix` and `remap` combine them like any number. They go only into a material: a shape's size cannot depend on the surface.
+
+Built-in | Gives
+`(texture path :scale 1 :at (position))` | A color from an image, its path relative to the file, repeating every `scale` meters: on a built-in's own texture coordinates where it has them, elsewhere projected along each axis of the shape's space. Under `:normal`, a normal map. `:at` reads it at another point, always projected: `(warp :amount 0.003 (position))` distorts it.
+`(noise :scale 1 :octaves 3 :seed 0 :at (position))` | Fractal gradient noise from 0 to 1, its blobs about `scale` meters across, in the shape's space. `:octaves`, a constant int from 1 to 8, adds finer layers; `:seed`, which may be a parameter, another pattern. `:at` is the point it is read at: `(* (position) [1 0.1 1])` stretches it into vertical streaks, a `(warp)` tears it.
+`(ridges :scale 1 :octaves 3 :seed 0 :at (position))` | Ridged noise from 0 to 1: 1 along thin, branching lines about `scale` meters apart, falling away between them: cracks, veins, scratches. Its arguments are noise's.
+`(cells :scale 1 :jitter 1 :seed 0 :at (position))` | Cellular noise: a random point in each cell of a grid `scale` meters across, moved from the cell's middle by up to `jitter` of a cell (0 a regular grid). A vec3: x the distance to the nearest point and y to the second nearest, in cells, and z the nearest point's cell's own value from 0 to 1. `(- (y c) (x c))` is 0 on the border between two cells: flakes, cracks, cobbles; z colors each cell its own.
+`(warp :amount 0.01 :scale 0.1 :octaves 3 :seed 0 point)` | `point`, a vec3, moved by up to `amount` meters along each axis by smooth noise `scale` meters across: points near each other move alike. Give it to a pattern's `:at` to tear its shapes: `(noise :at (warp :amount 0.004 (position)))`. Warps nest.
+`(blur :radius 0.002 :samples 12 value)` | `value`, any number or color of the surface, averaged over a disc `radius` meters across around the point, on the surface: a mask's edges softened, a halo round it. It reads `value` again at `samples` points (a constant, 1 to 64), turned differently each pixel and frame, which the view settles; each costs as much as `value` itself. The `(cavity)` and `(edge)` in it stay the point's own.
+`(grow :radius 0.002 :samples 12 value)` | `value` at its greatest over the same disc: a mask grown by `radius` all round. `(- (grow m) m)` is a band `radius` wide just outside `m`: rust round a chip, a paint edge's lip. Read as blur reads it.
+`(random :seed 0 point)` | A value from 0 to 1 for the unit cell `point` is in, the same all over it and unrelated to its neighbours': `(random (floor (/ (position) 0.2)))` is one value per 20 cm block.
+`(cavity :radius 0.1)` | 0 on open faces, toward 1 in corners, crevices and under overhangs, within `radius` meters: where dirt collects. Read from every object near, so a wall's foot is a cavity where it meets the floor.
+`(edge :radius 0.02)` | 0 on flat faces, toward 1 on convex edges, within `radius` meters: where paint wears.
+`(height)` | The point's height above the floor, Y = 0 of the world, in meters.
+`(position)` | The point, a vec3 in the shape's space: for masks of your own.
+`(normal)` | The surface's normal, a vec3 in the shape's space, before any normal map.
+`(mix :factor 0.5 a b)` | `a` at 0, `b` at 1, `factor` clamped to 0 to 1 and blending in between: numbers, colors, or whole materials, key by key, a key one leaves out at its default.
+`(remap x lo hi)` | 0 where `x` is below `lo`, 1 above `hi`, smooth between: noise into patches with edges you choose.
+
+`:height` gives a surface relief the light sees without moving it: paint 0.4 mm proud of the metal under it, `{:height 0.0004}`, mixed with bare metal by a chip mask, catches the light along every chip's edge; `(* 0.0002 (noise :scale 0.01))` roughens. It is read across a pixel, so relief finer than a pixel fades out. The `(cavity)` and `(edge)` in a height stay the point's own, so their slopes do not show.
+
+`mix` blends whole materials key by key, so one mask can lay a whole second material over the first. Textures and `noise` are in the shape's own space, so a pattern moves with its object. A value of the surface, like a parameter, is known only as the shape runs: name a mask with `let` inside a function, as a `def` cannot see the parameters.
+
+```
+; crate_old.slime
+(def planks {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.7 :scale 0.5})
+(def dirt {:color [0.1 0.08 0.06] :roughness 0.95})
+(def paint-blue {:color [0.1 0.25 0.5] :roughness 0.4})
+(def steel {:color [0.6 0.6 0.62] :orm [1 0.3 1]})
+
+(defn crate-old [(size 0.8) (seed 0)]
+  "An old crate standing on the floor, dirt in its corners and at its foot, its blue bands worn to the steel at the edges."
+  (let [grime (* (cavity :radius 0.15) (remap (noise :scale 0.1 :seed seed) 0.3 0.7))]
+    (translate :offset [0 (* 0.5 size) 0]
+      (paint (mix :factor grime planks dirt)
+        (box :size (vec3 size) :round 0.01))
+      (paint (mix :factor (edge :radius 0.01) paint-blue steel)
+        (for [y [-0.3 0.3]]
+          (translate :offset [0 (* y size) 0] (box :size (* size [1.02 0.08 1.02]) :round 0.004)))))))
+```
+
+Note: `(cavity)` reads every object near the point, a few distances each, and `(edge)` the object's own: a material that reads neither costs no more than a constant one.
 
 ## paint
 
@@ -766,5 +815,68 @@ Paints. The shapes, painted `material`. Without `:region`, all of them, but what
   "A granite boulder standing on the floor, moss on its top."
   (paint :region (translate :offset (* size [0 0.95 0]) (box :size [2 0.4 2])) moss
     (paint granite
-      (translate :offset (* size [0 0.5 0]) (noise :amplitude 0.02 (sphere :r (* size 0.5)))))))
+      (translate :offset (* size [0 0.5 0]) (displace-noise :amplitude 0.02 (sphere :r (* size 0.5)))))))
 ```
+
+# Part 6: Building a scene
+
+The user keeps the Slime editor open on a scene and watches it as you build it. You build by writing files: the editor reads the scene file, or any `.slime` file in it, again within a quarter of a second of it changing on disk, and draws what changed.
+
+## Getting started
+
+- The program. `editor.exe` is the Slime editor the user runs. Ask for its path once, if you do not know it.
+- Find the scene with `editor.exe --info`. It prints a table for each running editor: its process id, its scene's file, whether the scene is temporary, the `shapes/` folder for its parts, how many objects, shapes, lights and shape files it has, each file's errors (with the line) and warnings, and the `.slime` files no object uses yet. The objects themselves are in the scene file. Run it before you start, and again whenever you want to see where the scene stands. `--info scene.json` tells the same of a scene file. With no editor running, ask the user to open it; with two, ask which scene is theirs.
+- The scene file. Every scene has one, from the moment the editor opens it. A new scene is temporary, in a folder of its own: when the user saves it, the folder moves where they choose, and the old paths stop working. A path that is gone means just that: run `--info` again for the new one.
+- The parts. One `.slime` file per kind of object, in `shapes/` beside the scene file.
+- A reference image, when the user gives one: note its camera (height, direction, lens) and its light, and check your previews against it from the same side.
+
+## The scene file
+
+```
+{
+  "version": 1,
+  "camera": {"target": [0, 1, 0], "distance": 12, "yaw": 30, "pitch": 15, "fov": 50},
+  "objects": [
+    {"name": "ground", "file": "shapes/ground.slime", "position": [0, 0, 0]},
+    {"name": "tree 1", "file": "shapes/tree.slime", "position": [-3, 0, 1.5], "rotation": [0, 40, 0],
+     "params": {"height": 4.5, "seed": 1}},
+    {"name": "tree 2", "file": "shapes/tree.slime", "position": [2.5, 0, -2], "scale": 0.8, "params": {"seed": 2}},
+    {"type": "light", "name": "sun", "rotation": [50, 30, 0],
+     "params": {"kind": "directional", "color": [1, 0.85, 0.65], "intensity": 4}},
+    {"type": "light", "name": "lamp", "position": [1, 2.2, 0],
+     "params": {"kind": "point", "color": [1, 0.7, 0.4], "intensity": 6, "range": 8}}
+  ]
+}
+```
+
+Meters, Y up. An object is a shape, a `file` relative to the scene file, or a `"light"`; each has a `name`, a `position`, a `rotation` in degrees about X, then Y, then Z, and a uniform `scale`, all optional. A shape's `params` are its main shape's parameters, by name; one left out takes its default. A light is `"point"` (with a `range` it fades out at, and a bulb `radius`) or `"directional"`, shining along its +Z (a rotation about X above 0 tilts it down); both take `color`, `intensity` and `shadows`. The `camera` orbits `target`: `distance` from it, turned `yaw` degrees about Y and `pitch` above the ground, with a vertical `fov`. Left out, the editor frames the scene.
+
+- Read it before you write it. The editor writes the user's own changes to the file a second after they make them: start from the file as it is, and write it whole, as valid JSON, at once.
+- A write wins. When the file changes on disk just as the user changes the scene, the editor takes the file, and the user's change comes back with Undo. Read, change and write in one go, never from a copy read long before.
+- Part first, then its object. Write a part's file and check it before adding objects that use it.
+
+## Checking your work
+
+Look at what you made. `--preview` draws a shape file or a scene with no window, framed whole from each side asked for, and writes one image per side, its angles in the name (`tower_90_25.png`):
+
+```
+editor.exe work/tower.slime --preview previews/tower.png --yaw 0,90,180,270 --pitch 25 --upscaler off --frames 3
+editor.exe scene.json --preview previews/scene.png --yaw 30 --pitch 15 --size 1600x900
+```
+
+- A part alone fails with its error, and the line, when it does not compile. `--upscaler off --frames 3` is quick, but its shadows and occlusion stay speckled: that is noise, not a material.
+- The whole scene prints the errors of its parts and draws without the ones that fail. Keep the defaults for the final look. `--target x,y,z` and `--distance meters` move the camera in for a close-up.
+- Never break a file the user is watching. Draft a part in `work/` under its final name, preview it there, then copy it into `shapes/`. A file that does not compile keeps its last shape in the editor, its errors marked, until it does.
+
+## Several agents at once
+
+A big scene goes faster split among agents, one per part file. The lead writes the plan and the scene file; the others write only their parts.
+
+- A brief first, in a file beside the scene that every agent reads: the look, the layout in meters (Y up, the ground at y 0, where the camera stands), each part's file, size and place, and a shared palette as `def`s to copy in verbatim, as files cannot import each other.
+- Where parts are modelled. An object that is one thing, a tree, a crate, a lamp post, stands on the floor about its own origin, and the scene places it: one file, many objects, varied by their params. A structure that must fit the layout, terrain or a wall around a town, is modelled where it goes and placed at [0 0 0].
+- Previews take turns. Each needs gigabytes of memory and the GPU the user's editor runs on, so one waits for another to finish, saying so: run them with a generous timeout. Six to eight agents is plenty.
+- The lead checks the whole. As parts land, preview the scene, fix where parts meet, and add the lights and camera.
+
+## Handing over
+
+The user moves and tunes objects in the editor and edits files in its text editor, and may ask you for more: read the files again first. The Export button writes a `.glb`, as does `editor.exe scene.json --export scene.glb`.

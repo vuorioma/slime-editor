@@ -19,6 +19,7 @@ const char* MaterialValueName(MaterialValue value) {
         case MaterialValue::Fractions: return "vec3, each 0 to 1";
         case MaterialValue::Fraction: return "float, 0 to 1";
         case MaterialValue::Positive: return "float, > 0";
+        case MaterialValue::Meters: return "float, meters";
         case MaterialValue::Texture: return "texture";
     }
     return "";
@@ -29,10 +30,17 @@ const std::vector<MaterialKeySpec>& MaterialKeys() {
         {"color", MaterialValue::Rgb, "[1 1 1]", "the base color, linear RGB", true},
         {"orm", MaterialValue::Fractions, "[1 0.6 0]",
          "occlusion (1 open, 0 enclosed), roughness (0 a mirror, 1 fully rough) and metalness (0 a dielectric, 1 a metal)", true},
-        {"normal", MaterialValue::Texture, "", "a tangent-space normal map, OpenGL convention; none: the shape's own normal"},
+        {"roughness", MaterialValue::Fraction, "", "0 a mirror, 1 fully rough: in place of :orm's roughness"},
+        {"metal", MaterialValue::Fraction, "", "0 a dielectric, 1 a metal: in place of :orm's metalness"},
+        {"occlusion", MaterialValue::Fraction, "", "1 open, 0 enclosed: in place of :orm's occlusion"},
+        {"normal", MaterialValue::Texture, "",
+         "a tangent-space normal map, OpenGL convention, or a mix of them; none: the shape's own normal"},
+        {"height", MaterialValue::Meters, "",
+         "how far the surface stands out, in meters, as the light sees it: it bends the shading normal (bump mapping), and "
+         "moves nothing; none: flat"},
         {"emission", MaterialValue::Rgb, "[0 0 0]", "light it gives off, linear RGB", true},
-        {"alpha", MaterialValue::Fraction, "1", "how opaque: 1 opaque, 0 clear, the light it lets through tinted by its color"},
-        {"scale", MaterialValue::Positive, "1", "the meters one repeat of its textures covers"},
+        {"alpha", MaterialValue::Fraction, "1", "how opaque: 1 opaque, 0 clear, the light it lets through tinted by its color", false, true},
+        {"scale", MaterialValue::Positive, "1", "the meters one repeat of its textures given by path covers", false, true},
     };
     return keys;
 }
@@ -41,6 +49,68 @@ const MaterialKeySpec* FindMaterialKey(std::string_view name) {
     for (const MaterialKeySpec& k : MaterialKeys())
         if (k.name == name) return &k;
     return nullptr;
+}
+
+const std::vector<SurfaceFunctionSpec>& SurfaceFunctions() {
+    static const std::vector<SurfaceFunctionSpec> functions = {
+        {"texture", "(texture path :scale 1 :at (position))",
+         "A color from an image, its path relative to the file, repeating every `scale` meters: on a built-in's own texture "
+         "coordinates where it has them, elsewhere projected along each axis of the shape's space. Under `:normal`, a normal "
+         "map. `:at` reads it at another point, always projected: `(warp :amount 0.003 (position))` distorts it."},
+        {"noise", "(noise :scale 1 :octaves 3 :seed 0 :at (position))",
+         "Fractal gradient noise from 0 to 1, its blobs about `scale` meters across, in the shape's space. `:octaves`, a "
+         "constant int from 1 to 8, adds finer layers; `:seed`, which may be a parameter, another pattern. `:at` is the "
+         "point it is read at: `(* (position) [1 0.1 1])` stretches it into vertical streaks, a `(warp)` tears it."},
+        {"ridges", "(ridges :scale 1 :octaves 3 :seed 0 :at (position))",
+         "Ridged noise from 0 to 1: 1 along thin, branching lines about `scale` meters apart, falling away between them: "
+         "cracks, veins, scratches. Its arguments are noise's."},
+        {"cells", "(cells :scale 1 :jitter 1 :seed 0 :at (position))",
+         "Cellular noise: a random point in each cell of a grid `scale` meters across, moved from the cell's middle by up "
+         "to `jitter` of a cell (0 a regular grid). A vec3: x the distance to the nearest point and y to the second "
+         "nearest, in cells, and z the nearest point's cell's own value from 0 to 1. `(- (y c) (x c))` is 0 on the border "
+         "between two cells: flakes, cracks, cobbles; z colors each cell its own."},
+        {"warp", "(warp :amount 0.01 :scale 0.1 :octaves 3 :seed 0 point)",
+         "`point`, a vec3, moved by up to `amount` meters along each axis by smooth noise `scale` meters across: points "
+         "near each other move alike. Give it to a pattern's `:at` to tear its shapes: `(noise :at (warp :amount 0.004 "
+         "(position)))`. Warps nest."},
+        {"blur", "(blur :radius 0.002 :samples 12 value)",
+         "`value`, any number or color of the surface, averaged over a disc `radius` meters across around the point, on "
+         "the surface: a mask's edges softened, a halo round it. It reads `value` again at `samples` points (a constant, 1 "
+         "to 64), turned differently each pixel and frame, which the view settles; each costs as much as `value` itself. "
+         "The `(cavity)` and `(edge)` in it stay the point's own."},
+        {"grow", "(grow :radius 0.002 :samples 12 value)",
+         "`value` at its greatest over the same disc: a mask grown by `radius` all round. `(- (grow m) m)` is a band "
+         "`radius` wide just outside `m`: rust round a chip, a paint edge's lip. Read as blur reads it."},
+        {"random", "(random :seed 0 point)",
+         "A value from 0 to 1 for the unit cell `point` is in, the same all over it and unrelated to its neighbours': "
+         "`(random (floor (/ (position) 0.2)))` is one value per 20 cm block."},
+        {"cavity", "(cavity :radius 0.1)",
+         "0 on open faces, toward 1 in corners, crevices and under overhangs, within `radius` meters: where dirt collects. "
+         "Read from every object near, so a wall's foot is a cavity where it meets the floor."},
+        {"edge", "(edge :radius 0.02)", "0 on flat faces, toward 1 on convex edges, within `radius` meters: where paint wears."},
+        {"height", "(height)", "The point's height above the floor, Y = 0 of the world, in meters."},
+        {"position", "(position)", "The point, a vec3 in the shape's space: for masks of your own."},
+        {"normal", "(normal)", "The surface's normal, a vec3 in the shape's space, before any normal map."},
+        {"mix", "(mix :factor 0.5 a b)",
+         "`a` at 0, `b` at 1, `factor` clamped to 0 to 1 and blending in between: numbers, colors, or whole materials, "
+         "key by key, a key one leaves out at its default."},
+        {"remap", "(remap x lo hi)", "0 where `x` is below `lo`, 1 above `hi`, smooth between: noise into patches with edges you choose."},
+    };
+    return functions;
+}
+
+bool IsSurfaceFunction(std::string_view name) {
+    for (const SurfaceFunctionSpec& f : SurfaceFunctions())
+        if (f.name == name) return true;
+    return false;
+}
+
+bool ReadsSurface(const Form& f) {
+    if (!f.IsList()) return false;
+    if (f.Head().starts_with("surface-")) return true;
+    for (const Form& item : f.items)
+        if (ReadsSurface(item)) return true;
+    return false;
 }
 
 const char* ArgTypeName(ArgType type) {
@@ -642,11 +712,11 @@ std::vector<NodeSpec> MakeNodes() {
                  {Arg("amplitude", ArgType::Float, Limit::Any, "0.01", "how far in and out"),
                   Arg("frequency", ArgType::Float, Limit::Positive, "10", "waves per meter")},
                  Children::Shapes, "(displace amplitude frequency ...)", "Sine waves on the surface."));
-    add(SingleOperation("noise",
+    add(SingleOperation("displace-noise",
                  {Arg("amplitude", ArgType::Float, Limit::Any, "0.01", "how far in and out"),
                   Arg("frequency", ArgType::Float, Limit::Positive, "10", "noise cells per meter"),
                   Constant("octaves", ArgType::Int, Limit::Positive, "2", "how many layers, each twice as fine")},
-                 Children::Shapes, "(noise amplitude frequency octaves ...)", "Fractal noise on the surface."));
+                 Children::Shapes, "(displace-noise amplitude frequency octaves ...)", "Fractal noise on the surface."));
     // The output's form of :align; a file writes :align on the node instead.
     add(SingleOperation("align", {Arg("anchor", ArgType::Vec3, Limit::Any, "[0 0 0]", "the point of the box put at the origin")},
                         Children::Shapes, "(align anchor ...)", "Moved so the anchor's point of its box is at the origin."))
@@ -667,7 +737,7 @@ std::vector<NodeSpec> MakeNodes() {
         if (n.name == "translate" || n.name == "rotate" || n.name == "scale") n.curves = true;
     kind(Kind::MovesSpace, {"align", "translate", "rotate", "scale", "mirror", "repeat", "scatter", "repeat-polar", "repeat-along", "elongate", "taper",
                             "shear", "twist", "bend"});
-    kind(Kind::ChangesSurface, {"inflate", "shrink", "skin", "displace", "noise"});
+    kind(Kind::ChangesSurface, {"inflate", "shrink", "skin", "displace", "displace-noise"});
     kind(Kind::Paints, {"materialize", "paint"});
 
     // :axis on the nodes built along a direction of their own, which is its default.

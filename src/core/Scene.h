@@ -39,6 +39,14 @@ struct Material {
     float transmission = 0.0f;
     float3 attenuationColor = {1, 1, 1};
     float attenuationDistance = 0.0f;
+    // A Slime material whose values depend on the point (ShapeMaterial::procedural): its code, in the parts of the
+    // shape that paints with it, gives the color, ORM, emission and normal, and the values above but transmission are
+    // unused. code tells two apart; textures are the stems of the textures it reads, in the order it numbers them; and
+    // the radii, in meters, those its (cavity) and (edge) read at, 0 for none.
+    std::string code;
+    std::vector<std::string> textures;
+    float cavityRadius = 0.0f;
+    float edgeRadius = 0.0f;
 };
 
 // Material IDs are 32-bit everywhere; past this many, a scene is surely built wrong (a material per Object in a loop).

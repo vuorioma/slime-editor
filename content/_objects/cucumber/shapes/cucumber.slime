@@ -7,7 +7,7 @@
     (materialize :material "skin"
       (rotate :axis [1 0 0] :deg 90
         (bend :deg-per-meter 60
-          (noise :amplitude 0.0008 :frequency 70 :octaves 1 (rotate :axis [0 0 1] :deg 90 (capsule :r 0.022 :height 0.24)))))))
+          (displace-noise :amplitude 0.0008 :frequency 70 :octaves 1 (rotate :axis [0 0 1] :deg 90 (capsule :r 0.022 :height 0.24)))))))
   (translate :offset [0.05 0.004 0.07]
     (materialize :material "flesh"
       (translate :offset [0 0.004 0] (cylinder :r 0.019 :height 0.004))

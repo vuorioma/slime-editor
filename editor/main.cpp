@@ -13,21 +13,26 @@
 // the view's bottom right corner (or File > Export...), opens the export settings there: they mesh the selected Object, or the whole scene, and writes a .glb (Export.h); a preview draws the mesh over the view first. A
 // file named on the command line (editor crate.slime) starts the scene; with none, it starts empty.
 //
-// File > Save scene (Ctrl+Shift+S) writes the scene to a .json file (SceneFile.h): its Objects' files, transforms and
-// Params, the camera, the selection and the export settings; Open scene reads one back, as does naming it on the
-// command line (editor room.json). New scene, Open scene, Quit and the window's close button ask first about a scene or
-// files with unsaved changes. The menu bar names the scene, with a * while it has some. A file another program changes
-// on disk is read again, within a quarter of a second; one with unsaved edits asks first whether to reload it or keep
-// them.
+// Every scene has a .json file (SceneFile.h): its Objects' files, transforms and Params, the camera, the selection and
+// the export settings, written a second after each change. A new scene (at the start, or File > New scene) is
+// temporary: its file is made at once in a folder of its own under %LOCALAPPDATA%\Slime\scenes, with a shapes/ folder
+// for its parts, so that an agent can build it from the start, finding it with --info. File > Save scene
+// (Ctrl+Shift+S) moves a temporary scene's folder where the user chooses; Save scene as writes the scene file elsewhere. Open scene reads one, as does naming it on the command line (editor room.json). New
+// scene, Open scene, Quit and the window's close button ask first about files with unsaved edits and a temporary scene
+// that is not empty; an empty one is removed. The menu bar names the scene. A file another program changes on disk is
+// read again, within a quarter of a second: the scene file once no drag or typing is under way (Undo goes back to the
+// Objects before it), a .slime file with unsaved edits after asking whether to reload it or keep them.
 //
-// With no window: --export path.glb [--voxel meters] [--triangles n] [--keep share] writes the file's mesh, simplified
+// With no window: --info [scene.json] prints the scene of each editor running (which each names in a file under
+// %LOCALAPPDATA%\Slime\open), or of the scene file named, as a table: its path, its parts' folder, its Objects counted by
+// kind, its files' errors and warnings, and the files in its folder no Object uses (PrintInfo). --export path.glb [--voxel meters] [--triangles n] [--keep share] writes the file's mesh, simplified
 // toward n triangles (10000 by default, 0 for all of them) or keep of them, where fewer, or a scene file's Objects, at
 // its export settings where these are not given; --preview path.bmp|path.png [--yaw degrees] [--pitch degrees]
 // [--target x,y,z] [--distance meters] [--frames n] [--size WxH] draws the scene, framed whole, from that side, and
 // writes the last of its n frames (30 by default) as an image; --target and --distance put the camera's orbit point and
 // its distance from it in place of the framing's. --yaw and --pitch take comma-separated lists for several sides in one
 // run (one list may have a single angle, for every side), each drawn n frames and written beside path with its angles
-// in the name: view_30_25.png. Both return when done.
+// in the name: view_30_25.png. Both return when done. Previews take turns: one waits for any other on the machine.
 //
 // The editor keeps its own list of Objects and files, and hands the engine a Scene made from them whenever one is
 // added or removed, or a file's text compiles to a new shape (Frame::Rebuild): the frames draw the scene from before
@@ -63,6 +68,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -125,10 +131,9 @@ struct SlimeFile {
     bool stale = false;      // edited since it was last evaluated
     float editedAt = 0.0f;   // when, in the frame's time
     std::map<std::string, float3> colors;  // per material slot
-    bool untitled = false;  // never saved: its path names no file yet, and saving asks for one
     std::filesystem::file_time_type written;  // the file's time on disk when it was last read or saved
 
-    bool Dirty() const { return untitled || text != saved; }
+    bool Dirty() const { return text != saved; }
     std::string Name() const { return std::filesystem::path(path).filename().string(); }
 };
 
@@ -157,6 +162,8 @@ const float3 kPalette[] = {{0.8f, 0.55f, 0.35f}, {0.35f, 0.55f, 0.8f}, {0.45f, 0
 constexpr float kEvaluateDelay = 0.3f;
 // How often the open files are checked for changes made on disk by another program.
 constexpr float kDiskCheckInterval = 0.25f;
+// How long after the last change to the scene it is written to its file.
+constexpr float kAutoSaveDelay = 1.0f;
 
 // When the file at path was last written, or the epoch when it cannot be read.
 std::filesystem::file_time_type WrittenAt(const std::string& path) {
@@ -274,16 +281,6 @@ std::string MainName(const std::string& path) {
     return name;
 }
 
-// text with its main shape's defn named to instead of from, where it has one.
-std::string RenameMain(std::string text, const std::string& from, const std::string& to) {
-    std::string head = "(defn " + from;
-    for (size_t at = text.find(head); at != std::string::npos; at = text.find(head, at + 1)) {
-        size_t end = at + head.size();
-        if (end < text.size() && (std::isspace((unsigned char)text[end]) || text[end] == '[')) return text.replace(at + 6, from.size(), to);
-    }
-    return text;
-}
-
 enum class Primitive { Sphere, Box };
 
 // The text of a new file: its main shape, named like the file (a '_' read as '-'), a ball or a box, painted with a
@@ -298,9 +295,41 @@ std::string NewFileText(const std::string& path, Primitive primitive = Primitive
     return std::format("{}(defn {} [(r 0.5)]\n  \"A ball r in radius. Origin at its center.\"\n  (paint surface (sphere :r r)))\n", material, name);
 }
 
-// The placeholder the editor starts with when no file is named: a cube, editor/cube.slime in the source tree
-// (beside the executable in a package).
-std::string PlaceholderFile() { return ContentPath("editor/cube.slime"); }
+// Where temporary scenes are made, each in a folder of its own: %LOCALAPPDATA%\Slime\scenes, which the system's disk
+// cleanup leaves alone, unlike %TEMP%.
+std::filesystem::path TemporaryScenes() {
+    wchar_t local[MAX_PATH];
+    DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+    std::filesystem::path root = length > 0 && length < MAX_PATH ? std::filesystem::path(local) : std::filesystem::temp_directory_path();
+    return root / "Slime" / "scenes";
+}
+
+// Whether path is inside folder.
+bool Inside(const std::filesystem::path& path, const std::filesystem::path& folder) {
+    std::filesystem::path relative = path.lexically_normal().lexically_relative(folder.lexically_normal());
+    return !relative.empty() && *relative.begin() != "..";
+}
+
+// Where each running editor names its scene, for --info: a file per process, <pid>.txt, holding the scene file's path.
+std::filesystem::path OpenEditors() { return TemporaryScenes().parent_path() / "open"; }
+std::filesystem::path OpenEditorFile(DWORD process) { return OpenEditors() / std::format("{}.txt", process); }
+
+// Whether the process is still running.
+bool Running(DWORD process) {
+    HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process);
+    if (!handle) return false;
+    DWORD code = 0;
+    bool running = GetExitCodeProcess(handle, &code) && code == STILL_ACTIVE;
+    CloseHandle(handle);
+    return running;
+}
+
+// This program's path, for --info.
+std::string ProgramPath() {
+    wchar_t path[MAX_PATH];
+    DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    return length > 0 && length < MAX_PATH ? std::filesystem::path(path).string() : std::string("editor.exe");
+}
 
 // An ImGui text box over a std::string, which grows as it is typed into.
 int ResizeCallback(ImGuiInputTextCallbackData* data) {
@@ -594,6 +623,7 @@ public:
     bool exportScene = false;  // every Object, or the selected one
     MeshSettings exportSettings;
     ExportOptions exportOptions;
+    std::optional<SceneFileEnvironment> environment;  // the scene file's, or none for the editor's own
     ExportResult exported;
     bool showPreview = false;
     std::string exportMessage;
@@ -708,32 +738,14 @@ public:
         }
     }
 
-    // Writes the file; an untitled one to a file the dialog asks for, its main shape renamed like it. False when it
-    // was not written (Cancel, or an error, in message).
+    // Writes the file. False when it was not written (an error, in message).
     bool Save(SlimeFile& file) {
-        std::string path = file.path, text = file.text;
-        if (file.untitled) {
-            path = AskFile(true);
-            if (path.empty()) return false;
-            text = RenameMain(text, MainName(file.path), MainName(path));
-        }
-        if (!WriteText(path, text)) {
-            message = path + ": cannot write the file";
+        if (!WriteText(file.path, file.text)) {
+            message = file.path + ": cannot write the file";
             return false;
         }
-        file.written = WrittenAt(path);
-        if (file.untitled) {
-            file.path = std::filesystem::absolute(path).string();
-            file.untitled = false;
-            if (text != file.text) {
-                file.editor->SetText(text);
-                text = file.text = file.editor->GetText();
-            }
-            // A new path is a new module: evaluated again on the next frame.
-            file.stale = true;
-            file.editedAt = -kEvaluateDelay;
-        }
-        file.saved = text;
+        file.written = WrittenAt(file.path);
+        file.saved = file.text;
         return true;
     }
 
@@ -744,21 +756,21 @@ public:
     void CheckDisk(float time) {
         if (time - m_diskCheckedAt < kDiskCheckInterval || m_changedOnDisk >= 0) return;
         m_diskCheckedAt = time;
-        // The scene file, written by another program: read again with the camera kept, unless something is unsaved here.
-        if (!scenePath.empty()) {
+        // The scene file, written by another program: read again with the camera kept, once a drag or the typing in a
+        // field has ended. It takes the place of a change here not yet saved, which Undo gives back.
+        if (!scenePath.empty() && !Editing()) {
             std::filesystem::file_time_type now = WrittenAt(scenePath);
             if (now != m_sceneWritten && now != std::filesystem::file_time_type{}) {
                 m_sceneWritten = now;
-                if (SceneDirty() || FilesDirty())
-                    message = SceneName() + " changed on disk, but has unsaved changes here: it was not read again";
-                else
-                    ReloadScene(time);
+                bool replaced = SceneDirty();
+                ReloadScene(time);
+                if (replaced)
+                    message = SceneName() + " changed on disk before your last change was saved, and was read again: Undo gives your change back";
                 return;
             }
         }
         for (size_t i = 0; i < files.size(); ++i) {
             SlimeFile& file = files[i];
-            if (file.untitled) continue;
             std::filesystem::file_time_type now = WrittenAt(file.path);
             if (now == file.written || now == std::filesystem::file_time_type{}) continue;
             if (!file.Dirty()) {
@@ -822,12 +834,19 @@ public:
     }
 
     // --- The scene's file (SceneFile.h): its Objects, the camera, the selection and the export settings. The camera
-    // and the selection are saved, but moving them is not a change to save.
+    // and the selection are saved, but moving them is not a change to save. Every scene has a file, written a second
+    // after each change (AutoSave), so that an agent writing it too starts from what the editor shows: a new scene's
+    // is in a temporary folder (NewTemporaryScene) until Save scene moves the folder where the user chooses.
 
-    std::string scenePath;  // empty until the scene is saved or opened
+    std::string scenePath;  // empty only for --preview and --export, and when a temporary scene could not be made
     std::filesystem::file_time_type m_sceneWritten{};  // when the scene file was last read or written here
 
-    std::string SceneName() const { return scenePath.empty() ? "Untitled scene" : std::filesystem::path(scenePath).filename().string(); }
+    // A temporary scene: in a folder of its own under TemporaryScenes().
+    bool Temporary() const { return !scenePath.empty() && Inside(scenePath, TemporaryScenes()); }
+    std::string SceneName() const {
+        if (scenePath.empty()) return "Untitled scene";
+        return Temporary() ? "Untitled scene (temporary)" : std::filesystem::path(scenePath).filename().string();
+    }
     bool SceneDirty() const { return m_revision != m_savedRevision || m_exportChanged; }
     bool FilesDirty() const { return std::any_of(files.begin(), files.end(), [](const SlimeFile& f) { return f.Dirty(); }); }
     void MarkSceneSaved() {
@@ -858,6 +877,7 @@ public:
             scene.objects.push_back(std::move(out));
         }
         scene.selected = selected;
+        scene.environment = environment;
         scene.camera = SceneFileCamera{orbit.target, orbit.distance, orbit.yaw * kDegrees, orbit.pitch * kDegrees, orbit.fovDegrees};
         scene.exportScene = exportScene;
         scene.exportSettings = exportSettings;
@@ -865,15 +885,13 @@ public:
         return scene;
     }
 
-    // Writes the scene to its file; choose, or a scene never saved: to one the dialog asks for. False when it was not
-    // written (Cancel, or an error, in message).
+    // Writes the scene to its file; choose, a temporary scene or one without a file: to one the dialog asks for, a
+    // temporary scene's folder moved there with it. False when it was not written (Cancel, or an error, in message).
     bool SaveScene(bool choose) {
-        // Its Objects' untitled files are saved first, for the scene to name them.
-        for (const EditorObject& o : objects)
-            if (o.IsShape() && files[o.file].untitled && !Save(files[o.file])) return false;
         std::string path = scenePath;
-        if (choose || path.empty()) path = AskFile(true, FileKind::Scene);
+        if (choose || Temporary() || path.empty()) path = AskFile(true, FileKind::Scene);
         if (path.empty()) return false;
+        if (Temporary() && !MoveTemporaryScene(path)) return false;
         if (!WriteSceneFile(path, ToSceneFile())) {
             message = path + ": cannot write the file";
             return false;
@@ -884,9 +902,119 @@ public:
         return true;
     }
 
-    // An empty scene, never saved: its files closed, with their unsaved edits.
+    // Moves what the temporary scene's folder holds (its shapes/, and an agent's work/, brief and previews) into the
+    // folder of path, which must not have any of it already, and removes the folder; the open files in it go with it,
+    // and are evaluated again, as a new path is a new module. The scene file is written there after. An agent still
+    // writing to the old folder fails, and the skill has it ask for a new base prompt. False when nothing was moved.
+    bool MoveTemporaryScene(const std::string& path) {
+        namespace fs = std::filesystem;
+        fs::path from = fs::path(scenePath).parent_path(), to = fs::path(path).parent_path();
+        if (Inside(to, from) || to.lexically_normal() == from.lexically_normal()) {
+            message = "Choose a folder outside the temporary scene's, " + from.string();
+            return false;
+        }
+        std::error_code error;
+        std::vector<fs::path> entries;
+        for (const fs::directory_entry& entry : fs::directory_iterator(from, error)) {
+            if (entry.path().filename() == fs::path(scenePath).filename()) continue;  // written anew there
+            if (fs::exists(to / entry.path().filename())) {
+                message = (to / entry.path().filename()).string() + " already exists: save the scene in an empty folder";
+                return false;
+            }
+            entries.push_back(entry.path());
+        }
+        if (error) {
+            message = from.string() + ": cannot read the folder";
+            return false;
+        }
+        for (const fs::path& entry : entries) {
+            fs::path target = to / entry.filename();
+            fs::rename(entry, target, error);
+            if (error) {  // another drive: copied, then removed
+                error.clear();
+                fs::copy(entry, target, fs::copy_options::recursive, error);
+                if (!error) fs::remove_all(entry, error);
+            }
+            if (error) {
+                message = std::format("{}: cannot move it to {} ({}); what was moved is there", entry.string(), to.string(), error.message());
+                return false;
+            }
+        }
+        fs::remove_all(from, error);
+        for (SlimeFile& file : files) {
+            if (!Inside(file.path, from)) continue;
+            file.path = (to / fs::path(file.path).lexically_normal().lexically_relative(from.lexically_normal())).string();
+            file.written = WrittenAt(file.path);
+            file.stale = true;
+            file.editedAt = -kEvaluateDelay;
+        }
+        return true;
+    }
+
+    // A new empty scene, its file written at once in a new folder under TemporaryScenes(), with a shapes/ folder: an
+    // agent can write to it from the start. The scene left, a temporary one that is still empty, is removed.
+    void NewTemporaryScene() {
+        namespace fs = std::filesystem;
+        RemoveIfEmpty();
+        ClearScene();
+        auto now = std::chrono::zoned_time{std::chrono::current_zone(), std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now())};
+        std::string stem = std::format("untitled-{:%Y-%m-%d-%H%M%S}", now);
+        fs::path folder = TemporaryScenes() / stem;
+        for (int n = 2; fs::exists(folder); ++n) folder = TemporaryScenes() / std::format("{}-{}", stem, n);
+        std::error_code error;
+        fs::create_directories(folder / "shapes", error);
+        std::string path = (folder / "scene.json").string();
+        if (error || !WriteSceneFile(path, ToSceneFile())) {
+            message = folder.string() + ": cannot make the temporary scene there";
+            return;
+        }
+        scenePath = path;
+        m_sceneWritten = WrittenAt(scenePath);
+    }
+
+    // Removes the temporary scene's folder when it holds nothing but its scene file and empty folders, and the scene
+    // no Object: before another scene takes its place, and on quitting.
+    void RemoveIfEmpty() {
+        if (!Temporary() || !objects.empty()) return;
+        namespace fs = std::filesystem;
+        fs::path folder = fs::path(scenePath).parent_path();
+        std::error_code error;
+        for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error))
+            if (!entry.is_directory() && entry.path() != fs::path(scenePath)) return;
+        if (!error) fs::remove_all(folder, error);
+    }
+
+    // The scene written to its file a second after the last change, once no drag and no typing in a field is under
+    // way, so that the file is always what the editor shows. A change on disk not read yet is read first (CheckDisk).
+    void AutoSave(float time) {
+        if (Editing()) m_editingAt = time;
+        if (scenePath.empty() || !SceneDirty() || Editing() || time - m_editingAt < kAutoSaveDelay) return;
+        std::filesystem::file_time_type now = WrittenAt(scenePath);
+        if (now != m_sceneWritten && now != std::filesystem::file_time_type{}) return;
+        if (!WriteSceneFile(scenePath, ToSceneFile())) {
+            message = scenePath + ": cannot write the file";
+            m_editingAt = time + 5.0f;  // tried again in a while
+            return;
+        }
+        m_sceneWritten = WrittenAt(scenePath);
+        MarkSceneSaved();
+    }
+
+    // A mouse button is down, or a field has the keyboard: a change may be under way.
+    static bool Editing() { return ImGui::IsAnyMouseDown() || ImGui::IsAnyItemActive(); }
+
+    // Names the scene in this process's file under OpenEditors(), for --info, whenever it is another one.
+    void Publish() {
+        if (scenePath == m_published) return;
+        std::error_code error;
+        std::filesystem::create_directories(OpenEditors(), error);
+        if (WriteText(OpenEditorFile(GetCurrentProcessId()).string(), scenePath)) m_published = scenePath;
+    }
+
+    // An empty scene, without a file: its files closed, with their unsaved edits.
     void ClearScene() {
         objects.clear();
+        environment.reset();
         files.clear();
         selected = -1;
         m_undo.clear();
@@ -904,18 +1032,19 @@ public:
     // The scene of a file in place of this one. An Object whose file cannot be read stays, not compiled; a Param its
     // file does not have, or of another size, is left out. What was left out, and the files that do not compile, are
     // in message. False when the file is not a scene (and the scene stays as it was).
-    // The scene file read again, the camera and the selection as they are.
+    // reload: the scene file read again, the camera and the selection as they are, the open files kept with their
+    // unsaved edits, and the Objects before it a step Undo goes back to (then written to the file again, as a change).
     void ReloadScene(float time) {
         Orbit kept = orbit;
         int keptSelected = selected;
         std::string path = scenePath;
-        if (!LoadScene(path, time)) return;
+        if (!LoadScene(path, time, true)) return;
         orbit = kept;
         m_framePending = false;
         if (keptSelected < (int)objects.size()) selected = keptSelected;
     }
 
-    bool LoadScene(const std::string& path, float time) {
+    bool LoadScene(const std::string& path, float time, bool reload = false) {
         std::vector<std::string> warnings;
         SceneFile scene;
         try {
@@ -924,7 +1053,16 @@ public:
             message = error.what();
             return false;
         }
-        ClearScene();
+        if (reload) {
+            Remember();
+            objects.clear();
+            environment.reset();
+            m_renaming = 0;
+            rebuild = true;
+            MarkSceneSaved();  // what the file has
+        } else {
+            ClearScene();
+        }
         scenePath = std::filesystem::absolute(path).string();
         m_sceneWritten = WrittenAt(scenePath);
         for (const SceneFileObject& in : scene.objects) {
@@ -970,6 +1108,7 @@ public:
         } else {
             m_framePending = true;
         }
+        environment = scene.environment;
         exportScene = scene.exportScene;
         exportSettings = scene.exportSettings;
         exportOptions = scene.exportOptions;
@@ -1019,9 +1158,15 @@ public:
     // The Scene the engine draws: every Object whose file has compiled.
     Scene BuildScene() {
         Scene scene;
-        // On black, with neither fog nor haze over it; the sky still lights it.
+        // On black, with neither fog nor haze over it; the sky still lights it. A scene file's environment in its place.
         scene.environment.background = float3{0, 0, 0};
         scene.environment.fogDensity = 0.0f;
+        if (environment) {
+            scene.environment.sky = environment->sky;
+            scene.environment.skyIntensity = environment->intensity;
+            scene.environment.background = environment->background;
+            scene.environment.sunThreshold = environment->sunThreshold;
+        }
         for (const EditorObject& o : objects) {
             if (!o.IsShape() || !files[o.file].shape) continue;
             const SlimeFile& file = files[o.file];
@@ -1139,6 +1284,8 @@ public:
         Splitter();
         ViewWindow(frame);
         ExportWindow();
+        AutoSave(frame.time);
+        Publish();
         FrameFromBounds(frame);
         orbit.Update();
         orbit.Fly(frame.input, frame.dt);
@@ -1211,6 +1358,8 @@ private:
     Pending m_pending = Pending::None;
     bool m_askUnsaved = false;
     bool m_quit = false;  // close the window after this frame
+    float m_editingAt = 0.0f;  // when a drag or the typing in a field was last under way (AutoSave)
+    std::string m_published;   // the scene path this process's file under OpenEditors() names (Publish)
 
     // Puts back the last state of from, keeping the present one in to. A new scene is due when the Objects are not
     // the same ones.
@@ -1228,21 +1377,29 @@ private:
     }
 
     // Does what (a new scene, another scene, quitting) now, or once the "Unsaved changes" dialog has been answered
-    // when the scene or a file has changes that are not saved.
+    // when the scene or a file has changes that are not saved, or the scene is temporary and not empty.
     void Ask(Pending what, float time) {
         m_pending = what;
-        if (SceneDirty() || FilesDirty()) m_askUnsaved = true;
+        if (SceneDirty() || FilesDirty() || (Temporary() && !objects.empty())) m_askUnsaved = true;
         else RunPending(time);
     }
 
+    // A temporary scene left unsaved stays in its folder, but for an empty one, which is removed.
     void RunPending(float time) {
         Pending what = std::exchange(m_pending, Pending::None);
         if (what == Pending::NewScene) {
-            ClearScene();
+            NewTemporaryScene();
         } else if (what == Pending::OpenScene) {
             std::string path = AskFile(false, FileKind::Scene);
-            if (!path.empty()) LoadScene(path, time);
+            if (path.empty()) return;
+            std::string left = Temporary() && objects.empty() ? scenePath : std::string();
+            if (LoadScene(path, time) && !left.empty() && left != scenePath) {
+                std::swap(left, scenePath);  // RemoveIfEmpty looks at the scene it is in
+                RemoveIfEmpty();
+                std::swap(left, scenePath);
+            }
         } else if (what == Pending::Quit) {
+            RemoveIfEmpty();
             m_quit = true;
         }
     }
@@ -1253,7 +1410,11 @@ private:
         ImVec2 display = ImGui::GetIO().DisplaySize;
         ImGui::SetNextWindowPos({display.x * 0.5f, display.y * 0.5f}, ImGuiCond_Appearing, {0.5f, 0.5f});
         if (!ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-        if (SceneDirty()) ImGui::Text("%s has unsaved changes.", SceneName().c_str());
+        if (Temporary())
+            ImGui::Text("The scene is temporary, in %s: Save moves it where you choose.",
+                        std::filesystem::path(scenePath).parent_path().string().c_str());
+        else if (SceneDirty())
+            ImGui::Text("%s has unsaved changes.", SceneName().c_str());
         std::string edited;
         for (const SlimeFile& file : files)
             if (file.Dirty()) edited += (edited.empty() ? "" : ", ") + file.Name();
@@ -1261,7 +1422,7 @@ private:
         ImGui::Spacing();
         if (ImGui::Button("Save")) {
             ImGui::CloseCurrentPopup();
-            bool saved = !SceneDirty() || SaveScene(false);
+            bool saved = (!SceneDirty() && !Temporary()) || SaveScene(false);
             for (SlimeFile& file : files)
                 if (saved && file.Dirty()) saved = Save(file);
             if (saved) RunPending(time);
@@ -1386,10 +1547,10 @@ private:
         if (file >= 0) AddObject((size_t)file, NewPlace());
     }
 
-    // A new untitled file of a primitive, not on disk until it is saved, and an Object of it. Its name is one no
-    // open file and no file beside the scene has, as a shape's module is named like its file.
+    // A new file of a primitive, written in the scene's shapes/ folder, and an Object of it. Its name is one no open
+    // file and no file there has, as a shape's module is named like its file.
     void NewFile(float time, Primitive primitive) {
-        std::filesystem::path folder = scenePath.empty() ? std::filesystem::current_path() : std::filesystem::path(scenePath).parent_path();
+        std::filesystem::path folder = (scenePath.empty() ? std::filesystem::current_path() : std::filesystem::path(scenePath).parent_path()) / "shapes";
         std::string base = primitive == Primitive::Box ? "new_box" : "new_sphere";
         std::string path;
         for (int n = 1; path.empty(); ++n) {
@@ -1400,15 +1561,14 @@ private:
                          std::any_of(files.begin(), files.end(), [&](const SlimeFile& f) { return std::filesystem::path(f.path).stem() == stem; });
             if (!taken) path = candidate;
         }
-        SlimeFile file;
-        file.path = path;
-        file.untitled = true;
-        file.editor = NewTextEditor();
-        file.editor->SetText(NewFileText(path, primitive));
-        file.text = file.editor->GetText();
-        files.push_back(std::move(file));
-        Evaluate(files.back(), time);
-        AddObject(files.size() - 1, NewPlace());
+        std::error_code error;
+        std::filesystem::create_directories(folder, error);
+        if (!WriteText(path, NewFileText(path, primitive))) {
+            message = path + ": cannot write the file";
+            return;
+        }
+        int file = OpenFile(path, time);
+        if (file >= 0) AddObject((size_t)file, NewPlace());
     }
 
     void MenuBar(Frame& frame) {
@@ -2045,6 +2205,86 @@ private:
 }  // namespace
 
 // Writes path's mesh to glb, with no window: the slots coloured from the palette. Returns the process's exit code.
+// --info prints a table: a name, then its value, one to a row; a value of several lines takes a row each, its name on
+// the first.
+void Row(const char* name, const std::string& value) { printf("%-16s%s\n", name, value.c_str()); }
+void Rows(const char* name, const std::vector<std::string>& values) {
+    if (values.empty()) Row(name, "none");
+    for (size_t i = 0; i < values.size(); ++i) Row(i == 0 ? name : "", values[i]);
+}
+
+// --info: a scene file's facts, for an agent to find its way, its Objects being in the file itself: where it and its
+// parts are, how many Objects of each kind, the files' errors and warnings, and the .slime files in its folder that no
+// Object uses yet.
+void PrintScene(const std::string& path) {
+    namespace fs = std::filesystem;
+    Row("Scene path", std::format("\"{}\"", fs::absolute(path).string()));
+    Editor editor;
+    if (!editor.LoadScene(path, 0.0f)) {
+        Row("Error", editor.message);
+        return;
+    }
+    fs::path folder = fs::path(editor.scenePath).parent_path();
+    Row("Temporary", editor.Temporary() ? "yes: saving it moves its folder, and these paths stop working; run --info again" : "no");
+    Row("Shapes folder", std::format("\"{}\"", (folder / "shapes").string()));
+    size_t lights = 0;
+    for (const EditorObject& o : editor.objects)
+        if (!o.IsShape()) ++lights;
+    Row("Objects", std::to_string(editor.objects.size()));
+    Row("Shapes", std::to_string(editor.objects.size() - lights));
+    Row("Lights", std::to_string(lights));
+    Row("Shape files", std::to_string(editor.files.size()));
+    auto shown = [&](const std::string& file) {
+        fs::path relative = fs::path(file).lexically_relative(folder);
+        return (relative.empty() || *relative.begin() == ".." ? fs::path(file) : relative).generic_string();
+    };
+    std::vector<std::string> errors, warnings, unused;
+    for (const SlimeFile& file : editor.files) {
+        if (!file.error.empty()) errors.push_back(file.error);
+        for (const std::string& warning : file.warnings) warnings.push_back(shown(file.path) + ": " + warning);
+    }
+    // What reading the scene warned of, but the files' errors.
+    std::istringstream lines(editor.message);
+    for (std::string line; std::getline(lines, line);)
+        if (std::none_of(editor.files.begin(), editor.files.end(), [&](const SlimeFile& f) { return !f.error.empty() && line.ends_with(f.error); }))
+            warnings.push_back(line);
+    std::error_code error;
+    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {
+        if (entry.path().extension() != ".slime") continue;
+        fs::path absolute = fs::absolute(entry.path()).lexically_normal();
+        if (std::none_of(editor.files.begin(), editor.files.end(), [&](const SlimeFile& f) { return fs::path(f.path).lexically_normal() == absolute; }))
+            unused.push_back(shown(absolute.string()));
+    }
+    Rows("Errors", errors);
+    Rows("Warnings", warnings);
+    Rows("Unused files", unused);
+}
+
+// --info: the scene file named, or with none the scene of each editor running, a blank line between them; a file under
+// OpenEditors() whose process has ended is removed.
+int PrintInfo(const std::string& sceneFile) {
+    Row("Program", std::format("\"{}\"", ProgramPath()));
+    if (!sceneFile.empty()) {
+        PrintScene(sceneFile);
+        return 0;
+    }
+    size_t running = 0;
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(OpenEditors(), error)) {
+        DWORD process = (DWORD)strtoul(entry.path().stem().string().c_str(), nullptr, 10);
+        if (process == 0 || !Running(process)) {
+            std::filesystem::remove(entry.path(), error);
+            continue;
+        }
+        printf("\n");
+        Row("Process id", std::to_string(process));
+        PrintScene(ReadText(entry.path().string()));
+        ++running;
+    }
+    if (running == 0) Row("Editors", "none running: ask the user to open the Slime editor, or name a scene: --info scene.json");
+    return 0;
+}
+
 int ExportFile(const std::string& path, const std::string& glb, float voxel, float keep, uint32_t triangles) {
     std::vector<std::string> warnings;
     try {
@@ -2150,6 +2390,7 @@ static std::vector<float> Angles(const char* text) {
 int main(int argc, char** argv) {
     // The first .slime file on the command line, if any, and the first scene file (.json), if any.
     std::string first, sceneFile, glb, preview;
+    bool info = false;
     std::optional<float> voxel, keep;
     std::optional<uint32_t> triangles;
     std::vector<float> yaws = {35.0f}, pitches = {25.0f};
@@ -2162,6 +2403,7 @@ int main(int argc, char** argv) {
         else if (strcmp(argv[i], "--keep") == 0 && i + 1 < argc) keep = std::clamp((float)atof(argv[++i]), 0.01f, 1.0f);
         else if (strcmp(argv[i], "--triangles") == 0 && i + 1 < argc) triangles = (uint32_t)std::max(atoi(argv[++i]), 0);
         else if (strcmp(argv[i], "--preview") == 0 && i + 1 < argc) preview = argv[++i];
+        else if (strcmp(argv[i], "--info") == 0) info = true;
         else if (strcmp(argv[i], "--yaw") == 0 && i + 1 < argc) yaws = Angles(argv[++i]);
         else if (strcmp(argv[i], "--pitch") == 0 && i + 1 < argc) pitches = Angles(argv[++i]);
         else if (strcmp(argv[i], "--target") == 0 && i + 1 < argc) {
@@ -2172,6 +2414,7 @@ int main(int argc, char** argv) {
         else if (first.empty() && std::filesystem::path(argv[i]).extension() == ".slime") first = argv[i];
         else if (sceneFile.empty() && std::filesystem::path(argv[i]).extension() == ".json") sceneFile = argv[i];
     }
+    if (info) return PrintInfo(sceneFile);
     if (!glb.empty()) {
         if (!sceneFile.empty()) return ExportScene(sceneFile, glb, voxel, keep, triangles);
         if (first.empty()) {
@@ -2193,19 +2436,20 @@ int main(int argc, char** argv) {
             fprintf(stderr, "%s\n", editor.message.c_str());
             return 1;
         }
+        // Its warnings and the files that do not compile, which the preview draws without.
+        if (!preview.empty() && !editor.message.empty()) fprintf(stderr, "%s\n", editor.message.c_str());
         editor.rebuild = false;
         first.clear();
     }
-    // Else the file named on the command line starts the scene, or with none the placeholder cube; one that does not
-    // compile starts it empty, and the Scene window adds to it.
-    if (first.empty() && sceneFile.empty() && preview.empty()) first = PlaceholderFile();
+    // Else a new temporary scene, which the file named on the command line, if any, starts (written to the scene file a
+    // second later); one that does not compile leaves it empty, and the Scene window adds to it.
+    if (sceneFile.empty() && preview.empty()) editor.NewTemporaryScene();
     if (!first.empty()) {
         int file = editor.OpenFile(first, 0.0f);
         if (file >= 0 && editor.files[file].shape) {
             editor.AddObject((size_t)file, {0, 0, 0});
             editor.rebuild = false;
-            // The scene as the command line makes it has nothing to lose: no question about saving it on closing.
-            editor.MarkSceneSaved();
+            if (!preview.empty()) editor.MarkSceneSaved();
         } else if (file >= 0) {
             editor.message = editor.files[file].error;
             if (!preview.empty()) {
@@ -2219,13 +2463,25 @@ int main(int argc, char** argv) {
                             .showCompiles = false, .confirmClose = preview.empty(), .stats = false,
                             .view = preview.empty() ? kViewPreview : kViewLit, .maxDistance = 200.0f, .haze = 0.0f};
     auto update = [&](Frame& frame) { editor.Update(frame); };
-    if (preview.empty()) return RunApp(argc, argv, scene, settings, update);
+    if (preview.empty()) {
+        int code = RunApp(argc, argv, scene, settings, update);
+        std::error_code error;
+        std::filesystem::remove(OpenEditorFile(GetCurrentProcessId()), error);
+        return code;
+    }
 
     // A preview is a scripted run in a hidden window: n frames a side, the last of each captured into a folder of its own,
     // then written where it was asked for.
     if (yaws.empty() || pitches.empty() || (yaws.size() > 1 && pitches.size() > 1 && yaws.size() != pitches.size())) {
         fprintf(stderr, "--yaw and --pitch: lists of angles, of the same length unless one has a single angle\n");
         return 2;
+    }
+    // One preview at a time on the machine: each takes gigabytes and the GPU the editor runs on, and several at once
+    // (agents building parts side by side) ran out of both. Windows frees the mutex when its holder ends, even by a crash.
+    HANDLE previewLock = CreateMutexW(nullptr, FALSE, L"Local\\SlimeEditorPreview");
+    if (previewLock && WaitForSingleObject(previewLock, 0) == WAIT_TIMEOUT) {
+        fprintf(stderr, "waiting for another preview to finish\n");
+        WaitForSingleObject(previewLock, INFINITE);
     }
     std::filesystem::path folder = std::filesystem::temp_directory_path() / std::format("slime_preview_{}", GetCurrentProcessId());
     std::filesystem::remove_all(folder);

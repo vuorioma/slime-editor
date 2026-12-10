@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "camera": {"target": [0, 0.6, 1], "distance": 7.5, "yaw": 180, "pitch": 12, "fov": 50},
+  "selected": -1,
+  "objects": [
+    {"name": "Stage", "file": "shapes/stage.slime", "position": [0, 0, 0], "rotation": [0, 0, 0], "scale": 1, "params": {}},
+
+    {"name": "Crate clean", "file": "shapes/crate.slime", "position": [-4.8, 0, 2.2], "rotation": [0, 10, 0], "scale": 1,
+     "params": {"wear": 0.1, "seed": 0}},
+    {"name": "Crate dirty", "file": "shapes/crate.slime", "position": [-4.0, 0, 2.2], "rotation": [0, -5, 0], "scale": 1,
+     "params": {"wear": 0.5, "seed": 1}},
+    {"name": "Crate filthy", "file": "shapes/crate.slime", "position": [-3.2, 0, 2.2], "rotation": [0, 20, 0], "scale": 1,
+     "params": {"wear": 0.95, "seed": 2}},
+
+    {"name": "Machine new", "file": "shapes/machine.slime", "position": [-2.0, 0, 2.4], "rotation": [0, 15, 0], "scale": 1,
+     "params": {"wear": 0.15, "seed": 0}},
+    {"name": "Machine battered", "file": "shapes/machine.slime", "position": [-0.9, 0, 2.4], "rotation": [0, -15, 0], "scale": 1,
+     "params": {"wear": 0.9, "seed": 1}},
+
+    {"name": "Barrel new", "file": "shapes/barrel.slime", "position": [0.3, 0, 2.3], "rotation": [0, 0, 0], "scale": 1,
+     "params": {"rust": 0.15, "seed": 0}},
+    {"name": "Barrel rotten", "file": "shapes/barrel.slime", "position": [1.0, 0, 2.3], "rotation": [0, 40, 0], "scale": 1,
+     "params": {"rust": 0.9, "seed": 3}},
+
+    {"name": "Column bare", "file": "shapes/column.slime", "position": [2.3, 0, 2.4], "rotation": [0, 0, 0], "scale": 1,
+     "params": {"moss": 0.15, "seed": 0}},
+    {"name": "Column overgrown", "file": "shapes/column.slime", "position": [3.2, 0, 2.4], "rotation": [0, 30, 0], "scale": 1,
+     "params": {"moss": 0.9, "seed": 4}},
+
+    {"name": "Lava rock", "file": "shapes/lava_rock.slime", "position": [4.6, 0, 2.0], "rotation": [0, 0, 0], "scale": 1,
+     "params": {"heat": 1.0, "seed": 0}},
+
+    {"name": "Vase shallow", "file": "shapes/vase.slime", "position": [-3.0, 0, -0.2], "rotation": [0, 0, 0], "scale": 1,
+     "params": {"dip": 0.08, "seed": 0}},
+    {"name": "Vase half", "file": "shapes/vase.slime", "position": [-2.4, 0, -0.2], "rotation": [0, 0, 0], "scale": 1,
+     "params": {"dip": 0.2, "seed": 1}},
+    {"name": "Vase deep", "file": "shapes/vase.slime", "position": [-1.8, 0, -0.2], "rotation": [0, 0, 0], "scale": 1,
+     "params": {"dip": 0.34, "seed": 2}},
+
+    {"name": "Shader ball", "file": "shapes/shader_ball.slime", "position": [1.2, 0, -0.3], "rotation": [0, 0, 0], "scale": 1,
+     "params": {}},
+
+    {"name": "Candy pole", "file": "shapes/candy_pole.slime", "position": [0, 0, -0.2], "rotation": [0, 0, 0], "scale": 1,
+     "params": {}},
+
+    {"type": "light", "name": "Lava glow", "position": [4.6, 0.9, 1.3], "rotation": [0, 0, 0], "scale": 1,
+     "params": {"kind": "point", "color": [1, 0.45, 0.15], "intensity": 3, "range": 3, "radius": 0.1, "shadows": true}}
+  ]
+}

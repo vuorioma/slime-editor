@@ -2,10 +2,65 @@
 ; A wooden pallet stacked with shrink-wrapped six-packs of bottled water, 1.2 x 1.2 x 1.0 m
 ; (origin on the floor under its middle, front facing +Z).
 
-(def wood {:color [0.8 0.62 0.38] :orm [1 0.8 0]})
-(def wood-end {:color [0.68 0.5 0.3] :orm [1 0.85 0]})
-(def cardboard {:color [0.55 0.4 0.25] :orm [1 0.9 0]})
-(def bottle-plastic {:color [0.55 0.75 0.9] :orm [1 0.12 0]})
+; --- wear (../wear.py)
+(defn dust-on [m (amount 0.7) (seed 0)]
+  "m with dust settled on what faces up, in drifts."
+  (mix m :factor (* amount (remap (y (normal)) 0.5 0.95) (remap (noise :scale 0.25 :octaves 4 :seed seed) 0.25 0.75))
+       {:color [0.5 0.48 0.44] :roughness 1}))
+
+(defn grimy [m (amount 0.85) (seed 0)]
+  "m with grime gathered in its corners and crevices, in patches."
+  (mix m :factor (* amount (remap (cavity :radius 0.05) 0.1 0.7) (remap (noise :scale 0.06 :octaves 4 :seed (+ seed 1)) 0.3 0.7))
+       {:color [0.09 0.075 0.06] :roughness 0.85}))
+
+(defn wear-paint [m (bare [0.45 0.45 0.47]) (seed 0)]
+  "Painted or powder-coated metal, handled for years: chipped to bare metal at the edges, rust in the deepest chips,
+   smudged where hands go, grimy in its corners, dusty on top."
+  (let [chips (* (remap (edge :radius 0.008) 0.25 0.7) (remap (noise :scale 0.008 :octaves 5 :seed (+ seed 2)) 0.45 0.6))
+        rust (* chips (remap (noise :scale 0.02 :octaves 3 :seed (+ seed 3)) 0.6 0.75))
+        smudge (remap (noise :scale 0.15 :octaves 4 :seed (+ seed 4)) 0.4 0.8)]
+    (-> (merge m {:roughness (+ 0.42 (* 0.12 smudge))})
+        (mix :factor chips {:color bare :roughness 0.35 :metal 1})
+        (mix :factor rust {:color [0.2 0.08 0.03] :roughness 0.9})
+        (grimy :amount 0.5 :seed seed)
+        (dust-on :seed seed))))
+
+(defn wear-chrome [m (seed 0)]
+  "Chrome: fingerprints and smears in its gloss, grime and pitting rust in its crevices."
+  (let [prints (remap (noise :scale 0.02 :octaves 4 :seed (+ seed 5)) 0.45 0.75)
+        pits (* (remap (cavity :radius 0.05) 0.2 0.8) (remap (noise :scale 0.004 :octaves 3 :seed (+ seed 6)) 0.6 0.7))]
+    (-> (merge m {:roughness (+ 0.15 (* 0.35 prints))})
+        (mix :factor pits {:color [0.22 0.09 0.03] :roughness 0.9})
+        (grimy :amount 0.6 :seed seed)
+        (dust-on :amount 0.5 :seed seed))))
+
+(defn wear-plastic [m (seed 0)]
+  "Plastic or rubber: scuffed pale at its edges and bumps, grimy, dusty."
+  (let [scuffs (* (remap (edge :radius 0.01) 0.2 0.7) (remap (noise :scale 0.01 :octaves 4 :seed (+ seed 7)) 0.4 0.65))]
+    (-> m
+        (mix :factor (* 0.6 scuffs) {:color [0.6 0.6 0.58] :roughness 0.9})
+        (grimy :seed seed)
+        (dust-on :seed seed))))
+
+(defn wear-wood [m (seed 0)]
+  "Wood: worn pale at its edges, dark with grime in its joints, dusty."
+  (-> m
+      (mix :factor (* 0.6 (remap (edge :radius 0.01) 0.2 0.8)) {:color [0.62 0.5 0.36] :roughness 0.9})
+      (grimy :seed seed)
+      (dust-on :seed seed)))
+
+(defn wear-card [m (seed 0)]
+  "Cardboard or paper: water stains, crushed pale corners, dust."
+  (let [stains (remap (noise :scale 0.08 :octaves 5 :seed (+ seed 8)) 0.62 0.68)]
+    (-> m
+        (mix :factor (* 0.35 stains) {:color [0.3 0.22 0.12] :roughness 0.95})
+        (mix :factor (* 0.5 (remap (edge :radius 0.01) 0.3 0.9)) {:color [0.75 0.68 0.55] :roughness 1})
+        (dust-on :seed seed))))
+
+(def wood (wear-wood {:color [0.8 0.62 0.38] :orm [1 0.8 0]} :seed 1))
+(def wood-end (wear-wood {:color [0.68 0.5 0.3] :orm [1 0.85 0]} :seed 2))
+(def cardboard (wear-card {:color [0.55 0.4 0.25] :orm [1 0.9 0]} :seed 3))
+(def bottle-plastic (wear-plastic {:color [0.55 0.75 0.9] :orm [1 0.12 0]} :seed 4))
 (def water-cap {:color [0.05 0.3 0.75] :orm [1 0.4 0]})
 (def label-blue {:color [0.1 0.45 0.85] :orm [1 0.5 0]})
 (def label-white {:color [0.9 0.93 0.95] :orm [1 0.5 0]})
@@ -33,15 +88,34 @@
       (repeat :spacing [0.55 0 0.45] :counts [3 1 3]
         (box :size [0.12 0.078 0.1] :align [0 -1 0])))))
 
+(def drink-labels "../textures/Labels_Drink.png")
+
+(defn water-label [(k 6)]
+  "Label k of drink-labels (0 to 15) round every bottle on the pallet, read the right way round from all four sides:
+   packs 0.272 apart in x and 0.182 in z, their bottles 0.088 apart and 0.084 across; the label 0.05 to 0.13 above
+   each bottle's foot, the layers' feet 0.341 apart from 0.15."
+  (let [p (position)
+        n (normal)
+        xc (* 0.272 (- (floor (/ (+ (x p) 0.544) 0.272)) 1.5))
+        bx (+ xc (* 0.088 (clamp (floor (+ (/ (- (x p) xc) 0.088) 0.5)) -1 1)))
+        zc (* 0.182 (- (floor (/ (+ (z p) 0.455) 0.182)) 2))
+        bz (+ zc (* 0.044 (sign (- (z p) zc))))
+        ux (/ (- (x p) bx -0.042) 0.084)
+        uz (/ (- (z p) bz -0.042) 0.084)
+        v (- 1 (/ (- (y p) 0.15 (* 0.341 (floor (/ (- (y p) 0.15) 0.341))) 0.05) 0.08))
+        at (vec3 (* 0.25 (+ (mod k 4) (clamp (mix :factor (step 0 (z n)) (- 1 ux) ux) 0.01 0.99)))
+                 (* 0.25 (+ (floor (/ k 4)) (clamp v 0.01 0.99)))
+                 (* 0.25 (+ (mod k 4) (clamp (mix :factor (step 0 (x n)) uz (- 1 uz)) 0.01 0.99))))]
+    {:color (texture drink-labels :scale 1 :at at) :roughness 0.25}))
+
 (defn bottle []
-  "A 1.5 l water bottle 0.325 m tall standing at y = 0, labelled with blue and white bands, a blue cap."
-  (paint :region (translate :offset [0 0.09 0] (cylinder :r 0.06 :height 0.08)) label-blue
-    (paint :region (translate :offset [0 0.09 0] (cylinder :r 0.06 :height 0.025)) label-white
+  "A 1.5 l water bottle 0.325 m tall standing at y = 0, labelled (water-label), a blue cap."
+  (paint :region (translate :offset [0 0.09 0] (cylinder :r 0.06 :height 0.08)) (water-label)
       (paint bottle-plastic
         (smooth-union :k 0.01
           (cylinder :r 0.042 :height 0.22 :align [0 -1 0] :round 0.012)
           (translate :offset [0 0.215 0] (cone :bottom 0.042 :top 0.014 :height 0.07 :align [0 -1 0]))
-          (cylinder :r 0.014 :height 0.305 :align [0 -1 0])))))
+          (cylinder :r 0.014 :height 0.305 :align [0 -1 0]))))
   (paint water-cap
     (translate :offset [0 0.3 0] (cylinder :r 0.016 :height 0.022 :align [0 -1 0] :round 0.002))))
 

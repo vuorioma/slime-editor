@@ -11,7 +11,7 @@
   "A low mound, four towers at the corners joined by walls, a taller keep in the middle with a flag, and a moat
    ring of water round the mound."
   (materialize :material "sand"
-    (noise :amplitude 0.003 :frequency 30 :octaves 1
+    (displace-noise :amplitude 0.003 :frequency 30 :octaves 1
       (union
         (scale :factor [1 0.2 1] (sphere :r 0.35))
         (mirror :normal [[1 0 0] [0 0 1]] (translate :offset [0.17 0.03 0.17] (tower :height 0.18)))

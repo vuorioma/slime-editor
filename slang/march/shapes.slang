@@ -13,6 +13,9 @@ public static const uint kCallDistance = 0;  // d
 public static const uint kCallMaterial = 1;  // d, m, uv, motion
 public static const uint kCallBounds = 2;    // the box from p to motion
 public static const uint kCallGradient = 3;  // the gradient in motion and the distance in d; analytic normals only
+// The values of the procedural material of slot at the surface (slang/sdf/surface.slang): answered is nonzero when the
+// part has code for it. Only a Slime shape's parts answer.
+public static const uint kCallSurface = 4;
 
 public struct ShapeCall {
     public float3 p;
@@ -22,6 +25,10 @@ public struct ShapeCall {
     public float3 motion;
     public MaterialSet m;
     public SurfaceUv uv;
+    public uint slot;
+    public uint answered;
+    public SurfaceInput surface;
+    public SurfaceValues values;
 };
 
 ShapeCall shapeCall(uint kind, float3 p, Pose pose) {
@@ -33,6 +40,10 @@ ShapeCall shapeCall(uint kind, float3 p, Pose pose) {
     call.motion = 0;
     call.m = MaterialSet.empty();
     call.uv = SurfaceUv.none();
+    call.slot = 0;
+    call.answered = 0;
+    call.surface = (SurfaceInput)0;
+    call.values = (SurfaceValues)0;
     return call;
 }
 
@@ -64,4 +75,15 @@ public Aabb mapBounds(uint slot, Pose pose) {
     ShapeCall call = shapeCall(kCallBounds, 0, pose);
     CallShader(slot, call);
     return Aabb(call.p, call.motion);
+}
+
+// The values of the procedural material of slot at the hit input, from the part in callable; false where the part has
+// no code for it.
+public bool mapSurface(uint callable, uint slot, SurfaceInput input, Pose pose, out SurfaceValues values) {
+    ShapeCall call = shapeCall(kCallSurface, input.p, pose);
+    call.slot = slot;
+    call.surface = input;
+    CallShader(callable, call);
+    values = call.values;
+    return call.answered != 0;
 }

@@ -11,7 +11,7 @@
 
 (defshape crystal-cluster []
   "A lumpy rock, and seven violet crystals of different sizes growing out of it at different angles."
-  (materialize :material "rock" (translate :offset [0 0.06 0] (noise :amplitude 0.02 :frequency 6 :octaves 2 (scale :factor [1 0.5 1] (sphere :r 0.24)))))
+  (materialize :material "rock" (translate :offset [0 0.06 0] (displace-noise :amplitude 0.02 :frequency 6 :octaves 2 (scale :factor [1 0.5 1] (sphere :r 0.24)))))
   (materialize :material "crystal"
     (translate :offset [0 0.05 0]
       (crystal :around 0 :lean 5 :height 0.45)

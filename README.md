@@ -16,8 +16,9 @@ scripts\build.cmd release
 build\release\bin\editor.exe examples\hall\hall.json
 ```
 
-In VS Code, F5 builds and runs the Slime editor (`editor/`, see EDITOR.md), which starts with a placeholder cube
-(File > Open file... adds a `.slime` file, File > Open scene... opens a scene). Its camera orbits: right drag turns,
+In VS Code, F5 builds and runs the Slime editor (`editor/`, see EDITOR.md), which starts with a new, empty, temporary
+scene under `%LOCALAPPDATA%\Slime\scenes` (`editor --info` prints where it is, File > Save scene moves
+it where you choose, File > Open file... adds a `.slime` file, File > Open scene... opens a scene). Its camera orbits: right drag turns,
 middle drag pans, the wheel zooms. Every program takes the options listed in `src/Engine.h`, such as `--size 1920x1080`, and
 `--frames n --capture dir` for a scripted run: it steps a fixed sixtieth of a second and takes no input, so it
 draws the same frames every time. `--capture-frames dir` saves every frame of it instead (`frame_00000.bmp`...), for a

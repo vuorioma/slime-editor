@@ -130,6 +130,7 @@ private:
     ComPtr<ID3D12Resource> m_previousObjects;  // the object table as last frame had it, for motion vectors
     ComPtr<ID3D12Resource> m_objectMaterials;
     ComPtr<ID3D12Resource> m_materials;
+    ComPtr<ID3D12Resource> m_materialTextures;  // StructuredBuffer<uint>: the procedural materials' textures
     ComPtr<ID3D12Resource> m_lights;  // the point lights
     ComPtr<ID3D12Resource> m_directionalLights;
     uint32_t m_directionalLightsSrv = 0;
@@ -140,6 +141,7 @@ private:
     uint32_t m_objectsSrv = 0;
     uint32_t m_previousObjectsSrv = 0;
     uint32_t m_objectMaterialsSrv = 0;
+    uint32_t m_materialTexturesSrv = 0;
     uint32_t m_materialsSrv = 0;
     uint32_t m_lightsSrv = 0;
     uint32_t m_skySrv = 0;

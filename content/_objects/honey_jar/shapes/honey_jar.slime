@@ -10,7 +10,7 @@
       (translate :offset [0 0.06 0] (cylinder :r 0.028 :height 0.1))))
   (materialize :material "honey" (translate :offset [0 0.045 0] (revolve :offset 0 (polygon :corners [[0 -0.043] [0.039 -0.043] [0.0425 -0.03] [0.0425 0.03] [0 0.03]]))))
   (materialize :material "cloth"
-    (translate :offset [0 0.118 0] (noise :amplitude 0.002 :frequency 40 :octaves 1 (intersect (sphere :r 0.045) (half-space :normal [0 -1 0] :offset 0.0))))
+    (translate :offset [0 0.118 0] (displace-noise :amplitude 0.002 :frequency 40 :octaves 1 (intersect (sphere :r 0.045) (half-space :normal [0 -1 0] :offset 0.0))))
     (translate :offset [0 0.11 0] (cone :bottom 0.045 :top 0.036 :height 0.02)))
   (materialize :material "string" (translate :offset [0 0.11 0] (torus :r 0.037 :thickness 0.003)))
   (materialize :material "wood"

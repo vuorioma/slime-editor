@@ -24,9 +24,22 @@ namespace slime {
 
 // A material the file defines, {:color [0.8 0.2 0.1] :orm [1 0.4 0]}: its values, by key, in the order MaterialKeys
 // lists them, each a number, a vector, or a texture's path relative to the file, a string.
+//
+// A material with a value that depends on the point or on a parameter, (mix :factor (cavity) a b), is procedural: its
+// values are code, the surface function of each part it paints (SlangShape::partSources), and values holds only its
+// constant ones (:alpha).
 struct MaterialDefinition {
     std::string name;  // its slot's
     std::vector<std::pair<std::string, Form>> values;
+    bool procedural = false;
+    // A procedural one's: the textures its code reads, by path relative to the file, in the order it numbers them; the
+    // radius its (cavity) and its (edge) read at, 0 for one it does not read; and its code, which tells two apart.
+    std::vector<std::string> textures;
+    double cavity = 0.0;
+    double edge = 0.0;
+    std::string code;
+    std::string height;  // the body of its :height's function, of s and prm; empty for none
+    std::string helpers;  // the functions its blur and grow call, which read a value again around the point
 };
 
 struct SlangShape {

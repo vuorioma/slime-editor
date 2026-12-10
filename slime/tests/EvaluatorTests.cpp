@@ -551,13 +551,18 @@ TEST_CASE("a material is a dictionary; {} is plain white") {
     CHECK(ErrorOf("(defn test [] (paint {:normal [0 0 1]} (sphere)))").kind == ErrorKind::Type);
     CHECK(ErrorOf("(defn test [] (paint {:alpha \"Mask.png\"} (sphere)))").kind == ErrorKind::Type);
     CHECK(ErrorOf("(defn test [] (paint {:color \"\"} (sphere)))").kind == ErrorKind::Argument);
-    // Constant: never a parameter.
-    CHECK(ErrorOf("(defn test [(r 0.5)] (paint {:orm [1 r 0]} (sphere)))").kind == ErrorKind::Constant);
+    // :alpha and :scale are constant: never a parameter.
+    CHECK(ErrorOf("(defn test [(a 0.5)] (paint {:alpha a} (sphere)))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defn test [(a 0.5)] (paint {:scale a} (sphere)))").kind == ErrorKind::Constant);
     CHECK(ErrorOf("(defn test [] (paint {:color} (sphere)))").kind == ErrorKind::Argument);
     CHECK(ErrorOf("(defn test [] (paint {[1 0 0] 1} (sphere)))").kind == ErrorKind::Argument);
     CHECK_THROWS_WITH_AS(Output("(defn test [] (paint {:colour [1 0 0]} (sphere)))"),
-                         doctest::Contains("a material has no :colour, did you mean :color?; it has :color, :orm, :normal, :emission, :alpha, :scale"), Error);
-    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint {:roughness 0.4} (sphere)))"), doctest::Contains("a material has no :roughness"), Error);
+                         doctest::Contains("a material has no :colour, did you mean :color?; it has :color, :orm, :roughness, :metal, :occlusion, :normal, :height, "
+                                           ":emission, :alpha, :scale"),
+                         Error);
+    // :roughness, :metal and :occlusion stand in for :orm's parts.
+    CHECK(Output("(defn test [] (paint {:orm [0.5 0.4 0] :roughness 0.2 :metal 1} (sphere)))").find(":orm [0.5 0.2 1] ") != std::string::npos);
+    CHECK(ErrorOf("(defn test [] (paint {:roughness 2} (sphere)))").kind == ErrorKind::Limit);
 }
 
 TEST_CASE("material, blend, curvature, bones, texture and material functions are gone from the language") {
@@ -567,7 +572,6 @@ TEST_CASE("material, blend, curvature, bones, texture and material functions are
     CHECK(ErrorOf("(defn test [head] (sphere))").kind == ErrorKind::Definition);
     CHECK(ErrorOf("(defn test [] (on-bone (sphere)))").kind == ErrorKind::Name);
     CHECK(ErrorOf("(defn test [] (sphere :r (x (rest 1))))").kind == ErrorKind::Name);
-    CHECK(ErrorOf("(defn test [] (paint {:color (texture \"t\" [0 0])} (sphere)))").kind == ErrorKind::Name);
     CHECK_THROWS(Output("(defn test [] (sphere :r (x (lerp {:a 1} {:b 2} 0.5))))"));
     // Their names are free for a file's own definitions.
     CHECK_NOTHROW(Output("(def material {:orm [1 0.2 0]}) (def curvature 0.4) (def texture 0.1) (defn test [] (paint material (sphere :r curvature)))"));
@@ -664,4 +668,98 @@ TEST_CASE("a function where a curve goes is sampled into a polyline") {
     CHECK(ErrorOf("(defn test [] (wire :segments 0 :curve (fn [t] [t 0 0])))").kind == ErrorKind::Limit);
     CHECK(ErrorOf("(defn test [] (wire :curve (fn [t] [0 0 0])))").kind == ErrorKind::Argument);
     CHECK_THROWS_WITH_AS(Output("(defn test [] (wire (fn [t] [t 0 0])))"), doctest::Contains("its curve goes as :curve"), Error);
+}
+
+TEST_CASE("a material's values may depend on the surface point and on the parameters") {
+    // Point-dependent values are expressions of (surface-...) forms; a material with one has its textures as expressions
+    // too, and no :scale.
+    std::string out = Output("(defn test [] (paint {:color (texture \"Bricks.jpg\" :scale 1.2) :orm \"Bricks_ORM.png\" :scale 2} (sphere)))");
+    CHECK(out.find(":color (surface-texture \"Bricks.jpg\" 1.2) :orm (surface-texture \"Bricks_ORM.png\" 2) :emission [0 0 0] :alpha 1}") !=
+          std::string::npos);
+    CHECK(Output("(defn test [] (paint {:color (noise :scale 0.3)} (sphere)))").find(":color (vec3 (surface-noise 0.3 3 0))") != std::string::npos);
+    CHECK(Output("(defn test [] (paint {:color [1 1 1] :roughness (* (cavity) (edge :radius 0.01))} (sphere)))")
+              .find(":orm (vec3 1 (* (surface-cavity 0.1) (surface-edge 0.01)) 0)") != std::string::npos);
+    CHECK(Output("(defn test [] (paint {:emission (vec3 (height))} (sphere)))").find("(surface-height)") != std::string::npos);
+    // A parameter: the seed of a noise, or any value.
+    CHECK(Output("(defn test [(seed 3) (r 0.5)] (paint {:color (noise :seed seed) :orm [1 r 0]} (sphere)))").find("(surface-noise 1 3 seed)") !=
+          std::string::npos);
+    // A file's own names come first: a parameter named height is not the surface's.
+    CHECK_NOTHROW(Output("(defn test [(height 1.0)] (sphere :r height))"));
+}
+
+TEST_CASE("mix blends numbers, colors and materials; remap makes patches") {
+    CHECK(Output("(defn test [] (paint {:color (mix :factor (noise) [1 0 0] [0 0 1])} (sphere)))")
+              .find(":color (lerp [1 0 0] [0 0 1] (saturate (surface-noise 1 3 0)))") != std::string::npos);
+    CHECK(Output("(defn test [] (paint {:color [1 1 1] :roughness (remap (noise) 0.4 0.6)} (sphere)))")
+              .find("(smoothstep 0.4 0.6 (surface-noise 1 3 0))") != std::string::npos);
+    // Materials key by key, a key one leaves out at its default; alike values stay as they are.
+    std::string mixed = Output("(def a {:color [1 0 0] :roughness 0.2}) (def b {:color [0 0 1] :normal \"N_Normal.png\"}) "
+                               "(defn test [] (paint (mix :factor (cavity) a b) (sphere)))");
+    CHECK(mixed.find(":color (lerp [1 0 0] [0 0 1] (saturate (surface-cavity 0.1)))") != std::string::npos);
+    CHECK(mixed.find(":orm (lerp [1 0.2 0] [1 0.6 0] (saturate (surface-cavity 0.1)))") != std::string::npos);
+    CHECK(mixed.find(":normal (lerp (surface-normal) (surface-texture \"N_Normal.png\" 1) (saturate (surface-cavity 0.1)))") != std::string::npos);
+    CHECK(mixed.find(":emission [0 0 0] :alpha 1}") != std::string::npos);
+    // A constant factor between constant materials folds.
+    CHECK(Output("(defn test [] (paint (mix :factor 0.5 {:color [1 0 0]} {:color [0 0 1]}) (sphere)))").find(":color [0.5 0 0.5]") !=
+          std::string::npos);
+    // :alpha is constant, so materials of different :alpha mix only by a constant.
+    CHECK(ErrorOf("(defn test [] (paint (mix :factor (noise) {:alpha 0.5} {}) (sphere)))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defn test [] (paint {:color (mix :factor 0.5 {} [1 0 0])} (sphere)))").kind == ErrorKind::Type);
+}
+
+TEST_CASE("values of the surface point go only into materials") {
+    CHECK(ErrorOf("(defn test [] (sphere :r (noise)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defn test [] (translate :offset (position) (sphere)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defn test [] (if (> (cavity) 0.5) (sphere) (box)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defn test [] (paint {:alpha (noise)} (sphere)))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defn test [] (paint {:color (texture \"t\" [0 0])} (sphere)))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defn test [] (paint {:color (texture \"t\" :scale 0)} (sphere)))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (noise :octaves 9))} (sphere)))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [(r 0.1)] (paint {:color (vec3 (cavity :radius r))} (sphere)))").kind == ErrorKind::Constant);
+    // noise on shapes is displace-noise now.
+    CHECK_THROWS_WITH_AS(Output("(defn test [] (noise :amplitude 0.1 (sphere)))"), doctest::Contains("displace-noise"), Error);
+    CHECK_NOTHROW(Output("(defn test [] (displace-noise :amplitude 0.1 (sphere)))"));
+}
+
+TEST_CASE(":height bumps a material, and noise reads at a point of its own") {
+    CHECK(Output("(defn test [] (paint {:color [1 1 1] :height (* 0.001 (noise))} (sphere)))").find(":height (* 0.001 (surface-noise 1 3 0))") !=
+          std::string::npos);
+    // Mixed, a material without one is flat.
+    CHECK(Output("(defn test [] (paint (mix :factor (edge) {:height 0.25} {}) (sphere)))").find(":height (lerp 0.25 0 (saturate (surface-edge 0.02)))") !=
+          std::string::npos);
+    CHECK(ErrorOf("(defn test [] (paint {:height [0 1 0]} (sphere)))").kind == ErrorKind::Type);
+    CHECK(Output("(defn test [] (paint {:color (vec3 (noise :at (* (position) [1 0.1 1])))} (sphere)))")
+              .find("(surface-noise 1 3 0 (* (surface-position) [1 0.1 1]))") != std::string::npos);
+    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (noise :at 1))} (sphere)))").kind == ErrorKind::Type);
+}
+
+TEST_CASE("the noise library: ridges, cells, warp, random, and texture :at") {
+    CHECK(Output("(defn test [] (paint {:color (vec3 (ridges :scale 0.1))} (sphere)))").find("(surface-ridges 0.1 3 0)") != std::string::npos);
+    std::string cells = Output("(defn test [] (paint {:color (vec3 (- (y (cells :scale 0.05 :jitter 0.8)) (x (cells :scale 0.05 :jitter 0.8))))} (sphere)))");
+    CHECK(cells.find("(surface-cells 0.05 0.8 0)") != std::string::npos);
+    // warp's point is required, and what it gives is a point.
+    CHECK(Output("(defn test [] (paint {:color (vec3 (noise :at (warp :amount 0.004 (position))))} (sphere)))")
+              .find("(surface-noise 1 3 0 (surface-warp (surface-position) 0.004 0.1 3 0))") != std::string::npos);
+    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (x (warp :amount 0.004)))} (sphere)))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (x (warp 1)))} (sphere)))").kind == ErrorKind::Type);
+    CHECK(Output("(defn test [] (paint {:color (vec3 (random (floor (/ (position) 0.2))))} (sphere)))").find("(surface-random (floor") !=
+          std::string::npos);
+    CHECK(Output("(defn test [] (paint {:color (texture \"t.png\" :at (warp (position)))} (sphere)))")
+              .find("(surface-texture \"t.png\" 1 (surface-warp") != std::string::npos);
+    // Shapes take none of them.
+    CHECK(ErrorOf("(defn test [] (translate :offset (warp [0 0 0]) (sphere)))").kind == ErrorKind::Type);
+}
+
+TEST_CASE("blur and grow read a value again around the point") {
+    CHECK(Output("(defn test [] (paint {:color (vec3 (blur :radius 0.003 (noise)))} (sphere)))").find("(surface-blur 0.003 12 (surface-noise 1 3 0))") !=
+          std::string::npos);
+    CHECK(Output("(defn test [(r 0.002)] (paint {:color (vec3 (grow :radius r :samples 8 (noise)))} (sphere)))").find("(surface-grow r 8 (surface-noise") !=
+          std::string::npos);
+    // Colors too; a constant is itself.
+    CHECK(Output("(defn test [] (paint {:color (blur (texture \"t.png\"))} (sphere)))").find(":color (surface-blur 0.002 12 (surface-texture") !=
+          std::string::npos);
+    CHECK(Output("(defn test [] (paint {:color (vec3 (blur 0.5))} (sphere)))").find(":color [0.5 0.5 0.5]") != std::string::npos);
+    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (blur :samples 0 (noise)))} (sphere)))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (blur :radius (noise) (noise)))} (sphere)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defn test [] (sphere :r (blur (noise))))").kind == ErrorKind::Type);
 }

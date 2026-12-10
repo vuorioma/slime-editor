@@ -4,10 +4,65 @@
 ; dish soap and sponges.
 
 ; fixtures
-(def fixture {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
-(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]})
-(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
-(def store-green {:color [0.1 0.5 0.3] :orm [1 0.5 0]})
+; --- wear (../wear.py)
+(defn dust-on [m (amount 0.7) (seed 0)]
+  "m with dust settled on what faces up, in drifts."
+  (mix m :factor (* amount (remap (y (normal)) 0.5 0.95) (remap (noise :scale 0.25 :octaves 4 :seed seed) 0.25 0.75))
+       {:color [0.5 0.48 0.44] :roughness 1}))
+
+(defn grimy [m (amount 0.85) (seed 0)]
+  "m with grime gathered in its corners and crevices, in patches."
+  (mix m :factor (* amount (remap (cavity :radius 0.05) 0.1 0.7) (remap (noise :scale 0.06 :octaves 4 :seed (+ seed 1)) 0.3 0.7))
+       {:color [0.09 0.075 0.06] :roughness 0.85}))
+
+(defn wear-paint [m (bare [0.45 0.45 0.47]) (seed 0)]
+  "Painted or powder-coated metal, handled for years: chipped to bare metal at the edges, rust in the deepest chips,
+   smudged where hands go, grimy in its corners, dusty on top."
+  (let [chips (* (remap (edge :radius 0.008) 0.25 0.7) (remap (noise :scale 0.008 :octaves 5 :seed (+ seed 2)) 0.45 0.6))
+        rust (* chips (remap (noise :scale 0.02 :octaves 3 :seed (+ seed 3)) 0.6 0.75))
+        smudge (remap (noise :scale 0.15 :octaves 4 :seed (+ seed 4)) 0.4 0.8)]
+    (-> (merge m {:roughness (+ 0.42 (* 0.12 smudge))})
+        (mix :factor chips {:color bare :roughness 0.35 :metal 1})
+        (mix :factor rust {:color [0.2 0.08 0.03] :roughness 0.9})
+        (grimy :amount 0.5 :seed seed)
+        (dust-on :seed seed))))
+
+(defn wear-chrome [m (seed 0)]
+  "Chrome: fingerprints and smears in its gloss, grime and pitting rust in its crevices."
+  (let [prints (remap (noise :scale 0.02 :octaves 4 :seed (+ seed 5)) 0.45 0.75)
+        pits (* (remap (cavity :radius 0.05) 0.2 0.8) (remap (noise :scale 0.004 :octaves 3 :seed (+ seed 6)) 0.6 0.7))]
+    (-> (merge m {:roughness (+ 0.15 (* 0.35 prints))})
+        (mix :factor pits {:color [0.22 0.09 0.03] :roughness 0.9})
+        (grimy :amount 0.6 :seed seed)
+        (dust-on :amount 0.5 :seed seed))))
+
+(defn wear-plastic [m (seed 0)]
+  "Plastic or rubber: scuffed pale at its edges and bumps, grimy, dusty."
+  (let [scuffs (* (remap (edge :radius 0.01) 0.2 0.7) (remap (noise :scale 0.01 :octaves 4 :seed (+ seed 7)) 0.4 0.65))]
+    (-> m
+        (mix :factor (* 0.6 scuffs) {:color [0.6 0.6 0.58] :roughness 0.9})
+        (grimy :seed seed)
+        (dust-on :seed seed))))
+
+(defn wear-wood [m (seed 0)]
+  "Wood: worn pale at its edges, dark with grime in its joints, dusty."
+  (-> m
+      (mix :factor (* 0.6 (remap (edge :radius 0.01) 0.2 0.8)) {:color [0.62 0.5 0.36] :roughness 0.9})
+      (grimy :seed seed)
+      (dust-on :seed seed)))
+
+(defn wear-card [m (seed 0)]
+  "Cardboard or paper: water stains, crushed pale corners, dust."
+  (let [stains (remap (noise :scale 0.08 :octaves 5 :seed (+ seed 8)) 0.62 0.68)]
+    (-> m
+        (mix :factor (* 0.35 stains) {:color [0.3 0.22 0.12] :roughness 0.95})
+        (mix :factor (* 0.5 (remap (edge :radius 0.01) 0.3 0.9)) {:color [0.75 0.68 0.55] :roughness 1})
+        (dust-on :seed seed))))
+
+(def fixture (wear-paint {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]} :seed 1))
+(def trim (wear-paint {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]} :seed 2))
+(def chrome (wear-chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]} :seed 3))
+(def store-green (wear-paint {:color [0.1 0.5 0.3] :orm [1 0.5 0]} :seed 4))
 (def tag {:color [0.92 0.92 0.88] :orm [1 0.6 0]})
 
 ; packaging
@@ -22,11 +77,41 @@
 (def pink {:color [0.85 0.35 0.55] :orm [1 0.4 0]})
 (def teal {:color [0.05 0.55 0.6] :orm [1 0.3 0]})
 (def white {:color [0.95 0.95 0.93] :orm [1 0.4 0]})
-(def paper {:color [0.96 0.96 0.94] :orm [1 0.85 0]})
+(def paper (wear-card {:color [0.96 0.96 0.94] :orm [1 0.85 0]} :seed 5))
 (def cap-white {:color [0.9 0.9 0.9] :orm [1 0.3 0]})
 (def sponge-yellow {:color [0.95 0.78 0.15] :orm [1 0.95 0]})
 (def sponge-pink {:color [0.9 0.45 0.5] :orm [1 0.95 0]})
 (def scourer {:color [0.12 0.45 0.18] :orm [1 0.95 0]})
+
+; labels: an atlas of 4 x 4 made-up brands per kind of product (../labels.py draws them), 1 m across
+(def jug-labels "../textures/Labels_Jug.png")
+(def pack-labels "../textures/Labels_Pack.png")
+(def spray-labels "../textures/Labels_Spray.png")
+(def soap-labels "../textures/Labels_Soap.png")
+(def dust {:color [0.42 0.4 0.36] :roughness 1})
+(def scuffed {:color [0.75 0.73 0.68] :roughness 0.8})
+
+(defn label [atlas a b base n sx w (sy 1) (off 0) (ph 0.2) (seed 0) (gloss 0.45)]
+  "Each product of a row its own label from atlas, on its faces toward +Z and -Z (read the right way round from
+   either side): the row's n products sx apart between a and b, each w wide, standing at base, stacked every sy; the
+   label off above each product's foot and ph tall. Which label is random per product, by seed. Dust settles on what
+   faces up, and the corners are scuffed white."
+  (let [p (position)
+        c0 (- (* 0.5 (+ a b)) (* 0.5 n sx))
+        i (floor (/ (- (x p) c0) sx))
+        j (floor (/ (- (y p) base) sy))
+        u0 (/ (- (x p) c0 (* i sx) (* 0.5 (- sx w))) w)
+        u (mix :factor (step 0 (z p)) (- 1 u0) u0)
+        v (- 1 (/ (- (y p) base (* j sy) off) ph))
+        k (floor (* 15.99 (random :seed seed (vec3 i j (* 100 base)))))
+        cell [(mod k 4) (floor (/ k 4))]
+        at (vec3 (* 0.25 (+ (x cell) (clamp u 0.01 0.99))) (* 0.25 (+ (y cell) (clamp v 0.01 0.99))) 0)
+        printed {:color (texture atlas :scale 1 :at at) :roughness gloss}
+        dusty (* (remap (y (normal)) 0.6 0.95) (remap (noise :scale 0.05 :seed 3) 0.3 0.7))
+        scuffs (* (edge :radius 0.006) (remap (noise :scale 0.01 :octaves 4 :seed 4) 0.55 0.75))]
+    (-> printed
+        (mix :factor (* 0.4 scuffs) scuffed)
+        (mix :factor (* 0.7 dusty) dust))))
 
 ; shelf geometry (the +Z face; mirrored to -Z), the same fixture as aisle-groceries
 (def run 3.48)        ; between the end panels
@@ -34,98 +119,100 @@
 (defn top [i] (pick i 0.14 0.49 0.82 1.12 1.48))
 
 (defn row [a b y h n sx m sz item]
-  "n copies of item (centered) across x from a to b, m deep, standing on height y, item h tall."
+  "n copies of item (centered) across x from a to b, m deep, standing on height y, item h tall. item is a function of
+   the row's place, (item a b y n sx), so that it can label each copy its own."
   (translate :offset [(* 0.5 (+ a b)) (+ y (* 0.5 h)) zc]
-    (repeat :spacing [sx 1 sz] :counts [n 1 m] item)))
+    (repeat :spacing [sx 1 sz] :counts [n 1 m] (item a b y n sx))))
 
 ; products, each centered on the origin
-(defn jug [body label]
-  "A detergent jug 0.255 tall: a rounded body, a loop handle on its right, a cap on its left."
-  (union
-    (paint :region (translate :offset [0 -0.04 0.05] (box :size [0.12 0.11 0.02])) label
+(defn jug [body seed]
+  "A detergent jug 0.255 tall: a rounded body, a loop handle on its right, a cap on its left; its label 0.12 x 0.11."
+  (fn [a b y n sx] (union
+    (paint :region (translate :offset [0 -0.04 0.05] (box :size [0.12 0.11 0.02])) (label jug-labels a b y n sx 0.12 :off 0.0325 :ph 0.11 :seed seed :gloss 0.3)
       (paint body
         (translate :offset [0 -0.0275 0] (box :size [0.15 0.2 0.1] :round 0.018))
         (translate :offset [-0.035 0.08 0] (box :size [0.07 0.05 0.08] :round 0.015))
         (translate :offset [0.035 0.0725 0] (torus :axis [0 0 1] :r 0.032 :thickness 0.018))))
-    (paint cap-white (translate :offset [-0.04 0.1125 0] (cylinder :r 0.022 :height 0.03 :round 0.004)))))
+    (paint cap-white (translate :offset [-0.04 0.1125 0] (cylinder :r 0.022 :height 0.03 :round 0.004))))))
 
-(defn toilet-pack [band]
-  "A pack of twelve toilet rolls, 3 wide, 2 high, 2 deep: 0.33 x 0.22 x 0.22."
-  (union
-    (paint :region (translate :offset [0 0 0.11] (box :size [0.17 0.13 0.04])) band
+(defn toilet-pack [band seed]
+  "A pack of twelve toilet rolls, 3 wide, 2 high, 2 deep: 0.33 x 0.22 x 0.22; its label 0.17 x 0.13 on the front."
+  (fn [a b y n sx] (union
+    (paint :region (translate :offset [0 0 0.11] (box :size [0.17 0.13 0.04])) (label pack-labels a b y n sx 0.17 :off 0.045 :ph 0.13 :seed seed)
       (paint :region (repeat :spacing [1 0.11 1] :counts [1 2 1] (box :size [1 0.03 1])) band
         (paint paper
           (repeat :spacing [0.11 0.11 0.11] :counts [3 2 2]
             (cylinder :r 0.054 :height 0.106 :round 0.01)))))
-    (paint band (translate :offset [0 0.112 0] (box :size [0.05 0.006 0.2] :round 0.002)))))
+    (paint band (translate :offset [0 0.112 0] (box :size [0.05 0.006 0.2] :round 0.002))))))
 
-(defn kitchen-pack [band]
-  "A pack of four kitchen rolls, 2 wide, 2 deep: 0.24 x 0.25 x 0.24."
-  (paint :region (translate :offset [0 0 0.12] (box :size [0.12 0.1 0.04])) band
+(defn kitchen-pack [band seed]
+  "A pack of four kitchen rolls, 2 wide, 2 deep: 0.24 x 0.25 x 0.24; its label 0.2 x 0.1 round the front of its rolls."
+  (fn [a b y n sx]
+  (paint :region (translate :offset [0 0 0.11] (box :size [0.2 0.1 0.08])) (label pack-labels a b y n sx 0.2 :off 0.075 :ph 0.1 :seed seed)
   (paint :region (translate :offset [0 0.07 0] (box :size [1 0.06 1])) band
     (paint :region (translate :offset [0 -0.095 0] (box :size [1 0.02 1])) band
       (paint paper
         (repeat :spacing [0.12 1 0.12] :counts [2 1 2]
-          (cylinder :r 0.058 :height 0.25 :round 0.012)))))))
+          (cylinder :r 0.058 :height 0.25 :round 0.012))))))))
 
-(defn spray [body head]
-  "A spray cleaner 0.26 tall, its trigger head and nozzle facing +Z."
-  (union
-    (paint :region (translate :offset [0 -0.06 0.04] (box :size [0.1 0.08 0.02])) white
+(defn spray [body head seed]
+  "A spray cleaner 0.26 tall, its trigger head and nozzle facing +Z; its label 0.08 square on the front."
+  (fn [a b y n sx] (union
+    (paint :region (translate :offset [0 -0.06 0.04] (box :size [0.1 0.08 0.02])) (label spray-labels a b y n sx 0.08 :off 0.03 :ph 0.08 :seed seed :gloss 0.3)
       (paint body (translate :offset [0 -0.035 0] (cylinder :r 0.04 :height 0.19 :round 0.012))))
     (paint head
       (translate :offset [0 0.07 0] (cylinder :r 0.016 :height 0.03))
       (translate :offset [0 0.105 0.01] (box :size [0.036 0.05 0.08] :round 0.01))
       (translate :offset [0 0.06 0.042] (rotate :axis [1 0 0] :deg -15 (box :size [0.014 0.05 0.012] :round 0.004))))
-    (paint trim (translate :offset [0 0.108 0.055] (cylinder :axis [0 0 1] :r 0.008 :height 0.012)))))
+    (paint trim (translate :offset [0 0.108 0.055] (cylinder :axis [0 0 1] :r 0.008 :height 0.012))))))
 
-(defn dish-soap [body]
-  "A slim dish-soap bottle 0.22 tall with a flip cap."
-  (union
-    (paint :region (translate :offset [0 -0.03 0] (box :size [1 0.07 1])) white
+(defn dish-soap [body seed]
+  "A slim dish-soap bottle 0.22 tall with a flip cap; its label a band 0.07 tall."
+  (fn [a b y n sx] (union
+    (paint :region (translate :offset [0 -0.03 0] (box :size [1 0.07 1])) (label soap-labels a b y n sx 0.075 :off 0.045 :ph 0.07 :seed seed :gloss 0.3)
       (paint body (translate :offset [0 -0.015 0] (box :size [0.075 0.19 0.045] :round 0.02))))
-    (paint cap-white (translate :offset [0 0.095 0] (cylinder :r 0.014 :height 0.03 :round 0.004)))))
+    (paint cap-white (translate :offset [0 0.095 0] (cylinder :r 0.014 :height 0.03 :round 0.004))))))
 
 (defn sponges [soft]
   "A stack of four sponges with their green scourer tops: 0.1 x 0.16 x 0.13."
-  (repeat :spacing [1 0.04 1] :counts [1 4 1]
+  (fn [a b y n sx] (repeat :spacing [1 0.04 1] :counts [1 4 1]
     (paint soft (translate :offset [0 -0.004 0] (box :size [0.1 0.03 0.13] :round 0.006)))
-    (paint scourer (translate :offset [0 0.0145 0] (box :size [0.1 0.009 0.13] :round 0.003)))))
+    (paint scourer (translate :offset [0 0.0145 0] (box :size [0.1 0.009 0.13] :round 0.003))))))
 
 (defn stock []
   "Every product on the +Z face."
   (smooth-union :k 0.001
     ; shelf 1: detergent jugs
     (let [y (top 0)]
-      (row -1.73 -0.53 y 0.255 7 0.17 4 0.11 (jug blue orange))
-      (row -0.53 0.65 y 0.255 7 0.17 4 0.11 (jug orange blue))
-      (row 0.65 1.73 y 0.255 6 0.18 4 0.11 (jug green white))))
+      (row -1.73 -0.53 y 0.255 7 0.17 4 0.11 (jug blue 21))
+      (row -0.53 0.65 y 0.255 7 0.17 4 0.11 (jug orange 22))
+      (row 0.65 1.73 y 0.255 6 0.18 4 0.11 (jug green 23))))
   (smooth-union :k 0.001
     ; shelf 2: toilet-roll packs
     (let [y (top 1)]
-      (row -1.73 -0.41 y 0.22 4 0.33 2 0.22 (toilet-pack sky))
-      (row -0.41 0.91 y 0.22 4 0.33 2 0.22 (toilet-pack pink))
-      (row 0.91 1.73 y 0.22 2 0.41 2 0.22 (toilet-pack green))))
+      (row -1.73 -0.41 y 0.22 4 0.33 2 0.22 (toilet-pack sky 24))
+      (row -0.41 0.91 y 0.22 4 0.33 2 0.22 (toilet-pack pink 25))
+      (row 0.91 1.73 y 0.22 2 0.41 2 0.22 (toilet-pack green 26))))
   (smooth-union :k 0.001
     ; shelf 3: kitchen-roll packs
     (let [y (top 2)]
-      (row -1.73 -0.53 y 0.25 5 0.24 2 0.24 (kitchen-pack red))
-      (row -0.53 0.67 y 0.25 5 0.24 2 0.24 (kitchen-pack teal))
-      (row 0.67 1.73 y 0.25 4 0.265 2 0.24 (kitchen-pack yellow))))
+      (row -1.73 -0.53 y 0.25 5 0.24 2 0.24 (kitchen-pack red 27))
+      (row -0.53 0.67 y 0.25 5 0.24 2 0.24 (kitchen-pack teal 28))
+      (row 0.67 1.73 y 0.25 4 0.265 2 0.24 (kitchen-pack yellow 29))))
   (smooth-union :k 0.001
     ; shelf 4: spray cleaners
     (let [y (top 3)]
-      (row -1.73 -0.83 y 0.26 10 0.09 3 0.14 (spray lime white))
-      (row -0.83 0.07 y 0.26 10 0.09 3 0.14 (spray sky blue))
-      (row 0.07 0.97 y 0.26 10 0.09 3 0.14 (spray yellow red))
-      (row 0.97 1.73 y 0.26 8 0.095 3 0.14 (spray purple white))))
+      (row -1.73 -0.83 y 0.26 10 0.09 3 0.14 (spray lime white 30))
+      (row -0.83 0.07 y 0.26 10 0.09 3 0.14 (spray sky blue 31))
+      (row 0.07 0.97 y 0.26 10 0.09 3 0.14 (spray yellow red 32))
+      (row 0.97 1.73 y 0.26 8 0.095 3 0.14 (spray purple white 33))))
   (smooth-union :k 0.001
     ; shelf 5: dish soap and sponges
     (let [y (top 4)]
-      (row -1.73 -0.65 y 0.22 12 0.09 5 0.085 (dish-soap green))
+      (row -1.73 -0.65 y 0.22 12 0.09 5 0.085 (dish-soap green 34))
       (row -0.65 0.07 y 0.16 6 0.12 3 0.14 (sponges sponge-yellow))
       (row 0.07 0.79 y 0.16 6 0.12 3 0.14 (sponges sponge-pink))
-      (row 0.79 1.73 y 0.22 10 0.094 5 0.085 (dish-soap purple)))))
+      (row 0.79 1.73 y 0.22 10 0.094 5 0.085 (dish-soap purple 35)))))
 
 (defn shelves []
   "The shelf boards and price strips on the +Z face."

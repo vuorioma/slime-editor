@@ -1,0 +1,14 @@
+; vase.slime: a terracotta vase dipped upside down in blue glaze. The glaze line is a height in the vase's own space,
+; (position), made ragged by (noise) and sharp by remap; the glaze is glossy and the clay rough. dip is how far down
+; the glaze runs, from the top.
+
+(def clay {:color [0.5 0.22 0.12] :roughness 0.9})
+(def glaze {:color [0.03 0.14 0.4] :roughness 0.06})
+
+(defn vase [(dip 0.2) (seed 0)]
+  "A vase 0.42 m tall, open at the top."
+  (let [line (+ (- 0.42 dip) (* 0.06 (- (noise :scale 0.03 :octaves 2 :seed seed) 0.5)))
+        glazed (remap (y (position)) (- line 0.003) (+ line 0.003))]
+    (paint (mix :factor glazed clay glaze)
+      (subtract (revolve (fill (spline :points [[0 0] [0.1 0] [0.16 0.1] [0.15 0.2] [0.07 0.33] [0.06 0.39] [0.085 0.42] [0 0.42]])))
+                (translate :offset [0 0.42 0] (cylinder :r 0.05 :height 0.3))))))

@@ -114,6 +114,11 @@ std::map<std::string, ShapeMaterial, std::less<>> DefinitionsOf(const slime::Sla
     std::map<std::string, ShapeMaterial, std::less<>> definitions;
     for (const slime::MaterialDefinition& d : generated.definitions) {
         ShapeMaterial& material = definitions[d.name];
+        material.procedural = d.procedural;
+        for (const std::string& path : d.textures) material.textures.push_back(Texture(slimePath, d.name, path));
+        material.cavityRadius = (float)d.cavity;
+        material.edgeRadius = (float)d.edge;
+        material.code = d.code + d.height + d.helpers;
         for (const auto& [key, form] : d.values) {
             ShapeMaterialValue& value = material.values[key];
             if (form.kind == slime::FormKind::String) value = Texture(slimePath, d.name, form.text);

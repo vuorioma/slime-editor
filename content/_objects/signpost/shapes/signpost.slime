@@ -15,4 +15,4 @@
     (arrow-board :height 1.95 :around 0)
     (arrow-board :height 1.75 :around 130)
     (arrow-board :height 1.55 :around -60))
-  (materialize :material "stone" (translate :offset [0.12 0.08 0.08] (noise :amplitude 0.015 :frequency 8 :octaves 2 (ellipsoid :radii [0.18 0.1 0.15])))))
+  (materialize :material "stone" (translate :offset [0.12 0.08 0.08] (displace-noise :amplitude 0.015 :frequency 8 :octaves 2 (ellipsoid :radii [0.18 0.1 0.15])))))

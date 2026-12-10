@@ -24,7 +24,7 @@
   "A lumpy clump of leaves about r in radius, flattened a little, with five apples hanging round its underside."
   (translate :offset center
     (paint leaves
-      (noise :amplitude (* 0.15 r) :frequency 1.8 :octaves 2
+      (displace-noise :amplitude (* 0.15 r) :frequency 1.8 :octaves 2
         (ellipsoid :radii (* r [1.15 0.8 1.15]))))
     (rotate :axis [0 1 0] :deg (* 360 (fract (* 43758.5 (sin (+ seed 1.7)))))
       (repeat-polar :count 5
@@ -124,7 +124,7 @@
   "The trunk, 1.5 m thick at its foot and flaring into it, two stems wound into one, seven roots spreading over the
   ground and sinking into it, and the first stretch of each limb and the leader's wood blended in."
   (paint bark
-    (noise :amplitude 0.02 :frequency 1.5 :octaves 2
+    (displace-noise :amplitude 0.02 :frequency 1.5 :octaves 2
       (smooth-union :k 0.3
         (cone :bottom 1.2 :top 0.3 :height 1.4 :align [0 -1 0])
         (wire :r 0.75 :taper 0.55

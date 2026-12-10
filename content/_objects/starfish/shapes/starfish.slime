@@ -5,7 +5,7 @@
   "Five tapering arms from a raised middle, rounded on top and bumpy, rows of little tubercles along each arm."
   (translate :offset [0 0.012 0]
     (materialize :material "body"
-      (noise :amplitude 0.0015 :frequency 70 :octaves 1
+      (displace-noise :amplitude 0.0015 :frequency 70 :octaves 1
         (smooth-union :k 0.02
           (rotate :axis [1 0 0] :deg 90 (extrude :depth 0.018 (inflate :d 0.01 (star :r 0.1 :inner 0.035 :points 5))))
           (scale :factor [1 0.4 1] (sphere :r 0.04)))))

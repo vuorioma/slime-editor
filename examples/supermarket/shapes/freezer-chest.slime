@@ -3,11 +3,66 @@
 ; Long side along X. White body on a dark grey base, chrome rim, two sliding dark-glass lids (one slid over to
 ; leave an end open), a cool light strip inside, and frozen goods: ice cream tubs, pizza boxes, bags of peas.
 
-(def body-white {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
-(def inner-white {:color [0.78 0.82 0.86] :orm [1 0.5 0.2]})
-(def trim {:color [0.2 0.21 0.22] :orm [1 0.6 0]})
-(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
-(def store-green {:color [0.1 0.5 0.3] :orm [1 0.5 0]})
+; --- wear (../wear.py)
+(defn dust-on [m (amount 0.7) (seed 0)]
+  "m with dust settled on what faces up, in drifts."
+  (mix m :factor (* amount (remap (y (normal)) 0.5 0.95) (remap (noise :scale 0.25 :octaves 4 :seed seed) 0.25 0.75))
+       {:color [0.5 0.48 0.44] :roughness 1}))
+
+(defn grimy [m (amount 0.85) (seed 0)]
+  "m with grime gathered in its corners and crevices, in patches."
+  (mix m :factor (* amount (remap (cavity :radius 0.05) 0.1 0.7) (remap (noise :scale 0.06 :octaves 4 :seed (+ seed 1)) 0.3 0.7))
+       {:color [0.09 0.075 0.06] :roughness 0.85}))
+
+(defn wear-paint [m (bare [0.45 0.45 0.47]) (seed 0)]
+  "Painted or powder-coated metal, handled for years: chipped to bare metal at the edges, rust in the deepest chips,
+   smudged where hands go, grimy in its corners, dusty on top."
+  (let [chips (* (remap (edge :radius 0.008) 0.25 0.7) (remap (noise :scale 0.008 :octaves 5 :seed (+ seed 2)) 0.45 0.6))
+        rust (* chips (remap (noise :scale 0.02 :octaves 3 :seed (+ seed 3)) 0.6 0.75))
+        smudge (remap (noise :scale 0.15 :octaves 4 :seed (+ seed 4)) 0.4 0.8)]
+    (-> (merge m {:roughness (+ 0.42 (* 0.12 smudge))})
+        (mix :factor chips {:color bare :roughness 0.35 :metal 1})
+        (mix :factor rust {:color [0.2 0.08 0.03] :roughness 0.9})
+        (grimy :amount 0.5 :seed seed)
+        (dust-on :seed seed))))
+
+(defn wear-chrome [m (seed 0)]
+  "Chrome: fingerprints and smears in its gloss, grime and pitting rust in its crevices."
+  (let [prints (remap (noise :scale 0.02 :octaves 4 :seed (+ seed 5)) 0.45 0.75)
+        pits (* (remap (cavity :radius 0.05) 0.2 0.8) (remap (noise :scale 0.004 :octaves 3 :seed (+ seed 6)) 0.6 0.7))]
+    (-> (merge m {:roughness (+ 0.15 (* 0.35 prints))})
+        (mix :factor pits {:color [0.22 0.09 0.03] :roughness 0.9})
+        (grimy :amount 0.6 :seed seed)
+        (dust-on :amount 0.5 :seed seed))))
+
+(defn wear-plastic [m (seed 0)]
+  "Plastic or rubber: scuffed pale at its edges and bumps, grimy, dusty."
+  (let [scuffs (* (remap (edge :radius 0.01) 0.2 0.7) (remap (noise :scale 0.01 :octaves 4 :seed (+ seed 7)) 0.4 0.65))]
+    (-> m
+        (mix :factor (* 0.6 scuffs) {:color [0.6 0.6 0.58] :roughness 0.9})
+        (grimy :seed seed)
+        (dust-on :seed seed))))
+
+(defn wear-wood [m (seed 0)]
+  "Wood: worn pale at its edges, dark with grime in its joints, dusty."
+  (-> m
+      (mix :factor (* 0.6 (remap (edge :radius 0.01) 0.2 0.8)) {:color [0.62 0.5 0.36] :roughness 0.9})
+      (grimy :seed seed)
+      (dust-on :seed seed)))
+
+(defn wear-card [m (seed 0)]
+  "Cardboard or paper: water stains, crushed pale corners, dust."
+  (let [stains (remap (noise :scale 0.08 :octaves 5 :seed (+ seed 8)) 0.62 0.68)]
+    (-> m
+        (mix :factor (* 0.35 stains) {:color [0.3 0.22 0.12] :roughness 0.95})
+        (mix :factor (* 0.5 (remap (edge :radius 0.01) 0.3 0.9)) {:color [0.75 0.68 0.55] :roughness 1})
+        (dust-on :seed seed))))
+
+(def body-white (wear-paint {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]} :seed 1))
+(def inner-white (wear-paint {:color [0.78 0.82 0.86] :orm [1 0.5 0.2]} :seed 2))
+(def trim (wear-paint {:color [0.2 0.21 0.22] :orm [1 0.6 0]} :seed 3))
+(def chrome (wear-chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]} :seed 4))
+(def store-green (wear-paint {:color [0.1 0.5 0.3] :orm [1 0.5 0]} :seed 5))
 (def cool-light {:color [0.8 0.9 1] :orm [1 0.3 0] :emission [1.2 1.7 2.4]})
 (def display {:color [0.1 0.6 0.9] :orm [1 0.3 0] :emission [0.2 1.2 2.0]})
 
@@ -28,16 +83,48 @@
 (def top 0.84)      ; top of the white body
 (def well 0.62)     ; floor of the well
 
+; labels on the tops: an atlas of 4 x 4 made-up brands (../labels.py draws them), 1 m across
+(def pizza-labels "../textures/Labels_Pizza.png")
+(def tub-labels "../textures/Labels_Tub.png")
+
+(defn top-label [atlas u v cell-id seed]
+  "The label of atlas at u, v (0 to 1 across a product's top, v from its far side), which label random by cell-id:
+   read on what faces up, frosted in places."
+  (let [k (floor (* 15.99 (random :seed seed cell-id)))
+        ; Turned to face whoever stands at -Z, the freezer's open side to the store.
+        at (vec3 (* 0.25 (+ (mod k 4) (clamp (- 1 u) 0.01 0.99))) 0 (* 0.25 (+ (floor (/ k 4)) (clamp (- 1 v) 0.01 0.99))))]
+    (-> {:color (texture atlas :scale 1 :at at) :roughness 0.4}
+        (mix :factor (* 0.35 (remap (noise :scale 0.015 :octaves 4 :seed (+ seed 1)) 0.55 0.7)) {:color [0.85 0.9 0.95] :roughness 0.7})
+        (grimy :amount 0.4 :seed seed))))
+
+(defn pizza-top []
+  "Each pizza box's own label: stacks 0.34 apart in x and 0.38 in z, each box 0.3 square, 0.042 a layer."
+  (let [p (position)
+        ix (floor (/ (+ (x p) 0.34) 0.34))
+        iz (floor (/ (+ (z p) 0.38) 0.38))]
+    (top-label pizza-labels (/ (- (x p) (+ -0.32 (* 0.34 ix))) 0.3) (/ (- (z p) (+ -0.34 (* 0.38 iz))) 0.3)
+               (vec3 ix (floor (/ (y p) 0.042)) iz) 5)))
+
+(defn tub-top []
+  "Each tub's lid its own label: tubs 0.16 apart in x from -1.04, 0.155 in z, their lids 0.14 across."
+  (let [p (position)
+        ix (floor (+ (/ (+ (x p) 1.04) 0.16) 0.5))
+        iz (floor (+ (/ (z p) 0.155) 0.5))]
+    (top-label tub-labels (/ (- (x p) (+ -1.11 (* 0.16 ix))) 0.14) (/ (- (z p) (+ -0.07 (* 0.155 iz))) 0.14)
+               (vec3 ix (floor (/ (y p) 0.104)) iz) 6)))
+
 (defn tub [colour]
   "An ice cream tub 0.14 across, 0.1 tall, standing on y = 0, a cream lid and a white band."
   (paint :region (translate :offset [0 0.045 0] (box :size [0.2 0.03 0.2])) colour
     (paint tub-lid (cylinder :r 0.068 :height 0.09 :align [0 -1 0])))
-  (paint colour (translate :offset [0 0.09 0] (cylinder :r 0.071 :height 0.014 :round 0.004 :align [0 -1 0]))))
+  (paint :region (translate :offset [0 0.104 0] (box :size [0.2 0.006 0.2])) (tub-top)
+    (paint colour (translate :offset [0 0.09 0] (cylinder :r 0.071 :height 0.014 :round 0.004 :align [0 -1 0])))))
 
 (defn pizza [colour stripe]
   "A pizza box 0.3 square, 0.04 tall, on y = 0, a stripe across its top."
-  (paint :region (translate :offset [0 0.04 0.06] (box :size [0.4 0.02 0.07])) stripe
-    (paint colour (box :size [0.3 0.04 0.3] :round 0.004 :align [0 -1 0]))))
+  (paint :region (translate :offset [0 0.04 0] (box :size [0.32 0.006 0.32])) (pizza-top)
+    (paint :region (translate :offset [0 0.02 0.155] (box :size [0.4 0.04 0.02])) stripe
+      (paint colour (box :size [0.3 0.04 0.3] :round 0.004 :align [0 -1 0])))))
 
 (defn bag [colour]
   "A soft frozen-veg bag lying flat on y = 0, a white band across it."

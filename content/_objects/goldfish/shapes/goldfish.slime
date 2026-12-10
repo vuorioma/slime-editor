@@ -5,7 +5,7 @@
 (defshape goldfish []
   "A low bed of gravel 18 cm across, two strands of green weed, and a goldfish with a forked tail and a dorsal fin
    hanging 12 cm up."
-  (materialize :material "gravel" (noise :amplitude 0.003 :frequency 50 :octaves 1 (scale :factor [1 0.25 1] (intersect (sphere :r 0.09) (half-space :normal [0 -1 0])))))
+  (materialize :material "gravel" (displace-noise :amplitude 0.003 :frequency 50 :octaves 1 (scale :factor [1 0.25 1] (intersect (sphere :r 0.09) (half-space :normal [0 -1 0])))))
   (materialize :material "weed"
     (wire :r 0.006 :taper 0.3333 :curve (bezier :points [[-0.04 0.02 0] [-0.08 0.1 0.02] [-0.03 0.16 0.0]]))
     (wire :r 0.005 :taper 0.4 :curve (bezier :points [[-0.03 0.02 0.01] [0.0 0.08 0.04] [-0.06 0.13 0.05]])))

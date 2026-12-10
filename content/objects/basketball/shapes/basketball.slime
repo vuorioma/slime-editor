@@ -12,4 +12,4 @@
         (box :size [0.006 0.3 0.3])
         (box :size [0.3 0.3 0.006])
         (skin :thickness 0.006 :side 0 (cylinder :r 0.09 :from [-0.2 0 0] :to [0.2 0 0])))
-      (paint leather (noise :amplitude 0.0006 :frequency 120 :octaves 1 (sphere :r 0.12))))))
+      (paint leather (displace-noise :amplitude 0.0006 :frequency 120 :octaves 1 (sphere :r 0.12))))))

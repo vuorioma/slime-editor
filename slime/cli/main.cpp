@@ -2,6 +2,7 @@
 //
 //     slime crate.slime [--width N]
 //     slime crate.slime --slang          the Slang shape the engine compiles from it
+//     slime crate.slime --parts          each part's module, as the renderer compiles them apart
 //     slime --docs DIR [--check]     SKILL.md and slime.html in DIR; --check writes nothing and fails if they differ
 //     slime --version                the language's version
 
@@ -56,6 +57,7 @@ int main(int argc, char** argv) {
     std::string docs;
     bool check = false;
     bool slang = false;
+    bool parts = false;
     size_t width = 100;
     bool usage = argc < 2;
     for (int i = 1; i < argc; ++i) {
@@ -68,6 +70,8 @@ int main(int argc, char** argv) {
             docs = argv[++i];
         } else if (arg == "--slang") {
             slang = true;
+        } else if (arg == "--parts") {
+            parts = true;
         } else if (arg == "--check") {
             check = true;
         } else if (arg == "--width" && i + 1 < argc) {
@@ -79,7 +83,7 @@ int main(int argc, char** argv) {
         }
     }
     if (usage || docs.empty() == path.empty()) {
-        fprintf(stderr, "usage: slime <file.slime> [--width N | --slang]\n       slime --docs DIR [--check]\n"
+        fprintf(stderr, "usage: slime <file.slime> [--width N | --slang | --parts]\n       slime --docs DIR [--check]\n"
                         "       slime --version\n");
         return 2;
     }
@@ -89,6 +93,8 @@ int main(int argc, char** argv) {
         slime::Form output = slime::Evaluate(path, slime::ReadFile, &warnings);
         for (const slime::Warning& w : warnings) fprintf(stderr, "%s\n", w.Text().c_str());
         if (slang) printf("%s", slime::GenerateSlang(output, path).source.c_str());
+        else if (parts)
+            for (const std::string& part : slime::GenerateSlang(output, path).partSources) printf("%s\n", part.c_str());
         else printf("%s\n", slime::Print(output, width).c_str());
     } catch (const slime::Error& e) {
         fprintf(stderr, "%s\n", e.what());

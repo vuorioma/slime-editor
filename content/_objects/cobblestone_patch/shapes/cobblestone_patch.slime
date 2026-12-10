@@ -3,7 +3,7 @@
 
 (defshape cobble []
   "One stone 12 cm across, rounded and lumpy."
-  (noise :amplitude 0.008 :frequency 20 :octaves 2 (ellipsoid :radii [0.055 0.04 0.05])))
+  (displace-noise :amplitude 0.008 :frequency 20 :octaves 2 (ellipsoid :radii [0.055 0.04 0.05])))
 
 (defshape cobblestone-patch []
   "A flat bed of earth with sixteen rows of sixteen stones scattered in it."

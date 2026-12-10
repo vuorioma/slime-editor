@@ -250,7 +250,8 @@ std::vector<std::vector<std::string>> MaterialTable() {
     for (const MaterialKeySpec& k : MaterialKeys()) {
         std::string type = MaterialValueName(k.value);
         if (k.texture) type += ", or a texture";
-        rows.push_back({"`:" + k.name + "`", type, k.defaultSource.empty() ? "none" : "`" + k.defaultSource + "`", k.doc});
+        std::string fallback = k.value == MaterialValue::Texture ? "none" : "`:orm`'s";
+        rows.push_back({"`:" + k.name + "`", type, k.defaultSource.empty() ? fallback : "`" + k.defaultSource + "`", k.doc});
     }
     return rows;
 }
@@ -457,7 +458,7 @@ void Shapes(Builder& d) {
       (translate :offset [0 0.02 0] (cylinder :r 0.055 :height (- body 0.04) :align [0 -1 0])))))
 )slime");
     d.Note(R"(Because shapes are only made of built-ins, every shape has an exact distance, a tight box and its parts'
-        texture coordinates. For surface detail, use `displace`, `noise`, `twist`, `bend` or `taper`.)");
+        texture coordinates. For surface detail, use `displace`, `displace-noise`, `twist`, `bend` or `taper`.)");
 
     d.Heading(3, "Hand-written curves");
     d.Paragraph(R"(Curves are the exception: a function of `t`, from 0 to 1, that gives a point.)");
@@ -603,8 +604,8 @@ void ParametersAndAnimation(Builder& d) {
         an int, a vec2 to vec4, or a bool.)");
     d.List({
         R"(**Parameters spread.** Anything computed from one changes with it: `(* 0.5 size)`. It goes anywhere a number
-        goes, but not into a material, whose values are constant.)",
-        R"(**Counts stay constant.** `for` ranges, `polygon` corners, `repeat` and `repeat-polar` counts, `noise`
+        goes, a material's values too (but `:alpha` and `:scale`).)",
+        R"(**Counts stay constant.** `for` ranges, `polygon` corners, `repeat` and `repeat-polar` counts, `displace-noise`
         octaves and a curve's `:segments` cannot come from a parameter.)",
         R"(**Choices can.** `(if arched (arch) (square))` on a bool parameter keeps both, and picks one as it runs.)",
     });
@@ -653,7 +654,8 @@ void ParametersAndAnimation(Builder& d) {
     d.List({
         R"(**Move, don't create.** Counts are fixed: reveal a part by moving it out, growing it, or switching it with
         `if`.)",
-        R"(**Materials don't animate.** Switch between two `paint`s with `if` instead.)",
+        R"(**Materials follow the parameters.** A material's color, ORM and emission may be math on a parameter:
+        `{:emission (* glow [1 0.8 0.5])}`.)",
         R"(**Keep sizes valid.** Values from parameters are not checked: keep a size above 0 with `max`.)",
     });
 }
@@ -666,10 +668,49 @@ void Materials(Builder& d) {
 
     d.Heading(2, "The dictionary");
     d.Table(MaterialTable());
-    d.Paragraph(R"(Values are constant. `:color`, `:orm` and `:emission` also take a texture, the image's path relative to
-        the file. Name ORM and normal maps `..._ORM` and `..._Normal`, which keeps them linear. A texture repeats every
-        `:scale` meters. It follows a built-in's own texture coordinates where it has them, and elsewhere is projected
-        along each axis, with no seams. `:alpha` below 1 lets light through, tinted by the color, as glass does.)");
+    d.Paragraph(R"(`:color`, `:orm` and `:emission` also take a texture, the image's path relative to the file. Name ORM
+        and normal maps `..._ORM` and `..._Normal`, which keeps them linear. A texture repeats every `:scale` meters. It
+        follows a built-in's own texture coordinates where it has them, and elsewhere is projected along each axis, with
+        no seams. `:alpha` below 1 lets light through, tinted by the color, as glass does. `:alpha` and `:scale` are
+        constant; every other value may change over the surface (below) or with a parameter.)");
+
+    d.Heading(2, "Values that change over the surface");
+    d.Paragraph(R"(A material's value may be a function of the point being painted, not only a constant: grime in the
+        corners, paint worn off the edges, moss on the top, rust in patches. These built-ins give such values, numbers
+        from 0 to 1 or colors, and math, `mix` and `remap` combine them like any number. They go only into a material:
+        a shape's size cannot depend on the surface.)");
+    {
+        std::vector<std::vector<std::string>> rows = {{"Built-in", "Gives"}};
+        for (const SurfaceFunctionSpec& f : SurfaceFunctions()) rows.push_back({"`" + f.usage + "`", f.doc});
+        d.Table(std::move(rows));
+    }
+    d.Paragraph(R"(`:height` gives a surface relief the light sees without moving it: paint 0.4 mm proud of the metal
+        under it, `{:height 0.0004}`, mixed with bare metal by a chip mask, catches the light along every chip's edge;
+        `(* 0.0002 (noise :scale 0.01))` roughens. It is read across a pixel, so relief finer than a pixel fades out. The
+        `(cavity)` and `(edge)` in a height stay the point's own, so their slopes do not show.)");
+    d.Paragraph(R"(`mix` blends whole materials key by key, so one mask can lay a whole second material over the first.
+        Textures and `noise` are in the shape's own space, so a pattern moves with its object. A value of the surface,
+        like a parameter, is known only as the shape runs: name a mask with `let` inside a function, as a `def` cannot
+        see the parameters.)");
+    d.CodeBlock(R"slime(
+; crate_old.slime
+(def planks {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.7 :scale 0.5})
+(def dirt {:color [0.1 0.08 0.06] :roughness 0.95})
+(def paint-blue {:color [0.1 0.25 0.5] :roughness 0.4})
+(def steel {:color [0.6 0.6 0.62] :orm [1 0.3 1]})
+
+(defn crate-old [(size 0.8) (seed 0)]
+  "An old crate standing on the floor, dirt in its corners and at its foot, its blue bands worn to the steel at the edges."
+  (let [grime (* (cavity :radius 0.15) (remap (noise :scale 0.1 :seed seed) 0.3 0.7))]
+    (translate :offset [0 (* 0.5 size) 0]
+      (paint (mix :factor grime planks dirt)
+        (box :size (vec3 size) :round 0.01))
+      (paint (mix :factor (edge :radius 0.01) paint-blue steel)
+        (for [y [-0.3 0.3]]
+          (translate :offset [0 (* y size) 0] (box :size (* size [1.02 0.08 1.02]) :round 0.004)))))))
+)slime");
+    d.Note(R"(`(cavity)` reads every object near the point, a few distances each, and `(edge)` the object's own: a material
+        that reads neither costs no more than a constant one.)");
 
     d.Heading(2, "paint");
     d.Add(NodeTable([](const NodeSpec& n) { return n.kind == Kind::Paints; }));
@@ -684,8 +725,96 @@ void Materials(Builder& d) {
   "A granite boulder standing on the floor, moss on its top."
   (paint :region (translate :offset (* size [0 0.95 0]) (box :size [2 0.4 2])) moss
     (paint granite
-      (translate :offset (* size [0 0.5 0]) (noise :amplitude 0.02 (sphere :r (* size 0.5)))))))
+      (translate :offset (* size [0 0.5 0]) (displace-noise :amplitude 0.02 (sphere :r (* size 0.5)))))))
 )slime");
+}
+
+void BuildingAScene(Builder& d) {
+    d.Heading(1, "Part 6: Building a scene");
+    d.Paragraph(R"(The user keeps the Slime editor open on a scene and watches it as you build it. You build by writing
+        files: the editor reads the scene file, or any `.slime` file in it, again within a quarter of a second of it
+        changing on disk, and draws what changed.)");
+
+    d.Heading(2, "Getting started");
+    d.List({
+        R"(**The scene file.** Ask the user for their scene's `.json` path. A new scene has no file until it is saved
+        (File > Save scene, Ctrl+Shift+S): ask them to save it into an empty folder, or write `scene.json` there yourself
+        and ask them to open it (File > Open scene...).)",
+        R"(**The parts.** One `.slime` file per kind of object, in `shapes/` beside the scene file.)",
+        R"(**The program.** `editor.exe` is the program the user runs: ask for its path, for the previews below.)",
+        R"(**A reference image**, when the user gives one: note its camera (height, direction, lens) and its light, and
+        check your previews against it from the same side.)",
+    });
+
+    d.Heading(2, "The scene file");
+    d.CodeBlock(R"json(
+{
+  "version": 1,
+  "camera": {"target": [0, 1, 0], "distance": 12, "yaw": 30, "pitch": 15, "fov": 50},
+  "objects": [
+    {"name": "ground", "file": "shapes/ground.slime", "position": [0, 0, 0]},
+    {"name": "tree 1", "file": "shapes/tree.slime", "position": [-3, 0, 1.5], "rotation": [0, 40, 0],
+     "params": {"height": 4.5, "seed": 1}},
+    {"name": "tree 2", "file": "shapes/tree.slime", "position": [2.5, 0, -2], "scale": 0.8, "params": {"seed": 2}},
+    {"type": "light", "name": "sun", "rotation": [50, 30, 0],
+     "params": {"kind": "directional", "color": [1, 0.85, 0.65], "intensity": 4}},
+    {"type": "light", "name": "lamp", "position": [1, 2.2, 0],
+     "params": {"kind": "point", "color": [1, 0.7, 0.4], "intensity": 6, "range": 8}}
+  ]
+}
+)json");
+    d.Paragraph(R"(Meters, Y up. An object is a shape, a `file` relative to the scene file, or a `"light"`; each has a
+        `name`, a `position`, a `rotation` in degrees about X, then Y, then Z, and a uniform `scale`, all optional. A
+        shape's `params` are its main shape's parameters, by name; one left out takes its default. A light is
+        `"point"` (with a `range` it fades out at, and a bulb `radius`) or `"directional"`, shining along its +Z (a rotation about X above 0 tilts it down); both
+        take `color`, `intensity` and `shadows`. The `camera` orbits `target`: `distance` from it, turned `yaw` degrees
+        about Y and `pitch` above the ground, with a vertical `fov`. Left out, the editor frames the scene.)");
+    d.List({
+        R"(**Read it before you write it.** The user moves objects and saves too: start from the file as it is, and
+        write it whole, as valid JSON.)",
+        R"(**Unsaved edits stop reloads.** While the scene has changes not saved in the editor, it does not read the
+        file again, and says so. Ask the user to save after their own edits.)",
+        R"(**Part first, then its object.** Write a part's file and check it before adding objects that use it.)",
+    });
+
+    d.Heading(2, "Checking your work");
+    d.Paragraph(R"(Look at what you made. `--preview` draws a shape file or a scene with no window, framed whole from
+        each side asked for, and writes one image per side, its angles in the name (`tower_90_25.png`):)");
+    d.CodeBlock(R"sh(
+editor.exe work/tower.slime --preview previews/tower.png --yaw 0,90,180,270 --pitch 25 --upscaler off --frames 3
+editor.exe scene.json --preview previews/scene.png --yaw 30 --pitch 15 --size 1600x900
+)sh");
+    d.List({
+        R"(**A part alone** fails with its error, and the line, when it does not compile. `--upscaler off --frames 3` is
+        quick, but its shadows and occlusion stay speckled: that is noise, not a material.)",
+        R"(**The whole scene** prints the errors of its parts and draws without the ones that fail. Keep the defaults
+        for the final look. `--target x,y,z` and `--distance meters` move the
+        camera in for a close-up.)",
+        R"(**Never break a file the user is watching.** Draft a part in `work/` under its final name, preview it there,
+        then copy it into `shapes/`. A file that does not compile keeps its last shape in the editor, its errors
+        marked, until it does.)",
+    });
+
+    d.Heading(2, "Several agents at once");
+    d.Paragraph(R"(A big scene goes faster split among agents, one per part file. The lead writes the plan and the scene
+        file; the others write only their parts.)");
+    d.List({
+        R"(**A brief first**, in a file beside the scene that every agent reads: the look, the layout in meters (Y up,
+        the ground at y 0, where the camera stands), each part's file, size and place, and a shared palette as `def`s
+        to copy in verbatim, as files cannot import each other.)",
+        R"(**Where parts are modelled.** An object that is one thing, a tree, a crate, a lamp post, stands on the floor
+        about its own origin, and the scene places it: one file, many objects, varied by their params. A structure that
+        must fit the layout, terrain or a wall around a town, is modelled where it goes and placed at [0 0 0].)",
+        R"(**Previews take turns.** Each needs gigabytes of memory and the GPU the user's editor runs on, so one waits
+        for another to finish, saying so: run them with a generous timeout. Six to eight agents is plenty.)",
+        R"(**The lead checks the whole.** As parts land, preview the scene, fix where parts meet, and add the lights
+        and camera.)",
+    });
+
+    d.Heading(2, "Handing over");
+    d.Paragraph(R"(The user moves and tunes objects in the editor and edits files in its text editor, and may ask you
+        for more: read the files again first. The Export button writes a `.glb`, as does
+        `editor.exe scene.json --export scene.glb`.)");
 }
 
 }  // namespace
@@ -703,6 +832,7 @@ std::vector<DocBlock> Documentation() {
     Operations(d);
     ParametersAndAnimation(d);
     Materials(d);
+    BuildingAScene(d);
     return d.blocks;
 }
 

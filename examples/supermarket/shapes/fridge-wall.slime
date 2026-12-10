@@ -3,12 +3,67 @@
 ; lit inside, with juice cartons, milk, yoghurt, cheese and juice bottles on the shelves.
 
 ; fixtures
-(def powder {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]})
-(def trim {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]})
-(def chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]})
-(def store-green {:color [0.1 0.5 0.3] :orm [1 0.5 0]})
+; --- wear (../wear.py)
+(defn dust-on [m (amount 0.7) (seed 0)]
+  "m with dust settled on what faces up, in drifts."
+  (mix m :factor (* amount (remap (y (normal)) 0.5 0.95) (remap (noise :scale 0.25 :octaves 4 :seed seed) 0.25 0.75))
+       {:color [0.5 0.48 0.44] :roughness 1}))
+
+(defn grimy [m (amount 0.85) (seed 0)]
+  "m with grime gathered in its corners and crevices, in patches."
+  (mix m :factor (* amount (remap (cavity :radius 0.05) 0.1 0.7) (remap (noise :scale 0.06 :octaves 4 :seed (+ seed 1)) 0.3 0.7))
+       {:color [0.09 0.075 0.06] :roughness 0.85}))
+
+(defn wear-paint [m (bare [0.45 0.45 0.47]) (seed 0)]
+  "Painted or powder-coated metal, handled for years: chipped to bare metal at the edges, rust in the deepest chips,
+   smudged where hands go, grimy in its corners, dusty on top."
+  (let [chips (* (remap (edge :radius 0.008) 0.25 0.7) (remap (noise :scale 0.008 :octaves 5 :seed (+ seed 2)) 0.45 0.6))
+        rust (* chips (remap (noise :scale 0.02 :octaves 3 :seed (+ seed 3)) 0.6 0.75))
+        smudge (remap (noise :scale 0.15 :octaves 4 :seed (+ seed 4)) 0.4 0.8)]
+    (-> (merge m {:roughness (+ 0.42 (* 0.12 smudge))})
+        (mix :factor chips {:color bare :roughness 0.35 :metal 1})
+        (mix :factor rust {:color [0.2 0.08 0.03] :roughness 0.9})
+        (grimy :amount 0.5 :seed seed)
+        (dust-on :seed seed))))
+
+(defn wear-chrome [m (seed 0)]
+  "Chrome: fingerprints and smears in its gloss, grime and pitting rust in its crevices."
+  (let [prints (remap (noise :scale 0.02 :octaves 4 :seed (+ seed 5)) 0.45 0.75)
+        pits (* (remap (cavity :radius 0.05) 0.2 0.8) (remap (noise :scale 0.004 :octaves 3 :seed (+ seed 6)) 0.6 0.7))]
+    (-> (merge m {:roughness (+ 0.15 (* 0.35 prints))})
+        (mix :factor pits {:color [0.22 0.09 0.03] :roughness 0.9})
+        (grimy :amount 0.6 :seed seed)
+        (dust-on :amount 0.5 :seed seed))))
+
+(defn wear-plastic [m (seed 0)]
+  "Plastic or rubber: scuffed pale at its edges and bumps, grimy, dusty."
+  (let [scuffs (* (remap (edge :radius 0.01) 0.2 0.7) (remap (noise :scale 0.01 :octaves 4 :seed (+ seed 7)) 0.4 0.65))]
+    (-> m
+        (mix :factor (* 0.6 scuffs) {:color [0.6 0.6 0.58] :roughness 0.9})
+        (grimy :seed seed)
+        (dust-on :seed seed))))
+
+(defn wear-wood [m (seed 0)]
+  "Wood: worn pale at its edges, dark with grime in its joints, dusty."
+  (-> m
+      (mix :factor (* 0.6 (remap (edge :radius 0.01) 0.2 0.8)) {:color [0.62 0.5 0.36] :roughness 0.9})
+      (grimy :seed seed)
+      (dust-on :seed seed)))
+
+(defn wear-card [m (seed 0)]
+  "Cardboard or paper: water stains, crushed pale corners, dust."
+  (let [stains (remap (noise :scale 0.08 :octaves 5 :seed (+ seed 8)) 0.62 0.68)]
+    (-> m
+        (mix :factor (* 0.35 stains) {:color [0.3 0.22 0.12] :roughness 0.95})
+        (mix :factor (* 0.5 (remap (edge :radius 0.01) 0.3 0.9)) {:color [0.75 0.68 0.55] :roughness 1})
+        (dust-on :seed seed))))
+
+(def powder (wear-paint {:color [0.85 0.86 0.87] :orm [1 0.45 0.6]} :seed 1))
+(def trim (wear-paint {:color [0.2 0.21 0.22] :orm [1 0.5 0.3]} :seed 2))
+(def chrome (wear-chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]} :seed 3))
+(def store-green (wear-paint {:color [0.1 0.5 0.3] :orm [1 0.5 0]} :seed 4))
 (def liner {:color [0.9 0.93 0.96] :orm [1 0.5 0] :emission [0.12 0.13 0.15]})
-(def shelf-wire {:color [0.75 0.76 0.78] :orm [1 0.35 0.8]})
+(def shelf-wire (wear-chrome {:color [0.75 0.76 0.78] :orm [1 0.35 0.8]} :seed 5))
 ; The engine draws a whole Object transparent once any of its materials is (one layer deep, its own insides unseen),
 ; which would hide the stocked interior; so the doors' glass is left open, its edge a glossy dark-glass rim.
 (def glass-edge {:color [0.04 0.05 0.06] :orm [1 0.05 0]})
@@ -91,17 +146,38 @@
         (translate :offset [0.31 1.01 0.29] (box :size [0.018 1.62 0.015])))
       (translate :offset [0 1.835 0.24] (box :size [0.6 0.015 0.05])))))
 
-;; products: each is one item painted, gridded into every fridge, then recoloured per fridge and banded.
+; labels: an atlas of 4 x 4 made-up brands per kind of product (../labels.py draws them), 1 m across
+(def carton-labels "../textures/Labels_Carton.png")
+(def milk-labels "../textures/Labels_Milk.png")
+(def yoghurt-labels "../textures/Labels_Yoghurt.png")
+(def drink-labels "../textures/Labels_Drink.png")
+
+(defn fridge-label [atlas n sx w base ph (sy 1) (seed 0)]
+  "Each product in the fridges its own label from atlas, on its face toward +Z: n products sx apart across each
+   fridge, each w wide; the label from base up ph, every sy for stacked products. Which label is random per product."
+  (let [p (position)
+        f (floor (/ (+ (x p) 1.5) cell))
+        xf (- (x p) (- (* f cell) 1.125))
+        c0 (* -0.5 n sx)
+        i (floor (/ (- xf c0) sx))
+        j (floor (/ (- (y p) base) sy))
+        u (/ (- xf c0 (* i sx) (* 0.5 (- sx w))) w)
+        v (- 1 (/ (- (y p) base (* j sy)) ph))
+        k (floor (* 15.99 (random :seed seed (vec3 (+ i (* 20 f)) j (* 100 base)))))
+        at (vec3 (* 0.25 (+ (mod k 4) (clamp u 0.01 0.99))) (* 0.25 (+ (floor (/ k 4)) (clamp v 0.01 0.99))) 0)]
+    (-> {:color (texture atlas :scale 1 :at at) :roughness 0.35}
+        (mix :factor (* 0.4 (remap (noise :scale 0.03 :octaves 3 :seed (+ seed 1)) 0.55 0.75)) {:color [0.7 0.72 0.72] :roughness 0.2})
+        (dust-on :amount 0.5 :seed seed))))
+
+;; products: each is one item, gridded into every fridge, its label read per product (fridge-label).
 
 (defn juice-cartons []
   (let [y0 0.17]
     (-> (translate :offset [0 (+ y0 0.12) 0]
           (box :size [0.075 0.24 0.075] :round 0.004)
           (translate :offset [0 0.125 0] (rotate :axis [0 0 1] :deg 45 (box :size [0.04 0.04 0.07]))))
-        (paint orange)
-        (rows [0.09 0 0.16] [7 1 3])
-        (per-fridge apple-green red purple 0.1 0.6)
-        (->> (paint :region (band (+ y0 0.15) (+ y0 0.19)) white-pack)))))
+        (paint (fridge-label carton-labels 7 0.09 0.075 y0 0.24 :seed 1))
+        (rows [0.09 0 0.16] [7 1 3]))))
 
 (defn milk []
   (let [y0 0.5075]
@@ -110,10 +186,9 @@
           (translate :offset [0 0.18 0] (cone :bottom 0.03 :top 0.016 :height 0.03 :align [0 -1 0]))
           (translate :offset [0 0.205 0] (cylinder :r 0.018 :height 0.025 :align [0 -1 0])))
         (paint white-pack)
-        (->> (paint :region (band (+ y0 0.07) (+ y0 0.12)) blue))
+        (->> (paint :region (band (+ y0 0.06) (+ y0 0.13)) (fridge-label milk-labels 7 0.09 0.068 (+ y0 0.06) 0.07 :seed 2)))
         (->> (paint :region (band (+ y0 0.205) (+ y0 0.24)) blue))
         (rows [0.09 0 0.16] [7 1 3])
-        (per-fridge red apple-green sky (+ y0 0.07) (+ y0 0.12))
         (per-fridge red apple-green sky (+ y0 0.205) (+ y0 0.24)))))
 
 (defn yoghurt []
@@ -122,9 +197,8 @@
           (repeat :spacing [0 0.08 0] :counts [1 2 1]
             (cone :bottom 0.027 :top 0.034 :height 0.075)
             (translate :offset [0 0.038 0] (cylinder :r 0.036 :height 0.004))))
-        (paint pink)
+        (paint (fridge-label yoghurt-labels 8 0.08 0.062 (- y0 0.0375) 0.075 :sy 0.08 :seed 3))
         (rows [0.08 0 0.16] [8 1 3])
-        (per-fridge cream purple peach y0 (+ y0 0.2))
         (->> (paint :region (band (+ y0 0.073) (+ y0 0.082)) foil))
         (->> (paint :region (band (+ y0 0.153) (+ y0 0.162)) foil)))))
 
@@ -162,7 +236,7 @@
         (paint orange)
         (rows [0.08 0 0.16] [8 1 3])
         (per-fridge red apple-green yellow y0 (+ y0 0.2))
-        (->> (paint :region (band (+ y0 0.06) (+ y0 0.11)) white-pack))
+        (->> (paint :region (band (+ y0 0.06) (+ y0 0.11)) (fridge-label drink-labels 8 0.08 0.06 (+ y0 0.06) 0.05 :seed 4)))
         (->> (paint :region (band (+ y0 0.2) (+ y0 0.24)) white-pack)))))
 
 (defn fridge-wall []

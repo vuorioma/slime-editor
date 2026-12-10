@@ -40,6 +40,7 @@ struct PartCode {
     std::string partArgument;  // "3u, " for part 3 of a shape in parts; empty for one that is one
     std::string bounds;      // the box's expression, with prm
     bool shadow = false;     // a shadow shape: shadow(p, prm) and shadowBounds(prm)
+    bool surface = false;    // a Slime part, whose procedural materials' values surface(slot, input, prm, values) gives
 };
 
 // The module of a unit's callable, with @ where its hash goes in its name: every kind of call of
@@ -57,6 +58,10 @@ std::string CallableSource(const PartCode& code, const ShapeLayout& layout, bool
     s += std::format("    if (c.kind == kCallMaterial) {{\n        SdfSample s = {};\n"
                      "        c.d = s.d;\n        c.m = s.m;\n        c.uv = s.uv;\n        c.motion = s.motion;\n        return;\n    }}\n",
                      sample);
+    if (code.surface)
+        s += std::format("    if (c.kind == kCallSurface) {{\n        c.answered = {}.surface(c.slot, c.surface, prm, c.values) ? 1u : 0u;\n"
+                         "        return;\n    }}\n",
+                         code.type);
     s += std::format("    if (c.kind == kCallBounds) {{\n        Aabb box = {};\n        c.p = box.lo;\n        c.motion = box.hi;\n        return;\n    }}\n",
                      code.bounds);
     // The gradient by forward differentiation along one axis per pass of a loop, as the scene module's mapGradient.
@@ -135,7 +140,7 @@ ShapeCalls::Plan ShapeCalls::MakePlan(const Scene& scene, const std::vector<Shap
             // Slime: each part its own module, named by its text, which nothing else imports.
             for (size_t k = 0; k < parts.size(); ++k) {
                 std::string module = std::format("part_{:016x}", Fnv1a(parts[k]));
-                PartCode code = {{module}, "PartShape", "eval", "", "PartShape.bounds(loadParams())"};
+                PartCode code = {{module}, "PartShape", "eval", "", "PartShape.bounds(loadParams())", false, true};
                 add(code, layout, {{module, parts[k], std::format("{} (part {}, {})", shape.Path(), k, module)}}, std::format("{} (part {})", shape.Path(), k));
             }
             continue;
@@ -216,7 +221,7 @@ ComPtr<ID3D12StateObject> ShapeCalls::Grow(ID3D12StateObject* parent, const std:
     for (D3D12_DXIL_LIBRARY_DESC& library : libraries) subobjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &library});
     // An addition repeats the state object's own configuration.
     D3D12_GLOBAL_ROOT_SIGNATURE root = {m_root.Get()};
-    D3D12_RAYTRACING_SHADER_CONFIG shaderConfig = {256, 8};
+    D3D12_RAYTRACING_SHADER_CONFIG shaderConfig = {512, 8};  // ShapeCall, with a surface call's input and values
     D3D12_RAYTRACING_PIPELINE_CONFIG pipelineConfig = {1};
     D3D12_STATE_OBJECT_CONFIG config = {D3D12_STATE_OBJECT_FLAG_ALLOW_STATE_OBJECT_ADDITIONS};
     subobjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_GLOBAL_ROOT_SIGNATURE, &root});

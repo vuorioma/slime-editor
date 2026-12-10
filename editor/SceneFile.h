@@ -7,6 +7,7 @@
 //   "camera": {"target": [0, 0.5, 0], "distance": 4, "yaw": 30, "pitch": 20, "fov": 60},
 //   "selected": 0,
 //   "export": {"scope": "selected", "voxel": 0.005, "padding": 0, "brickCells": 8, "triangles": 10000, "keep": 1, "error": 0.002},
+//   "environment": {"sky": "studio.exr", "intensity": 1, "background": [0, 0, 0], "sunThreshold": 20},
 //   "objects": [
 //     {"type": "shape", "name": "crate", "file": "crate.slime", "position": [0, 0, 1.2], "rotation": [0, 45, 0],
 //      "scale": 1, "params": {"size": 0.9, "arched": true}},
@@ -16,9 +17,13 @@
 // }
 //
 // The camera is the scene's one camera, the view: the point it orbits, how far from it, its turn about Y and above the
-// ground, and its vertical field of view, all angles in degrees. An Object is a shape (the default when "type" is left
-// out) or a light: each with a name, a transform and params. A shape's file's path is relative to the scene file's
-// folder (absolute when it is on another drive), and its params are only the ones set in the editor: a number, an
+// ground, and its vertical field of view, all angles in degrees. The environment is the light around the scene: an
+// equirectangular sky (.hdr or .exr, its path relative to the scene file's folder, or absolute), which lights the scene
+// and shows in reflections; how bright it is; what is drawn behind the Objects, a color or "sky" for the sky itself; and
+// the brightness above which the sky's texels are its sun, which casts sharp shadows. Left out: the editor's own sky,
+// on black. An Object is a shape (the default when "type" is left out) or a light: each with a name, a transform and
+// params. A shape's file's path is relative to the scene file's folder (absolute when it is on another drive), and its
+// params are only the ones set in the editor: a number, an
 // array of 2 to 4, or true and false for a bool. A light's params: point or directional, which shines along the
 // Object's +Z; its color, times intensity; a point light's range and bulb radius; whether it casts shadows. Rotation
 // is in degrees about X, then Y, then Z. Reading is
@@ -68,8 +73,16 @@ struct SceneFileCamera {
     float fov = 60.0f;
 };
 
+struct SceneFileEnvironment {
+    std::string sky;  // absolute
+    float intensity = 1.0f;
+    std::optional<float3> background = float3{0, 0, 0};  // none: the sky shows
+    float sunThreshold = 20.0f;
+};
+
 struct SceneFile {
     std::vector<SceneFileObject> objects;
+    std::optional<SceneFileEnvironment> environment;  // none: the editor's own
     int selected = -1;  // into objects, -1 for none
     std::optional<SceneFileCamera> camera;  // none: the editor frames the selected Object
     bool exportScene = false;  // export every Object, or the selected one

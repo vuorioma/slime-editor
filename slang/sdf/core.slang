@@ -11,6 +11,19 @@
 
 public static const float kSdfFar = 1e9;
 
+// Slime's mod: a - b floor(a / b), as GLSL's, the remainder put back within [0, b) where the GPU's division, which is
+// not exact, leaves it a whole b out: (mod 4 2) is 0, not 2. For b > 0.
+public vector<float, N> modulo<let N : int>(vector<float, N> a, vector<float, N> b) {
+    vector<float, N> r = a - b * floor(a / b);
+    r = select(r >= b, r - b, r);
+    return select(r < 0.0, r + b, r);
+}
+public float modulo(float a, float b) {
+    float r = a - b * floor(a / b);
+    r = r >= b ? r - b : r;
+    return r < 0.0 ? r + b : r;
+}
+
 // One bone's displacement from the rest pose, as the rows of a 3x4 matrix: p' = rotation p + translation.
 // Mirrors GpuBoneMatrix in slang/common/Shared.h.
 public struct BoneMatrix {

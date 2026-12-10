@@ -12,6 +12,6 @@
         (rotate :axis [1 0 0] :deg 90 (rotate :axis [0 1 0] :deg 90 (capped-torus :r 0.165 :thickness 0.012 :aperture 200)))
         (cylinder :r 0.004 :height 0.35))
       (paint :material "land"
-        (noise :amplitude 0.03 :frequency 7 :octaves 3 (sphere :r 0.149))
+        (displace-noise :amplitude 0.03 :frequency 7 :octaves 3 (sphere :r 0.149))
         (materialize :material "sea" (sphere :r 0.15)))))
   (materialize :material "brass" (cylinder :r 0.01 :from [0 0.1 0] :to [-0.06 0.14 0])))

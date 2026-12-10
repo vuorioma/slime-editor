@@ -34,8 +34,9 @@ code { font: 0.86em/1.5 ui-monospace, "Cascadia Code", "SF Mono", Consolas, mono
 .topbar nav a { color: var(--muted); }
 .topbar nav a:hover, .topbar nav a[aria-current] { color: var(--fg); text-decoration: none; }
 
-/* Landing page: a full-height hero over a background, a placeholder until the video arrives. */
-.hero { position: relative; min-height: min(88vh, 52rem); display: flex; flex-direction: column; overflow: hidden;
+/* Landing page: a hero that fills the screen over a background, a placeholder until the video arrives. It grows past the
+   screen when its content is taller, and svh keeps it from jumping as a phone's address bar hides. */
+.hero { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; overflow: hidden;
   background: #0b0d0e; color: #f1f0ea; isolation: isolate; }
 /* The hero's rows are centered, each as wide as its content, but never wider than the page, so text wraps on a phone. */
 .hero > .wrap { width: fit-content; max-width: 100%; }
@@ -59,7 +60,8 @@ code { font: 0.86em/1.5 ui-monospace, "Cascadia Code", "SF Mono", Consolas, mono
   100% { transform: translate(-5vmax, 5vmax) scale(0.92); }
 }
 @media (prefers-reduced-motion: reduce) { .blobs span { animation: none; } }
-.hero-body { margin-top: auto; padding-bottom: 4rem; }
+/* Centered in the space below the top bar, nudged up a little by the larger bottom padding. */
+.hero-body { margin-block: auto; padding-block: 2rem 6rem; }
 .hero h1 { font-size: clamp(2.4rem, 7vw, 4.6rem); letter-spacing: -0.035em; line-height: 1.02; margin: 0.6rem 0 1rem; max-width: 14ch; }
 .hero .lead { font-size: clamp(1.05rem, 2.2vw, 1.25rem); line-height: 1.6; max-width: 38rem; color: rgba(241, 240, 234, 0.82); margin: 0 0 1rem; }
 .hero .eyebrow { color: #6fd391; }
@@ -72,6 +74,20 @@ code { font: 0.86em/1.5 ui-monospace, "Cascadia Code", "SF Mono", Consolas, mono
 .steps li::before { content: counter(step); width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center;
   font-size: 0.82rem; font-weight: 700; color: #f1f0ea; border: 1px solid rgba(241, 240, 234, 0.4); align-self: start; }
 .steps li > button { grid-column: 2; justify-self: start; margin-top: 0.4rem; }
+/* The features: a row of frosted tiles over the background, each a headline over one line of detail, with a green
+   glow along its top edge. The width is explicit because the hero's rows size to their content. */
+.features { list-style: none; padding: 0; margin: 0 0 2.5rem; width: 68rem; max-width: 100%; display: grid; gap: 1rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.features li { position: relative; display: flex; flex-direction: column; gap: 0.45rem; padding: 1.4rem 1.3rem 1.5rem;
+  background: rgba(241, 240, 234, 0.06); border: 1px solid rgba(241, 240, 234, 0.14); border-radius: 16px; overflow: hidden;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: border-color 0.2s, background 0.2s; }
+.features li::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, #6fd391, transparent); box-shadow: 0 0 18px rgba(111, 211, 145, 0.7); }
+.features li:hover { border-color: rgba(111, 211, 145, 0.45); background: rgba(241, 240, 234, 0.09); }
+.features strong { font-size: clamp(1.15rem, 1.6vw, 1.4rem); line-height: 1.2; letter-spacing: -0.02em; color: #f1f0ea; }
+.features span { font-size: 0.95rem; line-height: 1.5; color: rgba(241, 240, 234, 0.72); }
+@media (max-width: 60rem) { .features { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 36rem) { .features { grid-template-columns: 1fr; } }
 button.copy { font: 600 0.8rem system-ui, sans-serif; color: #f1f0ea; background: rgba(241, 240, 234, 0.08);
   border: 1px solid rgba(241, 240, 234, 0.3); border-radius: 999px; padding: 0.3rem 0.8rem; cursor: pointer; }
 button.copy:hover { border-color: rgba(241, 240, 234, 0.7); }

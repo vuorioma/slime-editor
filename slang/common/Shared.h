@@ -94,7 +94,7 @@ struct FrameConstants {
     // The directional lights, StructuredBuffer<GpuDirectionalLight>; the sun is not one of them.
     uint directionalLightsIndex;
     uint directionalLightCount;
-    uint pad0;
+    uint materialTexturesIndex;  // StructuredBuffer<uint>, the textures of the procedural materials (GpuMaterial)
     uint pad1;
     uint pad2;
 };
@@ -159,8 +159,15 @@ struct GpuMaterial {
     uint emissiveTexture;  // Texture2D, multiplies emissive; kInvalidIndex for none
     float3 transmission;  // the share of the light that is not reflected that passes through, per channel: 0 opaque
     float occlusion;      // 1 open, 0 enclosed; an ORM texture's red channel replaces it
+    // A procedural material (a Slime one whose values depend on the point): its color, ORM, emission and normal come
+    // from the code of the part that paints it (kCallSurface), and the values above but transmission and absorption
+    // are unused. Nonzero when it is one.
+    uint procedural;
+    uint texturesOffset;  // its textures' descriptor indices in the materialTextures buffer start here
+    float cavityRadius;   // the radius its code reads (cavity) at, in meters; 0 when it reads none
+    float edgeRadius;     // and (edge)
 };
-SHARED_CHECK_SIZE(GpuMaterial, 80);
+SHARED_CHECK_SIZE(GpuMaterial, 96);
 
 struct GpuLight {
     float3 position;
@@ -289,14 +296,19 @@ static const uint kViewObjects = 9;         // a color per Object (its index amo
 static const uint kViewParts = 10;           // a color per part of the shape (the part's number, 0 for a whole shape)
 static const uint kViewUv = 11;              // a checkerboard where textures are read: orange on a primitive's own UV
 static const uint kViewPreview = 12;
-static const uint kViewCount = 13;
+static const uint kViewCavity = 13;          // (cavity) at kDebugCavityRadius: where dirt collects, white
+static const uint kViewEdge = 14;            // (edge) at kDebugEdgeRadius: where paint wears, white
+static const uint kViewCount = 15;
+static const float kDebugCavityRadius = 0.1f;  // the views' radii: Slime's defaults
+static const float kDebugEdgeRadius = 0.02f;
 
 #ifdef __cplusplus
 // A view's name, as the stats window and a program's own UI list them.
 inline const char* ViewName(uint view) {
     static const char* names[kViewCount] = {"Rendered",      "Step count", "Hit distance",   "Normals",
                                             "Material IDs",  "Tile objects", "Depth",        "Motion vectors",
-                                            "Reactive mask", "Object IDs", "Part IDs",      "UV", "Preview"};
+                                            "Reactive mask", "Object IDs", "Part IDs",      "UV", "Preview",
+                                            "Cavity",        "Edge"};
     return view < kViewCount ? names[view] : "?";
 }
 #endif

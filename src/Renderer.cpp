@@ -105,7 +105,8 @@ bool SameMaterial(const Material& a, const Material& b) {
     return a.name == b.name && a.baseColor == b.baseColor && a.baseColorTexture == b.baseColorTexture && a.ormTexture == b.ormTexture &&
            a.normalTexture == b.normalTexture && a.textureScale == b.textureScale && a.metallic == b.metallic && a.roughness == b.roughness &&
            a.emissive == b.emissive && a.transmission == b.transmission && a.attenuationColor == b.attenuationColor &&
-           a.attenuationDistance == b.attenuationDistance;
+           a.attenuationDistance == b.attenuationDistance && a.code == b.code && a.textures == b.textures &&
+           a.cavityRadius == b.cavityRadius && a.edgeRadius == b.edgeRadius;
 }
 
 bool SameLight(const Light& a, const Light& b) {

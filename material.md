@@ -66,7 +66,7 @@ constant may be replaced by a point-dependent value.
 - **Renderer:** material expressions compile into each part's material callable, like shape code (a part's materials
   are compiled with it). Only the inputs a material uses are computed: cavity costs a few extra distance samples;
   edge, facing and height are nearly free.
-- **Debug views:** cavity, edge, and a chosen mask.
+- **Debug views:** cavity, edge.
 
 ## Export (Do this Later)
 

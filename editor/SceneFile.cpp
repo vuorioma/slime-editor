@@ -184,6 +184,12 @@ std::string SceneFileText(const SceneFile& scene, const std::string& folder) {
         const SceneFileCamera& c = *scene.camera;
         root["camera"] = {{"target", Array(c.target)}, {"distance", c.distance}, {"yaw", c.yaw}, {"pitch", c.pitch}, {"fov", c.fov}};
     }
+    if (scene.environment) {
+        const SceneFileEnvironment& e = *scene.environment;
+        root["environment"] = {{"sky", RelativePath(e.sky, folder)}, {"intensity", e.intensity}, {"sunThreshold", e.sunThreshold}};
+        if (e.background) root["environment"]["background"] = Array(*e.background);
+        else root["environment"]["background"] = "sky";
+    }
     root["selected"] = scene.selected;
     const MeshSettings& mesh = scene.exportSettings;
     const ExportOptions& options = scene.exportOptions;
@@ -249,6 +255,24 @@ SceneFile ParseSceneFile(const std::string& text, const std::string& folder, std
             c.Number("fov", out.fov, [](float f) { return f > 1.0f && f < 179.0f; }, "not between 1 and 179 degrees");
         } else {
             top.Warn("camera", "not an object");
+        }
+    }
+    if (const Json* environment = top.Find("environment")) {
+        if (environment->is_object()) {
+            Fields e(*environment, "environment.", warnings);
+            SceneFileEnvironment& out = scene.environment.emplace();
+            e.String("sky", out.sky);
+            if (out.sky.empty()) e.Warn("sky", "no sky file");
+            else out.sky = AbsolutePath(out.sky, folder);
+            e.Number("intensity", out.intensity, [](float i) { return i >= 0.0f; }, "less than 0");
+            e.Number("sunThreshold", out.sunThreshold, [](float t) { return t > 0.0f; }, "not more than 0");
+            if (const Json* background = e.Find("background")) {
+                if (background->is_string() && background->get<std::string>() == "sky") out.background.reset();
+                else e.Vector("background", *out.background);
+            }
+            if (out.sky.empty()) scene.environment.reset();
+        } else {
+            top.Warn("environment", "not an object");
         }
     }
     if (const Json* exporting = top.Find("export")) {

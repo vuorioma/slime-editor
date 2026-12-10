@@ -9,4 +9,4 @@
     (translate :offset [0 0.01 0] (torus :r 0.12 :thickness 0.008))
     (translate :offset [0 0.16 0] (tube :r 0.13 :thickness 0.003 :height 0.025))
     (translate :offset [0 0.16 0] (taper :bottom 0.86 :top 1.0 :height 0.32 (repeat-polar :count 40 (translate :offset [0.14 0 0] (cylinder :r 0.0025 :height 0.32))))))
-  (materialize :material "paper" (translate :offset [0.03 0.06 -0.02] (noise :amplitude 0.012 :frequency 30 :octaves 2 (sphere :r 0.05)))))
+  (materialize :material "paper" (translate :offset [0.03 0.06 -0.02] (displace-noise :amplitude 0.012 :frequency 30 :octaves 2 (sphere :r 0.05)))))

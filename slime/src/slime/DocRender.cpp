@@ -618,8 +618,8 @@ std::string RenderText(const std::vector<DocBlock>& doc) {
     std::string out =
         "---\n"
         "name: slime\n"
-        "description: The Slime language reference: shapes, operations and materials in .slime files. Use when writing,\n"
-        "  editing or debugging a .slime file.\n"
+        "description: The Slime language reference (shapes, operations and materials in .slime files) and how to build a\n"
+        "  scene live in the Slime editor. Use when writing, editing or debugging a .slime file, or building a scene.\n"
         "---\n";
     bool keyed = false;
     std::set<std::string> seen;

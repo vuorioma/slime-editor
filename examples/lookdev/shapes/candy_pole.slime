@@ -1,0 +1,16 @@
+; candy_pole.slime: patterns from math alone. The pole's spiral stripes are the angle about it and its height,
+; (position), through atan2 and fract; the ball on top shows its own (normal) as color.
+
+(def white {:color [0.85 0.84 0.8] :roughness 0.15})
+(def red {:color [0.65 0.03 0.03] :roughness 0.15})
+
+(defn candy-pole [(turns 3.0) (stripes 2)]
+  "A pole 1.2 m tall with a ball 0.3 m across on top; its stripes turn turns times a meter."
+  (let [p (position)
+        around (/ (atan2 (z p) (x p)) (* 2 pi))
+        band (fract (* stripes (+ (* turns (y p)) around)))
+        stripe (smoothstep 0.47 0.53 band)]
+    (paint (mix :factor stripe white red)
+      (cylinder :r 0.05 :height 1.2 :align [0 -1 0] :round 0.01))
+    (paint {:color (+ 0.5 (* 0.5 (normal))) :roughness 0.3}
+      (translate :offset [0 1.35 0] (sphere :r 0.15)))))

@@ -6,7 +6,7 @@
 
 (defn anvil []
   "A tree stump, and on it the anvil: a waisted foot, a flat face with a hardy hole, a step, and a tapering horn."
-  (paint wood (translate :offset [0 0.25 0] (noise :amplitude 0.008 :frequency 10 :octaves 2 (cylinder :r 0.22 :height 0.5 :round 0.02))))
+  (paint wood (translate :offset [0 0.25 0] (displace-noise :amplitude 0.008 :frequency 10 :octaves 2 (cylinder :r 0.22 :height 0.5 :round 0.02))))
   (paint iron
     (translate :offset [0 0.52 0] (box :size [0.3 0.04 0.18] :round 0.01))
     (translate :offset [0 0.6 0] (taper :bottom 1.4 :top 0.75 :height 0.12 (box :size [0.22 0.12 0.1] :round 0.01)))

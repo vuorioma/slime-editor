@@ -552,6 +552,26 @@ struct Orbit {
         }
         if (io.MouseWheel != 0.0f) distance = std::clamp(distance * std::pow(0.88f, io.MouseWheel), 0.05f, 500.0f);
     }
+
+    // With the mouse captured (Escape): the mouse turns the camera about where it stands, and WASD moves it in the
+    // XZ plane, Shift faster.
+    void Fly(const InputState& input, float dt) {
+        if (!input.looking) return;
+        if (input.mouseDelta.x != 0.0f || input.mouseDelta.y != 0.0f) {
+            float3 eye = ToCamera().position;
+            yaw -= input.mouseDelta.x * 0.0025f;
+            pitch = std::clamp(pitch + input.mouseDelta.y * 0.0025f, Radians(-89.0f), Radians(89.0f));
+            target = eye - float3{std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)} * distance;
+        }
+        auto axis = [&](uint32_t positive, uint32_t negative) {
+            return (input.keyDown[positive] ? 1.0f : 0.0f) - (input.keyDown[negative] ? 1.0f : 0.0f);
+        };
+        float3 forward = {-std::sin(yaw), 0.0f, -std::cos(yaw)}, right = {std::cos(yaw), 0.0f, -std::sin(yaw)};
+        float3 move = forward * axis(ScanCode::W, ScanCode::S) + right * axis(ScanCode::D, ScanCode::A);
+        if (Dot(move, move) == 0.0f) return;
+        float speed = input.keyDown[ScanCode::LeftShift] ? 16.0f : 4.0f;  // meters per second
+        target += Normalize(move) * (speed * dt);
+    }
 };
 
 // --- The editor
@@ -1098,7 +1118,7 @@ public:
         }
 
         ImGuiIO& io = ImGui::GetIO();
-        if (!io.WantCaptureKeyboard) {
+        if (!io.WantCaptureKeyboard && !frame.input.looking) {  // captured, WASD moves the camera
             if (ImGui::IsKeyPressed(ImGuiKey_F)) FrameSelected();
             if (ImGui::IsKeyPressed(ImGuiKey_W)) gizmo.mode = Gizmo::Mode::Translate;
             if (ImGui::IsKeyPressed(ImGuiKey_E)) gizmo.mode = Gizmo::Mode::Rotate;
@@ -1121,6 +1141,7 @@ public:
         ExportWindow();
         FrameFromBounds(frame);
         orbit.Update();
+        orbit.Fly(frame.input, frame.dt);
         frame.camera = orbit.ToCamera();
         // The view: right of the Scene and Shape windows and above the text editor (there, empty, with nothing selected
         // too, so the view keeps its place). The engine renders the scene into it alone, at its size.

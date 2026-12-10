@@ -35,7 +35,7 @@ struct AppSettings {
     // update sets Frame::close to close, for a program that asks about unsaved work first.
     bool confirmClose = false;
     // Whether a dev run shows the engine's stats window (timings and render settings) at the top left.
-    bool stats = true;
+    bool stats = true;  // whether the stats window starts shown (F1 toggles it; never in a release run)
     // What the frame shows at first (kView* in slang/common/Shared.h), unless --view says.
     uint32_t view = kViewLit;
     // What the renderer starts with, as the stats window shows them: the march's most steps and farthest distance (m),

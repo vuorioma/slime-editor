@@ -737,11 +737,18 @@ void BuildingAScene(Builder& d) {
 
     d.Heading(2, "Getting started");
     d.List({
-        R"(**The scene file.** Ask the user for their scene's `.json` path. A new scene has no file until it is saved
-        (File > Save scene, Ctrl+Shift+S): ask them to save it into an empty folder, or write `scene.json` there yourself
-        and ask them to open it (File > Open scene...).)",
+        R"(**The program.** `editor.exe` is the Slime editor the user runs. Ask for its path once, if you do not know
+        it.)",
+        R"(**Find the scene** with `editor.exe --info`. It prints a table for each running editor: its process id, its
+        scene's file, whether the scene is temporary, the `shapes/` folder for its parts, how many objects, shapes,
+        lights and shape files it has, each file's errors (with the line) and warnings, and the `.slime` files no object
+        uses yet. The objects themselves are in the scene file. Run it before you start, and again whenever you want to
+        see where the scene stands. `--info scene.json` tells the same of a scene file. With no editor running, ask the
+        user to open it; with two, ask which scene is theirs.)",
+        R"(**The scene file.** Every scene has one, from the moment the editor opens it. A new scene is temporary, in a
+        folder of its own: when the user saves it, the folder moves where they choose, and the old paths stop working.
+        A path that is gone means just that: run `--info` again for the new one.)",
         R"(**The parts.** One `.slime` file per kind of object, in `shapes/` beside the scene file.)",
-        R"(**The program.** `editor.exe` is the program the user runs: ask for its path, for the previews below.)",
         R"(**A reference image**, when the user gives one: note its camera (height, direction, lens) and its light, and
         check your previews against it from the same side.)",
     });
@@ -770,16 +777,19 @@ void BuildingAScene(Builder& d) {
         take `color`, `intensity` and `shadows`. The `camera` orbits `target`: `distance` from it, turned `yaw` degrees
         about Y and `pitch` above the ground, with a vertical `fov`. Left out, the editor frames the scene.)");
     d.List({
-        R"(**Read it before you write it.** The user moves objects and saves too: start from the file as it is, and
-        write it whole, as valid JSON.)",
-        R"(**Unsaved edits stop reloads.** While the scene has changes not saved in the editor, it does not read the
-        file again, and says so. Ask the user to save after their own edits.)",
+        R"(**Read it before you write it.** The editor writes the user's own changes to the file a second after they
+        make them: start from the file as it is, and write it whole, as valid JSON, at once.)",
+        R"(**A write wins.** When the file changes on disk just as the user changes the scene, the editor takes the
+        file, and the user's change comes back with Undo. Read, change and write in one go, never from a copy read long
+        before.)",
         R"(**Part first, then its object.** Write a part's file and check it before adding objects that use it.)",
     });
 
     d.Heading(2, "Checking your work");
-    d.Paragraph(R"(Look at what you made. `--preview` draws a shape file or a scene with no window, framed whole from
-        each side asked for, and writes one image per side, its angles in the name (`tower_90_25.png`):)");
+    d.Paragraph(R"(Look at what you made. `--preview tower.png` draws a shape file or a scene with no window, framed
+        whole, and writes `tower.png`. `--yaw` turns the camera about Y, 0 from the front (+Z) and 90 from the left
+        (+X); `--pitch` raises it, 0 level and 90 from above. Each takes a list, for several sides in one run, written
+        one image each with the side in the name: `tower_90_25.png` is yaw 90, pitch 25.)");
     d.CodeBlock(R"sh(
 editor.exe work/tower.slime --preview previews/tower.png --yaw 0,90,180,270 --pitch 25 --upscaler off --frames 3
 editor.exe scene.json --preview previews/scene.png --yaw 30 --pitch 15 --size 1600x900
@@ -788,18 +798,49 @@ editor.exe scene.json --preview previews/scene.png --yaw 30 --pitch 15 --size 16
         R"(**A part alone** fails with its error, and the line, when it does not compile. `--upscaler off --frames 3` is
         quick, but its shadows and occlusion stay speckled: that is noise, not a material.)",
         R"(**The whole scene** prints the errors of its parts and draws without the ones that fail. Keep the defaults
-        for the final look. `--target x,y,z` and `--distance meters` move the
-        camera in for a close-up.)",
+        for the final look. For a close-up, `--target x,y,z` is the point looked at and `--extent meters` the height
+        the view covers there.)",
+        R"(**Sides by name.** `--from front,back,left,right,top,bottom` in place of `--yaw` and `--pitch`, each written
+        with its name (`tower_front.png`); left is the shape's own, +X. `--projection orthographic` draws them
+        without perspective, every side at one scale, for proportions and where parts meet.)",
+        R"(**What to draw.** `--mode` takes the editor's view menu, in lower case: `rendered` by default, `normals` for
+        bumps and seams, `material-ids` for which paint covers what, `cavity` and `edge` for dirt and wear masks;
+        a wrong name lists them all.)",
         R"(**Never break a file the user is watching.** Draft a part in `work/` under its final name, preview it there,
         then copy it into `shapes/`. A file that does not compile keeps its last shape in the editor, its errors
         marked, until it does.)",
+    });
+
+    d.Heading(2, "Greybox first");
+    d.Paragraph(R"(Before modelling anything, block the scene out. Make one part file per kind of object, its main shape
+        a grey box its planned size, standing on the floor about its own origin, and place the objects that use it in
+        the scene file. Preview it from the camera and from above (`--from top --projection orthographic`): the layout,
+        the scale and the gaps show before any detail is made, and the user sees the scene take shape at once.)");
+    d.CodeBlock(R"slime(
+; teapot.slime, a greybox
+(def grey {:color [0.5 0.5 0.5] :roughness 0.8})
+
+(defn teapot []
+  "A teapot 0.3 m wide with its spout and handle and 0.17 m tall, standing on the floor, its spout on +X."
+  (paint grey (box :size [0.3 0.17 0.17] :align [0 -1 0])))
+)slime");
+    d.List({
+        R"(**The box is the brief.** Its size, its origin, its facing and its doc string are what the part must fill.
+        Whoever models it replaces the box and keeps the file name, the function name and the parameters the scene
+        uses.)",
+        R"(**Fix the layout on the boxes.** Move them until nothing overlaps and the camera frames the scene: a box
+        moves for free, while moving a finished part means reworking the parts around it.)",
+        R"(**Then model.** Replace the boxes one by one, or hand each file to an agent (below); the scene stays whole
+        throughout. A greybox is new and only a box, so it goes straight into `shapes/`; its model is drafted in
+        `work/` like any part.)",
     });
 
     d.Heading(2, "Several agents at once");
     d.Paragraph(R"(A big scene goes faster split among agents, one per part file. The lead writes the plan and the scene
         file; the others write only their parts.)");
     d.List({
-        R"(**A brief first**, in a file beside the scene that every agent reads: the look, the layout in meters (Y up,
+        R"(**A greybox and a brief first.** Block the scene out (above), then write a brief in a file beside the scene
+        that every agent reads: the look, the layout in meters (Y up,
         the ground at y 0, where the camera stands), each part's file, size and place, and a shared palette as `def`s
         to copy in verbatim, as files cannot import each other.)",
         R"(**Where parts are modelled.** An object that is one thing, a tree, a crate, a lamp post, stands on the floor

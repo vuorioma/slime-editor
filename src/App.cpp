@@ -342,6 +342,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     renderer.settings.normals = normals >= 0 ? (uint32_t)normals : release ? kNormalsAnalytic : kNormalsTetrahedral;
     renderer.settings.maxSteps = appSettings.maxSteps;
     renderer.settings.maxDistance = appSettings.maxDistance;
+    renderer.settings.hitEpsilon = appSettings.hitEpsilon;
     renderer.settings.exposure = appSettings.exposure;
     renderer.settings.hazeDensity = appSettings.haze;
     renderer.settings.hazeColor[0] = appSettings.hazeColor.x;

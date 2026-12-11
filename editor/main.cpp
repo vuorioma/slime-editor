@@ -28,11 +28,13 @@
 // kind, its files' errors and warnings, and the files in its folder no Object uses (PrintInfo). --export path.glb [--voxel meters] [--triangles n] [--keep share] writes the file's mesh, simplified
 // toward n triangles (10000 by default, 0 for all of them) or keep of them, where fewer, or a scene file's Objects, at
 // its export settings where these are not given; --preview path.bmp|path.png [--yaw degrees] [--pitch degrees]
-// [--target x,y,z] [--distance meters] [--frames n] [--size WxH] draws the scene, framed whole, from that side, and
-// writes the last of its n frames (30 by default) as an image; --target and --distance put the camera's orbit point and
-// its distance from it in place of the framing's. --yaw and --pitch take comma-separated lists for several sides in one
-// run (one list may have a single angle, for every side), each drawn n frames and written beside path with its angles
-// in the name: view_30_25.png. Both return when done. Previews take turns: one waits for any other on the machine.
+// [--from sides] [--projection perspective|orthographic] [--mode view] [--target x,y,z] [--extent meters] [--frames n]
+// [--size WxH] draws the scene, framed whole, from that side, and writes the last of its n frames (30 by default) as an
+// image; --target is the point the camera looks at and --extent the height the view covers there, in place of the
+// framing's. --yaw and --pitch take comma-separated lists for several sides in one run (one list may have a single
+// angle, for every side), each drawn n frames and written beside path with its angles in the name: view_30_25.png;
+// --from names sides instead (front,top: view_front.png). Both return when done. Previews take turns: one waits for
+// any other on the machine. The engine's own options (src/App.cpp) pass through, for benchmarks and captures.
 //
 // The editor keeps its own list of Objects and files, and hands the engine a Scene made from them whenever one is
 // added or removed, or a file's text compiles to a new shape (Frame::Rebuild): the frames draw the scene from before
@@ -55,6 +57,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1120,21 +1123,29 @@ public:
     }
 
     // --preview: the scene drawn, framed whole from each side in turn (yaw and pitch in degrees), framesPerSide frames
-    // each, the last saved at the side's path; with no window and no panels. --target and --distance, where given, take
-    // the place of the framing's.
+    // each, the last saved at the side's path; with no window and no panels, in view (kView*). target, the point
+    // looked at, and extent, the height in meters the view covers there, take the place of the framing's where given.
+    // Orthographic, it is seen from far off through a lens so narrow (kOrthographicFov) that sizes vary by under 1%
+    // front to back, every side at one scale: the scene's box with a margin, from any side when every side is along an
+    // axis (alongAxes).
     struct PreviewSide {
         float yaw = 0.0f;
         float pitch = 0.0f;
         std::string path;
     };
+    static constexpr float kOrthographicFov = 0.5f;  // degrees
     bool preview = false;
-    void PreviewFrom(std::vector<PreviewSide> sides, uint32_t framesPerSide, std::optional<float3> target, std::optional<float> distance) {
+    void PreviewFrom(std::vector<PreviewSide> sides, uint32_t framesPerSide, std::optional<float3> target, std::optional<float> extent,
+                     uint32_t view, bool orthographic, bool alongAxes) {
         preview = true;
         m_framePending = true;  // framed whole, even when a scene file has a camera
         m_previewSides = std::move(sides);
         m_framesPerSide = std::max(framesPerSide, 1u);
         m_previewTarget = target;
-        m_previewDistance = distance;
+        m_previewView = view;
+        m_orthographic = orthographic;
+        m_previewExtent = extent;
+        m_alongAxes = alongAxes;
     }
 
     // The values an Object gives its shape: the file's defaults, with the ones set in the editor that the shape still has.
@@ -1236,6 +1247,7 @@ public:
 
     void Update(Frame& frame) {
         if (preview) {
+            if (m_orthographic) orbit.fovDegrees = kOrthographicFov;
             FrameAll(frame);
             size_t side = std::min<size_t>(m_previewFrame / m_framesPerSide, m_previewSides.size() - 1);
             orbit.yaw = Radians(m_previewSides[side].yaw);
@@ -1243,6 +1255,11 @@ public:
             if (m_previewFrame % m_framesPerSide == m_framesPerSide - 1) frame.capture = m_previewSides[side].path;
             ++m_previewFrame;
             frame.camera = orbit.ToCamera();
+            // The orbit's own angles, which ToCamera finds again from its direction but for straight up or down (top and
+            // bottom), where that direction has no yaw: from the top, the front is at the bottom of the image.
+            frame.camera.yaw = orbit.yaw;
+            frame.camera.pitch = -orbit.pitch;
+            frame.view = m_previewView;
             Sync(frame);
             return;
         }
@@ -1326,13 +1343,16 @@ private:
     float m_diskCheckedAt = 0.0f;  // when the files were last checked for changes on disk
     int m_changedOnDisk = -1;  // the file changed on disk while it has unsaved edits, asking what to keep; -1 for none
     std::filesystem::file_time_type m_changedOnDiskAt;  // and when it was written
-    std::optional<float3> m_previewTarget;  // --target and --distance, for --preview
+    std::optional<float3> m_previewTarget;  // --target, for --preview
     std::vector<std::pair<int, ImVec2>> m_icons;  // the lights' icons this frame: Object and pixel
     bool m_cameraSelected = false;  // the Scene window's Camera is, in place of an Object
     std::vector<PreviewSide> m_previewSides;
     uint32_t m_framesPerSide = 1;
+    uint32_t m_previewView = kViewLit;
+    bool m_orthographic = false;
+    std::optional<float> m_previewExtent;
+    bool m_alongAxes = false;
     uint32_t m_previewFrame = 0;  // frames drawn so far
-    std::optional<float> m_previewDistance;
     // An export under way (RunExport): its result, how far it has got, and the file it writes, or none for a preview.
     std::future<ExportResult> m_exporting;
     std::shared_ptr<std::atomic<float>> m_exportProgress;
@@ -1533,7 +1553,21 @@ private:
         if (known == 0) return;
         float radius = std::max(Length(all.HalfSize()), 0.05f);
         orbit.target = m_previewTarget.value_or(all.Center());
-        orbit.distance = m_previewDistance.value_or(1.1f * radius / std::sin(0.5f * frame.camera.fovY));
+        // --extent, the height the view covers at the target: so far back that it does, in either projection.
+        float halfFov = Radians(0.5f * (m_orthographic ? kOrthographicFov : orbit.fovDegrees));
+        if (m_previewExtent) {
+            orbit.distance = 0.5f * *m_previewExtent / std::tan(halfFov);
+        } else if (m_orthographic) {
+            // Half the view's height: the box's largest half size seen along an axis, else its radius, and wide
+            // enough for the box in a view taller than wide.
+            float3 half = all.HalfSize();
+            float size = m_alongAxes ? std::max({half.x, half.y, half.z, 0.05f}) : radius;
+            ImVec2 display = ImGui::GetIO().DisplaySize;
+            float aspect = display.x > 0.0f && display.y > 0.0f ? display.x / display.y : 1.0f;
+            orbit.distance = 1.08f * size * std::max(1.0f, 1.0f / aspect) / std::tan(halfFov);
+        } else {
+            orbit.distance = 1.1f * radius / std::sin(halfFov);
+        }
         m_framePending = false;
     }
 
@@ -2387,6 +2421,21 @@ static std::vector<float> Angles(const char* text) {
     return angles;
 }
 
+// A view's name for --mode: the view menu's, in lower case with dashes for spaces ("material-ids").
+std::string ModeName(uint32_t view) {
+    std::string name = ViewName(view);
+    for (char& c : name) c = c == ' ' ? '-' : (char)std::tolower((unsigned char)c);
+    return name;
+}
+
+// Every --mode, as the usage lists them: preview and rendered first, as the view menu has them.
+std::string PreviewModes() {
+    std::string modes = ModeName(kViewPreview) + "|" + ModeName(kViewLit);
+    for (uint32_t i = 0; i < kViewCount; ++i)
+        if (i != kViewPreview && i != kViewLit) modes += "|" + ModeName(i);
+    return modes;
+}
+
 int main(int argc, char** argv) {
     // The first .slime file on the command line, if any, and the first scene file (.json), if any.
     std::string first, sceneFile, glb, preview;
@@ -2396,7 +2445,9 @@ int main(int argc, char** argv) {
     std::vector<float> yaws = {35.0f}, pitches = {25.0f};
     uint32_t framesPerSide = 30;
     std::optional<float3> target;
-    std::optional<float> distance;
+    std::optional<float> extent;
+    std::string mode = "rendered", from, projection = "perspective";
+    bool distance = false;  // --distance, which --extent replaced
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--export") == 0 && i + 1 < argc) glb = argv[++i];
         else if (strcmp(argv[i], "--voxel") == 0 && i + 1 < argc) voxel = (float)atof(argv[++i]);
@@ -2409,8 +2460,12 @@ int main(int argc, char** argv) {
         else if (strcmp(argv[i], "--target") == 0 && i + 1 < argc) {
             float3 t;
             if (sscanf_s(argv[++i], "%f,%f,%f", &t.x, &t.y, &t.z) == 3) target = t;
-        } else if (strcmp(argv[i], "--distance") == 0 && i + 1 < argc) distance = std::max((float)atof(argv[++i]), 0.05f);
+        } else if (strcmp(argv[i], "--distance") == 0) distance = true;
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) framesPerSide = (uint32_t)std::max(atoi(argv[++i]), 1);
+        else if (strcmp(argv[i], "--mode") == 0 && i + 1 < argc) mode = argv[++i];
+        else if (strcmp(argv[i], "--from") == 0 && i + 1 < argc) from = argv[++i];
+        else if (strcmp(argv[i], "--projection") == 0 && i + 1 < argc) projection = argv[++i];
+        else if (strcmp(argv[i], "--extent") == 0 && i + 1 < argc) extent = std::max((float)atof(argv[++i]), 0.01f);
         else if (first.empty() && std::filesystem::path(argv[i]).extension() == ".slime") first = argv[i];
         else if (sceneFile.empty() && std::filesystem::path(argv[i]).extension() == ".json") sceneFile = argv[i];
     }
@@ -2426,8 +2481,55 @@ int main(int argc, char** argv) {
     std::string previewKind = std::filesystem::path(preview).extension().string();
     if (!preview.empty() && ((first.empty() && sceneFile.empty()) || (previewKind != ".bmp" && previewKind != ".png"))) {
         fprintf(stderr, "usage: editor shape.slime|scene.json --preview image.bmp|image.png [--yaw degrees] [--pitch degrees] "
-                        "[--target x,y,z] [--distance meters] [--frames n] [--size WxH]\n");
+                        "[--from front,back,left,right,top,bottom] [--projection perspective|orthographic] [--mode %s] "
+                        "[--target x,y,z] [--extent meters] [--frames n] [--size WxH]\n",
+                        PreviewModes().c_str());
         return 2;
+    }
+    // The view, by the name the editor's view menu gives it, in lower case with dashes for spaces.
+    uint32_t view = kViewCount;
+    for (uint32_t i = 0; i < kViewCount; ++i)
+        if (ModeName(i) == mode) view = i;
+    if (!preview.empty() && view == kViewCount) {
+        fprintf(stderr, "--mode %s: not one of %s\n", mode.c_str(), PreviewModes().c_str());
+        return 2;
+    }
+    bool orthographic = projection == "orthographic";
+    if (!preview.empty() && !orthographic && projection != "perspective") {
+        fprintf(stderr, "--projection %s: perspective or orthographic\n", projection.c_str());
+        return 2;
+    }
+    if (!preview.empty() && distance) {
+        fprintf(stderr, "--distance: replaced by --extent meters, the height the view covers at --target, in either projection\n");
+        return 2;
+    }
+    // --from: sides by name, in place of --yaw and --pitch. Left is the shape's own, +X, as front is +Z.
+    std::vector<std::string> fromNames;
+    if (!from.empty()) {
+        bool angles = false;
+        for (int i = 1; i < argc; ++i) angles = angles || strcmp(argv[i], "--yaw") == 0 || strcmp(argv[i], "--pitch") == 0;
+        if (angles) {
+            fprintf(stderr, "--from: in place of --yaw and --pitch, not with them\n");
+            return 2;
+        }
+        static const std::pair<const char*, std::pair<float, float>> kSides[] = {
+            {"front", {0.0f, 0.0f}}, {"back", {180.0f, 0.0f}}, {"left", {90.0f, 0.0f}},
+            {"right", {-90.0f, 0.0f}}, {"top", {0.0f, 90.0f}}, {"bottom", {0.0f, -90.0f}}};
+        yaws.clear();
+        pitches.clear();
+        for (std::string_view rest = from; !rest.empty();) {
+            size_t comma = rest.find(',');
+            std::string_view name = rest.substr(0, comma);
+            rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+            auto side = std::find_if(std::begin(kSides), std::end(kSides), [&](const auto& s) { return name == s.first; });
+            if (side == std::end(kSides)) {
+                fprintf(stderr, "--from %s: not one of front, back, left, right, top, bottom\n", std::string(name).c_str());
+                return 2;
+            }
+            fromNames.emplace_back(name);
+            yaws.push_back(side->second.first);
+            pitches.push_back(side->second.second);
+        }
     }
     Editor editor;
     // A scene file named on the command line is the scene; one that cannot be read leaves it empty, and says why.
@@ -2461,7 +2563,13 @@ int main(int argc, char** argv) {
     Scene scene = editor.BuildScene();
     AppSettings settings = {.title = "Slime editor", .width = 1536, .height = 1024, .captureMouse = false, .watchFiles = false,
                             .showCompiles = false, .confirmClose = preview.empty(), .stats = false,
-                            .view = preview.empty() ? kViewPreview : kViewLit, .maxDistance = 200.0f, .haze = 0.0f};
+                            .view = preview.empty() ? kViewPreview : view, .maxDistance = 200.0f, .haze = 0.0f};
+    // Orthographic, the camera stands far off, and a hit's tolerance, a share of the distance, narrows with the lens to
+    // stay about a pixel's footprint.
+    if (!preview.empty() && orthographic) {
+        settings.maxDistance = 1e6f;
+        settings.hitEpsilon *= std::tan(Radians(0.5f * Editor::kOrthographicFov)) / std::tan(Radians(30.0f));
+    }
     auto update = [&](Frame& frame) { editor.Update(frame); };
     if (preview.empty()) {
         int code = RunApp(argc, argv, scene, settings, update);
@@ -2493,14 +2601,16 @@ int main(int argc, char** argv) {
         float yaw = yaws[yaws.size() == 1 ? 0 : i], pitch = pitches[pitches.size() == 1 ? 0 : i];
         sides.push_back({yaw, pitch, (folder / std::format("side_{}.bmp", i)).string()});
         std::filesystem::path output = preview;
-        if (count > 1) output.replace_filename(std::format("{}_{}_{}{}", output.stem().string(), yaw, pitch, previewKind));
+        if (count > 1 && !fromNames.empty()) output.replace_filename(std::format("{}_{}{}", output.stem().string(), fromNames[i], previewKind));
+        else if (count > 1) output.replace_filename(std::format("{}_{}_{}{}", output.stem().string(), yaw, pitch, previewKind));
         outputs.push_back(output);
     }
-    editor.PreviewFrom(sides, framesPerSide, target, distance);
-    // The command line, but the frames: every side's.
+    editor.PreviewFrom(sides, framesPerSide, target, extent, view, orthographic, !fromNames.empty());
+    // The command line, but the frames (every side's) and the preview's own options that take a value.
     std::vector<char*> args;
     for (int i = 0; i < argc; ++i) {
-        if (strcmp(argv[i], "--frames") == 0) {
+        if (strcmp(argv[i], "--frames") == 0 || strcmp(argv[i], "--projection") == 0 || strcmp(argv[i], "--mode") == 0 ||
+            strcmp(argv[i], "--from") == 0 || strcmp(argv[i], "--extent") == 0) {
             ++i;
             continue;
         }

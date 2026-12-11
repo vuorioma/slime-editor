@@ -857,7 +857,7 @@ Meters, Y up. An object is a shape, a `file` relative to the scene file, or a `"
 
 ## Checking your work
 
-Look at what you made. `--preview` draws a shape file or a scene with no window, framed whole from each side asked for, and writes one image per side, its angles in the name (`tower_90_25.png`):
+Look at what you made. `--preview tower.png` draws a shape file or a scene with no window, framed whole, and writes `tower.png`. `--yaw` turns the camera about Y, 0 from the front (+Z) and 90 from the left (+X); `--pitch` raises it, 0 level and 90 from above. Each takes a list, for several sides in one run, written one image each with the side in the name: `tower_90_25.png` is yaw 90, pitch 25.
 
 ```
 editor.exe work/tower.slime --preview previews/tower.png --yaw 0,90,180,270 --pitch 25 --upscaler off --frames 3
@@ -865,14 +865,33 @@ editor.exe scene.json --preview previews/scene.png --yaw 30 --pitch 15 --size 16
 ```
 
 - A part alone fails with its error, and the line, when it does not compile. `--upscaler off --frames 3` is quick, but its shadows and occlusion stay speckled: that is noise, not a material.
-- The whole scene prints the errors of its parts and draws without the ones that fail. Keep the defaults for the final look. `--target x,y,z` and `--distance meters` move the camera in for a close-up.
+- The whole scene prints the errors of its parts and draws without the ones that fail. Keep the defaults for the final look. For a close-up, `--target x,y,z` is the point looked at and `--extent meters` the height the view covers there.
+- Sides by name. `--from front,back,left,right,top,bottom` in place of `--yaw` and `--pitch`, each written with its name (`tower_front.png`); left is the shape's own, +X. `--projection orthographic` draws them without perspective, every side at one scale, for proportions and where parts meet.
+- What to draw. `--mode` takes the editor's view menu, in lower case: `rendered` by default, `normals` for bumps and seams, `material-ids` for which paint covers what, `cavity` and `edge` for dirt and wear masks; a wrong name lists them all.
 - Never break a file the user is watching. Draft a part in `work/` under its final name, preview it there, then copy it into `shapes/`. A file that does not compile keeps its last shape in the editor, its errors marked, until it does.
+
+## Greybox first
+
+Before modelling anything, block the scene out. Make one part file per kind of object, its main shape a grey box its planned size, standing on the floor about its own origin, and place the objects that use it in the scene file. Preview it from the camera and from above (`--from top --projection orthographic`): the layout, the scale and the gaps show before any detail is made, and the user sees the scene take shape at once.
+
+```
+; teapot.slime, a greybox
+(def grey {:color [0.5 0.5 0.5] :roughness 0.8})
+
+(defn teapot []
+  "A teapot 0.3 m wide with its spout and handle and 0.17 m tall, standing on the floor, its spout on +X."
+  (paint grey (box :size [0.3 0.17 0.17] :align [0 -1 0])))
+```
+
+- The box is the brief. Its size, its origin, its facing and its doc string are what the part must fill. Whoever models it replaces the box and keeps the file name, the function name and the parameters the scene uses.
+- Fix the layout on the boxes. Move them until nothing overlaps and the camera frames the scene: a box moves for free, while moving a finished part means reworking the parts around it.
+- Then model. Replace the boxes one by one, or hand each file to an agent (below); the scene stays whole throughout. A greybox is new and only a box, so it goes straight into `shapes/`; its model is drafted in `work/` like any part.
 
 ## Several agents at once
 
 A big scene goes faster split among agents, one per part file. The lead writes the plan and the scene file; the others write only their parts.
 
-- A brief first, in a file beside the scene that every agent reads: the look, the layout in meters (Y up, the ground at y 0, where the camera stands), each part's file, size and place, and a shared palette as `def`s to copy in verbatim, as files cannot import each other.
+- A greybox and a brief first. Block the scene out (above), then write a brief in a file beside the scene that every agent reads: the look, the layout in meters (Y up, the ground at y 0, where the camera stands), each part's file, size and place, and a shared palette as `def`s to copy in verbatim, as files cannot import each other.
 - Where parts are modelled. An object that is one thing, a tree, a crate, a lamp post, stands on the floor about its own origin, and the scene places it: one file, many objects, varied by their params. A structure that must fit the layout, terrain or a wall around a town, is modelled where it goes and placed at [0 0 0].
 - Previews take turns. Each needs gigabytes of memory and the GPU the user's editor runs on, so one waits for another to finish, saying so: run them with a generous timeout. Six to eight agents is plenty.
 - The lead checks the whole. As parts land, preview the scene, fix where parts meet, and add the lights and camera.

@@ -43,6 +43,7 @@ struct AppSettings {
     // image toward it with distance, apart from the scene's fog.
     int maxSteps = 150;
     float maxDistance = 100.0f;
+    float hitEpsilon = 0.001f;  // a hit is a distance below this times the distance travelled: about a pixel's footprint
     float exposure = 0.35f;
     float haze = 0.001f;
     float3 hazeColor = {1, 1, 1};

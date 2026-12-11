@@ -1,0 +1,15 @@
+; scratched_wood.slime: planks (a PBR set) gouged by scratches (a mask texture at two scales, thinned by (noise)), the
+; fresh wood in them lighter, rougher and cut in (:height). wear takes it from new (0) to battered (1).
+
+(def planks {:color "../textures/BrownPlanks05_BaseColor.jpg" :roughness (y (texture "../textures/BrownPlanks05_ORM.png" :scale 0.8))
+             :metallic (z (texture "../textures/BrownPlanks05_ORM.png" :scale 0.8)) :scale 0.8})
+(def scratch-mask "../../../content/materials/textures/Scratches_Mask.png")
+
+(defn scratched-wood [(wear 0.5) (seed 0)]
+  "The planks, gouged: the scratch mask at two scales, thinned by noise so wear decides how many show."
+  (let [coarse (x (texture scratch-mask :scale 0.45))
+        fine (x (texture scratch-mask :scale 0.17))
+        density (remap (noise :scale 0.15 :seed seed) (- 0.75 (* 0.6 wear)) (- 0.85 (* 0.6 wear)))
+        gouges (saturate (* 3 density (max coarse (* 0.8 fine))))
+        fresh {:color [0.62 0.48 0.32] :roughness 0.95 :height -0.0006}]
+    (mix :factor gouges (merge planks {:height 0}) fresh)))

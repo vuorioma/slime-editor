@@ -13,15 +13,20 @@
 #include <string>
 #include <vector>
 
-// How a surface looks: glTF's metallic-roughness, the values a .slime material gives (MaterialOf) or Plain and Pbr
-// build. Textures are projected triplanar, one repeat every textureScale meters, unless the primitive the surface
-// belongs to carries its own UV (box, cylinder and sphere: see SurfaceUv in slang/sdf/core.slang), which is then used
-// instead. A base color texture multiplies baseColor, an emissive one emissive. Normal and occlusion are the shape's own.
+// How a surface looks: glTF's metallic-roughness, the values a material file gives (LoadMaterial, core/Materials.h) or
+// Plain and Pbr build. Textures are projected triplanar, one repeat every textureScale meters, unless the primitive
+// the surface belongs to carries its own UV (box, cylinder and sphere: see SurfaceUv in slang/sdf/core.slang), which is
+// then used instead. A base color texture multiplies baseColor, an emissive one emissive. Normal and occlusion are the
+// shape's own.
 struct Material {
     std::string name;
     float3 baseColor = {1, 1, 1};
-    std::string baseColorTexture;  // file stem in the texture directory, or <object>/<stem> for the object library's; empty for none
-    std::string emissiveTexture;   // file stem, multiplies emissive; empty for none
+    // A file stem in the program's texture directory, or <folder>/<stem> for a texture of a material file
+    // (materials/CrateWood_Albedo); empty for none.
+    std::string baseColorTexture;
+    std::string emissiveTexture;   // likewise, multiplies emissive; empty for none
+    std::string baseColorFile;     // a material file's textures' image files, for the export
+    std::string emissiveFile;
     float textureScale = 1.0f;
     float metallic = 0.0f;
     float roughness = 0.6f;
@@ -31,23 +36,27 @@ struct Material {
     // and the camera sees through the Object one layer deep. Shadow rays pass it by, so a transparent Object casts no
     // shadow, unless its shape has a shadow shape: that casts its shadow whole.
     float alpha = 1.0f;
-    // A Slime material whose values depend on the point (ShapeMaterial::procedural): its code, in the parts of the
-    // shape that paints with it, gives the color, roughness, metalness, emission and normal, and the values above but
-    // alpha are unused. code tells two apart; textures are the stems of the textures it reads, in the order it numbers
-    // them; and the radii, in meters, those its (cavity) and (edge) read at, 0 for none.
+    // A material file's whose values depend on the point or on its Params (procedural): code is its Slang module
+    // (slime::SlangMaterial::source), compiled to a callable of its own, which gives the color, roughness, metalness,
+    // emission and normal, and the values above but alpha are unused. textures are the stems of the textures it reads,
+    // in the order it numbers them; and the radii, in meters, those its (cavity) and (edge) read at, 0 for none.
     std::string code;
     std::vector<std::string> textures;
     float cavityRadius = 0.0f;
     float edgeRadius = 0.0f;
+    // A material file's: its path, its Params' Slang types by field name, in the order its Params lists them (float,
+    // int, float2 to float4, or uint for a bool), and their defaults. Each slot bound to a procedural material with
+    // Params has its own values for them (Object::slotParams).
+    std::string file;
+    std::vector<std::pair<std::string, std::string>> paramTypes;
+    ShapeParams paramDefaults;
+    // A slot's whose name found no material file: a color guessed from the name (GuessMaterial).
+    bool guessed = false;
 };
 
 // Material IDs are 32-bit everywhere; past this many, a scene is surely built wrong (a material per Object in a loop).
 static constexpr uint32_t kMaxMaterials = 65536;
-
-// The Material of one a .slime file defines (Shape::DefinedMaterial), named name: :color and :emission, each a vec3 or
-// a texture; :roughness, :metallic and :alpha; and :scale, the meters a repeat of its textures covers. A key left out
-// keeps Material's default.
-Material MaterialOf(std::string name, const ShapeMaterial& defined);
+static constexpr uint32_t kNoMaterial = 0xFFFFFFFFu;
 
 // A shape with values for its Params, to build an Object from: what Primitives:: give. A Shape alone will do for
 // one without Params.
@@ -72,14 +81,27 @@ struct Light {
     bool operator==(const Light&) const = default;
 };
 
-// The material of each named slot of a Slime shape (Shape::MaterialSlots): {{"wood", wood}, {"iron", iron}}, and
-// {"default", stone} for the fallback its unpainted parts take. A type of its own, which braces of names and
+// A material a slot is bound to: a material ID, or a material file's name, its stem ("oak"), which Scene::MaterialId
+// finds as a slot's name finds its own.
+struct MaterialRef {
+    uint32_t id = kNoMaterial;
+    std::string name;
+
+    MaterialRef(uint32_t id) : id(id) {}
+    MaterialRef(const char* name) : name(name) {}
+    MaterialRef(std::string name) : name(std::move(name)) {}
+    bool operator==(const MaterialRef&) const = default;
+};
+
+// The material of named slots of a Slime shape (Shape::MaterialSlots), by the slot's full name, each an ID or a name:
+// {{"wood", "oak"}, {"rusty-iron/lid", brass}}, and {"default", stone} for the fallback its unpainted parts take. A
+// slot left out finds its material by its name without the variant. A type of its own, which braces of names and
 // materials alone make, so that {wood, iron} stays a list of slots.
 struct MaterialNames {
-    std::map<std::string, uint32_t, std::less<>> byName;
+    std::map<std::string, MaterialRef, std::less<>> byName;
 
     MaterialNames() = default;
-    MaterialNames(std::initializer_list<std::pair<const std::string, uint32_t>> names) : byName(names) {}
+    MaterialNames(std::initializer_list<std::pair<const std::string, MaterialRef>> names) : byName(names) {}
     bool empty() const { return byName.empty(); }
 };
 
@@ -89,12 +111,13 @@ struct Object {
     Object() = default;
     // An Object showing shape, with a material ID per material slot of the shape. Place it with At. With values for
     // the shape's Params: Object(name, shape, {{"radius", 0.5f}}, materials), or one of Primitives::
-    // (core/Primitives.h). The running program compiles a shape again when its file changes. Objects::
-    // (content/objects) builds ready-made Objects.
+    // (core/Primitives.h). The running program compiles a shape again when its file changes. The shape library
+    // (content/shapes) holds ready-made shapes, whose slots find the material library (content/materials).
     Object(std::string name, Shape shape, std::vector<uint32_t> materials = {});
     Object(std::string name, Shape shape, ShapeParams params, std::vector<uint32_t> materials);
     Object(std::string name, ShapeWithParams shape, std::vector<uint32_t> materials = {});
-    // An Object showing a Slime shape (a .slime file), with a material for each name its materialize and paint give.
+    // An Object showing a Slime shape (a .slime file): each slot its paint names gets the material its name finds
+    // (Scene::Add), or the one materials binds it to.
     Object(std::string name, Shape shape, MaterialNames materials);
     Object(std::string name, Shape shape, ShapeParams params, MaterialNames materials);
     Object(std::string name, ShapeWithParams shape, MaterialNames materials);
@@ -110,9 +133,13 @@ struct Object {
     ShapeParams params;               // a value for every field of the shape's Params but its Bones
     BoneBindings bones;               // the joint of the Object's rig that each Bone field follows
     std::vector<uint32_t> materials;  // material ID per material slot of the shape
-    // Of a Slime shape: the material ID of each slot's name, which Scene::Add (and ReloadFiles, as the names may change)
-    // turns into materials.
+    // Of a Slime shape: the materials its slots are bound to, by slot name, which Scene::Add (and ReloadFiles, as the
+    // names may change) turns into materials, with the material each other slot's name finds.
     MaterialNames materialNames;
+    // Of a Slime shape: values for the Params of the materials its slots are bound to, by full slot name, then by Param.
+    // A material's Param resolves to the slot's own value, else the Object's value of the shape Param of that name
+    // (params), else the material file's default.
+    std::map<std::string, ShapeParams, std::less<>> slotParams;
     uint32_t shapeIndex = 0;          // index into Scene::shapes, set by Scene::Add
     // The shape's bone parts follow this rig's clip: the Bone fields of its Params are bound to the rig's joints
     // (Bind). Needs dynamic.
@@ -125,6 +152,11 @@ struct Object {
     // The Bone field of the shape's Params follows the joint of this name in the Object's rig.
     void Bind(std::string field, std::string joint) { bones[std::move(field)] = std::move(joint); }
 };
+
+// The values of the Params of the materials an Object's slots are bound to (into materials), packed as PackParams
+// packs a shape's, a block per slot bound to a procedural material with Params, in slot order. slotOffsets gets each
+// slot's block's offset in them, kNoMaterial for a slot without one. Throws ShapeError for a value of the wrong size.
+std::vector<uint32_t> PackSlotParams(const std::vector<Material>& materials, const Object& object, std::vector<uint32_t>& slotOffsets);
 
 // Sky, ambient light and fog.
 struct Environment {
@@ -157,19 +189,18 @@ public:
     std::vector<Camera> cameras;  // the first is where the program starts
     Environment environment;
 
-private:
-    // The Material of each slot whose material a .slime file defines, by shape path and slot: "path|slot".
-    std::map<std::string, uint32_t, std::less<>> m_definedMaterials;  // by file and slot
-    std::map<std::string, uint32_t, std::less<>> m_definedByValue;    // by their values, which files may share
-    // The ID of path's slot's defined material, made once.
-    uint32_t DefinedMaterialId(const Shape& shape, const std::string& slot, const ShapeMaterial& defined);
-
-public:
+    // The scene's folder, whose materials/ its Objects' slots look in after their shape's folder's (core/Materials.h);
+    // empty for none.
+    std::string folder;
 
     uint32_t AddMaterial(Material material);
-    // A Slime shape's Object gets the materials its file defines, one Material per shape and slot however many Objects
-    // show it, unless it gives its own for those slots by name (or gives its materials as a list). Throws ShapeError
-    // when an Object of a Slime shape leaves out a material the shape names, or names one it does not.
+    // The material named name, a material file's stem ("rusty_iron", '-' and '_' alike), as a slot of a shape in the
+    // folder near finds it (FindMaterialFile): loaded once, however many slots and Objects use it. A name no file has
+    // gets the color guessed from it (GuessMaterial), one per name. Throws ShapeError when the file does not compile.
+    uint32_t MaterialId(const std::string& name, const std::string& near);
+    // A Slime shape's Object gets, for each slot its file paints, the material its materialNames binds it to, else the
+    // one the slot's name finds (MaterialId). Throws ShapeError when it binds a slot the shape does not paint, gives
+    // values to one, gives a value for a Param the slot's own material lacks, or a material file does not compile.
     uint32_t Add(Object object);
 
     // Shorthands for the common cases: indices into lights and cameras.
@@ -191,12 +222,27 @@ public:
 
     // The Slang modules of the shapes: each file and the files it imports, from its folder or the object library
     // (CollectShapeModules). Built-in shapes are the engine's and have none.
-    std::vector<ShapeModule> ShapeModules() const { return CollectShapeModules(shapes, ObjectLibraryFolders()); }
-    // Reads every shape file again, and gives each Object of a Slime shape its materials by name again. Throws ShapeError
-    // when a file cannot be read, a Slime file has an error, or a material name no longer matches.
+    std::vector<ShapeModule> ShapeModules() const { return CollectShapeModules(shapes, ShapeLibraryFolders()); }
+    // Reads every shape file and material file again, and gives each Object of a Slime shape its materials by name
+    // again: a slot whose name now finds a file, that file. Throws ShapeError when a file cannot be read, a Slime file
+    // has an error, or a material name no longer matches.
     void ReloadFiles();
 
+    // The material files the Objects' slots use, and the materials/ folders their names are looked for in, where a new
+    // file may take a guessed slot's place: what to watch for changes.
+    std::vector<std::string> MaterialPaths() const;
+
+    // The names of the slot values an Object gives that its slots' materials do not have (a material bound in place of
+    // the slot's own): "rusty-iron/lid.rust", which the values leave alone.
+    std::vector<std::string> UnusedSlotParams(const Object& object) const;
+
 private:
+    // The ID of each material file loaded, by its path, and of each guessed material, by its name.
+    std::map<std::string, uint32_t, std::less<>> m_materialFiles;
+    std::map<std::string, uint32_t, std::less<>> m_guessed;
+
     // Returns shape's index into shapes; one already there is not added again.
     uint32_t AddShape(const Shape& shape);
+    // An Object's materials, a material ID per slot, from the names its Slime shape gives its slots.
+    void NameMaterials(Object& object);
 };

@@ -1,5 +1,4 @@
-(def surface {:color [1 0.6 0.3] :roughness 0.45})
 
 (defn platform-orange [(size [1 1 1]) (round 0.0)]
   "A box size wide, tall and deep, its edges rounded by round. Origin at its center."
-  (paint surface (box :size size :round round)))
+  (paint @orange (box :size size :round round)))

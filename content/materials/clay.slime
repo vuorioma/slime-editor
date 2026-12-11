@@ -1,0 +1,5 @@
+; clay.slime: unglazed terracotta, a little uneven. The default of a new shape's @clay.
+
+(defn clay []
+  "Unglazed terracotta, a warm orange brown."
+  {:color [0.62 0.36 0.22] :roughness 0.85})

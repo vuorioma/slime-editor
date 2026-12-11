@@ -1,0 +1,5 @@
+; dark_metal.slime: black painted or blackened metal.
+
+(defn dark-metal []
+  "Black, lightly glossy metal: lamp posts, lamp fittings, railings."
+  {:color [0.12 0.12 0.13] :roughness 0.35 :metallic 1})

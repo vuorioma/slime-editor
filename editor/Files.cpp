@@ -87,12 +87,11 @@ std::string MainName(const std::string& path) {
 
 std::string NewFileText(const std::string& path, Primitive primitive) {
     std::string name = MainName(path);
-    const char* material = "(def surface {:color [0.8 0.55 0.35] :roughness 0.6})\n\n";
     if (primitive == Primitive::Box)
-        return std::format("{}(defn {} [(size [1 1 1]) (round 0.0)]\n  \"A box size wide, tall and deep, its edges rounded by round. Origin at its center.\"\n"
-                           "  (paint surface (box :size size :round round)))\n",
-                           material, name);
-    return std::format("{}(defn {} [(r 0.5)]\n  \"A ball r in radius. Origin at its center.\"\n  (paint surface (sphere :r r)))\n", material, name);
+        return std::format("(defn {} [(size [1 1 1]) (round 0.0)]\n  \"A box size wide, tall and deep, its edges rounded by round. Origin at its center.\"\n"
+                           "  (paint @clay (box :size size :round round)))\n",
+                           name);
+    return std::format("(defn {} [(r 0.5)]\n  \"A ball r in radius. Origin at its center.\"\n  (paint @clay (sphere :r r)))\n", name);
 }
 
 std::filesystem::path TemporaryScenes() {

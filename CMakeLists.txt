@@ -139,8 +139,9 @@ if(NOT EXISTS "${TEXCONV}")
 endif()
 
 # add_program_textures(name folder...): the images and skies in each folder to assets/<name>/textures/ in the build
-# folder, as the target <name>_textures. A file whose stem an earlier folder already has is left out. JPGs and PNGs become DDS files; HDR skies are copied as they are (.hdr and .exr). Color
-# maps are sRGB; ORM and normal maps (stems ending _ORM or _Normal) hold data, so they stay linear.
+# folder, as the target <name>_textures. A file whose stem an earlier folder already has is left out. JPGs and PNGs become DDS files at their own size (a multiple of 4 on each side, BC7's
+# blocks), with mips; HDR skies are copied as they are (.hdr and .exr). Color maps are sRGB; ORM, normal and mask maps
+# (stems ending _ORM, _Normal or _Mask) hold data, so they stay linear.
 function(add_program_textures name)
     set(output_dir "${CMAKE_BINARY_DIR}/assets/${name}/textures")
     set(images)
@@ -182,7 +183,7 @@ function(add_program_textures name)
         endif()
         add_custom_command(OUTPUT "${output}"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${output_dir}"
-            COMMAND "${TEXCONV}" -nologo -y -dx10 -f ${format} ${srgb} -m 0 -w 1024 -h 1024 -o "${output_dir}" "${source}"
+            COMMAND "${TEXCONV}" -nologo -y -dx10 -f ${format} ${srgb} -m 0 -o "${output_dir}" "${source}"
             DEPENDS "${source}"
             COMMENT "Compressing ${name}/${stem}"
             VERBATIM)
@@ -201,15 +202,15 @@ function(add_program_textures name)
     add_custom_target(${name}_textures ALL DEPENDS ${outputs})
 endfunction()
 
-# The object library's textures: content/objects/<object>/textures/ to assets/objects/<object>/ in the build folder,
-# compressed as add_program_textures does, as the target object_textures. A material names one by
-# <object>/<stem> (Pbr("Crate", {.colorTexture = "crate/CrateWood_Albedo"})), and the renderer looks for it there when the
-# example's own texture folder does not have it.
+# The library's textures, content/materials/textures/ (and textures/ in a folder of content/materials/), and every
+# examples/<scene>/textures/ but of a folder kept out of the build (examples/_viewer): each to assets/objects/<folder>/
+# in the build folder, <folder> the one the textures/ folder is in, compressed as add_program_textures does, as the
+# target object_textures. A material file names a texture by its path, and the renderer finds it as <folder>/<stem>
+# (materials/CrateWood_Albedo), looking there when the program's own texture folder does not have it.
 set(OBJECT_TEXTURE_DIR "${CMAKE_BINARY_DIR}/assets/objects")
-# A scene's shapes (examples/<scene>/shapes/*.slime) name their textures the same way, <scene>/<stem>: every
-# examples/<scene>/textures/, but not of a folder kept out of the build (examples/_viewer).
-file(GLOB object_images CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/objects/*/textures/*.jpg" "${CMAKE_SOURCE_DIR}/content/objects/*/textures/*.png"
+file(GLOB_RECURSE object_images CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/materials/*.jpg" "${CMAKE_SOURCE_DIR}/content/materials/*.png"
     "${CMAKE_SOURCE_DIR}/examples/*/textures/*.jpg" "${CMAKE_SOURCE_DIR}/examples/*/textures/*.png")
+list(FILTER object_images INCLUDE REGEX "/textures/[^/]*$")
 list(FILTER object_images EXCLUDE REGEX "/examples/_[^/]*/")
 set(object_texture_outputs)
 foreach(source ${object_images})
@@ -228,7 +229,7 @@ foreach(source ${object_images})
     endif()
     add_custom_command(OUTPUT "${output}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${output_dir}"
-        COMMAND "${TEXCONV}" -nologo -y -dx10 -f ${format} ${srgb} -m 0 -w 1024 -h 1024 -o "${output_dir}" "${source}"
+        COMMAND "${TEXCONV}" -nologo -y -dx10 -f ${format} ${srgb} -m 0 -o "${output_dir}" "${source}"
         DEPENDS "${source}"
         COMMENT "Compressing objects/${object}/${stem}"
         VERBATIM)
@@ -257,8 +258,8 @@ add_custom_target(runtime_dlls ALL
 # --- Engine core (no D3D12; shared by the engine and the tests) ------------------
 # core/: math, scenes, shapes and the scene module's generation. content/: predefined materials and shapes.
 file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/core/*.cpp src/core/*.h content/*.cpp content/*.h)
-# content/_objects holds objects kept out of the library: not built.
-list(FILTER CORE_SOURCES EXCLUDE REGEX "/content/_objects/")
+# A folder of content/ whose name starts with _ (content/_objects) is kept out of the build.
+list(FILTER CORE_SOURCES EXCLUDE REGEX "/content/_[^/]*/")
 add_library(engine_core STATIC ${CORE_SOURCES})
 target_include_directories(engine_core PUBLIC src content slang)
 target_compile_options(engine_core PUBLIC /W4 /permissive- /utf-8 /Zc:__cplusplus)
@@ -275,7 +276,8 @@ target_link_libraries(engine_core PRIVATE slime)
 target_include_directories(engine_core SYSTEM PRIVATE "${cgltf_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}" "${tinyexr_SOURCE_DIR}/deps/nanozlib")
 
 # --- Slime ---------------------------------------------------------------------
-# The shape language (Slime.md): its reader and evaluator, slime.exe and its tests.
+# The shape language (slime/docs/SKILL.md): its reader and evaluator, slime.exe and its tests, which ctest runs too.
+enable_testing()
 add_subdirectory(slime)
 
 # --- Engine -------------------------------------------------------------------
@@ -360,7 +362,6 @@ add_subdirectory(editor)
 # --- Tests ----------------------------------------------------------------------
 # The CPU tests, and the tests that ask the GPU what the shapes are (tests/GpuShapes.h): those need a D3D12 device,
 # so the tests link the engine and carry the Agility SDK's exports like the examples.
-enable_testing()
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp tests/*.h)
 add_executable(sdf_engine_tests ${TEST_SOURCES} src/entry/AgilitySdk.cpp)
 add_dependencies(sdf_engine_tests runtime_dlls)

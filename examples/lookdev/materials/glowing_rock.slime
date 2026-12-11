@@ -1,0 +1,12 @@
+; glowing_rock.slime: rock (a PBR set) with lava glowing in its cracks. The glow is :emission, from its crevices,
+; (cavity), flickering with time, each place out of step with the next by (noise). heat scales the glow.
+
+(def rock {:color "../textures/AerialRocks02_BaseColor.jpg" :roughness (y (texture "../textures/AerialRocks02_ORM.png" :scale 0.6))
+           :metallic (z (texture "../textures/AerialRocks02_ORM.png" :scale 0.6)) :scale 0.6})
+
+(defn glowing-rock [(time 0.0) (heat 1.0) (seed 0)]
+  "Rock with lava in its cracks, flickering as time runs."
+  (let [cracks (remap (cavity :radius 0.05) 0.1 0.4)
+        flicker (+ 0.7 (* 0.3 (sin (+ (* 3 time) (* 12 (noise :scale 0.15 :seed seed))))))
+        lava {:color [0.25 0.06 0.01] :roughness 0.9 :emission (* heat cracks flicker [8 2 0.3])}]
+    (mix :factor cracks rock lava)))

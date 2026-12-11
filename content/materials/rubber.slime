@@ -1,0 +1,5 @@
+; rubber.slime: black rubber.
+
+(defn rubber []
+  "Black matte rubber: cords, tyres, seals."
+  {:color [0.1 0.1 0.1] :roughness 0.8})

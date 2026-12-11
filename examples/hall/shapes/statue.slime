@@ -1,5 +1,4 @@
-(def surface {:color "../textures/Marble_Albedo.jpg" :roughness 0.25 :scale 1})
 
 (defn statue [(r 0.5)]
   "A ball r in radius. Origin at its center."
-  (paint surface (sphere :r r)))
+  (paint @marble (sphere :r r)))

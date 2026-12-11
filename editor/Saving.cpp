@@ -18,6 +18,14 @@ void Editor::CheckDisk(float time) {
             return;
         }
     }
+    // A material file the scene reads written, or one added to or removed from a materials/ folder its slots look in:
+    // the scene is made again, its slots finding their materials anew.
+    for (const auto& [path, at] : m_materialTimes)
+        if (WrittenAt(path) != at) {
+            rebuild = true;
+            m_materialTimes.clear();
+            break;
+        }
     for (size_t i = 0; i < files.size(); ++i) {
         SlimeFile& file = files[i];
         std::filesystem::file_time_type now = WrittenAt(file.path);
@@ -105,6 +113,7 @@ SceneFile Editor::ToSceneFile() const {
             const SlimeFile& file = files[o.file];
             out.file = file.path;
             out.params = o.params;
+            out.slots = o.slots;
             // A bool Param (a checkbox) is written as true or false.
             if (file.shape)
                 for (const auto& [field, type] : file.shape->ParamTypes())
@@ -295,6 +304,7 @@ bool Editor::LoadScene(const std::string& path, float time, bool reload) {
         size_t file = (size_t)OpenFile(in.file, time, true);
         o.file = file;
         o.params = in.params;
+        o.slots = in.slots;
         if (const std::optional<Shape>& shape = files[file].shape) {
             for (auto it = o.params.begin(); it != o.params.end();) {
                 auto standard = shape->ParamDefaults().find(it->first);

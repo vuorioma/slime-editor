@@ -39,7 +39,12 @@ int Editor::OpenFile(const std::string& path, float time, bool missing) {
 std::unique_ptr<TextEditor> Editor::NewTextEditor() {
     auto editor = std::make_unique<TextEditor>();
     editor->SetLanguageDefinition(SlimeLanguage());
-    editor->SetPalette(TextEditor::GetDarkPalette());
+    // The line the cursor is on shows only while the text editor has the keyboard: selecting an Object leaves no line
+    // marked.
+    TextEditor::Palette palette = TextEditor::GetDarkPalette();
+    palette[(int)TextEditor::PaletteIndex::CurrentLineFillInactive] = 0;
+    palette[(int)TextEditor::PaletteIndex::CurrentLineEdge] = 0;
+    editor->SetPalette(palette);
     editor->SetShowWhitespaces(false);
     editor->SetTabSize(2);
     return editor;
@@ -72,14 +77,18 @@ void Editor::RemoveSelected() {
 void Editor::Evaluate(SlimeFile& file, float time) {
     file.stale = false;
     file.editedAt = time;
+    file.material = IsMaterialFile(file.path);
     try {
-        file.shape = Shape::FromSlimeText(file.path, file.text, &file.warnings);
+        if (file.material) {
+            // Checked as it is typed; the scene reads the file from disk, so the edit shows once saved.
+            MaterialFromText(file.path, file.text, &file.warnings);
+        } else {
+            file.shape = Shape::FromSlimeText(file.path, file.text, &file.warnings);
+            rebuild = true;
+        }
         file.error.clear();
         file.errorLine = file.errorColumn = 0;
         file.editor->SetErrorMarkers({});
-        for (const std::string& slot : file.shape->MaterialSlots())
-            if (!file.colors.contains(slot)) file.colors[slot] = kPalette[file.colors.size() % std::size(kPalette)];
-        rebuild = true;
     } catch (const ShapeError& error) {
         file.error = error.what();
         file.errorLine = error.line;
@@ -127,8 +136,25 @@ ShapeParams Editor::ValuesOf(const EditorObject& o, const Shape& shape) const {
     return values;
 }
 
+std::string Editor::SceneFolder() const { return scenePath.empty() ? std::string() : std::filesystem::path(scenePath).parent_path().string(); }
+
+int Editor::BuiltIndex(uint32_t id) const {
+    std::string tag = Tag(id);
+    for (size_t i = 0; i < built.objects.size(); ++i)
+        if (built.objects[i].name == tag) return (int)i;
+    return -1;
+}
+
+std::map<std::string, ShapeParams, std::less<>> Editor::SlotParamsOf(const EditorObject& o) {
+    std::map<std::string, ShapeParams, std::less<>> values;
+    for (const auto& [slot, s] : o.slots)
+        if (!s.params.empty()) values[slot] = s.params;
+    return values;
+}
+
 Scene Editor::BuildScene() {
     Scene scene;
+    scene.folder = SceneFolder();
     // On black, with neither fog nor haze over it; the sky still lights it. A scene file's environment in its place.
     scene.environment.background = float3{0, 0, 0};
     scene.environment.fogDensity = 0.0f;
@@ -141,26 +167,35 @@ Scene Editor::BuildScene() {
     for (const EditorObject& o : objects) {
         if (!o.IsShape() || !files[o.file].shape) continue;
         const SlimeFile& file = files[o.file];
+        // The slots the Object binds that the shape still paints: one it no longer does keeps its binding, unused.
+        const std::vector<std::string>& painted = file.shape->MaterialSlots();
+        auto paints = [&](const std::string& slot) { return std::find(painted.begin(), painted.end(), slot) != painted.end(); };
         MaterialNames materials;
-        for (const std::string& slot : file.shape->MaterialSlots()) {
-            if (slot == "default" && !file.shape->PaintsFallback()) continue;
-            // A material the file defines is the scene's own (Scene::Add); the palette colours the others.
-            if (file.shape->DefinedMaterial(slot)) continue;
-            auto color = file.colors.find(slot);
-            float3 c = color != file.colors.end() ? color->second : kPalette[0];
-            materials.byName[slot] = scene.AddMaterial(Plain(slot.c_str(), c, 0.6f));
-        }
+        for (const auto& [slot, s] : o.slots)
+            if (!s.material.empty() && paints(slot)) materials.byName.emplace(slot, MaterialRef(s.material));
         Object object(Tag(o.id), *file.shape, ValuesOf(o, *file.shape), materials);
+        for (auto& [slot, values] : SlotParamsOf(o))
+            if (paints(slot)) object.slotParams[slot] = std::move(values);
         object.dynamic = true;
         object.local = TransformOf(o);
         try {
             scene.Add(object);
         } catch (const ShapeError& error) {
             message = error.what();
+            // Its values for a Param its material lacks left out, it shows; a material file that does not compile, not.
+            object.slotParams.clear();
+            try {
+                scene.Add(object);
+            } catch (const ShapeError&) {
+            }
         }
     }
     scene.lights = SceneLights();
     scene.AddCamera(orbit.ToCamera().position, orbit.target);
+    // What the scene reads of materials, as it is on disk now (CheckDisk).
+    m_materialTimes.clear();
+    for (const std::string& path : scene.MaterialPaths()) m_materialTimes[path] = WrittenAt(path);
+    built = scene;
     return scene;
 }
 
@@ -194,6 +229,17 @@ void Editor::Sync(Frame& frame) {
             auto now = values.find(field);
             if (now != values.end() && now->second.count == value.count) value = now->second;
         }
+        // The slots' values, for the slots the engine's shape paints and the values its materials take.
+        std::map<std::string, ShapeParams, std::less<>> slotValues;
+        const std::vector<std::string>& painted = object.shape->MaterialSlots();
+        for (auto& [slot, own] : SlotParamsOf(o)) {
+            size_t k = std::find(painted.begin(), painted.end(), slot) - painted.begin();
+            if (k >= object.materials.size() || object.materials[k] >= frame.scene.materials.size()) continue;
+            const ShapeParams& defaults = frame.scene.materials[object.materials[k]].paramDefaults;
+            for (auto& [field, value] : own)
+                if (auto standard = defaults.find(field); standard != defaults.end() && standard->second.count == value.count) slotValues[slot][field] = value;
+        }
+        object.slotParams = std::move(slotValues);
     }
     // The lights as they are now: moved, recolored or dimmed in place (a light added or removed rebuilds).
     frame.scene.lights = SceneLights();
@@ -257,8 +303,10 @@ void Editor::Update(Frame& frame) {
     SceneWindow(frame);
     FileWindow(frame);
     Splitter();
+    SideSplitter();
     ViewWindow(frame);
     ExportWindow();
+    CompileStatus(frame);
     AutoSave(frame.time);
     Publish();
     Viewport(frame);

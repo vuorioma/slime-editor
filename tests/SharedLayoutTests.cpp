@@ -98,5 +98,6 @@ TEST_CASE("scene buffer elements match their shader layout") {
     CHECK(offsetof(GpuMaterial, procedural) == 44);
     CHECK(offsetof(GpuMaterial, transmission) == 48);
     CHECK(offsetof(GpuMaterial, edgeRadius) == 68);
+    CHECK(offsetof(GpuMaterial, callable) == 72);
     CHECK(offsetof(GpuLight, bulbRadius) == 28);
 }

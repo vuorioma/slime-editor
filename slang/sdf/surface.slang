@@ -1,7 +1,8 @@
 // What a Slime material's values are evaluated at, and what they read there (Slime's surface functions,
-// slime/src/slime/Builtins.h). A material whose values depend on the point is code in each part it paints, the
-// part's surface<slot> (slime/src/slime/SlangShape.cpp), which the march calls through the part's callable
-// (kCallSurface in slang/march/shapes.slang) with the hit's SurfaceInput, and which gives SurfaceValues back.
+// slime/src/slime/Builtins.h). A material file whose values depend on the point or its Params is a module of its own,
+// MaterialSurface.surface (slime/src/slime/SlangShape.cpp), compiled to a callable of its own (src/ShapeCalls.cpp),
+// which the march calls (kCallSurface in slang/march/shapes.slang) with the hit's SurfaceInput, and which gives
+// SurfaceValues back.
 //
 // Textures are read as the renderer reads a material's (march.slang): on the primitive's UV where it has one,
 // elsewhere projected triplanar, the mip picked by the pixel's footprint.
@@ -62,8 +63,8 @@ float3 latticeValues(int3 cell, uint seed) {
 // (random p): a value from 0 to 1 for the unit cell p is in, the same all over it.
 public float randomValue(float3 p, float seed) { return latticeValues(int3(floor(p)), uint(int(seed))).x; }
 
-// Gradient (Perlin) noise, about -1 to 1, 0 at the lattice points: a random direction at each, the slopes along them
-// blended with a quintic, so the noise and its slope are smooth.
+// Gradient (Perlin) noise, about -1 to 1, 0 at the lattice points: a random direction of unit length at each, so its
+// contrast is even, the slopes along them blended with a quintic, so the noise and its slope are smooth.
 float gradientNoise(float3 p, uint seed) {
     float3 cell = floor(p);
     float3 f = p - cell;
@@ -73,7 +74,7 @@ float gradientNoise(float3 p, uint seed) {
     [unroll]
     for (int i = 0; i < 8; ++i) {
         int3 o = int3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
-        float3 g = latticeValues(c + o, seed) * 2.0 - 1.0;
+        float3 g = normalize(latticeValues(c + o, seed) * 2.0 - 1.0 + 1e-6);
         corners[i] = dot(g, f - float3(o));
     }
     float x00 = lerp(corners[0], corners[1], u.x), x10 = lerp(corners[2], corners[3], u.x);
@@ -81,26 +82,46 @@ float gradientNoise(float3 p, uint seed) {
     return lerp(lerp(x00, x10, u.y), lerp(x01, x11, u.y), u.z) * 1.6;
 }
 
-// Octaves of gradient noise, each twice as fine and half as strong, its first cells scale meters across: about -1 to 1.
-float fractalSigned(float3 p, float scale, uint octaves, uint seed) {
-    float sum = 0.0, total = 0.0, weight = 1.0;
+// The turn from one octave to the next: a rotation, so the octaves' lattices do not line up along the axes, which
+// would show as a grain along them.
+static const float3x3 kOctaveTurn = float3x3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
+
+// The next octave's point: twice as fine, turned and moved.
+float3 nextOctave(float3 q) { return mul(kOctaveTurn, q) * 2.0 + 17.13; }
+
+// Octaves of gradient noise, each twice as fine and gain times as strong, its first cells scale meters across: about
+// -1 to 1. stretch, when given, gets how far the sum's spread is narrower than one octave's, by the octaves' weights:
+// summed octaves draw toward the middle.
+float fractalSigned(float3 p, float scale, uint octaves, float gain, uint seed, out float stretch) {
+    float sum = 0.0, total = 0.0, squares = 0.0, weight = 1.0;
     float3 q = p / max(scale, 1e-6);
     [loop]
     for (uint i = 0; i < octaves; ++i) {
         sum += weight * gradientNoise(q, seed + i * 7919u);
         total += weight;
-        weight *= 0.5;
-        q = q * 2.0 + 17.13;
+        squares += weight * weight;
+        weight *= gain;
+        q = nextOctave(q);
     }
+    stretch = total / sqrt(squares);
     return sum / total;
 }
 
-// (noise): fractal gradient noise from 0 to 1, 0.5 on average. Summed octaves draw toward the middle, so the sum is
-// stretched back out.
-public float fractalNoise(float3 p, float scale, uint octaves, float seed) {
-    float stretch = octaves > 1 ? 1.4 : 1.0;
-    return saturate(0.5 + 0.5 * stretch * fractalSigned(p, scale, octaves, uint(int(seed))));
+float fractalSigned(float3 p, float scale, uint octaves, uint seed) {
+    float stretch;
+    return fractalSigned(p, scale, octaves, 0.5, seed, stretch);
 }
+
+// (noise): fractal gradient noise from 0 to 1, 0.5 on average, each octave gain times as strong as the one before. The
+// sum is stretched back out by how far its octaves draw it toward the middle, so every gain has about one contrast.
+public float fractalNoise(float3 p, float scale, uint octaves, float gain, float seed) {
+    float stretch;
+    float n = fractalSigned(p, scale, octaves, gain, uint(int(seed)), stretch);
+    return saturate(0.5 + 0.5 * (octaves > 1 ? 0.9 * stretch : 1.0) * n);
+}
+
+// At the gain of 0.5 that noise had before :gain: what code generated before it calls.
+public float fractalNoise(float3 p, float scale, uint octaves, float seed) { return fractalNoise(p, scale, octaves, 0.5, seed); }
 
 // (ridges): 1 along thin ridges, where gradient noise crosses 0, falling away between them; octaves of it, each twice
 // as fine and half as strong, the finer ones strongest on the coarser ridges: cracks, veins, scratches.
@@ -116,7 +137,7 @@ public float ridgedNoise(float3 p, float scale, uint octaves, float seed) {
         total += weight;
         previous = ridge;
         weight *= 0.5;
-        q = q * 2.0 + 17.13;
+        q = nextOctave(q);
     }
     return saturate(sum / total);
 }
@@ -179,7 +200,7 @@ public struct SurfaceInput {
         return triplanar(list[texturesOffset + k], at, n, scale, footprint);
     }
 
-    public float noise(float scale, uint octaves, float seed) { return fractalNoise(p, scale, octaves, seed); }
+    public float noise(float scale, uint octaves, float seed) { return fractalNoise(p, scale, octaves, 0.5, seed); }
 
     // Two directions along the surface, across n and each other.
     public float3 tangent(uint i) {

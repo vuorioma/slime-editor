@@ -151,8 +151,11 @@ void Editor::Viewport(Frame& frame) {
     // The view: right of the Scene and Shape windows and above the text editor (there, empty, with nothing selected
     // too, so the view keeps its place). The engine renders the scene into it alone, at its size.
     ImVec2 display = ImGui::GetIO().DisplaySize;
-    m_view = {kSideWidth, m_menuHeight, std::max(display.x - kSideWidth, 1.0f), std::max(FileTop() - m_menuHeight, 1.0f)};
+    m_view = {SideWidth(), m_menuHeight, std::max(display.x - SideWidth(), 1.0f), std::max(FileTop() - m_menuHeight, 1.0f)};
     frame.viewport = {m_view.x, m_view.y, m_view.z, m_view.w};
+    // What is drawn over the view stays inside it, not behind the side bar or the text editor.
+    ImDrawList* background = ImGui::GetBackgroundDrawList();
+    background->PushClipRect({m_view.x, m_view.y}, {m_view.x + m_view.z, m_view.y + m_view.w}, true);
     Outline(frame);
     DrawIcons(frame);
     DrawPreview(frame.camera);
@@ -169,5 +172,6 @@ void Editor::Viewport(Frame& frame) {
             std::swap(o, before);
         }
     }
+    background->PopClipRect();
     Click(frame, gizmoMouse);
 }

@@ -29,8 +29,14 @@ struct DocBlock {
     std::vector<std::vector<DocArgs>> args;       // a table of built-ins': each row's, after the header's (none)
 };
 
-// The spec. Throws Error if an example in it does not evaluate.
-std::vector<DocBlock> Documentation();
+// A material of the library (content/materials): the slot name that finds it, and its main function's doc string.
+struct LibraryMaterial {
+    std::string name;
+    std::string doc;
+};
+
+// The spec, listing the library's materials. Throws Error if an example in it does not evaluate.
+std::vector<DocBlock> Documentation(const std::vector<LibraryMaterial>& library = {});
 
 // Its examples: the code blocks whose first line names a file ("; crate.slime"), by that name.
 std::vector<std::pair<std::string, std::string>> DocExamples(const std::vector<DocBlock>& doc);

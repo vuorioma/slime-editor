@@ -5,7 +5,7 @@
 void Editor::SceneWindow(Frame& frame) {
     ImVec2 display = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({0, m_menuHeight});
-    ImGui::SetNextWindowSize({kSideWidth, SceneHeight()});
+    ImGui::SetNextWindowSize({SideWidth(), SceneHeight()});
     ImGui::Begin("Scene", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
     if (ImGui::Button("Add")) ImGui::OpenPopup("add");
     if (ImGui::BeginPopup("add")) {

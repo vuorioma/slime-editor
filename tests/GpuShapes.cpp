@@ -221,8 +221,11 @@ GpuShapes::GpuShapes(std::vector<Object> objects, const Skeleton* skeleton) : m_
     impl.uploader.Init(impl.device.Get(), impl.queue.Get());
     impl.pipelines.Init(impl.device.Get(), ENGINE_SHADER_DIR, {});
 
+    // What a shape is needs no materials: a Slime shape's slots find theirs by name, a Slang shape's take material 0.
     for (Object& object : objects) {
-        if (object.materials.empty()) object.materials = {0};
+        bool named = object.shape && !object.shape->MaterialSlots().empty();
+        if (named) object.materials.clear();
+        else if (object.materials.empty()) object.materials = {0};
         impl.scene.Add(std::move(object));
     }
     ShaderCompiler& compiler = impl.pipelines.Compiler();

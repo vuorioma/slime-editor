@@ -1,0 +1,5 @@
+; iron.slime: bare wrought iron.
+
+(defn iron []
+  "Bare dark iron: hoops, bands, hinges, tools."
+  {:color [0.25 0.24 0.23] :roughness 0.5 :metallic 1})

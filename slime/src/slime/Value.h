@@ -5,7 +5,8 @@
 // run-time parameter. Copies are what a for gives: its body once per value, which an operation takes as separate
 // arguments. A function is what fn and defn make, which a call applies. A built-in's shape, profile or curve is held
 // as its output tree; a built-in curve is a function of a float too, which a call evaluates at a constant t. A dictionary is what {:color [1 0 0] ...} makes: its keys, in
-// order, and their values; what a material function returns.
+// order, and their values; what a material function returns. A slot is @wood: the name of a material slot, which paint
+// paints with.
 
 #include "slime/Form.h"
 
@@ -17,7 +18,7 @@
 
 namespace slime {
 
-enum class Type { Int, Float, Bool, Vec2, Vec3, Vec4, String, Shape, Profile, Curve2, Curve3, Copies, Function, Dictionary };
+enum class Type { Int, Float, Bool, Vec2, Vec3, Vec4, String, Shape, Profile, Curve2, Curve3, Copies, Function, Dictionary, Slot };
 
 struct Closure;  // the evaluator's: a function's parameters, body and the names it closes over
 
@@ -36,7 +37,7 @@ struct Value {
     Type type = Type::Float;
     bool runtime = false;      // a number, bool or vector that depends on a run-time parameter or on a point
     double v[4] = {};          // a constant's components
-    std::string text;          // a string's contents; a function's name, from the def that holds it, or empty
+    std::string text;          // a string's contents, a slot's name; a function's name, from the def that holds it, or empty
     Form node;                 // a shape's, profile's or curve's tree, a run-time value's expression
     std::vector<Value> copies; // the copies of a for
     std::shared_ptr<const Closure> function;  // a function's

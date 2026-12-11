@@ -1,0 +1,5 @@
+; book_white.slime: the bookshelf's white cloth bindings.
+
+(defn book-white []
+  "A book's white cloth binding."
+  {:color [0.75 0.75 0.7] :roughness 0.7})

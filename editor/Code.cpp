@@ -78,41 +78,76 @@ void Editor::FindNext(TextEditor& editor) const {
     }
 }
 
+float Editor::SideWidth() {
+    float width = ImGui::GetIO().DisplaySize.x;
+    m_sideWidth = std::max(std::min(m_sideWidth, width - kMinViewWidth), std::min(kMinSideWidth, width));
+    return m_sideWidth;
+}
+
+void Editor::SideSplitter() {
+    ImVec2 display = ImGui::GetIO().DisplaySize;
+    float x = SideWidth();
+    ImGui::SetNextWindowPos({x - 0.5f * kSplitterHeight, m_menuHeight});
+    ImGui::SetNextWindowSize({kSplitterHeight, display.y - m_menuHeight});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, {1, 1});
+    ImGui::Begin("##side splitter", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+    ImGui::PopStyleVar(2);
+    ImGui::InvisibleButton("##drag", {kSplitterHeight, display.y - m_menuHeight});
+    bool active = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
+    if (active) m_sideWidth += ImGui::GetIO().MouseDelta.x;
+    if (active || hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    ImGuiCol color = active ? ImGuiCol_SeparatorActive : hovered ? ImGuiCol_SeparatorHovered : ImGuiCol_Separator;
+    if (active || hovered) ImGui::GetWindowDrawList()->AddLine({x, m_menuHeight}, {x, display.y}, ImGui::GetColorU32(color), 3.0f);
+    ImGui::End();
+}
+
 void Editor::Splitter() {
     ImVec2 display = ImGui::GetIO().DisplaySize;
     float top = FileTop();
-    ImGui::SetNextWindowPos({kSideWidth, top - 0.5f * kSplitterHeight});
-    ImGui::SetNextWindowSize({display.x - kSideWidth, kSplitterHeight});
+    float side = SideWidth();
+    ImGui::SetNextWindowPos({side, top - 0.5f * kSplitterHeight});
+    ImGui::SetNextWindowSize({display.x - side, kSplitterHeight});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, {1, 1});
     ImGui::Begin("##splitter", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
     ImGui::PopStyleVar(2);
-    ImGui::InvisibleButton("##drag", {display.x - kSideWidth, kSplitterHeight});
+    ImGui::InvisibleButton("##drag", {display.x - side, kSplitterHeight});
     bool active = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
     if (active) m_fileHeight -= ImGui::GetIO().MouseDelta.y;
     if (active || hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
     ImGuiCol color = active ? ImGuiCol_SeparatorActive : hovered ? ImGuiCol_SeparatorHovered : ImGuiCol_Separator;
-    ImGui::GetWindowDrawList()->AddLine({kSideWidth, top}, {display.x, top}, ImGui::GetColorU32(color), active || hovered ? 3.0f : 1.0f);
+    ImGui::GetWindowDrawList()->AddLine({side, top}, {display.x, top}, ImGui::GetColorU32(color), active || hovered ? 3.0f : 1.0f);
     ImGui::End();
 }
 
 void Editor::FileWindow(Frame& frame) {
     ImVec2 display = ImGui::GetIO().DisplaySize;
     float top = FileTop();
-    ImGui::SetNextWindowPos({kSideWidth, top});
-    ImGui::SetNextWindowSize({display.x - kSideWidth, display.y - top});
+    ImGui::SetNextWindowPos({SideWidth(), top});
+    ImGui::SetNextWindowSize({display.x - SideWidth(), display.y - top});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::Begin("File", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBringToFrontOnFocus);
     ImGui::PopStyleVar(2);
+    // A material file opened from a slot shows until another Object is selected.
+    if (m_shownFile >= 0 && selected != m_shownFor) m_shownFile = -1;
     SlimeFile* file = SelectedFile();
     if (!file) {
         ImGui::End();
         return;
+    }
+    if (m_shownFile >= 0) {
+        ImGui::TextDisabled("%s%s: a material, which the scene reads once it is saved (Ctrl+S)", file->Name().c_str(), file->Dirty() ? " *" : "");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Back to the shape")) m_shownFile = -1;
+        if (!file->error.empty()) ImGui::TextColored({1.0f, 0.5f, 0.4f, 1.0f}, "%s", file->error.c_str());
     }
     FindAndLine(*file);
     file->editor->Render("##text", {-1, -1}, false);
@@ -124,9 +159,22 @@ void Editor::FileWindow(Frame& frame) {
     ImGui::End();
 }
 
-void Editor::FileStatus(SlimeFile& file, const Frame& frame) {
-    ImGui::SeparatorText(file.Dirty() ? "File *" : "File");
-    ImGui::PushTextWrapPos(0);
+void Editor::CompileStatus(const Frame& frame) {
+    SlimeFile* shown = SelectedFile();
+    if (!shown) return;
+    SlimeFile& file = *shown;
+    if (!frame.compiling && file.error.empty() && frame.compileError.empty()) return;
+    ImVec2 display = ImGui::GetIO().DisplaySize;
+    float side = SideWidth();
+    ImGui::SetNextWindowPos({side + 10.0f, FileTop() - 10.0f}, ImGuiCond_Always, {0.0f, 1.0f});
+    // Wide enough for an error, leaving the Export button its corner.
+    ImGui::SetNextWindowSizeConstraints({0, 0}, {std::max(0.6f * (display.x - side), 200.0f), FLT_MAX});
+    ImGui::SetNextWindowBgAlpha(0.75f);
+    ImGui::Begin("##compile status", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+    ImGui::PushTextWrapPos(std::max(0.6f * (display.x - side), 200.0f) - ImGui::GetStyle().WindowPadding.x);
+    ImGui::TextDisabled("%s%s", file.Name().c_str(), file.Dirty() ? " *" : "");
     if (!file.error.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0f, 0.5f, 0.4f, 1.0f});
         if (ImGui::Selectable(file.error.c_str()) && file.errorLine > 0)
@@ -135,7 +183,10 @@ void Editor::FileStatus(SlimeFile& file, const Frame& frame) {
     }
     if (!frame.compileError.empty()) ImGui::TextColored({1.0f, 0.5f, 0.4f, 1.0f}, "%s", frame.compileError.c_str());
     for (const std::string& w : file.warnings) ImGui::TextColored({0.95f, 0.8f, 0.4f, 1.0f}, "%s", w.c_str());
-    if (file.error.empty() && frame.compileError.empty() && file.warnings.empty())
-        ImGui::TextDisabled(frame.compiling ? "Compiling..." : file.stale ? "Edited" : "Compiled");
+    if (file.error.empty() && frame.compileError.empty()) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("Compiling...");
+    }
     ImGui::PopTextWrapPos();
+    ImGui::End();
 }

@@ -1,7 +1,7 @@
 #include "core/Rig.h"
 #include "core/Scene.h"
 #include "core/Primitives.h"
-#include "objects/Objects.h"
+#include "Library.h"
 
 #include <doctest/doctest.h>
 
@@ -48,7 +48,7 @@ TEST_CASE("the reference rig loads its skin and clip" * doctest::skip()) {
 }
 
 TEST_CASE("the walking knight's rig has its clips and is scaled to the knight") {
-    RigAsset asset = Objects::WalkingKnightRig();
+    RigAsset asset = Library::WalkingKnightRig();
     for (const char* name : {"idle", "unarmed_idle", "move", "light_attack", "heavy_attack", "ranged_attack", "catalyst_attack", "unarmed_attack"})
         CHECK(asset.FindClip(name).has_value());
     CHECK_FALSE(asset.FindClip("no such clip").has_value());
@@ -136,7 +136,7 @@ TEST_CASE("a scene checks its rigged Objects" * doctest::skip()) {
 }
 
 TEST_CASE("the walking knight's run lands each foot once a stride, the feet in turn, on the floor") {
-    RigAsset asset = Objects::WalkingKnightRig();
+    RigAsset asset = Library::WalkingKnightRig();
     uint32_t run = *asset.FindClip("move");
     std::vector<Footfall> left = Footfalls(asset, run, *asset.skeleton.Find("mixamorig:LeftFoot"));
     std::vector<Footfall> right = Footfalls(asset, run, *asset.skeleton.Find("mixamorig:RightFoot"));

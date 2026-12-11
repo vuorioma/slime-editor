@@ -4,7 +4,7 @@
 #include <doctest/doctest.h>
 
 #include "GpuShapes.h"
-#include "objects/Objects.h"
+#include "Library.h"
 
 #include <filesystem>
 #include <fstream>
@@ -29,7 +29,7 @@ std::filesystem::path Folder(const char* name) {
 
 TEST_CASE("a .slang file with a .slime file beside it is the .slime file's, written again when it differs") {
     std::filesystem::path folder = Folder("written");
-    std::ofstream(folder / "plain.slime") << "(def brass {}) (defn plain [] (box :size [1 1 1]) (paint brass (sphere :r 0.1)))";
+    std::ofstream(folder / "plain.slime") << "(defn plain [] (box :size [1 1 1]) (paint @brass (sphere :r 0.1)))";
     std::ofstream(folder / "plain.slang") << "// out of date";
     Shape plain = Shape::Load((folder / "plain.slang").string());
     CHECK(plain.Path().ends_with("plain.slime"));
@@ -43,33 +43,34 @@ TEST_CASE("a .slang file with a .slime file beside it is the .slime file's, writ
     CHECK(std::filesystem::last_write_time(folder / "plain.slang") == written);
 }
 
-TEST_CASE("an Object of a Slime shape takes its materials by name") {
+TEST_CASE("an Object of a Slime shape binds its slots by name, to IDs or to material files") {
     Scene scene;
-    uint32_t wood = scene.AddMaterial({});
-    uint32_t stone = scene.AddMaterial({});
-    // The chair paints nothing with the fallback, so slot 0 needs no material of its own.
-    uint32_t added = scene.Add(Object("Chair", Objects::LoadShape("chair"), MaterialNames{{"wood", wood}}));
-    CHECK(scene.objects[added].materials == std::vector<uint32_t>{wood, wood});
-    added = scene.Add(Object("Chair", Objects::LoadShape("chair"), MaterialNames{{"default", stone}, {"wood", wood}}));
-    CHECK(scene.objects[added].materials == std::vector<uint32_t>{stone, wood});
-    CHECK_THROWS_AS(scene.Add(Object("Chair", Objects::LoadShape("chair"), MaterialNames{{"oak", wood}})), ShapeError);
-    CHECK_THROWS_AS(scene.Add(Object("Chair", Objects::LoadShape("chair"), MaterialNames{{"wood", wood}, {"iron", wood}})), ShapeError);
+    uint32_t mine = scene.AddMaterial({});
+    // The chair paints nothing with the fallback, so slot 0 takes another slot's material.
+    uint32_t added = scene.Add(Object("Chair", Library::LibraryShape("chair"), MaterialNames{{"dark-wood", mine}}));
+    CHECK(scene.objects[added].materials == std::vector<uint32_t>{mine, mine});
+    // By name: the library's oak, in place of the dark wood its name finds.
+    added = scene.Add(Object("Chair", Library::LibraryShape("chair"), MaterialNames{{"dark-wood", "oak"}}));
+    CHECK(scene.materials[scene.objects[added].materials[1]].name == "oak");
+    // A slot the shape does not paint is an error; so is a list, for a shape whose slots have names.
+    CHECK_THROWS_AS(scene.Add(Object("Chair", Library::LibraryShape("chair"), MaterialNames{{"wood", mine}})), ShapeError);
+    CHECK_THROWS_AS(scene.Add(Object("Chair", Library::LibraryShape("chair"), std::vector<uint32_t>{mine, mine})), ShapeError);
 }
 
-TEST_CASE("a Slime shape with unpainted parts needs the fallback material") {
+TEST_CASE("a Slime shape with unpainted parts paints them with the slot default") {
     std::filesystem::path folder = Folder("fallback");
-    std::ofstream(folder / "plain.slime") << "(def brass {}) (defn plain [] (box :size [1 1 1]) (paint brass (sphere :r 0.1)))";
+    std::ofstream(folder / "plain.slime") << "(defn plain [] (box :size [1 1 1]) (paint @brass (sphere :r 0.1)))";
     Shape plain = Shape::Load((folder / "plain.slime").string());
     CHECK(plain.PaintsFallback());
     Scene scene;
     uint32_t stone = scene.AddMaterial({});
-    uint32_t brass = scene.AddMaterial({});
-    uint32_t added = scene.Add(Object("Plain", plain, MaterialNames{{"default", stone}, {"brass", brass}}));
-    CHECK(scene.objects[added].materials == std::vector<uint32_t>{stone, brass});
-    CHECK_THROWS_AS(scene.Add(Object("Plain", plain, MaterialNames{{"brass", brass}})), ShapeError);
-    // Or a list of slots, as for a Slang shape: slot 0 first.
-    added = scene.Add(Object("Plain", plain, std::vector<uint32_t>{stone, brass}));
-    CHECK(scene.objects[added].materials == std::vector<uint32_t>{stone, brass});
+    uint32_t added = scene.Add(Object("Plain", plain, MaterialNames{{"default", stone}}));
+    CHECK(scene.objects[added].materials[0] == stone);
+    CHECK(scene.materials[scene.objects[added].materials[1]].name == "brass");
+    // Left out, default finds its own: the library's default.slime, a neutral grey.
+    added = scene.Add(Object("Plain", plain, MaterialNames{}));
+    CHECK(scene.materials[scene.objects[added].materials[0]].name == "default");
+    CHECK_FALSE(scene.materials[scene.objects[added].materials[0]].guessed);
 }
 
 TEST_CASE("Objects of a Slime shape share it, whatever their values: a choice is a bool Param") {
@@ -77,9 +78,8 @@ TEST_CASE("Objects of a Slime shape share it, whatever their values: a choice is
     std::ofstream(folder / "post.slime") << "(defn post [(round true)] (if round (sphere :r 0.2) (box :size [0.4 0.4 0.4])))";
     Shape post = Shape::Load((folder / "post.slime").string());
     Scene scene;
-    uint32_t stone = scene.AddMaterial({});
-    scene.Add(Object("Round", post, std::vector<uint32_t>{stone}));
-    scene.Add(Object("Square", post, {{"round", 0}}, std::vector<uint32_t>{stone}));
+    scene.Add(Object("Round", post, MaterialNames{}));
+    scene.Add(Object("Square", post, {{"round", 0}}, MaterialNames{}));
     REQUIRE(scene.shapes.size() == 1);
     CHECK(scene.objects[0].shapeIndex == scene.objects[1].shapeIndex);
     CHECK(scene.objects[0].params.at("round") == ParamValue(1));
@@ -165,12 +165,12 @@ TEST_CASE("a polyline's corners are rounded each by its own, and one rounded by 
 TEST_CASE("a smooth union's :paint 0 keeps a sharp line between its materials") {
     // Two balls side by side, red on the left and blue on the right, blended over 0.2 m.
     std::filesystem::path folder = Folder("seam");
-    std::ofstream(folder / "seam.slime") << R"((def red {}) (def blue {}) (defn seam []
-        (smooth-union :k 0.2 (paint red (translate :offset [-0.45 0 0] (sphere :r 0.5)))
-                             (paint blue (translate :offset [0.45 0 0] (sphere :r 0.5))))
+    std::ofstream(folder / "seam.slime") << R"((defn seam []
+        (smooth-union :k 0.2 (paint @red (translate :offset [-0.45 0 0] (sphere :r 0.5)))
+                             (paint @blue (translate :offset [0.45 0 0] (sphere :r 0.5))))
         (translate :offset [3 0 0]
-          (smooth-union :k 0.2 :paint 0 (paint red (translate :offset [-0.45 0 0] (sphere :r 0.5)))
-                                        (paint blue (translate :offset [0.45 0 0] (sphere :r 0.5)))))))";
+          (smooth-union :k 0.2 :paint 0 (paint @red (translate :offset [-0.45 0 0] (sphere :r 0.5)))
+                                        (paint @blue (translate :offset [0.45 0 0] (sphere :r 0.5)))))))";
     Shape shape = Shape::Load((folder / "seam.slime").string());
     GpuShapes gpu({Object("Seam", shape, std::vector<uint32_t>{0, 1, 2})});
     // Just left of the middle of the fillet: blended there, all red with :paint 0. The shapes are the same.
@@ -305,54 +305,3 @@ TEST_CASE("noise is not evaluated beyond the shell it reaches: there the distanc
         CHECK(gpu.Eval(0, p).distance <= Length(p) - 0.9f + 1e-4f);
     }
 }
-
-TEST_CASE("an Object of a Slime shape gets the materials its file defines, one per shape and slot") {
-    // A texture's path is the file's, relative to it, in its object's textures folder.
-    std::filesystem::path folder = Folder("defined");
-    std::filesystem::create_directories(folder / "rock" / "textures");
-    std::filesystem::create_directories(folder / "rock" / "shapes");
-    std::ofstream(folder / "rock" / "textures" / "Rock_Albedo.jpg") << "";
-    std::ofstream(folder / "rock" / "textures" / "Glow.png") << "";
-    Shape shape = Shape::FromSlimeText((folder / "rock" / "shapes" / "defined.slime").string(), R"((def red {:color [1 0 0] :roughness 0.25 :metallic 1})
-        (def rock {:color "../textures/Rock_Albedo.jpg" :emission "../textures/Glow.png" :alpha 0.25 :scale 2})
-        (defn defined [] (paint red (sphere)) (paint rock (box))))");
-    REQUIRE(shape.DefinedMaterial("red"));
-    CHECK(shape.DefinedMaterial("red")->values.at("roughness").numbers == std::vector<float>{0.25f});
-    CHECK(shape.DefinedMaterial("rock")->values.at("color").text == "rock/Rock_Albedo");
-    CHECK(!shape.DefinedMaterial("default"));
-    Scene scene;
-    uint32_t first = scene.Add(Object("A", shape, MaterialNames{}));
-    uint32_t second = scene.Add(Object("B", shape, MaterialNames{}));
-    CHECK(scene.objects[first].materials == scene.objects[second].materials);
-    REQUIRE(scene.objects[first].materials.size() == 3);
-    const Material& red = scene.materials[scene.objects[first].materials[1]];
-    CHECK(red.name == "red");
-    CHECK(red.baseColor.x == 1.0f);
-    CHECK(red.baseColor.y == 0.0f);
-    CHECK(red.roughness == 0.25f);
-    CHECK(red.metallic == 1.0f);
-    CHECK(red.alpha == 1.0f);
-    // A texture in place of a value: the texture alone, its factor 1.
-    const Material& rock = scene.materials[scene.objects[first].materials[2]];
-    CHECK(rock.baseColorTexture == "rock/Rock_Albedo");
-    CHECK(rock.emissiveTexture == "rock/Glow");
-    CHECK(rock.emissive.x == 1.0f);
-    CHECK(rock.textureScale == 2.0f);
-    CHECK(rock.baseColor.x == 1.0f);
-    CHECK(rock.alpha == 0.25f);
-    // A material the Object names for a slot is its, not the file's.
-    uint32_t mine = scene.AddMaterial({});
-    uint32_t third = scene.Add(Object("C", shape, MaterialNames{{"red", mine}}));
-    CHECK(scene.objects[third].materials[1] == mine);
-}
-
-TEST_CASE("a material's texture must be a file in an object's textures folder") {
-    std::filesystem::path folder = Folder("missing");
-    std::string path = (folder / "missing.slime").string();
-    CHECK_THROWS_WITH_AS(Shape::FromSlimeText(path, R"((defn missing [] (paint {:color "Nowhere.jpg"} (sphere))))"),
-                         doctest::Contains("material material: no texture Nowhere.jpg"), ShapeError);
-    std::ofstream(folder / "Loose.jpg") << "";
-    CHECK_THROWS_WITH_AS(Shape::FromSlimeText(path, R"((defn missing [] (paint {:color "Loose.jpg"} (sphere))))"),
-                         doctest::Contains("is not in an object's textures folder"), ShapeError);
-}
-

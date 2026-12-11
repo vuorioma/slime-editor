@@ -183,9 +183,18 @@ private:
     uint32_t m_lightCount = 0;
     uint32_t m_shapeCount = 0;
 
-    // The values of the Objects' shapes' Params, each Object's in its shape's layout order (PackParams). Returns
+    // The values of the Objects' shapes' Params, each Object's in its shape's layout order (PackParams), then a block
+    // for each of its slots' materials with Params (PackSlotParams), whose offsets go into the slot table. Returns
     // whether the offsets differ from the ones m_params holds. Throws ShapeError for values that do not fit.
     bool LayOutParams(const Scene& scene);
+    // An Object's values: its shape's, then its slots' materials'; slotOffsets gets each slot's block's offset in them.
+    std::vector<uint32_t> PackObject(const Object& object, std::vector<uint32_t>& slotOffsets) const;
+    std::vector<Material> m_sceneMaterials;  // the Scene's, for their Params
+    std::vector<GpuMaterial> m_materialsCpu;  // the materials buffer as uploaded
+    // Per slot of each Object, its material ID and where its block of values starts among the Object's (kInvalidIndex
+    // for none): the objectMaterials buffer as uploaded, and per scene Object its first slot there (kInvalidIndex: none).
+    std::vector<uint32_t> m_objectMaterialsCpu;
+    std::vector<uint32_t> m_materialsOffset;
     std::vector<ShapeLayout> m_layouts;  // per shape of the Scene
     std::vector<uint32_t> m_shapeSlots;  // per shape of the Scene: its first slot among the shape callables (ShapeCalls)
     // The slot of an Object's entry for part (kShadowPart for its shadow entry), which its GpuObject names.

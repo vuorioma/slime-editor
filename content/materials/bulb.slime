@@ -1,0 +1,5 @@
+; bulb.slime: a glowing bulb.
+
+(defn bulb [(glow [4 3.4 2.4])]
+  "A glowing bulb: black, giving off glow, a warm white unless a slot sets it. A light Object lights the scene."
+  {:color [0 0 0] :emission glow})

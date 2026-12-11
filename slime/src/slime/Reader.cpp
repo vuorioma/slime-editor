@@ -127,6 +127,10 @@ private:
             if (token.size() == 1) throw Error(ErrorKind::Syntax, at, "a ':' without a name");
             return Form::Keyword(std::string(token.substr(1)), at);
         }
+        if (token[0] == '@') {
+            if (token.size() == 1) throw Error(ErrorKind::Syntax, at, "an '@' without a slot's name");
+            return Form::Slot(std::string(token.substr(1)), at);
+        }
         if (token == "true") return Form::Bool(true, at);
         if (token == "false") return Form::Bool(false, at);
         // A number starts with a digit, or a sign or a point followed by one: 3, -1, .5, -.5, 1e3. A lone + or -

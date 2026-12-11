@@ -1,0 +1,5 @@
+; brick.slime: red brick in mortar, a texture of it.
+
+(defn brick []
+  "Red brick laid in mortar, 1.4 m a repeat: walls."
+  {:color "textures/Brick_Albedo.jpg" :roughness 0.9 :scale 1.4})

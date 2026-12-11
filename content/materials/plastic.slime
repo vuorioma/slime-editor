@@ -1,0 +1,5 @@
+; plastic.slime: glossy plastic in a color.
+
+(defn plastic [(color [0.8 0.1 0.1])]
+  "Glossy plastic of color, red unless a slot sets it: toys, crates, handles."
+  {:color color :roughness 0.35})

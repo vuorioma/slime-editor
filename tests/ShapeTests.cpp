@@ -3,7 +3,7 @@
 #include "core/Scene.h"
 #include "core/SceneModule.h"
 #include "core/Primitives.h"
-#include "objects/Objects.h"
+#include "Library.h"
 
 #include <doctest/doctest.h>
 
@@ -14,7 +14,7 @@
 
 namespace {
 
-Shape ContentShape(const std::string& name) { return Objects::LoadShape(name); }
+Shape ContentShape(const std::string& name) { return Library::TestShape(name); }
 
 // A shape with a field of every kind.
 const char* kEveryField = R"(
@@ -57,7 +57,7 @@ public struct Pair : IShapeParts {
 // A compiler holding files and the modules they import, as the renderer adds them.
 void AddFiles(ShaderCompiler& compiler, const std::vector<Shape>& files) {
     compiler.Init(ENGINE_SHADER_DIR);
-    for (const ShapeModule& module : CollectShapeModules(files, ObjectLibraryFolders())) compiler.AddSourceModule(module.name, module.source, module.path);
+    for (const ShapeModule& module : CollectShapeModules(files, ShapeLibraryFolders())) compiler.AddSourceModule(module.name, module.source, module.path);
 }
 
 // Calls every function of the scene module, so each shape is specialized for its bounds and every evaluation and
@@ -276,9 +276,9 @@ TEST_CASE("Objects of one shape file share its entry, whatever their values") {
         object.materials = {material, material};
         return scene.Add(std::move(object));
     };
-    uint32_t a = inScene(Objects::Blob(library, 0.6f, 0.2f));
-    uint32_t b = inScene(Objects::Blob(library, 0.3f, 0.1f));
-    uint32_t table = inScene(Objects::Table(library));
+    uint32_t a = inScene(Library::Blob(library, 0.6f, 0.2f));
+    uint32_t b = inScene(Library::Blob(library, 0.3f, 0.1f));
+    uint32_t table = inScene(Library::Table(library));
     CHECK(scene.shapes.size() == 2);
     CHECK(scene.objects[a].shapeIndex == scene.objects[b].shapeIndex);
     CHECK(scene.objects[table].shapeIndex == 1);

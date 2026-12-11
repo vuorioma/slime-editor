@@ -1,0 +1,9 @@
+; mortar.slime: lime mortar, grey and gritty, damp at the foot like the bricks.
+
+(defn mortar [(seed 0)]
+  "Lime mortar, grey and gritty, damp at the foot like the bricks."
+  (let [grit (noise :scale 0.006 :octaves 2 :seed seed)
+        damp (* (remap (height) 0.9 0.05) (remap (noise :scale 0.3 :octaves 4 :seed (+ seed 1)) 0.25 0.7))]
+    {:color (* [0.42 0.4 0.36] (+ 0.75 (* 0.4 grit)) (- 1 (* 0.5 damp)))
+     :roughness 0.95
+     :height (* 0.0005 grit)}))

@@ -18,6 +18,7 @@ const char* TypeName(Type type) {
         case Type::Copies: return "copies";
         case Type::Function: return "function";
         case Type::Dictionary: return "dictionary";
+        case Type::Slot: return "slot";
     }
     return "";
 }
@@ -76,6 +77,7 @@ Form Value::ToForm() const {
     if (runtime || IsGeometry(type)) return node;
     switch (type) {
         case Type::String: return Form::String(text, at);
+        case Type::Slot: return Form::Slot(text, at);
         case Type::Bool: return Form::Bool(v[0] != 0.0, at);
         case Type::Int: return Form::Int((int64_t)v[0], at);
         case Type::Float: return Form::Float(v[0], at);

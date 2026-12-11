@@ -1,0 +1,22 @@
+; shader_ball.slime: a lookdev ball, a sphere with a raised cap, a lip and a stepped face toward -Z, for showing a
+; material. It paints nothing: its surface is the slot default, which the object binds to the material it shows
+; ("materials": {"default": {"material": "rusty-metal"}}). Its surface undulates a little (displace-noise).
+
+(defn shader-ball []
+  "A ball 0.6 m across standing on the floor, its stepped face toward -Z, painted only with the slot default."
+  (translate :offset [0 0.3 0]
+    (displace-noise :amplitude 0.0005 :frequency 30 :octaves 2
+      (sphere :r 0.3)
+      ; Three flat bands round the face, each standing proud of the one behind, their edges chamfered; the outer
+      ; one notched twice.
+      (subtract (translate :offset [0 0 -0.14] (cylinder :r 0.285 :height 0.12 :axis [0 0 1] :chamfer 0.006))
+                (cylinder :r 0.243 :height 1 :axis [0 0 1])
+                (for [a [35 215]]
+                  (rotate :axis [0 0 1] :deg a (translate :offset [0.265 0 -0.2] (box :size [0.05 0.03 0.03])))))
+      (subtract (translate :offset [0 0 -0.2] (cylinder :r 0.236 :height 0.1 :axis [0 0 1] :chamfer 0.005))
+                (cylinder :r 0.203 :height 1 :axis [0 0 1]))
+      (subtract (translate :offset [0 0 -0.215] (cylinder :r 0.196 :height 0.1 :axis [0 0 1] :chamfer 0.004))
+                (cylinder :r 0.18 :height 1 :axis [0 0 1]))
+      ; The face, domed.
+      (intersect (translate :offset [0 0 -0.2] (cylinder :r 0.174 :height 0.2 :axis [0 0 1] :chamfer 0.004))
+                 (translate :offset [0 0 0.08] (sphere :r 0.36))))))

@@ -1,20 +1,9 @@
-; barrel.slime: a steel drum painted blue (a PBR set), rusting. The rust is three masks at once: patches of (noise),
-; its creases, (cavity), and its foot, (height). Its color is two browns mixed by another noise; where paint is left,
-; its rims are worn to bare steel, (edge). rust takes it from new (0) to rotten (1).
-
-(def blue-paint {:color "../textures/BlueMetalPlate_BaseColor.jpg" :roughness (y (texture "../textures/BlueMetalPlate_ORM.png" :scale 0.6))
-            :metallic (z (texture "../textures/BlueMetalPlate_ORM.png" :scale 0.6)) :scale 0.6})
-(def steel {:color "../textures/BatteredMetal01_BaseColor.jpg" :roughness (y (texture "../textures/BatteredMetal01_ORM.png" :scale 0.5))
-            :metallic (z (texture "../textures/BatteredMetal01_ORM.png" :scale 0.5)) :scale 0.5})
+; barrel.slime: a steel drum with four ribs, painted blue and rusting (materials/rusting_paint.slime). rust takes it
+; from new (0) to rotten (1), and reaches its material by name.
 
 (defn barrel [(rust 0.5) (seed 0)]
   "A drum 0.88 m tall and 0.58 m across, standing on the floor, with four ribs round it."
-  (let [patches (remap (noise :scale 0.12 :seed seed) (- 0.8 (* 0.45 rust)) (- 0.9 (* 0.45 rust)))
-        mask (saturate (max patches (* rust (cavity :radius 0.04)) (* rust (remap (height) 0.3 0.0))))
-        rusty {:color (mix :factor (noise :scale 0.025 :seed (+ seed 7)) [0.3 0.1 0.03] [0.13 0.05 0.02])
-               :roughness (mix :factor (noise :scale 0.05 :seed (+ seed 3)) 0.7 0.95)}
-        painted (mix :factor (edge :radius 0.015) blue-paint steel)]
-    (paint (mix :factor mask painted rusty)
-      (cylinder :r 0.29 :height 0.88 :align [0 -1 0] :round 0.012)
-      (for [y [0.03 0.3 0.58 0.85]]
-        (translate :offset (vec3 0 y 0) (torus :r 0.29 :thickness 0.025))))))
+  (paint @rusting-paint
+    (cylinder :r 0.29 :height 0.88 :align [0 -1 0] :round 0.012)
+    (for [y [0.03 0.3 0.58 0.85]]
+      (translate :offset (vec3 0 y 0) (torus :r 0.29 :thickness 0.025)))))

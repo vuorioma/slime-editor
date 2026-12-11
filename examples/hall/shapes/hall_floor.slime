@@ -1,5 +1,4 @@
-(def surface {:color "../textures/FloorTiles_Albedo.jpg" :roughness 0.9 :scale 3})
 
 (defn hall-floor [(size [1 1 1]) (round 0.0)]
   "A box size wide, tall and deep, its edges rounded by round. Origin at its center."
-  (paint surface (box :size size :round round)))
+  (paint @floor-tiles (box :size size :round round)))

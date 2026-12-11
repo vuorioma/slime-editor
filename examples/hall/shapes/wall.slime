@@ -1,5 +1,4 @@
-(def surface {:color "../textures/Plaster_Albedo.jpg" :roughness 0.85 :scale 2})
 
 (defn wall [(size [1 1 1]) (round 0.0)]
   "A box size wide, tall and deep, its edges rounded by round. Origin at its center."
-  (paint surface (box :size size :round round)))
+  (paint @plaster (box :size size :round round)))

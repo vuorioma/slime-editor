@@ -15,7 +15,7 @@ namespace {
 // Keys in the order they are written.
 using Json = nlohmann::ordered_json;
 
-constexpr int kVersion = 1;
+constexpr int kVersion = 2;
 
 // --- Writing
 
@@ -59,14 +59,16 @@ std::string Inline(const Json& j) {
     return text + (j.is_array() ? "]" : "}");
 }
 
-// Whether j goes on one line: a value, or an array or object of values and arrays of values that fits in a line. An
-// object in an array never does, so each of the scene's Objects is a block of its own, a line a field.
+// Whether j goes on one line: a value, or an array or object of values, of arrays or objects of values, and of objects
+// of those (a slot's params), that fits in a line. An object in an array never does, so each of the scene's Objects is
+// a block of its own, a line a field, and each of its slots a line.
 bool OneLine(const Json& j, bool inArray) {
     if (j.is_primitive() || j.empty()) return true;
     if (j.is_object() && inArray) return false;
+    auto values = [](const Json& c) { return std::all_of(c.begin(), c.end(), [](const Json& v) { return v.is_primitive(); }); };
+    auto flat = [&](const Json& c) { return c.is_primitive() || values(c); };
     for (const Json& child : j)
-        if (!child.is_primitive() && !(child.is_array() && std::all_of(child.begin(), child.end(), [](const Json& c) { return c.is_primitive(); })))
-            return false;
+        if (!flat(child) && !(child.is_object() && std::all_of(child.begin(), child.end(), flat))) return false;
     return Inline(j).size() <= 100;
 }
 
@@ -153,7 +155,7 @@ std::string AbsolutePath(const std::string& file, const std::string& folder) {
     return path.lexically_normal().string();
 }
 
-void ReadParams(const Json& j, const Fields& object, SceneFileObject& o, std::vector<std::string>& warnings) {
+void ReadParams(const Json& j, const Fields& object, ShapeParams& params, std::set<std::string, std::less<>>& bools, std::vector<std::string>& warnings) {
     if (!j.is_object()) return object.Warn("params", "not an object");
     for (auto it = j.begin(); it != j.end(); ++it) {
         std::string where = std::format("{}params.{}", object.Where(), it.key());
@@ -161,7 +163,7 @@ void ReadParams(const Json& j, const Fields& object, SceneFileObject& o, std::ve
         ParamValue value;
         if (v.is_boolean()) {
             value = ParamValue(v.get<bool>() ? 1.0f : 0.0f);
-            o.bools.insert(it.key());
+            bools.insert(it.key());
         } else if (v.is_number()) {
             value = ParamValue(v.get<float>());
         } else if (v.is_array() && v.size() >= 1 && v.size() <= 4 && std::all_of(v.begin(), v.end(), [](const Json& c) { return c.is_number(); })) {
@@ -171,7 +173,34 @@ void ReadParams(const Json& j, const Fields& object, SceneFileObject& o, std::ve
             warnings.push_back(where + ": not a number, an array of 1 to 4 numbers, or true or false");
             continue;
         }
-        o.params[it.key()] = value;
+        params[it.key()] = value;
+    }
+}
+
+Json ParamsJson(const ShapeParams& params, const std::set<std::string, std::less<>>& bools) {
+    Json out = Json::object();
+    for (const auto& [name, value] : params) {
+        if (bools.contains(name)) out[name] = value.v[0] != 0.0f;
+        else if (value.count == 1) out[name] = value.v[0];
+        else out[name] = Array(value.v, value.count);
+    }
+    return out;
+}
+
+// A shape's "materials": each slot's binding and values, by full slot name.
+void ReadSlots(const Json& j, const Fields& object, SceneSlots& slots, std::vector<std::string>& warnings) {
+    if (!j.is_object()) return object.Warn("materials", "not an object");
+    for (auto it = j.begin(); it != j.end(); ++it) {
+        std::string where = std::format("{}materials.{}.", object.Where(), it.key());
+        if (!it->is_object()) {
+            warnings.push_back(where + ": not an object; left out");
+            continue;
+        }
+        Fields f(*it, where, warnings);
+        SceneSlot slot;
+        f.String("material", slot.material);
+        if (const Json* params = f.Find("params")) ReadParams(*params, f, slot.params, slot.bools, warnings);
+        if (!slot.Empty()) slots[it.key()] = std::move(slot);
     }
 }
 
@@ -205,11 +234,7 @@ std::string SceneFileText(const SceneFile& scene, const std::string& folder) {
             params = {{"kind", l.directional ? "directional" : "point"}, {"color", Array(l.color)}, {"intensity", l.intensity},
                       {"range", l.range}, {"radius", l.radius}, {"shadows", l.shadows}};
         } else {
-            for (const auto& [name, value] : o.params) {
-                if (o.bools.contains(name)) params[name] = value.v[0] != 0.0f;
-                else if (value.count == 1) params[name] = value.v[0];
-                else params[name] = Array(value.v, value.count);
-            }
+            params = ParamsJson(o.params, o.bools);
         }
         Json object = {{"type", type}, {"name", o.name}};
         if (o.type == SceneObjectType::Shape) object["file"] = RelativePath(o.file, folder);
@@ -217,6 +242,17 @@ std::string SceneFileText(const SceneFile& scene, const std::string& folder) {
         object["rotation"] = Array(o.rotation);
         object["scale"] = o.scale;
         object["params"] = std::move(params);
+        if (o.type == SceneObjectType::Shape) {
+            Json slots = Json::object();
+            for (const auto& [name, slot] : o.slots) {
+                if (slot.Empty()) continue;
+                Json s = Json::object();
+                if (!slot.material.empty()) s["material"] = slot.material;
+                if (!slot.params.empty()) s["params"] = ParamsJson(slot.params, slot.bools);
+                slots[name] = std::move(s);
+            }
+            if (!slots.empty()) object["materials"] = std::move(slots);
+        }
         objects.push_back(std::move(object));
     }
     root["objects"] = std::move(objects);
@@ -345,8 +381,9 @@ SceneFile ParseSceneFile(const std::string& text, const std::string& folder, std
                 p.Number("radius", l.radius, [](float x) { return x >= 0.0f; }, "less than 0");
                 p.Bool("shadows", l.shadows);
             } else if (params) {
-                ReadParams(*params, f, o, warnings);
+                ReadParams(*params, f, o.params, o.bools, warnings);
             }
+            if (const Json* slots = f.Find("materials"); slots && o.type == SceneObjectType::Shape) ReadSlots(*slots, f, o.slots, warnings);
             scene.objects.push_back(std::move(o));
         }
     }

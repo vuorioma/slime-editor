@@ -1,0 +1,5 @@
+; fabric.slime: woven cloth in a color.
+
+(defn fabric [(color [0.45 0.1 0.12])]
+  "Woven cloth of color, dark red unless a slot sets it: upholstery, curtains, bags."
+  {:color color :roughness 0.85})

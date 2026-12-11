@@ -1,0 +1,5 @@
+; orange.slime: an orange glaze.
+
+(defn orange []
+  "Orange satin paint."
+  {:color [1 0.6 0.3] :roughness 0.45})

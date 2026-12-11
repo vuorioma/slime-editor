@@ -1,0 +1,5 @@
+; concrete.slime: cast concrete, a texture of it.
+
+(defn concrete []
+  "Cast concrete, grey and rough: columns, walls, floors."
+  {:color "textures/Concrete_Albedo.jpg" :roughness 0.85 :scale 2})

@@ -22,12 +22,12 @@ void FreeSrv(ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HANDLE cpu, D3D
     heap->Free(heap->IndexOf(cpu));
 }
 
-// The dark style with its blue accents in the engine's green (0x4ab72c). Each blue keeps its alpha
+// The dark style with its blue accents in the engine's green (0x6fd391). Each blue keeps its alpha
 // and its brightness relative to the style's main accent (0.26, 0.59, 0.98), so hovered, active and
 // title colors stay distinct.
 void StyleColorsSlime() {
     ImGui::StyleColorsDark();
-    const ImVec4 accent = {0x4a / 255.0f, 0xb7 / 255.0f, 0x2c / 255.0f, 1.0f};
+    const ImVec4 accent = {0x6f / 255.0f, 0xd3 / 255.0f, 0x91 / 255.0f, 1.0f};
     for (ImVec4& color : ImGui::GetStyle().Colors) {
         if (color.z - color.x < 0.2f) continue;  // greys, and the yellow plot and drag-drop colors
         float brightness = color.z / 0.98f;

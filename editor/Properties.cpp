@@ -2,12 +2,41 @@
 
 #include "Editor.h"
 
+#include "slime/Evaluator.h"
+
+namespace {
+
+// A Param's control, labelled label: a checkbox for a bool (uint), a drag for the rest, at a speed from its default's
+// size. True when the value changed.
+bool ParamInput(const char* label, const std::string& type, ParamValue& value, const ParamValue& standard) {
+    if (type == "uint") {
+        bool on = value.v[0] != 0.0f;
+        bool changed = ImGui::Checkbox(label, &on);
+        value.v[0] = on ? 1.0f : 0.0f;
+        return changed;
+    }
+    if (type == "int") {
+        int n = (int)std::lround(value.v[0]);
+        bool changed = ImGui::DragInt(label, &n, 0.1f);
+        value.v[0] = (float)n;
+        return changed;
+    }
+    float size = 0.0f;
+    for (uint32_t c = 0; c < standard.count; ++c) size = std::max(size, std::abs(standard.v[c]));
+    float speed = std::max(size, 0.1f) * 0.005f;
+    return ImGui::DragScalarN(label, ImGuiDataType_Float, value.v, (int)value.count, speed, nullptr, nullptr, "%.3f");
+}
+
+}  // namespace
+
 void Editor::ObjectWindow(const Frame& frame) {
     ImVec2 display = ImGui::GetIO().DisplaySize;
     float top = m_menuHeight + SceneHeight();
     ImGui::SetNextWindowPos({0, top});
-    ImGui::SetNextWindowSize({kSideWidth, display.y - top});
+    ImGui::SetNextWindowSize({SideWidth(), display.y - top});
     ImGui::Begin("Object", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+    // The controls keep their width as the side bar's changes: a wider side bar leaves more room for their labels.
+    ImGui::PushItemWidth(kControlWidth);
     // An Object selected anywhere (a click in the view, a new one) leaves the camera.
     if (selected >= 0) m_cameraSelected = false;
     if (m_cameraSelected) CameraPanel();
@@ -44,7 +73,7 @@ void Editor::ObjectWindow(const Frame& frame) {
         }
         if (o.IsShape()) {
             if (files[o.file].shape) ParamControls(o, *files[o.file].shape);
-            FileStatus(files[o.file], frame);
+            if (files[o.file].shape) MaterialControls(o, frame.time);
         }
     }
     if (!message.empty()) {
@@ -54,6 +83,7 @@ void Editor::ObjectWindow(const Frame& frame) {
         ImGui::PopTextWrapPos();
         if (ImGui::SmallButton("Dismiss")) message.clear();
     }
+    ImGui::PopItemWidth();
     ImGui::End();
 }
 
@@ -149,22 +179,7 @@ void Editor::ParamControls(EditorObject& o, const Shape& shape) {
         }
         ParamValue value = it->second;
         const ParamValue& standard = shape.ParamDefaults().at(field);
-        bool changed = false;
-        if (type == "uint") {
-            bool on = value.v[0] != 0.0f;
-            changed = ImGui::Checkbox(field.c_str(), &on);
-            value.v[0] = on ? 1.0f : 0.0f;
-        } else if (type == "int") {
-            int n = (int)std::lround(value.v[0]);
-            changed = ImGui::DragInt(field.c_str(), &n, 0.1f);
-            value.v[0] = (float)n;
-        } else {
-            // Unbounded, at a speed from the default's size.
-            float size = 0.0f;
-            for (uint32_t c = 0; c < standard.count; ++c) size = std::max(size, std::abs(standard.v[c]));
-            float speed = std::max(size, 0.1f) * 0.005f;
-            changed = ImGui::DragScalarN(field.c_str(), ImGuiDataType_Float, value.v, (int)value.count, speed, nullptr, nullptr, "%.3f");
-        }
+        bool changed = ParamInput(field.c_str(), type, value, standard);
         started |= ImGui::IsItemActivated();
         if (changed) o.params[field] = value;
         if (!(value == standard)) {
@@ -186,5 +201,151 @@ void Editor::ParamControls(EditorObject& o, const Shape& shape) {
         std::swap(o, before);
         Remember();
         std::swap(o, before);
+    }
+}
+
+void Editor::MaterialControls(EditorObject& o, float time) {
+    const Shape& shape = *files[o.file].shape;
+    const std::vector<std::string>& slots = shape.MaterialSlots();
+    ImGui::SeparatorText("Materials");
+    if (slots.empty()) {
+        ImGui::TextDisabled("A Slang shape: its slots are numbers.");
+        return;
+    }
+    int index = BuiltIndex(o.id);
+    const Object* object = index >= 0 ? &built.objects[index] : nullptr;
+    std::string shapeFolder = std::filesystem::path(files[o.file].path).parent_path().string();
+    // The material files a slot may be bound to, looked for again a second after the last look.
+    if (ImGui::GetTime() - m_choicesAt > 1.0 || m_choicesNear != shapeFolder) {
+        m_choices = MaterialFiles(shapeFolder, SceneFolder());
+        m_choicesNear = shapeFolder;
+        m_choicesAt = ImGui::GetTime();
+    }
+    EditorObject before = o;
+    bool started = false;
+    ShapeParams values = ValuesOf(o, shape);
+    std::string group;
+    bool drawnSlot = false;
+    for (size_t k = 0; k < slots.size(); ++k) {
+        const std::string& slot = slots[k];
+        if (slot == "default" && !shape.PaintsFallback()) continue;
+        // A material's variants together, under its name; a gap before each slot but the first.
+        size_t slash = slot.find('/');
+        std::string base = slot.substr(0, slash);
+        if (std::exchange(drawnSlot, true)) ImGui::Dummy({0, ImGui::GetTextLineHeight()});
+        if (slash != std::string::npos && base != group) ImGui::TextDisabled("%s", base.c_str());
+        group = slash != std::string::npos ? base : std::string();
+        ImGui::PushID(slot.c_str());
+        const Material* m = object && k < object->materials.size() ? &built.materials[object->materials[k]] : nullptr;
+        SceneSlot& s = o.slots[slot];
+        std::string shown = (m ? m->name : slime::MaterialFileStem(slot)) + (s.material.empty() ? "" : " (bound)") + (m && m->guessed ? " (guessed)" : "");
+        if (ImGui::BeginCombo(slot.c_str(), shown.c_str())) {
+            if (ImGui::Selectable(std::format("By its name: {}", slime::MaterialFileStem(slot)).c_str(), s.material.empty()) && !s.material.empty()) {
+                started = rebuild = true;
+                s.material.clear();
+            }
+            for (const std::string& file : m_choices) {
+                std::string stem = std::filesystem::path(file).stem().string();
+                std::filesystem::path folder = std::filesystem::path(file).parent_path();
+                std::string label = std::format("{}  ({})", stem, folder.parent_path().filename().string() + "/" + folder.filename().string());
+                if (ImGui::Selectable(label.c_str(), s.material == stem) && s.material != stem) {
+                    started = rebuild = true;
+                    s.material = stem;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        // The material's Params: the slot's own value, else the Object's Param of that name, else the default.
+        if (m)
+            for (const auto& [field, type] : m->paramTypes) {
+                ImGui::PushID(field.c_str());
+                const ParamValue& standard = m->paramDefaults.at(field);
+                auto own = s.params.find(field);
+                auto shared = values.find(field);
+                bool fromObject = own == s.params.end() && shared != values.end() && shared->second.count == standard.count;
+                ParamValue value = own != s.params.end() ? own->second : fromObject ? shared->second : standard;
+                if (ParamInput(field.c_str(), type, value, standard)) {
+                    s.params[field] = value;
+                    if (type == "uint") s.bools.insert(field);
+                }
+                started |= ImGui::IsItemActivated();
+                ImGui::SameLine();
+                if (own != s.params.end()) {
+                    if (ImGui::SmallButton("reset")) {
+                        started = true;
+                        s.params.erase(field);
+                        s.bools.erase(field);
+                    }
+                } else {
+                    ImGui::TextDisabled(fromObject ? "the Object's" : "default");
+                }
+                ImGui::PopID();
+            }
+        // Values for Params the bound material does not have: the slot's own material's, kept for when it comes back.
+        for (auto it = s.params.begin(); m && it != s.params.end();) {
+            if (m->paramDefaults.contains(it->first)) {
+                ++it;
+                continue;
+            }
+            ImGui::TextDisabled("%s: not a Param of %s", it->first.c_str(), m->name.c_str());
+            ImGui::SameLine();
+            ImGui::PushID(it->first.c_str());
+            bool remove = ImGui::SmallButton("remove");
+            ImGui::PopID();
+            if (remove) {
+                started = true;
+                it = s.params.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        if (m && !m->file.empty()) {
+            if (ImGui::SmallButton("Edit source")) {
+                int opened = OpenFile(m->file, time);
+                if (opened >= 0) {
+                    m_shownFile = opened;
+                    m_shownFor = selected;
+                }
+            }
+        } else if (m && m->guessed) {
+            ImGui::BeginDisabled(SceneFolder().empty());
+            if (ImGui::SmallButton("Make its material file")) NewMaterialFile(m->name, *m, time);
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::TextDisabled("no file has this name");
+        }
+        ImGui::PopID();
+    }
+    for (auto it = o.slots.begin(); it != o.slots.end();) it = it->second.Empty() ? o.slots.erase(it) : std::next(it);
+    std::erase_if(before.slots, [](const auto& entry) { return entry.second.Empty(); });
+    if (started) {
+        std::swap(o, before);
+        Remember();
+        std::swap(o, before);
+    }
+}
+
+void Editor::NewMaterialFile(const std::string& name, const Material& guess, float time) {
+    std::filesystem::path folder = std::filesystem::path(SceneFolder()) / "materials";
+    std::string stem = slime::MaterialFileStem(name);
+    std::filesystem::path path = folder / (stem + ".slime");
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    if (!std::filesystem::exists(path, error)) {
+        const float3& c = guess.baseColor;
+        std::string text = std::format(
+            "; {0}.slime: a material. Its main function gives its values; its parameters are its Params, which a slot sets.\n\n"
+            "(defn {1} []\n  {{:color [{2:.3g} {3:.3g} {4:.3g}] :roughness {5:.3g} :metallic {6:.3g}}})\n",
+            stem, slime::MainName(stem), c.x, c.y, c.z, guess.roughness, guess.metallic);
+        if (!WriteText(path.string(), text)) {
+            message = path.string() + ": cannot write the file";
+            return;
+        }
+    }
+    rebuild = true;
+    int opened = OpenFile(path.string(), time);
+    if (opened >= 0) {
+        m_shownFile = opened;
+        m_shownFor = selected;
     }
 }

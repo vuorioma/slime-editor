@@ -176,6 +176,15 @@ int main(int argc, char** argv) {
         }
     }
     Scene scene = editor.BuildScene();
+    if (!preview.empty()) {
+        // What a material file does not compile, and the slots whose names find no material file, so an agent writes them.
+        if (!editor.message.empty()) fprintf(stderr, "%s\n", editor.message.c_str());
+        std::vector<std::string> names;
+        for (const Object& object : scene.objects)
+            for (const EditorObject& o : editor.objects)
+                if (Tag(o.id) == object.name) names.push_back(o.name);
+        for (const std::string& line : SlotLines(scene, names, true)) fprintf(stderr, "%s\n", line.c_str());
+    }
     AppSettings settings = {.title = "Slime editor", .width = 1536, .height = 1024, .captureMouse = false, .watchFiles = false,
                             .showCompiles = false, .confirmClose = preview.empty(), .stats = false,
                             .view = preview.empty() ? kViewPreview : view, .maxDistance = 200.0f, .haze = 0.0f};

@@ -27,4 +27,23 @@ std::string ReadFile(const std::string& path);
 // warnings, when given, gets what compiles but may not do what it seems to.
 Form Evaluate(const std::string& path, const FileReader& read = ReadFile, std::vector<Warning>* warnings = nullptr);
 
+// The output of a material file: its main function, named like the file, gives a dictionary, and its parameters are
+// the material's Params, each with its default:
+//
+//     (material "rusty-iron" (params (rust 0.2)) {:color ... :roughness ... :metallic ... :alpha 1 :scale 1})
+//
+// every key a material knows, at its default where the dictionary leaves it out; a key whose value depends on a
+// parameter or on the surface point is an expression, and a texture of such a material is (surface-texture path scale).
+Form EvaluateMaterial(const std::string& path, const FileReader& read = ReadFile, std::vector<Warning>* warnings = nullptr);
+
+// The name of a file's main function: its stem, a '_' read as '-' (desk_lamp.slime: desk-lamp).
+std::string MainName(const std::string& path);
+
+// Whether path is a material file, whose output is EvaluateMaterial's: a .slime file in a folder named materials, or in
+// a folder inside one.
+bool IsMaterialFile(const std::string& path);
+
+// The stem of the material file a slot finds: its name before the variant, a '-' as '_' (@rusty-iron/lid: rusty_iron).
+std::string MaterialFileStem(const std::string& slot);
+
 }  // namespace slime

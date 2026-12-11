@@ -12,6 +12,11 @@
 //
 // A scene's Objects name their part's slot (GpuObject::callable): its shape's first slot (ShapeSlot) plus its part, or
 // plus its part count for a shadow entry, which is its record in the callable shader table.
+//
+// A procedural material (a material file whose values depend on the point or its Params) is a unit of its own too,
+// after the shapes': its callable gives the material's values at a hit (kCallSurface), and its slot is the material's
+// (GpuMaterial::callable, MaterialSlot). Parts hold no material code, so a shape's edit compiles no material and a
+// material's edit no shape.
 
 #include "Common.h"
 #include "ShaderCompiler.h"
@@ -40,9 +45,11 @@ public:
         ShaderCompiler::Modules modules;  // what the callables' module imports from source, then that module
         bool shadow = false;              // a shadow shape: no gradient
     };
-    // What a scene's shapes call: the first slot of each of Scene::shapes, and each slot's unit.
+    // What a scene's shapes and materials call: the first slot of each of Scene::shapes, the slot of each of
+    // Scene::materials (kInvalidIndex for one that is not procedural), and each slot's unit.
     struct Plan {
         std::vector<uint32_t> shapeSlots;
+        std::vector<uint32_t> materialSlots;
         std::vector<uint32_t> slotUnits;
         std::vector<Unit> units;
     };
@@ -63,6 +70,8 @@ public:
     // The first slot of a shape of the plan in use.
     uint32_t ShapeSlot(uint32_t shape) const { return m_plan.shapeSlots[shape]; }
     const std::vector<uint32_t>& ShapeSlots() const { return m_plan.shapeSlots; }
+    // The slot of each material of the plan in use, kInvalidIndex for one that is not procedural.
+    const std::vector<uint32_t>& MaterialSlots() const { return m_plan.materialSlots; }
 
     // Runs pass over width x height x depth threads (DispatchRaysIndex), with the root signature and its arguments
     // as the command list has them.

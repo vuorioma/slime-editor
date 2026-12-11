@@ -1,0 +1,13 @@
+; dusty_concrete.slime: smooth grey concrete, dusty: a haze of (noise), and dust gathered at the feet of
+; whatever stands on it and along walls' feet, (cavity), which reads every object near.
+
+(defn dusty-concrete [(seed 0)]
+  "Smooth grey concrete with dust on it."
+  (let [haze (remap (noise :scale 0.8 :octaves 4 :seed seed) 0.4 0.85)
+        drifts (* (remap (cavity :radius 0.35) 0.05 0.6) (remap (noise :scale 0.15 :octaves 4 :seed (+ seed 1)) 0.3 0.6))
+        grain (noise :scale 0.004 :octaves 2 :seed (+ seed 2))
+        dust (saturate (+ (* 0.2 haze) (* 0.7 drifts) (* 0.15 (- grain 0.5))))
+        floor-concrete {:color (* [0.3 0.3 0.29] (+ 0.85 (* 0.3 (noise :scale 1.5 :seed (+ seed 3)))))
+                        :roughness 0.45}
+        dust-mat {:color (* [0.38 0.36 0.32] (+ 0.9 (* 0.2 grain))) :roughness 1 :height (* 0.0003 grain)}]
+    (mix :factor dust floor-concrete dust-mat)))

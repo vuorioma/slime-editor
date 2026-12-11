@@ -29,11 +29,19 @@ struct Files {
 
 std::string Flat(const Form& f) { return Print(f, 1000000); }
 
+// A material file's path: its output is EvaluateMaterial's.
+const char* const kMaterial = "materials/test.slime";
+
+// The output of the file at path, a shape's or a material file's.
+Form Evaluated(const std::string& path, const FileReader& read) {
+    return IsMaterialFile(path) ? EvaluateMaterial(path, read) : Evaluate(path, read);
+}
+
 // The output of text as the file at path, on one line.
 std::string Output(const std::string& text, const std::string& path = "test.slime") {
     Files files;
     files.texts[path] = text;
-    return Flat(Evaluate(path, files.Reader()));
+    return Flat(Evaluated(path, files.Reader()));
 }
 
 // The output without the materials the file defines: (shape name params body).
@@ -60,7 +68,7 @@ struct Caught {
 Caught ErrorOf(const std::string& text, const std::string& path = "test.slime", Files files = {}) {
     files.texts[path] = text;
     try {
-        Evaluate(path, files.Reader());
+        Evaluated(path, files.Reader());
     } catch (const Error& e) {
         return {e.Kind(), e.what()};
     }
@@ -71,8 +79,8 @@ Caught ErrorOf(const std::string& text, const std::string& path = "test.slime", 
 }  // namespace
 
 TEST_CASE("pick takes the item at a constant index, any kind of value") {
-    std::string out = Output(R"((def red {}) (def green {}) (def blue {}) (defn row []
-        (for [i (range 3)] (paint (pick i red green blue) (translate :offset (vec3 (pick i 0 1 2.5) 0 0) (sphere :r 0.1))))))", "row.slime");
+    std::string out = Output(R"((defn row []
+        (for [i (range 3)] (paint (pick i @red @green @blue) (translate :offset (vec3 (pick i 0 1 2.5) 0 0) (sphere :r 0.1))))))", "row.slime");
     CHECK(out.find("(materialize \"green\" (translate [1 0 0]") != std::string::npos);
     CHECK(out.find("(materialize \"blue\" (translate [2.5 0 0]") != std::string::npos);
     CHECK_THROWS_WITH_AS(Output("(defn row [] (pick 3 (sphere :r 1) (sphere :r 2)))", "row.slime"), doctest::Contains("2 items"), Error);
@@ -82,11 +90,11 @@ TEST_CASE("pick takes the item at a constant index, any kind of value") {
 
 TEST_CASE("-> threads a value through calls as the first argument of each, ->> as the last") {
     const char* nested = R"((def red {}) (defn row [(h 1.0)]
-        (paint red (translate :offset (vec3 0 h 0) (sphere :r 0.1)))))";
+        (paint @red (translate :offset (vec3 0 h 0) (sphere :r 0.1)))))";
     CHECK(Output(R"((def red {}) (defn row [(h 1.0)]
-        (-> (sphere :r 0.1) (translate :offset (vec3 0 h 0)) (paint red))))", "row.slime") == Output(nested, "row.slime"));
+        (-> (sphere :r 0.1) (translate :offset (vec3 0 h 0)) (paint @red))))", "row.slime") == Output(nested, "row.slime"));
     CHECK(Output(R"((def red {}) (defn row [(h 1.0)]
-        (->> (sphere :r 0.1) (translate :offset (vec3 0 h 0)) (paint red))))", "row.slime") == Output(nested, "row.slime"));
+        (->> (sphere :r 0.1) (translate :offset (vec3 0 h 0)) (paint @red))))", "row.slime") == Output(nested, "row.slime"));
     // First or last matters to math and to a function's required arguments, in order.
     CHECK(Body("(defn test [] (sphere :r (-> 1 (- 0.25))))") == "(sphere 0.75)");
     CHECK(Body("(defn test [] (sphere :r (->> 0.25 (- 1))))") == "(sphere 0.75)");
@@ -102,11 +110,9 @@ TEST_CASE("keywords go anywhere among the required arguments, and paint's materi
     CHECK(Body("(defn test [] (smooth-union (sphere) :k 0.1 (box)))") == Body("(defn test [] (smooth-union :k 0.1 (sphere) (box)))"));
     CHECK(Body("(defn part [r (h 2)] (cylinder :r r :height h)) (defn test [] (part 0.2 :h 3))") ==
           "(cylinder 0.2 3 :round 0 :chamfer 0)");
-    CHECK(Body("(def wood {}) (defn test [] (paint (sphere) wood))") == "(materialize \"wood\" (sphere 0.5))");
-    CHECK(Body("(def wood {}) (defn test [] (paint (sphere) wood :region (box)))") ==
-          Body("(def wood {}) (defn test [] (paint :region (box) wood (sphere)))"));
-    CHECK_THROWS_WITH_AS(Output("(def a {}) (def b {}) (defn test [] (paint a (sphere) b))"),
-                         doctest::Contains("paint takes one material and shapes"), Error);
+    CHECK(Body("(defn test [] (paint (sphere) @wood))") == "(materialize \"wood\" (sphere 0.5))");
+    CHECK(Body("(defn test [] (paint (sphere) @wood :region (box)))") == Body("(defn test [] (paint :region (box) @wood (sphere)))"));
+    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint @a (sphere) @b))"), doctest::Contains("paint takes one slot, got @a and @b"), Error);
 }
 
 TEST_CASE("no built-in shares its name with a math function, which would shadow it") {
@@ -114,13 +120,13 @@ TEST_CASE("no built-in shares its name with a math function, which would shadow 
 }
 
 TEST_CASE("a shape's output") {
-    CHECK(Shape("(def stone {}) (defn test [] (paint stone (sphere :r 0.5)))") ==
+    CHECK(Shape("(def stone {}) (defn test [] (paint @stone (sphere :r 0.5)))") ==
           "(shape \"test\" (params) (materialize \"stone\" (sphere 0.5)))");
 }
 
 TEST_CASE("defaults are written out, ints where floats go are floats") {
-    CHECK(Body("(def m {}) (defn test [] (paint m (box :size [1 2 3])))") == "(materialize \"m\" (box [1 2 3] :round 0 :chamfer 0))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (cylinder :r 1 :height 2 :round 0.1)))") == "(materialize \"m\" (cylinder 1 2 :round 0.1 :chamfer 0))");
+    CHECK(Body("(def m {}) (defn test [] (paint @m (box :size [1 2 3])))") == "(materialize \"m\" (box [1 2 3] :round 0 :chamfer 0))");
+    CHECK(Body("(def m {}) (defn test [] (paint @m (cylinder :r 1 :height 2 :round 0.1)))") == "(materialize \"m\" (cylinder 1 2 :round 0.1 :chamfer 0))");
 }
 
 TEST_CASE("an edge is rounded or chamfered, not both, within half the smallest size") {
@@ -242,26 +248,26 @@ TEST_CASE("counts are whole numbers") {
 }
 
 TEST_CASE("a body and the shapes of an operation that takes one thing are a union") {
-    CHECK(Body("(def m {}) (defn test [] (paint m (sphere :r 1) (sphere :r 2)))") ==
+    CHECK(Body("(def m {}) (defn test [] (paint @m (sphere :r 1) (sphere :r 2)))") ==
           "(materialize \"m\" (union (sphere 1) (sphere 2)))");
     // A list of shapes is no union: a shape is not a function.
-    CHECK_THROWS_WITH_AS(Body("(def m {}) (defn test [] (paint m ((sphere :r 1) (sphere :r 2))))"),
+    CHECK_THROWS_WITH_AS(Body("(def m {}) (defn test [] (paint @m ((sphere :r 1) (sphere :r 2))))"),
                          doctest::Contains("shapes together are (union a b)"), Error);
-    CHECK(Body("(def a {}) (def b {}) (defn test [] (paint a (sphere :r 1)) (paint b (sphere :r 2)))") ==
+    CHECK(Body("(def a {}) (def b {}) (defn test [] (paint @a (sphere :r 1)) (paint @b (sphere :r 2)))") ==
           "(union (materialize \"a\" (sphere 1)) (materialize \"b\" (sphere 2)))");
 }
 
 TEST_CASE("for, let and if expand") {
-    CHECK(Body("(def m {}) (defn test [] (paint m (for [i (range 3)] (translate :offset [i 0 0] (sphere :r 0.1)))))") ==
+    CHECK(Body("(def m {}) (defn test [] (paint @m (for [i (range 3)] (translate :offset [i 0 0] (sphere :r 0.1)))))") ==
           "(materialize \"m\" (union (translate [0 0 0] (sphere 0.1)) (translate [1 0 0] (sphere 0.1)) (translate [2 0 0] (sphere 0.1))))");
     // Inside an operation the copies are separate arguments.
-    CHECK(Body("(def m {}) (defn test [] (paint m (smooth-union :k 0.1 (for [x [-1 1]] (translate :offset [x 0 0] (sphere :r 0.5))))))") ==
+    CHECK(Body("(def m {}) (defn test [] (paint @m (smooth-union :k 0.1 (for [x [-1 1]] (translate :offset [x 0 0] (sphere :r 0.5))))))") ==
           "(materialize \"m\" (smooth-union 0.1 :paint 1 (translate [-1 0 0] (sphere 0.5)) (translate [1 0 0] (sphere 0.5))))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (for [p [[1 2 3] [0 0.5 0]]] (translate :offset p (sphere :r (y p))))))") ==
+    CHECK(Body("(def m {}) (defn test [] (paint @m (for [p [[1 2 3] [0 0.5 0]]] (translate :offset p (sphere :r (y p))))))") ==
           "(materialize \"m\" (union (translate [1 2 3] (sphere 2)) (translate [0 0.5 0] (sphere 0.5))))");
-    CHECK(Body("(def m {}) (defn test [] (let [r 0.5 d (* r 2)] (paint m (sphere :r d))))") == "(materialize \"m\" (sphere 1))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (sphere :r (if (> 2 1) 0.5 0.25))))") == "(materialize \"m\" (sphere 0.5))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (for [i (range 1 7 3)] (sphere :r i))))") ==
+    CHECK(Body("(def m {}) (defn test [] (let [r 0.5 d (* r 2)] (paint @m (sphere :r d))))") == "(materialize \"m\" (sphere 1))");
+    CHECK(Body("(def m {}) (defn test [] (paint @m (sphere :r (if (> 2 1) 0.5 0.25))))") == "(materialize \"m\" (sphere 0.5))");
+    CHECK(Body("(def m {}) (defn test [] (paint @m (for [i (range 1 7 3)] (sphere :r i))))") ==
           "(materialize \"m\" (union (sphere 1) (sphere 4)))");
 }
 
@@ -269,48 +275,48 @@ TEST_CASE("defs and helpers inline") {
     const char* text = R"((def m {}) 
         (def wall 0.02)
         (defn hollow [(s (sphere :r 0.1)) (t wall)] (skin :thickness t s))
-        (defn test [] (paint m (hollow :s (sphere :r 1)) (hollow :s (sphere :r 2) :t 0.1))))";
+        (defn test [] (paint @m (hollow :s (sphere :r 1)) (hollow :s (sphere :r 2) :t 0.1))))";
     CHECK(Body(text) == "(materialize \"m\" (union (skin 0.02 -1 (sphere 1)) (skin 0.1 -1 (sphere 2))))");
 }
 
 TEST_CASE("run-time parameters stay as expressions; constants fold") {
-    CHECK(Shape("(def m {}) (defn test [(size [1 2 3]) (open 0)] (paint m (box :size (* 0.5 2 size)) (sphere :r (+ 1 open -1))))") ==
+    CHECK(Shape("(def m {}) (defn test [(size [1 2 3]) (open 0)] (paint @m (box :size (* 0.5 2 size)) (sphere :r (+ 1 open -1))))") ==
           "(shape \"test\" (params (size [1 2 3]) (open 0)) (materialize \"m\" (union (box size :round 0 :chamfer 0) (sphere open))))");
-    CHECK(Body("(def m {}) (defn test [(h 1.0)] (paint m (translate :offset (vec3 0 (* 0.2 -2 h) 0) (sphere :r 0.1))))") ==
+    CHECK(Body("(def m {}) (defn test [(h 1.0)] (paint @m (translate :offset (vec3 0 (* 0.2 -2 h) 0) (sphere :r 0.1))))") ==
           "(materialize \"m\" (translate (vec3 0 (* -0.4 h) 0) (sphere 0.1)))");
-    CHECK(Body("(def m {}) (defn test [(h 1.0)] (paint m (translate :offset [0 (* 0 h) 0] (sphere :r 0.1))))") ==
+    CHECK(Body("(def m {}) (defn test [(h 1.0)] (paint @m (translate :offset [0 (* 0 h) 0] (sphere :r 0.1))))") ==
           "(materialize \"m\" (translate [0 0 0] (sphere 0.1)))");
-    CHECK(Body("(def m {}) (defn test [(open false)] (paint m (if open (sphere :r 1) (sphere :r 2))))") ==
+    CHECK(Body("(def m {}) (defn test [(open false)] (paint @m (if open (sphere :r 1) (sphere :r 2))))") ==
           "(materialize \"m\" (if open (sphere 1) (sphere 2)))");
-    CHECK(Body("(def m {}) (defn test [(s [1 1 1])] (paint m (box :size (vec3 (+ (x s) 0.1) 0.5 1))))") ==
+    CHECK(Body("(def m {}) (defn test [(s [1 1 1])] (paint @m (box :size (vec3 (+ (x s) 0.1) 0.5 1))))") ==
           "(materialize \"m\" (box (vec3 (+ (x s) 0.1) 0.5 1) :round 0 :chamfer 0))");
 }
 
 TEST_CASE("math on constants") {
-    CHECK(Body("(def m {}) (defn test [] (paint m (sphere :r (/ 7 2))))") == "(materialize \"m\" (sphere 3))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (sphere :r (/ 7.0 2))))") == "(materialize \"m\" (sphere 3.5))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (box :size (* [1 2 3] 0.5))))") == "(materialize \"m\" (box [0.5 1 1.5] :round 0 :chamfer 0))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (sphere :r (length [3 4]))))") == "(materialize \"m\" (sphere 5))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (sphere :r (max 0.1 (- 0.5) (abs -0.3)))))") == "(materialize \"m\" (sphere 0.3))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (box :size (vec3 1))))") == "(materialize \"m\" (box [1 1 1] :round 0 :chamfer 0))");
+    CHECK(Body("(def m {}) (defn test [] (paint @m (sphere :r (/ 7 2))))") == "(materialize \"m\" (sphere 3))");
+    CHECK(Body("(def m {}) (defn test [] (paint @m (sphere :r (/ 7.0 2))))") == "(materialize \"m\" (sphere 3.5))");
+    CHECK(Body("(def m {}) (defn test [] (paint @m (box :size (* [1 2 3] 0.5))))") == "(materialize \"m\" (box [0.5 1 1.5] :round 0 :chamfer 0))");
+    CHECK(Body("(def m {}) (defn test [] (paint @m (sphere :r (length [3 4]))))") == "(materialize \"m\" (sphere 5))");
+    CHECK(Body("(def m {}) (defn test [] (paint @m (sphere :r (max 0.1 (- 0.5) (abs -0.3)))))") == "(materialize \"m\" (sphere 0.3))");
+    CHECK(Body("(def m {}) (defn test [] (paint @m (box :size (vec3 1))))") == "(materialize \"m\" (box [1 1 1] :round 0 :chamfer 0))");
 }
 
 TEST_CASE("paint is optional") {
-    CHECK(Shape("(def m {}) (defn test [] (box :size [1 1 1]) (paint m (sphere :r 1)))") ==
+    CHECK(Shape("(def m {}) (defn test [] (box :size [1 1 1]) (paint @m (sphere :r 1)))") ==
           "(shape \"test\" (params) (union (box [1 1 1] :round 0 :chamfer 0) (materialize \"m\" (sphere 1))))");
 }
 
 TEST_CASE("from/to replaces the height") {
-    CHECK(Body("(def m {}) (defn test [] (paint m (capsule :r 0.1 :from [0 0 0] :to [0 1 0])))") ==
+    CHECK(Body("(def m {}) (defn test [] (paint @m (capsule :r 0.1 :from [0 0 0] :to [0 1 0])))") ==
           "(materialize \"m\" (capsule 0.1 :from [0 0 0] :to [0 1 0]))");
 }
 
 TEST_CASE("directions are normalized; profiles take their own forms") {
-    CHECK(Body("(def m {}) (defn test [] (paint m (rotate :axis [0 2 0] :deg 90 (sphere :r 1))))") ==
+    CHECK(Body("(def m {}) (defn test [] (paint @m (rotate :axis [0 2 0] :deg 90 (sphere :r 1))))") ==
           "(materialize \"m\" (rotate [0 1 0] 90 (sphere 1)))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (extrude :depth 0.1 (rotate :deg 30 (translate :offset [1 0] (circle :r 0.5))))))") ==
+    CHECK(Body("(def m {}) (defn test [] (paint @m (extrude :depth 0.1 (rotate :deg 30 (translate :offset [1 0] (circle :r 0.5))))))") ==
           "(materialize \"m\" (extrude 0.1 :round 0 :chamfer 0 (rotate 30 (translate [1 0] (circle 0.5)))))");
-    CHECK(Body("(def m {}) (defn test [] (paint m (scale :factor [1 0.5 1] (sphere :r 1))))") ==
+    CHECK(Body("(def m {}) (defn test [] (paint @m (scale :factor [1 0.5 1] (sphere :r 1))))") ==
           "(materialize \"m\" (scale [1 0.5 1] (sphere 1)))");
 }
 
@@ -326,7 +332,7 @@ TEST_CASE("defconst, defproxy, split, defshape, defprofile and defcurve are gone
 }
 
 TEST_CASE("the main shape is named like the file, _ read as -") {
-    CHECK(Shape("(def m {}) (defn desk-lamp [] (paint m (sphere :r 1)))", "desk_lamp.slime") ==
+    CHECK(Shape("(def m {}) (defn desk-lamp [] (paint @m (sphere :r 1)))", "desk_lamp.slime") ==
           "(shape \"desk-lamp\" (params) (materialize \"m\" (sphere 1)))");
 }
 
@@ -336,7 +342,7 @@ TEST_CASE("every argument is named; a built-in's and a parameter's default fills
     CHECK(Body("(defn test [] (extrude (polygon :corners [[0 0] [1 0] [0 1]])))") == "(extrude 1 :round 0 :chamfer 0 (polygon [0 0] [1 0] [0 1]))");
     CHECK(Body("(defn test [] (mirror :normal [1 0 0] (sphere)))") == "(mirror [1 0 0] (sphere 0.5))");
     CHECK(Body("(defn test [] (mirror :normal [[1 0 0] [0 0 1]] (sphere)))") == "(mirror [1 0 0] [0 0 1] (sphere 0.5))");
-    CHECK(Body("(def default {}) (defn test [] (paint default (sphere)))") == "(materialize \"default\" (sphere 0.5))");
+    CHECK(Body("(def default {}) (defn test [] (paint @default (sphere)))") == "(materialize \"default\" (sphere 0.5))");
     CHECK(Body("(defn part [(r 0.1) (h 2)] (cylinder :r r :height h)) (defn test [] (part :h 3))") ==
           "(cylinder 0.1 3 :round 0 :chamfer 0)");
     // A parameter with no default is required: every call gives it, without a keyword, in order.
@@ -426,15 +432,15 @@ TEST_CASE(":axis turns a node's own axis, by the shortest turn") {
 }
 
 TEST_CASE("errors name their kind, place, shape and form") {
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (spere 0.1)))").what ==
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (spere 0.1)))").what ==
           "test.slime:1: name error in test, spere: unknown `spere`, did you mean `sphere`?");
-    CHECK(ErrorOf("(def m {}) (defn test []\n  (paint m (cylinder :r 0.1 :height 0.5 :round 0.01 :round 0.02)))").what ==
+    CHECK(ErrorOf("(def m {}) (defn test []\n  (paint @m (cylinder :r 0.1 :height 0.5 :round 0.01 :round 0.02)))").what ==
           "test.slime:2: argument error in test, (cylinder :r 0.1 :height 0.5 :round 0.01 :round ...): :round given twice");
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (sphere :r [1 2 3])))").what ==
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (sphere :r [1 2 3])))").what ==
           "test.slime:1: type error in test, [1 2 3]: `r` expects float, got vec3");
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (cylinder :r -0.1 :height 0.5)))").what ==
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (cylinder :r -0.1 :height 0.5)))").what ==
           "test.slime:1: limit error in test, -0.1: `r` must be > 0, got -0.1");
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (box [1 1 1])))").what ==
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (box [1 1 1])))").what ==
           "test.slime:1: argument error in test, [1 1 1]: optional arguments have keywords: (box :size ...)");
     CHECK(ErrorOf("(defn part [(r 0.1)] (sphere :r r)) (defn test [] (part 0.2))").what ==
           "test.slime:1: argument error in test, (part 0.2): part takes 0 required arguments, got 1: (part :r ...)");
@@ -442,23 +448,23 @@ TEST_CASE("errors name their kind, place, shape and form") {
           "test.slime:1: argument error in test, (part :r 0.2): `r` is required, so it has no keyword: (part r)");
     CHECK(ErrorOf("(defn test [] (sphere :radius 1))").what ==
           "test.slime:1: argument error in test, (sphere :radius 1): unknown :radius; sphere takes :r, :align");
-    CHECK(ErrorOf("(def m {}) (defn test [(n 3)] (paint m (repeat-polar :count n (sphere :r 1))))").kind == ErrorKind::Constant);
-    CHECK(ErrorOf("(def m {}) (defn test [(n 3)] (paint m (for [i (range n)] (sphere :r 1))))").kind == ErrorKind::Constant);
-    CHECK(ErrorOf("(def m {}) (defn a [] (a)) (defn test [] (paint m (a)))").kind == ErrorKind::Definition);
+    CHECK(ErrorOf("(def m {}) (defn test [(n 3)] (paint @m (repeat-polar :count n (sphere :r 1))))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(def m {}) (defn test [(n 3)] (paint @m (for [i (range n)] (sphere :r 1))))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(def m {}) (defn a [] (a)) (defn test [] (paint @m (a)))").kind == ErrorKind::Definition);
     CHECK(ErrorOf("(defn other [] (sphere :r 1))").what == "test.slime: name error: the file has no main shape: a defn named test");
     CHECK(ErrorOf("(defn test [] (sphere :r 1)) (defn test [] (sphere :r 2))").kind == ErrorKind::Name);
     CHECK(ErrorOf("(defn box [] (sphere :r 1))").kind == ErrorKind::Name);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (box :size 1)))").kind == ErrorKind::Type);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (capsule :r 0.5 :height 0.6)))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (box :size [1 1 1] :round 0.6)))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (capsule :r 0.1 :height 1 :from [0 0 0] :to [0 1 0])))").kind == ErrorKind::Argument);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (capsule :r 0.1 :from [0 0 0])))").kind == ErrorKind::Argument);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (union (sphere :r 1) (circle :r 1))))").kind == ErrorKind::Type);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (extrude :depth 0.1 (sphere :r 1))))").kind == ErrorKind::Type);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (sphere :r 1) 0.5))").kind == ErrorKind::Argument);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (repeat :spacing [1 0 0] :counts [2.5 1 1] (sphere :r 0.1))))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (mirror :normal [0 0 0] (sphere :r 1))))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint m (sphere :r (/ 1 0))))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (box :size 1)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (capsule :r 0.5 :height 0.6)))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (box :size [1 1 1] :round 0.6)))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (capsule :r 0.1 :height 1 :from [0 0 0] :to [0 1 0])))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (capsule :r 0.1 :from [0 0 0])))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (union (sphere :r 1) (circle :r 1))))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (extrude :depth 0.1 (sphere :r 1))))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (sphere :r 1) 0.5))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (repeat :spacing [1 0 0] :counts [2.5 1 1] (sphere :r 0.1))))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (mirror :normal [0 0 0] (sphere :r 1))))").kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint @m (sphere :r (/ 1 0))))").kind == ErrorKind::Limit);
     // A file is all its shape: it imports nothing.
     CHECK(ErrorOf("(import \"b\") (defn test [] (sphere :r 1))").kind == ErrorKind::Argument);
 }
@@ -490,7 +496,7 @@ TEST_CASE("the crate's output") {
           (translate
             (* size [0 0.5 0])
             (union
-              (materialize "wood"
+              (materialize "oak"
                 (paint "dark-wood"
                   (union
                     (translate
@@ -535,39 +541,38 @@ TEST_CASE("every math function is in one group of the docs") {
 
 TEST_CASE("a material is a dictionary; {} is plain white") {
     const char* white = "{:color [1 1 1] :roughness 0.6 :metallic 0 :emission [0 0 0] :alpha 1 :scale 1}";
-    CHECK(Output("(defn test [] (paint {} (sphere)))") ==
-          std::string("(shape \"test\" (params) (materialize \"material\" (sphere 0.5)) (materials (\"material\" ") + white + ")))");
-    CHECK(Output("(defn test [] (paint {:color [1 0 0] :roughness 0.4} (sphere)))").find("{:color [1 0 0] :roughness 0.4 ") != std::string::npos);
+    CHECK(Output("(defn test [] {})", kMaterial) == std::string("(material \"test\" (params) ") + white + ")");
+    CHECK(Output("(defn test [] {:color [1 0 0] :roughness 0.4})", kMaterial).find("{:color [1 0 0] :roughness 0.4 ") != std::string::npos);
     // A texture's path, relative to the file, in place of a value; an int where a float goes.
-    CHECK(Output("(defn test [] (paint {:color \"../textures/Rock_Albedo.jpg\" :alpha 1 :scale 2} (sphere)))")
+    CHECK(Output("(defn test [] {:color \"../textures/Rock_Albedo.jpg\" :alpha 1 :scale 2})", kMaterial)
               .find("{:color \"../textures/Rock_Albedo.jpg\" :roughness 0.6 :metallic 0 :emission [0 0 0] :alpha 1 :scale 2}") != std::string::npos);
-    CHECK(Output("(defn test [] (paint {:emission \"Glow.png\"} (sphere)))").find(":emission \"Glow.png\"") != std::string::npos);
-    CHECK(ErrorOf("(defn test [] (paint {:roughness 2} (sphere)))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(defn test [] (paint {:alpha 1.5} (sphere)))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(defn test [] (paint {:scale 0} (sphere)))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(defn test [] (paint {:color [1 -1 0]} (sphere)))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(defn test [] (paint {:color 1} (sphere)))").kind == ErrorKind::Type);
-    CHECK(ErrorOf("(defn test [] (paint {:roughness \"Rock_ORM.png\"} (sphere)))").kind == ErrorKind::Type);
+    CHECK(Output("(defn test [] {:emission \"Glow.png\"})", kMaterial).find(":emission \"Glow.png\"") != std::string::npos);
+    CHECK(ErrorOf("(defn test [] {:roughness 2})", kMaterial).kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [] {:alpha 1.5})", kMaterial).kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [] {:scale 0})", kMaterial).kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [] {:color [1 -1 0]})", kMaterial).kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [] {:color 1})", kMaterial).kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defn test [] {:roughness \"Rock_ORM.png\"})", kMaterial).kind == ErrorKind::Type);
     // Normal and occlusion are the shape's own: no material sets them.
-    CHECK(ErrorOf("(defn test [] (paint {:normal \"Rock_Normal.png\"} (sphere)))").kind == ErrorKind::Argument);
-    CHECK(ErrorOf("(defn test [] (paint {:orm [1 0.5 0]} (sphere)))").kind == ErrorKind::Argument);
-    CHECK(ErrorOf("(defn test [] (paint {:alpha \"Mask.png\"} (sphere)))").kind == ErrorKind::Type);
-    CHECK(ErrorOf("(defn test [] (paint {:color \"\"} (sphere)))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defn test [] {:normal \"Rock_Normal.png\"})", kMaterial).kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defn test [] {:orm [1 0.5 0]})", kMaterial).kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defn test [] {:alpha \"Mask.png\"})", kMaterial).kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defn test [] {:color \"\"})", kMaterial).kind == ErrorKind::Argument);
     // :alpha and :scale are constant: never a parameter.
-    CHECK(ErrorOf("(defn test [(a 0.5)] (paint {:alpha a} (sphere)))").kind == ErrorKind::Constant);
-    CHECK(ErrorOf("(defn test [(a 0.5)] (paint {:scale a} (sphere)))").kind == ErrorKind::Constant);
-    CHECK(ErrorOf("(defn test [] (paint {:color} (sphere)))").kind == ErrorKind::Argument);
-    CHECK(ErrorOf("(defn test [] (paint {[1 0 0] 1} (sphere)))").kind == ErrorKind::Argument);
-    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint {:colour [1 0 0]} (sphere)))"),
+    CHECK(ErrorOf("(defn test [(a 0.5)] {:alpha a})", kMaterial).kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defn test [(a 0.5)] {:scale a})", kMaterial).kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defn test [] {:color})", kMaterial).kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defn test [] {[1 0 0] 1})", kMaterial).kind == ErrorKind::Argument);
+    CHECK_THROWS_WITH_AS(Output("(defn test [] {:colour [1 0 0]})", kMaterial),
                          doctest::Contains("a material has no :colour, did you mean :color?; it has :color, :roughness, :metallic, :height, "
                                            ":emission, :alpha, :scale"),
                          Error);
-    CHECK(Output("(defn test [] (paint {:roughness 0.2 :metallic 1} (sphere)))").find(":roughness 0.2 :metallic 1 ") != std::string::npos);
-    CHECK(ErrorOf("(defn test [] (paint {:roughness 2} (sphere)))").kind == ErrorKind::Limit);
+    CHECK(Output("(defn test [] {:roughness 0.2 :metallic 1})", kMaterial).find(":roughness 0.2 :metallic 1 ") != std::string::npos);
+    CHECK(ErrorOf("(defn test [] {:roughness 2})", kMaterial).kind == ErrorKind::Limit);
 }
 
 TEST_CASE("material, blend, curvature, bones, texture and material functions are gone from the language") {
-    CHECK(ErrorOf("(def m (material :color [1 0 0])) (defn test [] (paint m (sphere)))").kind == ErrorKind::Name);
+    CHECK(ErrorOf("(defn test [] (sphere :r (get (material :color [1 0 0]) :r)))").kind == ErrorKind::Name);
     CHECK(ErrorOf("(def m {}) (defn test [] (paint (blend m m 0.5) (sphere)))").kind == ErrorKind::Name);
     CHECK(ErrorOf("(defn test [] (sphere :r (curvature)))").kind == ErrorKind::Name);
     CHECK(ErrorOf("(defn test [head] (sphere))").kind == ErrorKind::Definition);
@@ -575,44 +580,40 @@ TEST_CASE("material, blend, curvature, bones, texture and material functions are
     CHECK(ErrorOf("(defn test [] (sphere :r (x (rest 1))))").kind == ErrorKind::Name);
     CHECK_THROWS(Output("(defn test [] (sphere :r (x (lerp {:a 1} {:b 2} 0.5))))"));
     // Their names are free for a file's own definitions.
-    CHECK_NOTHROW(Output("(def material {:roughness 0.2}) (def curvature 0.4) (def texture 0.1) (defn test [] (paint material (sphere :r curvature)))"));
+    CHECK_NOTHROW(Output("(def material {:roughness 0.2}) (def curvature 0.4) (def texture 0.1) (defn test [] (paint @material (sphere :r curvature)))"));
 }
 
-TEST_CASE("paint takes a material, required, with no keyword; materialize is gone") {
-    CHECK(Body("(def wood {}) (defn test [] (paint wood (sphere)))") == "(materialize \"wood\" (sphere 0.5))");
-    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint :material \"wood\" (sphere)))"),
-                         doctest::Contains("`material` is required, so it has no keyword: (paint :region material ...)"), Error);
-    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint (sphere)))"),
-                         doctest::Contains("paint takes a material, a dictionary, with no keyword: (paint :region material ...)"), Error);
-    CHECK_THROWS_WITH_AS(Output("(def wood {}) (defn test [] (paint wood))"), doctest::Contains("paint takes shapes besides its material"), Error);
-    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint \"wood\" (sphere)))"),
-                         doctest::Contains("\"wood\" is a string, not a material: make one, (def wood {:color [1 1 1]}), and paint with wood"), Error);
+TEST_CASE("paint takes a slot, @name, required, after its optional arguments; a material goes in a material file; materialize is gone") {
+    CHECK(Body("(defn test [] (paint @wood (sphere)))") == "(materialize \"wood\" (sphere 0.5))");
+    CHECK(Body("(defn test [] (paint @rusty-iron/lid (sphere)))") == "(materialize \"rusty-iron/lid\" (sphere 0.5))");
+    CHECK(Body("(defn test [] (paint :region (box) @wood (sphere)))").starts_with("(paint \"wood\" (box"));
+    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint (sphere)))"), doctest::Contains("paint takes a material slot, such as @wood"), Error);
+    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint @wood))"), doctest::Contains("paint takes shapes besides its slot"), Error);
+    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint \"wood\" (sphere)))"), doctest::Contains("\"wood\" is a string, not a slot: paint with @wood"), Error);
     CHECK(ErrorOf("(defn test [] (paint 1 (sphere)))").kind == ErrorKind::Type);
+    // A material, a dictionary, is an error that says where it goes.
+    CHECK_THROWS_WITH_AS(Output("(def oak {:color [0.5 0.3 0.1]}) (defn test [] (paint oak (sphere)))"),
+                         doctest::Contains("not a material: put the material in a material file, materials/oak.slime, and paint with @oak"), Error);
+    // A keyword is an optional argument: paint has :region alone, and a keyword is no value.
+    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint :wood (sphere)))"), doctest::Contains("unknown :wood; paint takes :region"), Error);
+    CHECK_THROWS_WITH_AS(Output("(def wood :oak) (defn test [] (paint wood (sphere)))"), doctest::Contains("a keyword where a value goes"), Error);
+    CHECK(ErrorOf("(defn test [] (paint @ (sphere)))").kind == ErrorKind::Syntax);
+    CHECK(ErrorOf("(defn test [] (paint {:roughness 0.2} (sphere)))").kind == ErrorKind::Type);
     CHECK_THROWS_WITH_AS(Output("(defn test [] (materialize \"wood\" (sphere)))"),
-                         doctest::Contains("materialize is now paint: (paint material ...)"), Error);
+                         doctest::Contains("materialize is now paint: (paint @slot ...)"), Error);
+    // A slot's name: its material's, then a variant after one slash.
+    CHECK(ErrorOf("(defn test [] (paint @a/b/c (sphere)))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defn test [] (paint @a/ (sphere)))").kind == ErrorKind::Argument);
     // A function among paint's arguments is no shape: shapes are made of built-ins.
-    CHECK_THROWS_WITH_AS(Output("(def wood {}) (defn test [] (paint (fn [p] (- (length p) 0.5)) wood))"),
-                         doctest::Contains("a function where a shape goes"), Error);
+    CHECK_THROWS_WITH_AS(Output("(defn test [] (paint (fn [p] (- (length p) 0.5)) @wood))"), doctest::Contains("a function where a shape goes"), Error);
 }
 
-TEST_CASE("a material is named by the def that holds it, and the same one is one slot") {
-    CHECK(Body("(def red {:color [1 0 0]}) (defn test [] (paint red (sphere)))") == "(materialize \"red\" (sphere 0.5))");
-    std::string twice = Output(R"((def wet {:roughness 0.5})
-        (defn test []
-          (paint wet (sphere))
-          (paint wet (box))
-          (paint {:roughness 0.25} (box :size [2 1 1]))))");
-    CHECK(twice.find("(materialize \"wet\" (sphere 0.5)) (materialize \"wet\" (box") != std::string::npos);
-    CHECK(twice.find("(materialize \"material\" (box [2 1 1]") != std::string::npos);
-    CHECK(twice.find("(\"wet\" {:color [1 1 1] :roughness 0.5 ") != std::string::npos);
-    CHECK(twice.find("(\"material\" {:color [1 1 1] :roughness 0.25 ") != std::string::npos);
-    std::string named = Output(R"((def wet {:roughness 0.5})
-        (defn test [] (paint wet (sphere)) (paint {:roughness 0.1} (box))  (paint {:roughness 0.2} (box))))");
-    CHECK(named.find("(materialize \"wet\" (sphere 0.5))") != std::string::npos);
-    CHECK(named.find("(materialize \"material-2\" (box") != std::string::npos);
-    // A merge is a new material, named after its own def.
-    CHECK(Body("(def oak {:roughness 0.7}) (def dark-oak (merge oak {:color [0.3 0.2 0.1]})) (defn test [] (paint dark-oak (sphere)))") ==
-          "(materialize \"dark-oak\" (sphere 0.5))");
+TEST_CASE("a slot is a value: a def, a parameter of a helper, or pick's") {
+    CHECK(Body("(def wood @oak) (defn test [] (paint wood (sphere)))") == "(materialize \"oak\" (sphere 0.5))");
+    CHECK(Body("(defn part [m] (paint m (sphere))) (defn test [] (part @brass))") == "(materialize \"brass\" (sphere 0.5))");
+    CHECK(Body("(defn test [] (paint (pick 1 @red @green) (sphere)))") == "(materialize \"green\" (sphere 0.5))");
+    // A shape names no material: the scene binds each slot.
+    CHECK(Output("(defn test [] (paint @wet (sphere)) (paint @wet (box)))").find("materials") == std::string::npos);
 }
 
 TEST_CASE("dictionaries: get and merge") {
@@ -632,7 +633,7 @@ TEST_CASE("a function where a shape or a profile goes is an error: there are no 
     CHECK(ErrorOf("(defn test [] (union (box) (fn [p] (- (y p) 1))))").kind == ErrorKind::Type);
     CHECK(ErrorOf("(defn test [] (translate :offset [0 1 0] (fn [p] (- (length p) 0.5))))").kind == ErrorKind::Type);
     CHECK(ErrorOf("(defn test [(on true)] (if on (fn [p] (- (length p) 0.5)) (box)))").kind == ErrorKind::Type);
-    CHECK(ErrorOf("(def m {}) (defn test [] (paint :region (fn [p] (y p)) m (box)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(def m {}) (defn test [] (paint :region (fn [p] (y p)) @m (box)))").kind == ErrorKind::Type);
     // A helper that makes a shape is called, so it is no distance.
     CHECK(Body("(defn part [] (sphere)) (defn test [] (translate :offset [0 1 0] (part)))") == "(translate [0 1 0] (sphere 0.5))");
 }
@@ -674,95 +675,99 @@ TEST_CASE("a function where a curve goes is sampled into a polyline") {
 TEST_CASE("a material's values may depend on the surface point and on the parameters") {
     // Point-dependent values are expressions of (surface-...) forms; a material with one has its textures as expressions
     // too, and no :scale.
-    std::string out = Output("(defn test [] (paint {:color (texture \"Bricks.jpg\" :scale 1.2) :emission \"Glow.png\" :scale 2} (sphere)))");
+    std::string out = Output("(defn test [] {:color (texture \"Bricks.jpg\" :scale 1.2) :emission \"Glow.png\" :scale 2})", kMaterial);
     CHECK(out.find(":color (surface-texture \"Bricks.jpg\" 1.2) :roughness 0.6 :metallic 0 :emission (surface-texture \"Glow.png\" 2) :alpha 1}") !=
           std::string::npos);
     // A number from a texture's channel.
-    CHECK(Output("(defn test [] (paint {:roughness (y (texture \"Bricks_ORM.png\"))} (sphere)))")
+    CHECK(Output("(defn test [] {:roughness (y (texture \"Bricks_ORM.png\"))})", kMaterial)
               .find(":roughness (y (surface-texture \"Bricks_ORM.png\" 1))") != std::string::npos);
-    CHECK(Output("(defn test [] (paint {:color (noise :scale 0.3)} (sphere)))").find(":color (vec3 (surface-noise 0.3 3 0))") != std::string::npos);
-    CHECK(Output("(defn test [] (paint {:color [1 1 1] :roughness (* (cavity) (edge :radius 0.01))} (sphere)))")
+    CHECK(Output("(defn test [] {:color (noise :scale 0.3)})", kMaterial).find(":color (vec3 (surface-noise 0.3 3 0.5 0))") != std::string::npos);
+    CHECK(Output("(defn test [] {:color [1 1 1] :roughness (* (cavity) (edge :radius 0.01))})", kMaterial)
               .find(":roughness (* (surface-cavity 0.1) (surface-edge 0.01))") != std::string::npos);
-    CHECK(Output("(defn test [] (paint {:emission (vec3 (height))} (sphere)))").find("(surface-height)") != std::string::npos);
+    CHECK(Output("(defn test [] {:emission (vec3 (height))})", kMaterial).find("(surface-height)") != std::string::npos);
     // A parameter: the seed of a noise, or any value.
-    CHECK(Output("(defn test [(seed 3) (r 0.5)] (paint {:color (noise :seed seed) :roughness r} (sphere)))").find("(surface-noise 1 3 seed)") !=
+    CHECK(Output("(defn test [(g 0.8)] {:color (vec3 (noise :gain g :octaves 5))})", kMaterial).find("(surface-noise 1 5 g 0)") != std::string::npos);
+    CHECK(Output("(defn test [(seed 3) (r 0.5)] {:color (noise :seed seed) :roughness r})", kMaterial).find("(surface-noise 1 3 0.5 seed)") !=
           std::string::npos);
     // A file's own names come first: a parameter named height is not the surface's.
     CHECK_NOTHROW(Output("(defn test [(height 1.0)] (sphere :r height))"));
 }
 
 TEST_CASE("mix blends numbers, colors and materials; remap makes patches") {
-    CHECK(Output("(defn test [] (paint {:color (mix :factor (noise) [1 0 0] [0 0 1])} (sphere)))")
-              .find(":color (lerp [1 0 0] [0 0 1] (saturate (surface-noise 1 3 0)))") != std::string::npos);
-    CHECK(Output("(defn test [] (paint {:color [1 1 1] :roughness (remap (noise) 0.4 0.6)} (sphere)))")
-              .find("(smoothstep 0.4 0.6 (surface-noise 1 3 0))") != std::string::npos);
+    CHECK(Output("(defn test [] {:color (mix :factor (noise) [1 0 0] [0 0 1])})", kMaterial)
+              .find(":color (lerp [1 0 0] [0 0 1] (saturate (surface-noise 1 3 0.5 0)))") != std::string::npos);
+    CHECK(Output("(defn test [] {:color [1 1 1] :roughness (remap (noise) 0.4 0.6)})", kMaterial)
+              .find("(smoothstep 0.4 0.6 (surface-noise 1 3 0.5 0))") != std::string::npos);
     // Materials key by key, a key one leaves out at its default; alike values stay as they are.
     std::string mixed = Output("(def a {:color [1 0 0] :roughness 0.2}) (def b {:color [0 0 1] :emission \"Glow.png\"}) "
-                               "(defn test [] (paint (mix :factor (cavity) a b) (sphere)))");
+                               "(defn test [] (mix :factor (cavity) a b))",
+                               kMaterial);
     CHECK(mixed.find(":color (lerp [1 0 0] [0 0 1] (saturate (surface-cavity 0.1)))") != std::string::npos);
     CHECK(mixed.find(":roughness (lerp 0.2 0.6 (saturate (surface-cavity 0.1))) :metallic 0 ") != std::string::npos);
     CHECK(mixed.find(":emission (lerp [0 0 0] (surface-texture \"Glow.png\" 1) (saturate (surface-cavity 0.1))) :alpha 1}") != std::string::npos);
     // A constant factor between constant materials folds.
-    CHECK(Output("(defn test [] (paint (mix :factor 0.5 {:color [1 0 0]} {:color [0 0 1]}) (sphere)))").find(":color [0.5 0 0.5]") !=
+    CHECK(Output("(defn test [] (mix :factor 0.5 {:color [1 0 0]} {:color [0 0 1]}))", kMaterial).find(":color [0.5 0 0.5]") !=
           std::string::npos);
     // :alpha is constant, so materials of different :alpha mix only by a constant.
-    CHECK(ErrorOf("(defn test [] (paint (mix :factor (noise) {:alpha 0.5} {}) (sphere)))").kind == ErrorKind::Constant);
-    CHECK(ErrorOf("(defn test [] (paint {:color (mix :factor 0.5 {} [1 0 0])} (sphere)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defn test [] (mix :factor (noise) {:alpha 0.5} {}))", kMaterial).kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defn test [] {:color (mix :factor 0.5 {} [1 0 0])})", kMaterial).kind == ErrorKind::Type);
 }
 
 TEST_CASE("values of the surface point go only into materials") {
     CHECK(ErrorOf("(defn test [] (sphere :r (noise)))").kind == ErrorKind::Type);
     CHECK(ErrorOf("(defn test [] (translate :offset (position) (sphere)))").kind == ErrorKind::Type);
     CHECK(ErrorOf("(defn test [] (if (> (cavity) 0.5) (sphere) (box)))").kind == ErrorKind::Type);
-    CHECK(ErrorOf("(defn test [] (paint {:alpha (noise)} (sphere)))").kind == ErrorKind::Constant);
-    CHECK(ErrorOf("(defn test [] (paint {:color (texture \"t\" [0 0])} (sphere)))").kind == ErrorKind::Argument);
-    CHECK(ErrorOf("(defn test [] (paint {:color (texture \"t\" :scale 0)} (sphere)))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (noise :octaves 9))} (sphere)))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(defn test [(r 0.1)] (paint {:color (vec3 (cavity :radius r))} (sphere)))").kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defn test [] {:alpha (noise)})", kMaterial).kind == ErrorKind::Constant);
+    CHECK(ErrorOf("(defn test [] {:color (texture \"t\" [0 0])})", kMaterial).kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defn test [] {:color (texture \"t\" :scale 0)})", kMaterial).kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [] {:color (vec3 (noise :octaves 9))})", kMaterial).kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [] {:color (vec3 (noise :gain 1.5))})", kMaterial).kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [] {:color (vec3 (noise :gain 0))})", kMaterial).kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [(r 0.1)] {:color (vec3 (cavity :radius r))})", kMaterial).kind == ErrorKind::Constant);
     // noise on shapes is displace-noise now.
     CHECK_THROWS_WITH_AS(Output("(defn test [] (noise :amplitude 0.1 (sphere)))"), doctest::Contains("displace-noise"), Error);
     CHECK_NOTHROW(Output("(defn test [] (displace-noise :amplitude 0.1 (sphere)))"));
 }
 
 TEST_CASE(":height bumps a material, and noise reads at a point of its own") {
-    CHECK(Output("(defn test [] (paint {:color [1 1 1] :height (* 0.001 (noise))} (sphere)))").find(":height (* 0.001 (surface-noise 1 3 0))") !=
+    CHECK(Output("(defn test [] {:color [1 1 1] :height (* 0.001 (noise))})", kMaterial).find(":height (* 0.001 (surface-noise 1 3 0.5 0))") !=
           std::string::npos);
     // Mixed, a material without one is flat.
-    CHECK(Output("(defn test [] (paint (mix :factor (edge) {:height 0.25} {}) (sphere)))").find(":height (lerp 0.25 0 (saturate (surface-edge 0.02)))") !=
+    CHECK(Output("(defn test [] (mix :factor (edge) {:height 0.25} {}))", kMaterial).find(":height (lerp 0.25 0 (saturate (surface-edge 0.02)))") !=
           std::string::npos);
-    CHECK(ErrorOf("(defn test [] (paint {:height [0 1 0]} (sphere)))").kind == ErrorKind::Type);
-    CHECK(Output("(defn test [] (paint {:color (vec3 (noise :at (* (position) [1 0.1 1])))} (sphere)))")
-              .find("(surface-noise 1 3 0 (* (surface-position) [1 0.1 1]))") != std::string::npos);
-    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (noise :at 1))} (sphere)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defn test [] {:height [0 1 0]})", kMaterial).kind == ErrorKind::Type);
+    CHECK(Output("(defn test [] {:color (vec3 (noise :at (* (position) [1 0.1 1])))})", kMaterial)
+              .find("(surface-noise 1 3 0.5 0 (* (surface-position) [1 0.1 1]))") != std::string::npos);
+    CHECK(ErrorOf("(defn test [] {:color (vec3 (noise :at 1))})", kMaterial).kind == ErrorKind::Type);
 }
 
 TEST_CASE("the noise library: ridges, cells, warp, random, and texture :at") {
-    CHECK(Output("(defn test [] (paint {:color (vec3 (ridges :scale 0.1))} (sphere)))").find("(surface-ridges 0.1 3 0)") != std::string::npos);
-    std::string cells = Output("(defn test [] (paint {:color (vec3 (- (y (cells :scale 0.05 :jitter 0.8)) (x (cells :scale 0.05 :jitter 0.8))))} (sphere)))");
+    CHECK(Output("(defn test [] {:color (vec3 (ridges :scale 0.1))})", kMaterial).find("(surface-ridges 0.1 3 0)") != std::string::npos);
+    std::string cells = Output("(defn test [] {:color (vec3 (- (y (cells :scale 0.05 :jitter 0.8)) (x (cells :scale 0.05 :jitter 0.8))))})", kMaterial);
     CHECK(cells.find("(surface-cells 0.05 0.8 0)") != std::string::npos);
     // warp's point is required, and what it gives is a point.
-    CHECK(Output("(defn test [] (paint {:color (vec3 (noise :at (warp :amount 0.004 (position))))} (sphere)))")
-              .find("(surface-noise 1 3 0 (surface-warp (surface-position) 0.004 0.1 3 0))") != std::string::npos);
-    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (x (warp :amount 0.004)))} (sphere)))").kind == ErrorKind::Argument);
-    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (x (warp 1)))} (sphere)))").kind == ErrorKind::Type);
-    CHECK(Output("(defn test [] (paint {:color (vec3 (random (floor (/ (position) 0.2))))} (sphere)))").find("(surface-random (floor") !=
+    CHECK(Output("(defn test [] {:color (vec3 (noise :at (warp :amount 0.004 (position))))})", kMaterial)
+              .find("(surface-noise 1 3 0.5 0 (surface-warp (surface-position) 0.004 0.1 3 0))") != std::string::npos);
+    CHECK(ErrorOf("(defn test [] {:color (vec3 (x (warp :amount 0.004)))})", kMaterial).kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defn test [] {:color (vec3 (x (warp 1)))})", kMaterial).kind == ErrorKind::Type);
+    CHECK(Output("(defn test [] {:color (vec3 (random (floor (/ (position) 0.2))))})", kMaterial).find("(surface-random (floor") !=
           std::string::npos);
-    CHECK(Output("(defn test [] (paint {:color (texture \"t.png\" :at (warp (position)))} (sphere)))")
+    CHECK(Output("(defn test [] {:color (texture \"t.png\" :at (warp (position)))})", kMaterial)
               .find("(surface-texture \"t.png\" 1 (surface-warp") != std::string::npos);
     // Shapes take none of them.
     CHECK(ErrorOf("(defn test [] (translate :offset (warp [0 0 0]) (sphere)))").kind == ErrorKind::Type);
 }
 
 TEST_CASE("blur and grow read a value again around the point") {
-    CHECK(Output("(defn test [] (paint {:color (vec3 (blur :radius 0.003 (noise)))} (sphere)))").find("(surface-blur 0.003 12 (surface-noise 1 3 0))") !=
+    CHECK(Output("(defn test [] {:color (vec3 (blur :radius 0.003 (noise)))})", kMaterial).find("(surface-blur 0.003 12 (surface-noise 1 3 0.5 0))") !=
           std::string::npos);
-    CHECK(Output("(defn test [(r 0.002)] (paint {:color (vec3 (grow :radius r :samples 8 (noise)))} (sphere)))").find("(surface-grow r 8 (surface-noise") !=
+    CHECK(Output("(defn test [(r 0.002)] {:color (vec3 (grow :radius r :samples 8 (noise)))})", kMaterial).find("(surface-grow r 8 (surface-noise") !=
           std::string::npos);
     // Colors too; a constant is itself.
-    CHECK(Output("(defn test [] (paint {:color (blur (texture \"t.png\"))} (sphere)))").find(":color (surface-blur 0.002 12 (surface-texture") !=
+    CHECK(Output("(defn test [] {:color (blur (texture \"t.png\"))})", kMaterial).find(":color (surface-blur 0.002 12 (surface-texture") !=
           std::string::npos);
-    CHECK(Output("(defn test [] (paint {:color (vec3 (blur 0.5))} (sphere)))").find(":color [0.5 0.5 0.5]") != std::string::npos);
-    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (blur :samples 0 (noise)))} (sphere)))").kind == ErrorKind::Limit);
-    CHECK(ErrorOf("(defn test [] (paint {:color (vec3 (blur :radius (noise) (noise)))} (sphere)))").kind == ErrorKind::Type);
+    CHECK(Output("(defn test [] {:color (vec3 (blur 0.5))})", kMaterial).find(":color [0.5 0.5 0.5]") != std::string::npos);
+    CHECK(ErrorOf("(defn test [] {:color (vec3 (blur :samples 0 (noise)))})", kMaterial).kind == ErrorKind::Limit);
+    CHECK(ErrorOf("(defn test [] {:color (vec3 (blur :radius (noise) (noise)))})", kMaterial).kind == ErrorKind::Type);
     CHECK(ErrorOf("(defn test [] (sphere :r (blur (noise))))").kind == ErrorKind::Type);
 }

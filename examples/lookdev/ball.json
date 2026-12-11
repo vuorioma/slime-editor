@@ -4,6 +4,7 @@
   "environment": {"sky": "textures/studio_small_09_2k.hdr", "intensity": 1, "background": [0, 0, 0], "sunThreshold": 1000},
   "selected": -1,
   "objects": [
-    {"name": "Shader ball", "file": "shapes/shader_ball.slime", "position": [0, 0, 0], "rotation": [35, 0, 0], "scale": 1, "params": {}}
+    {"name": "Shader ball", "file": "../../content/shapes/shader_ball.slime", "position": [0, 0, 0], "rotation": [35, 0, 0], "scale": 1, "params": {},
+     "materials": {"default": {"material": "worn-blue-paint"}}}
   ]
 }

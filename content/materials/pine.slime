@@ -1,0 +1,5 @@
+; pine.slime: coated pine, a texture of it.
+
+(defn pine []
+  "Coated pine, pale and smooth: tabletops, shelves."
+  {:color "textures/TableWood_Albedo.jpg" :roughness 0.5 :scale 0.74})

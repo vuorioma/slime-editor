@@ -1,6 +1,11 @@
 #include "core/Scene.h"
 
+#include "core/Materials.h"
+
+#include "slime/Evaluator.h"
+
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <unordered_map>
 
@@ -34,35 +39,6 @@ Object::Object(std::string name, Shape shape, ShapeParams params, MaterialNames 
 Object::Object(std::string name, ShapeWithParams shape, MaterialNames materials)
     : Object(std::move(name), std::move(shape.shape), std::move(shape.params), std::move(materials)) {}
 
-namespace {
-
-// An Object's materials by slot, from the names its Slime shape gives its slots. The fallback, slot 0 ("default"), is
-// needed only if the shape paints with it; otherwise it takes one of the Object's materials, as every Object has one.
-void NameMaterials(Object& object) {
-    if (object.materialNames.empty() || !object.shape) return;
-    const std::vector<std::string>& slots = object.shape->MaterialSlots();
-    if (slots.empty())
-        throw ShapeError(std::format("{}: {} names no material slots, so its materials are a list, not names", object.name,
-                                     object.shape->Path()));
-    object.materials.clear();
-    for (const std::string& slot : slots) {
-        auto it = object.materialNames.byName.find(slot);
-        if (it == object.materialNames.byName.end() && object.materials.empty() && !object.shape->PaintsFallback()) {
-            object.materials.push_back(object.materialNames.byName.begin()->second);
-            continue;
-        }
-        if (it == object.materialNames.byName.end())
-            throw ShapeError(std::format("{}: {} paints with \"{}\", which the Object gives no material", object.name,
-                                         object.shape->Path(), slot));
-        object.materials.push_back(it->second);
-    }
-    for (const auto& [slot, material] : object.materialNames.byName)
-        if (std::find(slots.begin(), slots.end(), slot) == slots.end())
-            throw ShapeError(std::format("{}: a material for \"{}\", which {} does not paint with", object.name, slot, object.shape->Path()));
-}
-
-}  // namespace
-
 Object Object::At(float3 position, float yawDegrees) const {
     Object placed = *this;
     placed.local = {position, AxisAngle({0, 1, 0}, Radians(yawDegrees)), 1.0f};
@@ -79,75 +55,129 @@ float3 Scene::ShadowTint(const Object& object) const {
     return tint;
 }
 
-Material MaterialOf(std::string name, const ShapeMaterial& defined) {
-    Material m;
-    m.name = std::move(name);
-    const auto& values = defined.values;
-    auto number = [&](const char* key, float& out) {
-        auto it = values.find(key);
-        if (it != values.end() && !it->second.numbers.empty()) out = it->second.numbers[0];
-    };
-    auto color = [&](const char* key, float3& out) {
-        auto it = values.find(key);
-        if (it != values.end() && it->second.numbers.size() == 3) out = {it->second.numbers[0], it->second.numbers[1], it->second.numbers[2]};
-    };
-    auto texture = [&](const char* key, std::string& out) {
-        auto it = values.find(key);
-        if (it != values.end()) out = it->second.text;
-    };
-    // A texture in place of a value: the texture alone, its factor 1.
-    color("color", m.baseColor);
-    texture("color", m.baseColorTexture);
-    number("roughness", m.roughness);
-    number("metallic", m.metallic);
-    color("emission", m.emissive);
-    texture("emission", m.emissiveTexture);
-    if (!m.emissiveTexture.empty()) m.emissive = {1, 1, 1};
-    number("alpha", m.alpha);
-    number("scale", m.textureScale);
-    if (defined.procedural) {
-        m.code = defined.code;
-        for (const ShapeMaterialValue& t : defined.textures) m.textures.push_back(t.text);
-        m.cavityRadius = defined.cavityRadius;
-        m.edgeRadius = defined.edgeRadius;
+uint32_t Scene::MaterialId(const std::string& name, const std::string& near) {
+    std::string file = FindMaterialFile(name, near, folder);
+    if (file.empty()) {
+        std::string guessed = name;
+        std::replace(guessed.begin(), guessed.end(), '_', '-');
+        auto [it, added] = m_guessed.try_emplace(guessed, 0u);
+        if (added) it->second = AddMaterial(GuessMaterial(guessed));
+        return it->second;
     }
-    return m;
+    auto it = m_materialFiles.find(file);
+    if (it != m_materialFiles.end()) return it->second;
+    uint32_t id = AddMaterial(LoadMaterial(file));
+    m_materialFiles.emplace(file, id);
+    return id;
 }
 
-uint32_t Scene::DefinedMaterialId(const Shape& shape, const std::string& slot, const ShapeMaterial& defined) {
-    std::string key = shape.Path() + "|" + slot;
-    auto it = m_definedMaterials.find(key);
-    if (it != m_definedMaterials.end()) return it->second;
-    // Files that define a material alike (a "chrome" in each) share one: a scene of many files stays few materials.
-    Material material = MaterialOf(slot, defined);
-    const Material& m = material;
-    std::string values = std::format("{} {} {}|{}|{}|{} {} {}|{} {} {}|{}", m.baseColor.x, m.baseColor.y, m.baseColor.z, m.baseColorTexture,
-                                     m.emissiveTexture, m.textureScale, m.metallic, m.roughness, m.emissive.x, m.emissive.y, m.emissive.z,
-                                     m.alpha);
-    values += std::format("|{}|{} {}|{}", m.code, m.cavityRadius, m.edgeRadius, m.textures.size());
-    for (const std::string& t : m.textures) values += "|" + t;
-    auto [shared, added] = m_definedByValue.try_emplace(values, 0u);
-    if (added) shared->second = AddMaterial(std::move(material));
-    m_definedMaterials.emplace(key, shared->second);
-    return shared->second;
+void Scene::NameMaterials(Object& object) {
+    if (!object.shape) return;
+    const std::vector<std::string>& slots = object.shape->MaterialSlots();
+    if (slots.empty()) {
+        if (!object.materialNames.empty() || !object.slotParams.empty())
+            throw ShapeError(std::format("{}: {} names no material slots, so its materials are a list, not names", object.name,
+                                         object.shape->Path()));
+        return;
+    }
+    auto painted = [&](const std::string& slot) { return std::find(slots.begin(), slots.end(), slot) != slots.end(); };
+    for (const auto& [slot, material] : object.materialNames.byName)
+        if (!painted(slot))
+            throw ShapeError(std::format("{}: a material for \"{}\", which {} does not paint with", object.name, slot, object.shape->Path()));
+    for (const auto& [slot, values] : object.slotParams)
+        if (!painted(slot))
+            throw ShapeError(std::format("{}: values for \"{}\", which {} does not paint with", object.name, slot, object.shape->Path()));
+    std::string near = std::filesystem::path(object.shape->Path()).parent_path().string();
+    object.materials.clear();
+    for (const std::string& slot : slots) {
+        auto bound = object.materialNames.byName.find(slot);
+        if (bound != object.materialNames.byName.end())
+            object.materials.push_back(bound->second.id != kNoMaterial ? bound->second.id : MaterialId(bound->second.name, near));
+        // The fallback, when nothing is painted with it, takes another slot's material below: every Object has one.
+        else if (slot == "default" && !object.shape->PaintsFallback())
+            object.materials.push_back(kNoMaterial);
+        else
+            object.materials.push_back(MaterialId(slime::MaterialFileStem(slot), near));
+    }
+    if (object.materials[0] == kNoMaterial) object.materials[0] = object.materials.size() > 1 ? object.materials[1] : MaterialId("default", near);
+    // A value for a Param that the slot's own material lacks is a mistake; once another material is bound in its place,
+    // it may be one for the material it had (UnusedSlotParams).
+    for (const auto& [slot, values] : object.slotParams) {
+        if (object.materialNames.byName.contains(slot)) continue;
+        const Material& material = materials[object.materials[std::find(slots.begin(), slots.end(), slot) - slots.begin()]];
+        for (const auto& [name, value] : values)
+            if (!material.paramDefaults.contains(name))
+                throw ShapeError(std::format("{}: a value for \"{}\" of slot \"{}\", whose material {} has no such Param", object.name, name, slot,
+                                             material.name));
+    }
 }
 
 uint32_t Scene::Add(Object object) {
     // A Slime shape's defaults, for the parameters the Object gives no value.
     if (object.shape)
         for (const auto& [field, value] : object.shape->ParamDefaults()) object.params.try_emplace(field, value);
-    // The materials its file defines, for the slots the Object gives none.
-    if (object.shape && object.materials.empty())
-        for (const std::string& slot : object.shape->MaterialSlots()) {
-            const ShapeMaterial* defined = object.shape->DefinedMaterial(slot);
-            if (!defined || object.materialNames.byName.contains(slot)) continue;
-            object.materialNames.byName[slot] = DefinedMaterialId(*object.shape, slot, *defined);
-        }
+    if (object.shape && !object.shape->MaterialSlots().empty() && !object.materials.empty())
+        throw ShapeError(std::format("{}: {} names its material slots, so its materials are bound by name, MaterialNames{{{{\"{}\", id}}}}, "
+                                     "not a list",
+                                     object.name, object.shape->Path(), object.shape->MaterialSlots().back()));
     NameMaterials(object);
     objects.push_back(std::move(object));
     uint32_t index = (uint32_t)objects.size() - 1;
     if (objects[index].shape) objects[index].shapeIndex = AddShape(*objects[index].shape);
     return index;
+}
+
+std::vector<uint32_t> PackSlotParams(const std::vector<Material>& materials, const Object& object, std::vector<uint32_t>& slotOffsets) {
+    std::vector<uint32_t> values;
+    slotOffsets.assign(object.materials.size(), kNoMaterial);
+    const std::vector<std::string>* slots = object.shape ? &object.shape->MaterialSlots() : nullptr;
+    for (size_t k = 0; k < object.materials.size(); ++k) {
+        const Material& material = materials[object.materials[k]];
+        if (material.code.empty() || material.paramTypes.empty()) continue;
+        const ShapeParams* own = nullptr;
+        if (slots && k < slots->size())
+            if (auto it = object.slotParams.find((*slots)[k]); it != object.slotParams.end()) own = &it->second;
+        // The slot's own value, else the Object's of the shape Param of that name, else the material's default.
+        ShapeParams resolved = material.paramDefaults;
+        for (auto& [field, value] : resolved) {
+            if (own)
+                if (auto it = own->find(field); it != own->end() && it->second.count == value.count) {
+                    value = it->second;
+                    continue;
+                }
+            if (auto it = object.params.find(field); it != object.params.end() && it->second.count == value.count) value = it->second;
+        }
+        std::vector<uint32_t> packed = PackParams(LayoutOf(material.paramTypes, material.name, "MaterialSurface"), resolved, {}, nullptr);
+        slotOffsets[k] = (uint32_t)values.size();
+        values.insert(values.end(), packed.begin(), packed.end());
+    }
+    return values;
+}
+
+std::vector<std::string> Scene::UnusedSlotParams(const Object& object) const {
+    std::vector<std::string> unused;
+    if (!object.shape) return unused;
+    const std::vector<std::string>& slots = object.shape->MaterialSlots();
+    for (const auto& [slot, values] : object.slotParams) {
+        size_t k = std::find(slots.begin(), slots.end(), slot) - slots.begin();
+        if (k >= object.materials.size()) continue;
+        const Material& material = materials[object.materials[k]];
+        for (const auto& [name, value] : values)
+            if (!material.paramDefaults.contains(name)) unused.push_back(slot + "." + name);
+    }
+    return unused;
+}
+
+std::vector<std::string> Scene::MaterialPaths() const {
+    std::vector<std::string> paths;
+    for (const auto& [file, id] : m_materialFiles) paths.push_back(file);
+    std::vector<std::string> folders;
+    for (const Shape& shape : shapes)
+        if (!shape.IsBuiltin() && !shape.MaterialSlots().empty())
+            for (const std::string& f : MaterialFolders(std::filesystem::path(shape.Path()).parent_path().string(), folder))
+                if (std::find(folders.begin(), folders.end(), f) == folders.end()) folders.push_back(f);
+    paths.insert(paths.end(), folders.begin(), folders.end());
+    return paths;
 }
 
 uint32_t Scene::AddPointLight(float3 position, float3 color, float range, float bulbRadius) {
@@ -228,6 +258,11 @@ std::vector<std::string> Scene::Validate() const {
 void Scene::ReloadFiles() {
     for (Shape& shape : shapes)
         if (!shape.IsBuiltin()) shape = Shape::Load(shape.Path());
+    // A material file that is gone keeps its material; the slots its name found find another below, or a guess.
+    for (const auto& [file, id] : m_materialFiles) {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(file, error)) materials[id] = LoadMaterial(file);
+    }
     for (Object& object : objects) {
         if (!object.shape) continue;
         object.shape = shapes[object.shapeIndex];

@@ -42,6 +42,10 @@ SceneFile Example() {
     crate.params["arched"] = ParamValue(1.0f);
     crate.bools.insert("arched");
     crate.params["tint"] = ParamValue(float3{0.1f, 0.2f, 0.3f});
+    crate.slots["rusty-iron/hoops"].params["rust"] = ParamValue(0.8f);
+    crate.slots["rusty-iron/lid"].material = "brass";
+    crate.slots["rusty-iron/lid"].params["polished"] = ParamValue(1.0f);
+    crate.slots["rusty-iron/lid"].bools.insert("polished");
     SceneFileObject column;
     column.name = "column \"left\"";
     column.file = InFolder("../column.slime");
@@ -73,6 +77,13 @@ TEST_CASE("a scene file reads back as it was written") {
     CHECK(crate.scale == 1.0f);
     CHECK(crate.params == scene.objects[0].params);
     CHECK(crate.bools.contains("arched"));
+    // Its slots' bindings and values.
+    REQUIRE(crate.slots.size() == 2);
+    CHECK(crate.slots.at("rusty-iron/hoops").material.empty());
+    CHECK(crate.slots.at("rusty-iron/hoops").params.at("rust") == ParamValue(0.8f));
+    CHECK(crate.slots.at("rusty-iron/lid").material == "brass");
+    CHECK(crate.slots.at("rusty-iron/lid").bools.contains("polished"));
+    CHECK(back.objects[1].slots.empty());
     CHECK(back.objects[1].name == "column \"left\"");
     CHECK(back.objects[1].file == scene.objects[1].file);
     CHECK(back.objects[1].scale == 2.5f);
@@ -97,7 +108,22 @@ TEST_CASE("a scene file is plain to read") {
     CHECK(text.find("\"position\": [0, 0, 1.2]") != std::string::npos);
     CHECK(text.find("\"arched\": true") != std::string::npos);
     CHECK(text.find("\"tint\": [0.1, 0.2, 0.3]") != std::string::npos);
-    CHECK(text.find("\"version\": 1") != std::string::npos);
+    CHECK(text.find("\"version\": 2") != std::string::npos);
+    // A slot's binding and values, only those set.
+    CHECK(text.find("\"rusty-iron/hoops\": {\"params\": {\"rust\": 0.8}}") != std::string::npos);
+    CHECK(text.find("\"rusty-iron/lid\": {\"material\": \"brass\", \"params\": {\"polished\": true}}") != std::string::npos);
+}
+
+TEST_CASE("a version 1 scene file reads as before: its slots find their materials by name") {
+    std::vector<std::string> warnings;
+    SceneFile scene = ParseSceneFile(R"({"version": 1, "objects": [{"file": "a.slime", "params": {"size": 2}}]})", Folder(), warnings);
+    CHECK(warnings.empty());
+    REQUIRE(scene.objects.size() == 1);
+    CHECK(scene.objects[0].slots.empty());
+    CHECK(scene.objects[0].params.at("size") == ParamValue(2.0f));
+    // A slot of the wrong kind is a warning.
+    scene = ParseSceneFile(R"({"version": 2, "objects": [{"file": "a.slime", "materials": {"oak": 3, "iron": {"material": 1}}}]})", Folder(), warnings);
+    CHECK(warnings.size() == 2);
 }
 
 TEST_CASE("a scene file is written and read from disk") {
@@ -150,7 +176,7 @@ TEST_CASE("text that is not a scene is an error") {
     std::vector<std::string> warnings;
     CHECK_THROWS_AS(ParseSceneFile("{\"objects\": [", Folder(), warnings), SceneFileError);
     CHECK_THROWS_AS(ParseSceneFile("[1, 2]", Folder(), warnings), SceneFileError);
-    CHECK_THROWS_AS(ParseSceneFile("{\"version\": 2}", Folder(), warnings), SceneFileError);
+    CHECK_THROWS_AS(ParseSceneFile("{\"version\": 3}", Folder(), warnings), SceneFileError);
     try {
         ParseSceneFile("{\n  \"objects\": [,]\n}", Folder(), warnings);
         FAIL("no error");

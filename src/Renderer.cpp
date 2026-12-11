@@ -24,17 +24,7 @@ constexpr D3D12_RESOURCE_STATES kImageRead = D3D12_RESOURCE_STATE_PIXEL_SHADER_R
 // What a .slime file's shape declares, from its parameters: no compile needed. The callables call its parts as
 // PartShape (ShapeCalls).
 ShapeLayout SlimeLayout(const Shape& shape) {
-    ShapeLayout layout;
-    layout.module = shape.Module();
-    layout.type = "PartShape";
-    for (const auto& [name, type] : shape.ParamTypes()) {
-        ParamField field;
-        field.name = name;
-        field.type = type == "int" ? ParamField::Type::Int : type == "uint" ? ParamField::Type::Uint : ParamField::Type::Float;
-        field.components = type.size() == 6 && type.starts_with("float") ? (uint32_t)(type[5] - '0') : 1;
-        field.offset = layout.Size();
-        layout.fields.push_back(std::move(field));
-    }
+    ShapeLayout layout = LayoutOf(shape.ParamTypes(), shape.Module(), "PartShape");
     size_t parts = shape.PartSources().size();
     layout.parts = parts > 1 ? (uint32_t)parts : 0;
     return layout;
@@ -72,6 +62,8 @@ std::vector<ShapeLayout> SceneLayouts(const ShaderCompiler& compiler, const Scen
         try {
             PackParams(layouts[object.shapeIndex], object.params, object.bones,
                        object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
+            std::vector<uint32_t> slotOffsets;
+            PackSlotParams(scene.materials, object, slotOffsets);
         } catch (const ShapeError& error) {
             throw ShaderError(std::format("{}: object {} ({}): {}", object.shape->Path(), i, object.name, error.what()));
         }
@@ -105,7 +97,7 @@ bool SameMaterial(const Material& a, const Material& b) {
     return a.name == b.name && a.baseColor == b.baseColor && a.baseColorTexture == b.baseColorTexture &&
            a.emissiveTexture == b.emissiveTexture && a.textureScale == b.textureScale && a.metallic == b.metallic &&
            a.roughness == b.roughness && a.emissive == b.emissive && a.alpha == b.alpha && a.code == b.code && a.textures == b.textures &&
-           a.cavityRadius == b.cavityRadius && a.edgeRadius == b.edgeRadius;
+           a.cavityRadius == b.cavityRadius && a.edgeRadius == b.edgeRadius && a.paramTypes == b.paramTypes;
 }
 
 bool SameLight(const Light& a, const Light& b) {

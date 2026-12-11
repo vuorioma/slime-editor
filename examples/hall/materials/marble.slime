@@ -1,0 +1,5 @@
+; marble.slime: polished white marble.
+
+(defn marble []
+  "Polished white marble with grey veins."
+  {:color "../textures/Marble_Albedo.jpg" :roughness 0.25 :scale 1})

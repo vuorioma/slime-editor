@@ -2,10 +2,12 @@
 
 #include "Editor.h"
 
+#include "slime/Evaluator.h"
+
 #include <wincodec.h>
 #include <wrl/client.h>
 
-// Writes path's mesh to glb, with no window: the slots coloured from the palette. Returns the process's exit code.
+// Writes path's mesh to glb, with no window: its slots' materials as their names find them. Returns the process's exit code.
 // --info prints a table: a name, then its value, one to a row; a value of several lines takes a row each, its name on
 // the first.
 void Row(const char* name, const std::string& value) { printf("%-16s%s\n", name, value.c_str()); }
@@ -14,9 +16,29 @@ void Rows(const char* name, const std::vector<std::string>& values) {
     for (size_t i = 0; i < values.size(); ++i) Row(i == 0 ? name : "", values[i]);
 }
 
+std::vector<std::string> SlotLines(const Scene& scene, const std::vector<std::string>& names, bool guessedOnly) {
+    std::vector<std::string> lines;
+    for (size_t i = 0; i < scene.objects.size() && i < names.size(); ++i) {
+        const Object& object = scene.objects[i];
+        if (!object.shape) continue;
+        const std::vector<std::string>& slots = object.shape->MaterialSlots();
+        for (size_t k = 0; k < slots.size() && k < object.materials.size(); ++k) {
+            if (slots[k] == "default" && !object.shape->PaintsFallback()) continue;
+            const Material& m = scene.materials[object.materials[k]];
+            if (guessedOnly && !m.guessed) continue;
+            std::string what = m.guessed ? std::format("guessed {} (no material file {}.slime)", m.name, slime::MaterialFileStem(slots[k]))
+                                         : std::format("\"{}\"", m.file.empty() ? m.name : m.file);
+            lines.push_back(std::format("{}: @{} {}", names[i], slots[k], what));
+        }
+        for (const std::string& unused : scene.UnusedSlotParams(object))
+            if (!guessedOnly) lines.push_back(std::format("{}: {} is not a Param of its slot's material", names[i], unused));
+    }
+    return lines;
+}
+
 // --info: a scene file's facts, for an agent to find its way, its Objects being in the file itself: where it and its
-// parts are, how many Objects of each kind, the files' errors and warnings, and the .slime files in its folder that no
-// Object uses yet.
+// parts are, how many Objects of each kind, the files' errors and warnings, each slot's material (and which are
+// guessed), and the .slime files in its folder that no Object uses yet.
 void PrintScene(const std::string& path) {
     namespace fs = std::filesystem;
     Row("Scene path", std::format("\"{}\"", fs::absolute(path).string()));
@@ -51,13 +73,25 @@ void PrintScene(const std::string& path) {
             warnings.push_back(line);
     std::error_code error;
     for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {
-        if (entry.path().extension() != ".slime") continue;
+        if (entry.path().extension() != ".slime" || IsMaterialFile(entry.path().string())) continue;
         fs::path absolute = fs::absolute(entry.path()).lexically_normal();
         if (std::none_of(editor.files.begin(), editor.files.end(), [&](const SlimeFile& f) { return fs::path(f.path).lexically_normal() == absolute; }))
             unused.push_back(shown(absolute.string()));
     }
+    // Each slot's material, as the editor binds it: an agent writes or binds the guessed ones.
+    std::string messageBefore = editor.message;
+    editor.message.clear();
+    Scene scene = editor.BuildScene();
+    if (!editor.message.empty()) errors.push_back(editor.message);
+    editor.message = messageBefore;
+    std::vector<std::string> names;
+    for (const Object& object : scene.objects)
+        for (const EditorObject& o : editor.objects)
+            if (Tag(o.id) == object.name) names.push_back(o.name);
+    Row("Materials", std::format("\"{}\"", (folder / "materials").string()));
     Rows("Errors", errors);
     Rows("Warnings", warnings);
+    Rows("Slots", SlotLines(scene, names, false));
     Rows("Unused files", unused);
 }
 
@@ -91,8 +125,12 @@ int ExportFile(const std::string& path, const std::string& glb, float voxel, flo
     try {
         Shape shape = Shape::FromSlimeText(std::filesystem::absolute(path).string(), ReadText(path), &warnings);
         for (const std::string& w : warnings) fprintf(stderr, "%s\n", w.c_str());
-        ExportItem item = {std::filesystem::path(path).stem().string(), shape, shape.ParamDefaults(), Transform{}, {}};
-        for (const std::string& slot : shape.MaterialSlots()) item.colors[slot] = kPalette[item.colors.size() % std::size(kPalette)];
+        // Its slots' materials, as a scene binds them by name.
+        Scene scene;
+        uint32_t added = scene.Add(Object(path, shape, MaterialNames{}));
+        std::vector<Material> materials;
+        for (uint32_t id : scene.objects[added].materials) materials.push_back(scene.materials[id]);
+        ExportItem item = {std::filesystem::path(path).stem().string(), shape, shape.ParamDefaults(), Transform{}, std::move(materials)};
         MeshSettings settings;
         settings.voxel = voxel;
         ExportOptions options;
@@ -112,8 +150,8 @@ int ExportFile(const std::string& path, const std::string& glb, float voxel, flo
     }
 }
 
-// Writes a scene file's Objects to glb, with no window, at the scene's export settings or the ones given: the slots
-// coloured from the palette. Returns the process's exit code.
+// Writes a scene file's Objects to glb, with no window, at the scene's export settings or the ones given: the slots'
+// materials as the scene binds them. Returns the process's exit code.
 int ExportScene(const std::string& path, const std::string& glb, std::optional<float> voxel, std::optional<float> keep,
                 std::optional<uint32_t> triangles) {
     Editor editor;
@@ -126,6 +164,7 @@ int ExportScene(const std::string& path, const std::string& glb, std::optional<f
     if (voxel) editor.exportSettings.voxel = *voxel;
     if (keep) editor.exportOptions.keep = *keep;
     if (triangles) editor.exportOptions.triangles = *triangles;
+    editor.BuildScene();
     std::vector<ExportItem> items = editor.ExportItems();
     if (items.empty()) {
         fprintf(stderr, "%s: no Object has compiled\n", path.c_str());

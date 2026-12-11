@@ -1,20 +1,12 @@
-; column.slime: a fluted concrete column (a PBR set) on a stepped base, moss growing on it. Moss takes the surfaces that
-; face up, (normal), and the flutes and steps, (cavity), in patches of (noise); moss takes it from bare (0) to overgrown
-; (1). The moss's color varies by a finer noise.
-
-(def stone {:color "../textures/ChippedConcrete_BaseColor.jpg" :roughness (y (texture "../textures/ChippedConcrete_ORM.png" :scale 1))
-            :metallic (z (texture "../textures/ChippedConcrete_ORM.png" :scale 1)) :scale 1})
+; column.slime: a fluted concrete column on a stepped base, moss growing on it (materials/mossy_concrete.slime). moss
+; takes it from bare (0) to overgrown (1), and reaches its material by name.
 
 (defn column [(moss 0.5) (seed 0)]
   "A column 1.45 m tall: two square steps, a fluted shaft and a square capital."
-  (let [up (remap (y (normal)) 0.3 0.9)
-        growth (remap (noise :scale 0.07 :seed seed) (- 0.85 (* 0.5 moss)) (- 0.95 (* 0.5 moss)))
-        mask (saturate (* growth (max up (cavity :radius 0.05))))
-        moss-mat {:color (mix :factor (noise :scale 0.015 :seed (+ seed 5)) [0.08 0.2 0.03] [0.22 0.32 0.06]) :roughness 0.95}]
-    (paint (mix :factor mask stone moss-mat)
-      (box :size [0.62 0.12 0.62] :align [0 -1 0] :chamfer 0.01)
-      (translate :offset [0 0.12 0] (box :size [0.5 0.1 0.5] :align [0 -1 0] :chamfer 0.01))
-      (translate :offset [0 0.22 0]
-        (subtract (cylinder :r 0.18 :height 1.1 :align [0 -1 0])
-                  (repeat-polar :count 16 (translate :offset [0.19 0.55 0] (cylinder :r 0.022 :height 0.95)))))
-      (translate :offset [0 1.32 0] (box :size [0.5 0.12 0.5] :align [0 -1 0] :chamfer 0.01)))))
+  (paint @mossy-concrete
+    (box :size [0.62 0.12 0.62] :align [0 -1 0] :chamfer 0.01)
+    (translate :offset [0 0.12 0] (box :size [0.5 0.1 0.5] :align [0 -1 0] :chamfer 0.01))
+    (translate :offset [0 0.22 0]
+      (subtract (cylinder :r 0.18 :height 1.1 :align [0 -1 0])
+                (repeat-polar :count 16 (translate :offset [0.19 0.55 0] (cylinder :r 0.022 :height 0.95)))))
+    (translate :offset [0 1.32 0] (box :size [0.5 0.12 0.5] :align [0 -1 0] :chamfer 0.01))))

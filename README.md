@@ -35,9 +35,10 @@ configure time. In VS Code, F5 builds and runs the editor. `scripts\build.cmd re
 | `src/core/` | Scene, shapes, rigs, math, scene-module generation | No D3D12 here |
 | `src/` | Renderer, GPU resources, shader compiler, upscalers, app loop (`sdf_engine` library) | `Engine.h` lists every command-line option |
 | `slang/` | Shaders | `sdf/` (the shape library: primitives, operations, modifiers), `march/`, `accel/`, `shade/`, `post/`; `common/Shared.h` is shared with C++ |
-| `content/objects/<name>/` | The object library, built into the engine | `<name>.cpp` (materials + builder), `shapes/`, `textures/`; registered in `content/objects/Objects.{h,cpp}`. How to add one: `content/GUIDELINE.md` |
-| `content/_objects/` | ~300 more objects, kept out of the build | |
-| `examples/` | Scenes for the editor: `hall/`, `lookdev/`, `supermarket/` | A folder with a `.json` scene, its `shapes/` and `textures/`. `_viewer/` is out of the build |
+| `content/shapes/` | The shape library: `.slime` files any scene places, any Slang shape imports by name | Their own materials in `content/shapes/materials/`. How to add one: `content/GUIDELINE.md` |
+| `content/materials/` | The material library: a `.slime` file per material, which slots find by name | `textures/` beside them. The skill's Part 5 lists them |
+| `content/_objects/`, `content/__objects/` | ~340 older objects (materials in C++ builders, paints of dictionaries), kept out of the build | Not migrated to named slots |
+| `examples/` | Scenes for the editor: `hall/`, `lookdev/`, `supermarket/` | A folder with a `.json` scene, its `shapes/`, `materials/` and `textures/`. `supermarket/` is not migrated to named slots yet and does not load. `_viewer/` is out of the build |
 | `tests/` | Engine tests (doctest) | `GpuShapes.h` runs shapes on the GPU |
 | `web/` | The project's web page | |
 | `build/<preset>/` | Build output, shader cache (`cache/`) | Not in git |
@@ -45,7 +46,8 @@ configure time. In VS Code, F5 builds and runs the editor. `scripts\build.cmd re
 ## Rules that aren't obvious from the code
 
 - **`.slang` beside a `.slime` of the same name is generated.** Loading a `.slime` file writes it. Edit the `.slime`.
-  A `.slang` with no `.slime` beside it (`blob`, `knight`, `table`, `walking_knight`, `tests/shapes/`) is hand-written.
+  A `.slang` with no `.slime` beside it (`tests/shapes/`) is hand-written.
+- **A `.slime` file in a `materials/` folder is a material**, not a shape: its main function gives a dictionary.
 - **Edit the language docs in `slime/src/slime/Docs.cpp`**, never in `SKILL.md` or `slime.html`, then run
   `slime --docs slime\docs`. When a built-in changes, its doc in `Docs.cpp` and `Builtins` change with it.
 - **Shader compile speed matters more than frame rate.** A shape edit should show in the editor within seconds. Avoid
@@ -106,13 +108,19 @@ run: analytic normals, no tools (`--dev` gives them back). `--normals analytic` 
 - A **shape** is a signed distance function plus the materials it paints its surface with, compiled to Slang.
   `Primitives::` (box, sphere, capsule, cylinder, torus, cone, ellipsoid) are built in; any other shape is a `.slime`
   or `.slang` file, `Shape::Load(path)`.
-- The **object library**: a function per object (`Objects::Crate(scene)`) adds its materials and returns the Object.
+
 - A **material** gives, at each point of the surface, the properties glTF supports: color, roughness, metallic, alpha
-  and emission. Normal and occlusion come from the geometry when the shape is baked to a mesh. In Slime a material is a
-  dictionary whose values may be functions of the surface (position, normal, curvature: cavity, edge, noise; see
-  `SKILL.md`, Part 5). In C++, `Pbr(name, {...})` takes the same keys and defaults as a `.slime` material, and `Plain` is a
-  color with roughness and metallic (`src/core/MaterialBuilders.h`). A texture is a stem in the scene's `textures/` folder, or
-  `<object>/<stem>` for a library object's.
+  and emission. Normal and occlusion come from the geometry when the shape is baked to a mesh. A material is a file of
+  its own, `materials/<name>.slime`, whose main function gives a dictionary whose values may be functions of the
+  surface (position, normal, curvature: cavity, edge, noise; see `SKILL.md`, Part 5) and of its parameters, its Params.
+  In C++, `Pbr(name, {...})` takes the same keys and defaults, and `Plain` is a color with roughness and metallic
+  (`src/core/MaterialBuilders.h`). A texture is a stem in the program's `textures/` folder, or `<folder>/<stem>` for a
+  material file's (`materials/CrateWood_Albedo`).
+- A shape paints named **slots**, `(paint @oak ...)`, `@rusty-iron/lid` a variant of `rusty-iron`. The scene binds each
+  slot to a material (`Scene::Add`, `core/Materials.h`): the one its object binds it to, else the material file its name
+  finds in the shape's folder's `materials/`, the scene's (`Scene::folder`), then `content/materials/`, else a color
+  guessed from its name. A procedural material's Params take, per slot, the slot's own value (`Object::slotParams`),
+  else the object's shape Param of that name, else the default.
 - **Mirrors**: roughness 0 reflects the scene, one bounce (a mirror in a mirror shows the sky; transparent Objects are
   not seen). Rougher materials reflect only the sky, blurred.
 - **Transparency**: alpha below 1 is seen through one layer deep, in a straight line, tinted by the color; the
@@ -132,12 +140,13 @@ int main(int argc, char** argv) {
     Object floor("Floor", Primitives::Box({20, 1, 20}), {stone});
     scene.Add(floor.At({0, -0.5f, 0}));
 
-    Object blob = Objects::Blob(scene, 0.6f, 0.2f);  // a ready-made Object: shape and materials
+    // A library shape: its slots find their materials by name (content/materials/).
+    Object blob("Ball", Shape::Load(ContentPath("examples/hall/shapes/ball.slime")), MaterialNames{});
     blob.dynamic = true;
     uint32_t index = scene.Add(blob);
     scene.AddCamera({0, 1.5f, 4}, {0, 0.5f, 0});
     return RunApp(argc, argv, scene, {.title = "Blob"}, [&](Frame& frame) {
-        frame.scene.objects[index].params["radius"] = 0.6f + 0.1f * std::sin(frame.time);  // no compile
+        frame.scene.objects[index].params["r"] = 0.6f + 0.1f * std::sin(frame.time);  // no compile
     });
 }
 ```
@@ -151,9 +160,9 @@ its own, `(fn [p] (- (length p) 0.5))`, which becomes a differentiable Slang fun
 
 - The engine generates the Slang and the bounds. A function's box is found by sampling it: when the file compiles if it
   reads only its point, else in the bounds pass.
-- **Material slots have names**, which the Object fills:
-  `Object("Chair", Objects::LoadShape("chair"), MaterialNames{{"wood", wood}})`. Slot 0, `"default"`, paints a part
-  inside no `paint`.
+- **Material slots have names**, which find their materials by name; an Object binds others by name or ID:
+  `Object("Chair", Shape::Load(path), MaterialNames{{"dark-wood", "oak"}})`. Slot 0, `"default"`, paints a part inside
+  no `paint`.
 - **Parts**: a Slime shape comes in one part per shape its unions join (through `paint`, `translate`, `rotate`,
   `scale`), up to 32; past that, neighbouring ones share a part. See "Shapes in parts".
 - A choice between shapes is a bool Param, `(if arched (arch) (square))`, which compiles both: Slime has no
@@ -231,12 +240,15 @@ public struct Knight : IShapeParts {
 
 ## Animation
 
-The current rigs (glTF skeletons via `LoadRigGltf`, `Bone` Params bound to joints; `content/objects/walking_knight`)
+The current rigs (glTF skeletons via `LoadRigGltf`, `Bone` Params bound to joints; `tests/shapes/walking_knight.slang`)
 are outdated and will be replaced by better animation support. Don't build new work on them. A float `time` Param,
 which follows the editor's clock, still animates a shape.
 
 ## How it works
 
+- **Materials compile apart** (`src/ShapeCalls.cpp`): each procedural material file is a callable of its own, which a
+  hit's shading calls with its slot's block of values; shapes' parts hold no material code. A shape's edit compiles
+  no material, a material's edit no shape, and a material of constants compiles nothing.
 - **Scene module** (`src/core/SceneModule.cpp`): Slang reflection finds each shape's struct and `Params` fields. The
   generated `scene` module imports every shape file and switches over them in `mapDist`, `mapMaterial`, `mapGradient`
   and `mapBounds`. Nothing evaluates a shape on the CPU.

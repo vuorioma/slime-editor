@@ -1,5 +1,5 @@
 #include "core/Primitives.h"
-#include "objects/Objects.h"
+#include "Library.h"
 #include "core/MaterialBuilders.h"
 #include "core/Scene.h"
 

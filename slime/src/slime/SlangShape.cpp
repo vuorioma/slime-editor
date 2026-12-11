@@ -199,9 +199,12 @@ private:
 
 class Generator {
 public:
+    // output is a shape's, (shape name (params ...) body), or a material file's, (material name (params ...) {...}).
     Generator(const Form& output, const std::string& source) : m_source(source) {
-        if (output.Head() != "shape" || output.items.size() < 4 || output.items[1].kind != FormKind::String)
-            throw Error(ErrorKind::Argument, output.at, "the output starts (shape name (params ...) body)", {}, PrintShort(output));
+        const std::string& head = output.Head();
+        if ((head != "shape" && head != "material") || output.items.size() != 4 || output.items[1].kind != FormKind::String)
+            throw Error(ErrorKind::Argument, output.at, "the output is (shape name (params ...) body) or (material name (params ...) {...})", {},
+                        PrintShort(output));
         m_name = output.items[1].text;
         for (const Form& p : output.items[2].items) {
             if (p.IsSymbol("params")) continue;
@@ -233,19 +236,18 @@ public:
             m_order.push_back(param.name);
         }
         m_body = output.items[3];
-        CollectMaterials(m_body);
-        if (output.items.size() > 4 && output.items[4].Head() == "materials")
-            for (size_t i = 1; i < output.items[4].items.size(); ++i) {
-                const Form& m = output.items[4].items[i];
-                Define(m.items[0].text, m.items[1]);
-            }
+        if (head == "shape") CollectMaterials(m_body);
     }
 
-    // A material's values, {:key value ...}: each a number, a vector, or a texture's path, as the evaluator checked them;
-    // or, in a procedural one, an expression of the parameters and the surface point, which becomes its code.
-    void Define(const std::string& name, const Form& map) {
-        MaterialDefinition d;
-        d.name = name;
+    // A material file's: its values, {:key value ...}, each a number, a vector, or a texture's path, as the evaluator
+    // checked them; or, in a procedural one, an expression of the parameters and the surface point, which becomes the
+    // code of its module.
+    SlangMaterial GenerateMaterial() {
+        const Form& map = m_body;
+        SlangMaterial d;
+        d.name = m_name;
+        d.defaults = m_defaults;
+        for (const std::string& name : m_order) d.types.emplace_back(FieldName(name), m_params.at(name).type);
         auto constant = [](const Form& v) {
             return v.IsNumber() || v.kind == FormKind::String ||
                    (v.IsVector() && std::all_of(v.items.begin(), v.items.end(), [](const Form& c) { return c.IsNumber(); }));
@@ -253,8 +255,7 @@ public:
         for (size_t k = 0; k + 1 < map.items.size(); k += 2) d.procedural = d.procedural || !constant(map.items[k + 1]);
         if (!d.procedural) {
             for (size_t k = 0; k + 1 < map.items.size(); k += 2) d.values.push_back({map.items[k].text, map.items[k + 1]});
-            m_definitions.push_back(std::move(d));
-            return;
+            return d;
         }
         // The code that sets each value of SurfaceValues the material gives; the others keep none's. :height is a function
         // of its own, which bends the normal by its slope along the surface (SurfaceInput.bumped).
@@ -270,8 +271,8 @@ public:
             }
             if (key == "height") {
                 Code heightCode(*this, 2);
-                height = Expr(value, &heightCode);
-                d.height = heightCode.text + "        return " + height + ";\n";
+                std::string h = Expr(value, &heightCode);
+                height = heightCode.text + "        return " + h + ";\n";
                 continue;
             }
             if (key != "color" && key != "roughness" && key != "metallic" && key != "emission")
@@ -279,47 +280,26 @@ public:
             code.Line(std::format("v.{} = {};", key, Expr(value, &code)));
         }
         m_surface = nullptr;
-        d.code = code.text;
-        m_definitions.push_back(std::move(d));
-    }
-
-    // The surface function of each procedural material that nodes paint with, and the function that picks one by its
-    // slot: what a part's callable calls for kCallSurface (slang/sdf/surface.slang).
-    std::string SurfaceFunctions(const Form& nodes) const {
-        std::vector<std::string> painted;
-        CollectPainted(nodes, painted);
-        std::string out, pick;
-        for (const MaterialDefinition& d : m_definitions) {
-            if (!d.procedural || std::find(painted.begin(), painted.end(), d.name) == painted.end()) continue;
-            uint32_t slot = Slot(d.name);
-            std::string bump;
-            if (!d.height.empty()) {
-                out += std::format("\n    static float height{}(SurfaceInput s, Params prm) {{\n{}    }}\n", slot, d.height);
-                bump = std::format("        v.normal = s.bumped(v.normal, height{0}(s, prm), height{0}(s.along(0u), prm), height{0}(s.along(1u), prm));\n",
-                                   slot);
-            }
-            out += d.helpers;
-            out += std::format("\n    // \"{}\"\n    static SurfaceValues surface{}(SurfaceInput s, Params prm) {{\n"
-                               "        SurfaceValues v = SurfaceValues.none(s);\n{}{}        return v;\n    }}\n",
-                               d.name, slot, d.code, bump);
-            pick += std::format("        if (slot == {0}u) {{\n            v = surface{0}(s, prm);\n            return true;\n        }}\n", slot);
+        std::string& s = d.source;
+        s += std::format("// Generated from {} by the Slime compiler (slime/src/slime/SlangShape.cpp): edit that file.\n", m_source);
+        s += "import sdf;\n\npublic struct MaterialSurface {\n    public struct Params {\n";
+        for (const std::string& name : m_order) s += std::format("        public {} {};\n", m_params.at(name).type, FieldName(name));
+        s += "    }\n";
+        std::string bump;
+        if (!height.empty()) {
+            s += "\n    static float height(SurfaceInput s, Params prm) {\n" + height + "    }\n";
+            bump = "        v.normal = s.bumped(v.normal, height(s, prm), height(s.along(0u), prm), height(s.along(1u), prm));\n";
         }
-        return out + "\n    public static bool surface(uint slot, SurfaceInput s, Params prm, out SurfaceValues v) {\n"
-                     "        v = SurfaceValues.none(s);\n" + pick + "        return false;\n    }\n";
-    }
-
-    static void CollectPainted(const Form& f, std::vector<std::string>& painted) {
-        if (!f.IsList()) return;
-        const std::string& h = f.Head();
-        if ((h == "materialize" || h == "paint") && f.items.size() > 1) painted.push_back(f.items[1].text);
-        for (const Form& item : f.items) CollectPainted(item, painted);
+        s += m_helpers;
+        s += "\n    public static SurfaceValues surface(SurfaceInput s, Params prm) {\n        SurfaceValues v = SurfaceValues.none(s);\n" +
+             code.text + bump + "        return v;\n    }\n}\n";
+        return d;
     }
 
     SlangShape Generate() {
         SlangShape shape;
         shape.type = TypeName(m_name);
         shape.materials = m_materials;
-        shape.definitions = m_definitions;
         shape.fallback = PaintsFallback(m_body, false);
         shape.defaults = m_defaults;
         for (const std::string& name : m_order) shape.types.emplace_back(FieldName(name), m_params.at(name).type);
@@ -343,7 +323,7 @@ public:
         for (const Form& part : parts)
             shape.partSources.push_back("import sdf;\n\npublic struct PartShape {\n" + params + "    public static Aabb bounds(Params prm) {\n" +
                                         BoxBody(part, 2) + "    }\n\n    [Differentiable]\n    public static R eval<R : ISdfValue>(float3 p, Params prm) {\n" +
-                                        EvalBody(part, "R", 2) + "    }\n" + SurfaceFunctions(part) + kHelpers + "}\n");
+                                        EvalBody(part, "R", 2) + "    }\n" + kHelpers + "}\n");
         if (!shape.parts) {
             s += "    public static Aabb bounds(Params prm) {\n" + BoxBody(m_body, 2) + "    }\n\n";
             s += "    [Differentiable]\n    public static R eval<R : ISdfValue>(float3 p, Params prm) {\n" + EvalBody(m_body, "R", 2) + "    }\n";
@@ -455,10 +435,11 @@ private:
     std::vector<std::pair<std::string, std::vector<double>>> m_defaults;
     Form m_body;
     std::vector<std::string> m_materials = {"default"};
-    std::vector<MaterialDefinition> m_definitions;
     mutable bool m_differentiable = false;  // whether the function being written is
-    // The procedural material whose code is being written, which its textures, cavity and edge are noted in.
-    mutable MaterialDefinition* m_surface = nullptr;
+    // The procedural material whose code is being written, which its textures, cavity and edge are noted in, and the
+    // functions its blur and grow call, which read a value again around the point.
+    mutable SlangMaterial* m_surface = nullptr;
+    mutable std::string m_helpers;
     mutable int m_helperCount = 0;  // the blur and grow functions written so far, which number the next
 
     static constexpr const char* kHelpers = R"slang(
@@ -560,8 +541,9 @@ private:
             return std::format("s.textureColor({}u, {})", k, Expr(f.items[2], code));
         }
         if (h == "surface-noise") {
-            std::string at = f.items.size() > 4 ? Expr(f.items[4], code) : "s.p";
-            return std::format("fractalNoise({}, {}, {}u, {})", at, Expr(f.items[1], code), (int64_t)f.items[2].number, Expr(f.items[3], code));
+            std::string at = f.items.size() > 5 ? Expr(f.items[5], code) : "s.p";
+            return std::format("fractalNoise({}, {}, {}u, {}, {})", at, Expr(f.items[1], code), (int64_t)f.items[2].number,
+                               Expr(f.items[3], code), Expr(f.items[4], code));
         }
         if (h == "surface-ridges") {
             std::string at = f.items.size() > 4 ? Expr(f.items[4], code) : "s.p";
@@ -584,9 +566,9 @@ private:
             int64_t samples = (int64_t)f.items[2].number;
             Code inner(*this, 2);
             std::string value = Expr(f.items[3], &inner);
-            m_surface->helpers += std::format("\n    static {0} {1}Value(SurfaceInput s, Params prm) {{\n{2}        return {3};\n    }}\n",
+            m_helpers += std::format("\n    static {0} {1}Value(SurfaceInput s, Params prm) {{\n{2}        return {3};\n    }}\n",
                                               type, name, inner.text, value);
-            m_surface->helpers += std::format(
+            m_helpers += std::format(
                 "\n    static {0} {1}(SurfaceInput s, Params prm, float radius) {{\n"
                 "        {0} acc = {2};\n"
                 "        [loop]\n        for (uint i = 0; i < {3}u; ++i) {{\n"
@@ -1470,6 +1452,14 @@ std::string Code::Box(const Form& node) {
 
 }  // namespace
 
-SlangShape GenerateSlang(const Form& output, const std::string& source) { return Generator(output, source).Generate(); }
+SlangShape GenerateSlang(const Form& output, const std::string& source) {
+    if (output.Head() != "shape") throw Error(ErrorKind::Argument, output.at, "not a shape's output: (shape name (params ...) body)");
+    return Generator(output, source).Generate();
+}
+
+SlangMaterial GenerateMaterialSlang(const Form& output, const std::string& source) {
+    if (output.Head() != "material") throw Error(ErrorKind::Argument, output.at, "not a material's output: (material name (params ...) {...})");
+    return Generator(output, source).GenerateMaterial();
+}
 
 }  // namespace slime

@@ -40,7 +40,6 @@ struct PartCode {
     std::string partArgument;  // "3u, " for part 3 of a shape in parts; empty for one that is one
     std::string bounds;      // the box's expression, with prm
     bool shadow = false;     // a shadow shape: shadow(p, prm) and shadowBounds(prm)
-    bool surface = false;    // a Slime part, whose procedural materials' values surface(slot, input, prm, values) gives
 };
 
 // The module of a unit's callable, with @ where its hash goes in its name: every kind of call of
@@ -58,10 +57,7 @@ std::string CallableSource(const PartCode& code, const ShapeLayout& layout, bool
     s += std::format("    if (c.kind == kCallMaterial) {{\n        SdfSample s = {};\n"
                      "        c.d = s.d;\n        c.m = s.m;\n        c.uv = s.uv;\n        c.motion = s.motion;\n        return;\n    }}\n",
                      sample);
-    if (code.surface)
-        s += std::format("    if (c.kind == kCallSurface) {{\n        c.answered = {}.surface(c.slot, c.surface, prm, c.values) ? 1u : 0u;\n"
-                         "        return;\n    }}\n",
-                         code.type);
+
     s += std::format("    if (c.kind == kCallBounds) {{\n        Aabb box = {};\n        c.p = box.lo;\n        c.motion = box.hi;\n        return;\n    }}\n",
                      code.bounds);
     // The gradient by forward differentiation along one axis per pass of a loop, as the scene module's mapGradient.
@@ -72,6 +68,17 @@ std::string CallableSource(const PartCode& code, const ShapeLayout& layout, bool
                          "        g[axis] = d.d;\n        g.w = d.p;\n    }}\n    c.motion = g.xyz;\n    c.d = g.w;\n",
                          code.type, code.eval, code.partArgument);
     return s + "}\n";
+}
+
+// The module of a procedural material's callable, with @ where its hash goes in its name: kCallSurface, the material's
+// values at the call's surface, its Params read from the pose's paramsOffset, the start of its slot's block.
+std::string MaterialCallableSource(const Material& material, const std::string& module) {
+    std::string s = "// The callable of one material (src/ShapeCalls.cpp).\nimport sdf;\nimport march.shapes;\n";
+    s += std::format("import {};\n\n", module);
+    s += GenerateLoadParams(LayoutOf(material.paramTypes, module, "MaterialSurface"), "MaterialSurface.Params", "loadParams") + "\n";
+    s += "[shader(\"callable\")]\nvoid c_@(inout ShapeCall c) {\n    bindPose(c.pose);\n    let prm = loadParams();\n"
+         "    c.values = MaterialSurface.surface(c.surface, prm);\n}\n";
+    return s;
 }
 
 std::string ExportName(const ShapeCalls::Unit& unit) { return "c_" + unit.hash; }
@@ -112,8 +119,7 @@ ShapeCalls::Plan ShapeCalls::MakePlan(const Scene& scene, const std::vector<Shap
 
     Plan plan;
     std::map<std::string, uint32_t> unitIndex;
-    auto add = [&](const PartCode& code, const ShapeLayout& layout, ShaderCompiler::Modules modules, const std::string& origin) {
-        std::string source = CallableSource(code, layout, m_gradients);
+    auto addSource = [&](std::string source, bool shadow, ShaderCompiler::Modules modules, const std::string& origin) {
         uint64_t hash = Fnv1a(source);
         for (const ShaderCompiler::Module& module : modules) hash = Fnv1a(module.source, Fnv1a(module.name, hash));
         std::string name = std::format("{:016x}", hash);
@@ -123,12 +129,15 @@ ShapeCalls::Plan ShapeCalls::MakePlan(const Scene& scene, const std::vector<Shap
             while ((at = source.find('@', at)) != std::string::npos) source.replace(at, 1, name);
             Unit unit;
             unit.hash = name;
-            unit.shadow = code.shadow;
+            unit.shadow = shadow;
             unit.modules = std::move(modules);
             unit.modules.push_back({"calls_" + name, std::move(source), std::format("{} (callables {})", origin, name)});
             plan.units.push_back(std::move(unit));
         }
         plan.slotUnits.push_back(found->second);
+    };
+    auto add = [&](const PartCode& code, const ShapeLayout& layout, ShaderCompiler::Modules modules, const std::string& origin) {
+        addSource(CallableSource(code, layout, m_gradients), code.shadow, std::move(modules), origin);
     };
 
     for (size_t i = 0; i < scene.shapes.size(); ++i) {
@@ -140,7 +149,7 @@ ShapeCalls::Plan ShapeCalls::MakePlan(const Scene& scene, const std::vector<Shap
             // Slime: each part its own module, named by its text, which nothing else imports.
             for (size_t k = 0; k < parts.size(); ++k) {
                 std::string module = std::format("part_{:016x}", Fnv1a(parts[k]));
-                PartCode code = {{module}, "PartShape", "eval", "", "PartShape.bounds(loadParams())", false, true};
+                PartCode code = {{module}, "PartShape", "eval", "", "PartShape.bounds(loadParams())", false};
                 add(code, layout, {{module, parts[k], std::format("{} (part {}, {})", shape.Path(), k, module)}}, std::format("{} (part {})", shape.Path(), k));
             }
             continue;
@@ -174,6 +183,18 @@ ShapeCalls::Plan ShapeCalls::MakePlan(const Scene& scene, const std::vector<Shap
             code.shadow = true;
             add(code, layout, modules, shape.Path());
         }
+    }
+    // A procedural material: its module, named by its text, which nothing else imports, so that a shape's edit leaves it
+    // compiled, and its edit compiles it alone. Materials of the same code share it.
+    for (const Material& material : scene.materials) {
+        if (material.code.empty()) {
+            plan.materialSlots.push_back(kInvalidIndex);
+            continue;
+        }
+        plan.materialSlots.push_back((uint32_t)plan.slotUnits.size());
+        std::string module = std::format("material_{:016x}", Fnv1a(material.code));
+        std::string origin = material.file.empty() ? material.name : material.file;
+        addSource(MaterialCallableSource(material, module), false, {{module, material.code, std::format("{} ({})", origin, module)}}, origin);
     }
     return plan;
 }

@@ -1,0 +1,5 @@
+; oak.slime: oak planks, a texture of them.
+
+(defn oak []
+  "Oak planks, mid brown, a plank every 0.2 m or so: crates, barrels, floors."
+  {:color "textures/CrateWood_Albedo.jpg" :roughness 0.75 :scale 1.2})

@@ -57,28 +57,6 @@ using ShapeParams = std::map<std::string, ParamValue, std::less<>>;
 // The joints an Object's Bone fields follow: field name to joint name in its rig's skeleton.
 using BoneBindings = std::map<std::string, std::string, std::less<>>;
 
-// One value of a material a .slime file defines: its numbers (a bool as 0 or 1), or a texture: its name, as the renderer
-// finds it, and its image file, which the export writes.
-struct ShapeMaterialValue {
-    std::vector<float> numbers;
-    std::string text;
-    std::string file;
-};
-// A material a .slime file defines (slime/docs/SKILL.md, Part 6). Its values, by key without the colon: "color"
-// {0.8, 0.2, 0.1}, "roughness" {0.4}, "scale" {1.2}, or a texture as the renderer names it, "color"
-// "crate/CrateWood_Albedo".
-//
-// A procedural one (slime::MaterialDefinition) is code in the shape's parts: values holds only its constant ones
-// (:alpha), and textures the textures its code reads, in the order it numbers them.
-struct ShapeMaterial {
-    std::map<std::string, ShapeMaterialValue, std::less<>> values;
-    bool procedural = false;
-    std::vector<ShapeMaterialValue> textures;
-    float cavityRadius = 0.0f;  // the radius its code reads (cavity) at, 0 for none
-    float edgeRadius = 0.0f;
-    std::string code;           // its code, which tells two procedural materials apart
-};
-
 // A shape: a file, with its text as it was read, or one of the primitives built into the shader core
 // (slang/sdf/primitives.slang). Copies share it.
 class Shape {
@@ -102,15 +80,12 @@ public:
     bool IsBuiltin() const { return !m_file->type.empty(); }
     // The Slang module the shape is in: a file's name without the folder and the extension, or sdf.primitives.
     std::string Module() const;
-    // The name of each material slot of a .slime file's shape, which the scene gives a material by name
-    // (Object::materialNames): slot 0 is "default", the fallback that a part inside no materialize is painted with.
-    // Empty for a Slang one, whose slots are numbers.
+    // The name of each material slot of a .slime file's shape, @wood or @rusty-iron/lid without the @, which the
+    // scene binds to a material by name (Scene::Add, Object::materialNames): slot 0 is "default", the fallback that a
+    // part inside no paint is painted with. Empty for a Slang one, whose slots are numbers.
     const std::vector<std::string>& MaterialSlots() const { return m_file->materials; }
     // Whether a .slime file's shape paints anything with the fallback, slot 0.
     bool PaintsFallback() const { return m_file->fallback; }
-    // The material a .slime file defines for a slot, (def red {:color [0.8 0.2 0.1] :roughness 0.4}), or null for a
-    // slot whose material the scene gives by name. Scene::Add makes the Object's material from it (MaterialOf).
-    const ShapeMaterial* DefinedMaterial(std::string_view slot) const;
     // A .slime file's shape's parameters' defaults, which Scene::Add gives an Object for what it leaves out; empty for
     // a Slang shape, whose Objects give every value.
     const ShapeParams& ParamDefaults() const { return m_file->paramDefaults; }
@@ -132,7 +107,6 @@ private:
         bool fallback = false;
         ShapeParams paramDefaults;
         std::vector<std::pair<std::string, std::string>> paramTypes;
-        std::map<std::string, ShapeMaterial, std::less<>> definitions;
         std::vector<std::string> partSources;
     };
     std::shared_ptr<const File> m_file;
@@ -151,9 +125,9 @@ struct ShapeModule {
 // ShapeError when two files share a module name or a file imports itself through others.
 std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, const std::vector<std::string>& libraryFolders = {});
 
-// The shape folders of the object library, content/objects/*/shapes: the shape files there can be imported from any shape file
-// by name (import fluted_column;).
-const std::vector<std::string>& ObjectLibraryFolders();
+// The shape library's folders, content/shapes: the shape files there can be imported from any shape file by name
+// (import fluted_column;).
+const std::vector<std::string>& ShapeLibraryFolders();
 
 // One field of a shape's Params.
 struct ParamField {
@@ -181,6 +155,10 @@ struct ShapeLayout {
     bool Rigged() const;  // has a Bone field
     const ParamField* Find(std::string_view name) const;
 };
+
+// The layout of Params of these Slang types, by field name, in order (float, int, float2 to float4, or uint for a bool): a
+// .slime file's shape's (Shape::ParamTypes) or a material file's (Material::paramTypes), as reflection would find it.
+ShapeLayout LayoutOf(const std::vector<std::pair<std::string, std::string>>& types, const std::string& module, const std::string& type);
 
 // An Object's values as they go into the params buffer: floats as their bits, a Bone as its joint's index in
 // skeleton. Throws ShapeError for a field without a value, a value for a field Params does not have, a value with

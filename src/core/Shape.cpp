@@ -1,5 +1,6 @@
 #include "core/Shape.h"
 
+#include "core/Materials.h"
 #include "core/Paths.h"
 #include "core/Rig.h"
 
@@ -90,46 +91,6 @@ ShapeParams DefaultsOf(const slime::SlangShape& generated) {
     return defaults;
 }
 
-// The texture a material of the .slime file at slimePath names by its path, relative to that file: as the renderer
-// finds it, <object>/<stem>, for an image in an object's textures folder (content/objects/<object>/textures/), which
-// the build compresses; and its file.
-ShapeMaterialValue Texture(const std::string& slimePath, const std::string& material, const std::string& given) {
-    std::filesystem::path path = std::filesystem::path(slimePath).parent_path() / given;
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error))
-        throw ShapeError(std::format("material {}: no texture {} (looked for {})", material, given, path.lexically_normal().generic_string()));
-    path = std::filesystem::weakly_canonical(path, error);
-    if (path.parent_path().filename() != "textures")
-        throw ShapeError(std::format("material {}: {} is not in an object's textures folder, which the build compresses "
-                                     "(content/objects/<object>/textures/)",
-                                     material, given));
-    ShapeMaterialValue value;
-    value.text = path.parent_path().parent_path().filename().string() + "/" + path.stem().string();
-    value.file = path.string();
-    return value;
-}
-
-// The materials a .slime file at slimePath defines, by slot name: their values, a texture as its name.
-std::map<std::string, ShapeMaterial, std::less<>> DefinitionsOf(const slime::SlangShape& generated, const std::string& slimePath) {
-    std::map<std::string, ShapeMaterial, std::less<>> definitions;
-    for (const slime::MaterialDefinition& d : generated.definitions) {
-        ShapeMaterial& material = definitions[d.name];
-        material.procedural = d.procedural;
-        for (const std::string& path : d.textures) material.textures.push_back(Texture(slimePath, d.name, path));
-        material.cavityRadius = (float)d.cavity;
-        material.edgeRadius = (float)d.edge;
-        material.code = d.code + d.height + d.helpers;
-        for (const auto& [key, form] : d.values) {
-            ShapeMaterialValue& value = material.values[key];
-            if (form.kind == slime::FormKind::String) value = Texture(slimePath, d.name, form.text);
-            else if (form.IsVector())
-                for (const slime::Form& c : form.items) value.numbers.push_back((float)c.number);
-            else value.numbers.push_back((float)form.number);
-        }
-    }
-    return definitions;
-}
-
 // The Slang shape of a .slime file, read by read; what compiles but may not do what it seems to goes to warnings.
 slime::SlangShape GenerateSlime(const std::string& slimePath, const slime::FileReader& read, std::vector<std::string>& warnings) {
     try {
@@ -144,14 +105,24 @@ slime::SlangShape GenerateSlime(const std::string& slimePath, const slime::FileR
 
 }  // namespace
 
+namespace {
+
+// A .slime file in a materials/ folder is a material, which a slot finds by name: not a shape to place.
+void NotMaterial(const std::string& path) {
+    if (IsMaterialFile(path))
+        throw ShapeError(std::format("{}: a material file (it is in a materials/ folder), not a shape: a shape's slot finds it by its name", path));
+}
+
+}  // namespace
+
 Shape Shape::FromSlimeText(const std::string& path, const std::string& text, std::vector<std::string>* warnings) {
+    NotMaterial(path);
     std::vector<std::string> found;
     slime::SlangShape generated = GenerateSlime(path, [&](const std::string&) { return text; }, found);
     if (warnings) *warnings = std::move(found);
-    auto definitions = DefinitionsOf(generated, path);
     Shape shape;
     shape.m_file = std::make_shared<const File>(File{Canonical(path), std::move(generated.source), {}, std::move(generated.materials),
-                                                     generated.fallback, DefaultsOf(generated), generated.types, std::move(definitions),
+                                                     generated.fallback, DefaultsOf(generated), generated.types,
                                                      std::move(generated.partSources)});
     return shape;
 }
@@ -159,6 +130,7 @@ Shape Shape::FromSlimeText(const std::string& path, const std::string& text, std
 Shape Shape::Load(const std::string& path) {
     std::string slimePath = SlimeFile(path);
     if (slimePath.empty()) return FromSource(path, ReadText(path));
+    NotMaterial(slimePath);
     // What compiles but may not do what it seems to is told, and the shape loads all the same.
     std::vector<std::string> warnings;
     slime::SlangShape generated = GenerateSlime(slimePath, slime::ReadFile, warnings);
@@ -173,17 +145,11 @@ Shape Shape::Load(const std::string& path) {
         out << generated.source;
         if (!out) throw ShapeError(std::format("{}: cannot write the Slang made from {}", slangPath, slimePath));
     }
-    auto definitions = DefinitionsOf(generated, slimePath);
     Shape shape;
     shape.m_file = std::make_shared<const File>(File{Canonical(slimePath), std::move(generated.source), {}, std::move(generated.materials),
-                                                     generated.fallback, DefaultsOf(generated), generated.types, std::move(definitions),
+                                                     generated.fallback, DefaultsOf(generated), generated.types,
                                                      std::move(generated.partSources)});
     return shape;
-}
-
-const ShapeMaterial* Shape::DefinedMaterial(std::string_view slot) const {
-    auto it = m_file->definitions.find(slot);
-    return it != m_file->definitions.end() ? &it->second : nullptr;
 }
 
 Shape Shape::FromSource(std::string path, std::string source) {
@@ -203,15 +169,8 @@ std::string Shape::Module() const {
     return Stem(m_file->path);
 }
 
-const std::vector<std::string>& ObjectLibraryFolders() {
-    static const std::vector<std::string> folders = [] {
-        std::vector<std::string> found;
-        std::error_code error;
-        for (const auto& entry : std::filesystem::directory_iterator(ContentPath("content/objects"), error))
-            if (std::filesystem::is_directory(entry.path() / "shapes", error)) found.push_back((entry.path() / "shapes").generic_string());
-        std::sort(found.begin(), found.end());
-        return found;
-    }();
+const std::vector<std::string>& ShapeLibraryFolders() {
+    static const std::vector<std::string> folders = {std::filesystem::path(ContentPath("content/shapes")).lexically_normal().generic_string()};
     return folders;
 }
 
@@ -247,6 +206,21 @@ std::vector<ShapeModule> CollectShapeModules(const std::vector<Shape>& files, co
     for (const Shape& file : files)
         if (!file.IsBuiltin()) visit(visit, file.Module(), file.Path(), file.Source());
     return modules;
+}
+
+ShapeLayout LayoutOf(const std::vector<std::pair<std::string, std::string>>& types, const std::string& module, const std::string& type) {
+    ShapeLayout layout;
+    layout.module = module;
+    layout.type = type;
+    for (const auto& [name, slangType] : types) {
+        ParamField field;
+        field.name = name;
+        field.type = slangType == "int" ? ParamField::Type::Int : slangType == "uint" ? ParamField::Type::Uint : ParamField::Type::Float;
+        field.components = slangType.size() == 6 && slangType.starts_with("float") ? (uint32_t)(slangType[5] - '0') : 1;
+        field.offset = layout.Size();
+        layout.fields.push_back(std::move(field));
+    }
+    return layout;
 }
 
 bool ShapeLayout::Rigged() const {

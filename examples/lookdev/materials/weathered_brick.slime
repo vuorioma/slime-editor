@@ -1,0 +1,21 @@
+; weathered_brick.slime: bricks modeled as bricks, 21.5 by 6.5 cm in courses 7.5 cm apart in running bond: each
+; brick its own tone, (random) of its cell of the bond; damp rising from the floor, (height); rain streaks running down
+; from the top, noise stretched tall by :at; worn corners, (edge).
+
+(defn weathered-brick [(seed 0)]
+  "Fired bricks 21.5 by 6.5 cm in courses 7.5 cm apart, each course offset half a brick from the one below."
+  (let [p (position)
+        course (floor (/ (y p) 0.075))
+        offset (* 0.1125 (mod course 2))
+        cell (vec3 (floor (/ (- (x p) offset) 0.225)) course 0)
+        tone (random :seed seed cell)
+        base (mix :factor (remap tone 0.1 0.9) [0.15 0.06 0.035] [0.3 0.12 0.065])
+        greyed (* 0.6 (remap (random :seed (+ seed 5) cell) 0.85 0.95))
+        fired (mix :factor greyed base [0.16 0.13 0.11])
+        grain (noise :scale 0.012 :octaves 4 :seed (+ seed 6))
+        damp (* (remap (height) 0.9 0.05) (remap (noise :scale 0.3 :octaves 4 :seed (+ seed 1)) 0.25 0.7))
+        streaks (* (remap (noise :at (* p [1 0.05 1]) :scale 0.05 :octaves 4 :seed (+ seed 2)) 0.6 0.8) (remap (height) 1.0 2.9))
+        dirt (saturate (max damp (* 0.5 streaks)))
+        worn (edge :radius 0.01)]
+    {:color (* fired (+ 0.45 (* 1.1 grain)) (- 1 (* 0.55 dirt)) (+ 1 (* 0.35 worn)))
+     :roughness (- 0.85 (* 0.35 damp))}))

@@ -1,0 +1,5 @@
+; book_green.slime: the bookshelf's green cloth bindings.
+
+(defn book-green []
+  "A book's green cloth binding."
+  {:color [0.15 0.4 0.2] :roughness 0.7})

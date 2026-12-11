@@ -1,55 +1,16 @@
 ; crate.slime: a plank crate with black-painted iron corners, knocked about. Scratches (a mask texture at two scales,
 ; thinned by (noise)) gouge the planks, the fresh wood in them lighter, rougher and cut in (:height); the corners' paint
-; chips off their edges and along scratches to shiny steel, a thin rust at the chips' borders (worn-paint). wear takes
+; chips off their edges and along scratches to shiny steel, a thin rust at the chips' borders (materials/scratched_wood.slime, worn_black_paint.slime). wear takes
 ; it from new (0) to battered (1), seed picks another pattern.
-
-(def planks {:color "../textures/BrownPlanks05_BaseColor.jpg" :roughness (y (texture "../textures/BrownPlanks05_ORM.png" :scale 0.8))
-             :metallic (z (texture "../textures/BrownPlanks05_ORM.png" :scale 0.8)) :scale 0.8})
-(def scratch-mask "../../../content/objects/painted_cube/textures/Scratches_Mask.png")
-
-(defn worn-paint [color (wear 0.5) (seed 0)]
-  "Paint of color worn off steel: wear from 0 (whole) to 1 (mostly bare)."
-  (let [scratches (x (texture scratch-mask :scale 0.35))
-        fine (noise :scale 0.02 :octaves 5 :seed seed)
-        flakes (remap (noise :scale 0.1 :octaves 4 :seed (+ seed 1)) (- 0.8 (* 0.3 wear)) (- 0.85 (* 0.3 wear)))
-        field (+ (* 1.1 (edge :radius 0.008)) (* 0.8 (- fine 0.5)) flakes)
-        threshold (- 1.05 (* 0.6 wear))
-        chipped (max (remap field threshold (+ threshold 0.03)) (remap (* wear scratches) 0.35 0.45))
-        thin (saturate (- (remap field (- threshold 0.3) threshold) chipped))
-        border (saturate (- (remap field (- threshold 0.07) threshold) chipped))
-        rust-spots (* chipped (remap (noise :scale 0.03 :octaves 4 :seed (+ seed 2)) 0.72 0.82))
-        paint {:color (* color (+ 1 (* 1.5 thin)) (+ 0.9 (* 0.2 fine)))
-               :roughness (+ 0.4 (* 0.3 scratches) (* 0.2 thin))
-               :height 0.0004}
-        steel {:color (* [0.6 0.6 0.62] (+ 0.85 (* 0.3 fine)))
-               :metallic 1
-               :roughness (+ 0.1 (* 0.35 scratches) (* 0.2 fine))
-               :height (* 0.00015 fine)}
-        rust {:color (mix :factor (noise :scale 0.015 :seed (+ seed 4)) [0.11 0.05 0.025] [0.05 0.03 0.022])
-              :roughness 0.85
-              :height (+ 0.0002 (* 0.0002 fine))}]
-    (-> paint
-        (mix :factor (* 0.9 border) rust)
-        (mix :factor chipped steel)
-        (mix :factor rust-spots rust))))
-
-(defn scratched-wood [(wear 0.5) (seed 0)]
-  "The planks, gouged: the scratch mask at two scales, thinned by noise so wear decides how many show."
-  (let [coarse (x (texture scratch-mask :scale 0.45))
-        fine (x (texture scratch-mask :scale 0.17))
-        density (remap (noise :scale 0.15 :seed seed) (- 0.75 (* 0.6 wear)) (- 0.85 (* 0.6 wear)))
-        gouges (saturate (* 3 density (max coarse (* 0.8 fine))))
-        fresh {:color [0.62 0.48 0.32] :roughness 0.95 :height -0.0006}]
-    (mix :factor gouges (merge planks {:height 0}) fresh)))
 
 (defn crate [(size 0.6) (wear 0.5) (seed 0)]
   "A crate size on a side standing on the floor."
   (let [rim (+ size 0.012)
         gap (- rim 0.1)]
     (translate :offset (vec3 0 (* 0.5 size) 0)
-      (paint (scratched-wood :wear wear :seed seed)
+      (paint @scratched-wood
         (box :size (vec3 size) :round 0.004))
-      (paint (worn-paint [0.015 0.015 0.016] :wear wear :seed seed)
+      (paint @worn-black-paint
         (displace-noise :amplitude 0.0005 :frequency 40 :octaves 2
           (subtract (box :size (vec3 rim) :round 0.006)
                     (box :size (vec3 gap gap (* 2 rim)))

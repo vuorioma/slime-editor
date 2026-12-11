@@ -6,6 +6,7 @@
 // changed on disk) and Editor.cpp (the rest: Objects, evaluation, the Scene handed to the engine, each frame).
 
 #include "Engine.h"
+#include "core/Materials.h"
 #include "Export.h"
 #include "SceneFile.h"
 #include "slime/Builtins.h"
@@ -42,7 +43,8 @@
 #include "Files.h"
 #include "Tools.h"
 
-// A .slime file open in the editor: its text, as edited and as saved, and the shape of the last text that compiled.
+// A .slime file open in the editor: its text, as edited and as saved, and the shape of the last text that compiled. A
+// material file (one in a materials/ folder) has no shape: the scene reads it from disk, so its edits show once saved.
 struct SlimeFile {
     std::string path;
     std::string text;
@@ -55,8 +57,8 @@ struct SlimeFile {
     std::vector<std::string> warnings;
     bool stale = false;      // edited since it was last evaluated
     float editedAt = 0.0f;   // when, in the frame's time
-    std::map<std::string, float3> colors;  // per material slot
     std::filesystem::file_time_type written;  // the file's time on disk when it was last read or saved
+    bool material = false;   // a material file
 
     bool Dirty() const { return text != saved; }
     std::string Name() const { return std::filesystem::path(path).filename().string(); }
@@ -74,14 +76,14 @@ struct EditorObject {
     float3 rotation;
     float scale = 1.0f;
     ShapeParams params;  // a shape's values set in the editor; the file's defaults for the rest
+    // A shape's slots bound to another material than their name finds, or given values for their material's Params,
+    // by full slot name.
+    SceneSlots slots;
     SceneLight light;    // a light's
 
     bool IsShape() const { return kind == SceneObjectType::Shape; }
 };
 
-// Colors for material slots, in turn, so the parts read apart.
-const float3 kPalette[] = {{0.8f, 0.55f, 0.35f}, {0.35f, 0.55f, 0.8f}, {0.45f, 0.75f, 0.4f}, {0.85f, 0.8f, 0.4f},
-                           {0.7f, 0.4f, 0.75f},  {0.85f, 0.4f, 0.4f},  {0.4f, 0.8f, 0.8f},  {0.75f, 0.75f, 0.75f}};
 
 // How long after the last key a file's text is evaluated.
 constexpr float kEvaluateDelay = 0.3f;
@@ -232,8 +234,17 @@ public:
     // The Object's values: those set in the editor, the file's defaults for the rest, and the clock for time.
     ShapeParams ValuesOf(const EditorObject& o, const Shape& shape) const;
 
-    // The Scene the engine draws: every Object whose file has compiled.
+    // The Scene the engine draws: every Object whose file has compiled, its slots bound to their materials (Scene::Add):
+    // the one a slot's name finds in the shape's folder's materials/, the scene's, or the library's, unless the Object
+    // binds it to another. Kept in built, for the Object window's slots and the export.
     Scene BuildScene();
+    Scene built;
+    // The scene's folder, whose materials/ the slots look in after their shape's: empty for none.
+    std::string SceneFolder() const;
+    // The index in built of the Object with this id, or -1 when it is not there (its file has not compiled).
+    int BuiltIndex(uint32_t id) const;
+    // A shape Object's material values per slot, as the Scene takes them (Object::slotParams).
+    static std::map<std::string, ShapeParams, std::less<>> SlotParamsOf(const EditorObject& o);
 
     // The engine's lights: one per light Object.
     std::vector<Light> SceneLights() const;
@@ -311,14 +322,29 @@ private:
     // The selected Object's box, over the frame.
     void Outline(Frame& frame) const;
 
-    static constexpr float kSideWidth = 330.0f;
+    float m_sideWidth = 370.0f;  // the Scene and Object windows' width, set by dragging their right edge
     static constexpr float kSplitterHeight = 6.0f;  // the strip between the view and the text editor that drags
     static constexpr float kMinPaneHeight = 80.0f;  // the least the view or the text editor is left
+    static constexpr float kMinSideWidth = 240.0f;  // the least the side bar is left
+    static constexpr float kMinViewWidth = 200.0f;  // and the view
+    static constexpr float kControlWidth = 215.0f;  // the Object window's sliders, fields and combos, whatever its width
+
+    // The Scene and Object windows' width: m_sideWidth, always leaving the view and the side bar some width.
+    float SideWidth();
 
     // The top of the File window: m_fileHeight from the bottom, always leaving the view and the text editor some height.
     float FileTop();
 
-    SlimeFile* SelectedFile() { return selected >= 0 && objects[selected].IsShape() ? &files[objects[selected].file] : nullptr; }
+    // The file the File window shows: a material file opened from a slot (m_shownFile), else the selected Object's.
+    SlimeFile* SelectedFile() {
+        if (m_shownFile >= 0 && m_shownFile < (int)files.size()) return &files[m_shownFile];
+        return selected >= 0 && objects[selected].IsShape() ? &files[objects[selected].file] : nullptr;
+    }
+    int m_shownFile = -1;
+    int m_shownFor = -1;  // the Object selected when it was opened: selecting another shows that one's file again
+    // The material files the built scene reads and the materials/ folders its slots look in, with their times on disk:
+    // one written, added or removed makes the scene again.
+    std::map<std::string, std::filesystem::file_time_type> m_materialTimes;
 
     void SaveSelected();
 
@@ -399,6 +425,18 @@ private:
 
     void ParamControls(EditorObject& o, const Shape& shape);
 
+    // The Object's slots, a material's variants together: each one's material, picked from the material files its name
+    // may find (guessed ones marked), and its material's Params, each the slot's own value, the Object's Param of that
+    // name, or the material's default. After them, Edit source opens the material's file in the File window; a guessed
+    // slot offers to make one in the scene's materials/.
+    void MaterialControls(EditorObject& o, float time);
+    std::vector<std::string> m_choices;  // the material files the selected Object's slots may be bound to
+    std::string m_choicesNear;           // the shape's folder they were found for
+    double m_choicesAt = -1.0;           // and when
+    // A new material file for a guessed slot's material, named like it, in the scene's materials/: opened in the File
+    // window. Its text is the guess's color, to start from.
+    void NewMaterialFile(const std::string& name, const Material& guess, float time);
+
     // What the view shows, in its top right corner: the quick preview, the rendered image, or one of the renderer's
     // debug views.
     void ViewWindow(Frame& frame);
@@ -410,11 +448,15 @@ private:
     // The line between the view and the text editor: dragged, it moves, and the text editor takes the height below it.
     void Splitter();
 
+    // The line between the side bar and the view: dragged, it moves, and the side bar takes the width left of it.
+    void SideSplitter();
+
     // The selected Object's file, right of the Scene and Shape windows and under the view: its text alone, no title and
     // no frame.
     void FileWindow(Frame& frame);
 
-    // What the selected Object's file has to say, under the Object window's controls: its error (a click puts the text
-    // editor's cursor there), the engine's compile error, its warnings; or that it compiled. A * marks unsaved edits.
-    void FileStatus(SlimeFile& file, const Frame& frame);
+    // What the file the File window shows has to say, in the view's bottom left corner, while it compiles or does not:
+    // its name, a * for unsaved edits, and its error (a click puts the text editor's cursor there), the engine's compile
+    // error, its warnings; or that it is compiling. Hidden otherwise.
+    void CompileStatus(const Frame& frame);
 };

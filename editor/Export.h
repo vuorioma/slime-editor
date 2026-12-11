@@ -10,14 +10,14 @@
 #include <string>
 #include <vector>
 
-// One Object to export: its shape and values, where it is, and the colour of each of its file's material slots that
-// the file does not define a material for.
+// One Object to export: its shape and values, where it is, and the material each of its slots is bound to (a
+// procedural one writes its constant values, a guessed one its color).
 struct ExportItem {
     std::string name;
     Shape shape;
     ShapeParams params;
     Transform transform;
-    std::map<std::string, float3> colors;  // by slot name
+    std::vector<Material> materials;  // by slot
 };
 
 // What an export made: each mesh in its shape's space, and each item's mesh and transform, for drawing; the
@@ -40,8 +40,8 @@ struct ExportOptions {
 };
 
 // Meshes the items and, with path set, writes them to a .glb: a node per item with its transform, and a mesh per
-// shape and values (items alike share one); a primitive per material slot, each its own material: the one the file
-// defines (its factors and its textures' images), or the slot's colour; POSITION, NORMAL, TEXCOORD_0 (the shape's own
+// shape and values (items alike share one); a primitive per material slot, each its own material: the slot's bound
+// material (its factors and its textures' images); POSITION, NORMAL, TEXCOORD_0 (the shape's own
 // UV where its part has one, else a projection on the plane the triangle faces most, in repeats of the material's
 // textures: the shape's meters over its :scale), COLOR_0 (the slots' colours, blended by their weights) and the
 // slots' weights, four a custom attribute (_SLOT_WEIGHTS0 for slots 0 to 3, ...), simplified as options say. Without

@@ -30,6 +30,7 @@ std::string Flat(const Form& f) {
     switch (f.kind) {
         case FormKind::Symbol: return f.text;
         case FormKind::Keyword: return ":" + f.text;
+        case FormKind::Slot: return "@" + f.text;
         case FormKind::Int: return std::format("{}", (int64_t)f.number);
         case FormKind::Float: return PrintNumber(f.number);
         case FormKind::String: return Escape(f.text);

@@ -29,7 +29,7 @@ enum class ArgType {
     Point,        // a vec2 or a vec3: a curve's points, all of one
     Curve,        // a curve: a built-in's, or a function of a float, sampled
     FloatList,    // a float, or a list of them of any length, each an expression
-    Material,     // a material: a dictionary, {:color [1 0 0]}
+    Slot,         // a material slot: @wood
     Region,       // a shape that marks where, adding nothing: paint's :region
 };
 

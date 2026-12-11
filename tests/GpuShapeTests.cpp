@@ -2,7 +2,7 @@
 
 #include "GpuShapes.h"
 #include "core/Primitives.h"
-#include "objects/Objects.h"
+#include "Library.h"
 
 #include <doctest/doctest.h>
 
@@ -79,7 +79,7 @@ public struct BoneBox : IShape {
 }
 )";
 
-// The blob of the object library (content/objects/blob), from the file's own math: a rounded box and a ball, melted.
+// The blob of the object library (tests/shapes/blob.slang), from the file's own math: a rounded box and a ball, melted.
 const char* kOwnBlob = R"(
 import sdf;
 
@@ -109,14 +109,18 @@ public struct OwnBlob : IShape {
 
 TEST_CASE("library shapes stand where their comments say") {
     Scene library;
-    GpuShapes gpu({Objects::DiningTable(library), Objects::Chair(library), Objects::LampPost(library), Objects::HangingLamp(library, 0.75f), Objects::WallWithDoorway(library, 24, 3.25f, 0.3f, 3, 2.5f),
-                   Primitive(Primitives::Box({2, 1, 4}, 0.1f)), Objects::Table(library)});
+    using Library::LibraryShape;
+    ShapeParams wall = {{"length", 24}, {"height", 3.25f}, {"thickness", 0.3f}, {"door_width", 3}, {"door_height", 2.5f}, {"arched", 0}};
+    GpuShapes gpu({Object("DiningTable", LibraryShape("dining_table")), Object("Chair", LibraryShape("chair")), Object("LampPost", LibraryShape("lamp_post")),
+                   Object("HangingLamp", LibraryShape("hanging_lamp"), ShapeParams{{"cord_length", 0.75f}}, MaterialNames{}),
+                   Object("WallWithDoorway", LibraryShape("wall_with_doorway"), wall, MaterialNames{}), Primitive(Primitives::Box({2, 1, 4}, 0.1f)),
+                   Library::Table(library)});
     CHECK(gpu.Eval(0, {0, 0.78f, 0}).distance == doctest::Approx(0).epsilon(1e-5));
     CHECK(gpu.Eval(1, {0, 0.49f, 0}).distance == doctest::Approx(0).epsilon(1e-5));
-    ShapeValue bulb = gpu.Eval(2, {0, Objects::kLampPostBulbHeight, 0});
+    ShapeValue bulb = gpu.Eval(2, {0, Library::kLampPostBulbHeight, 0});
     CHECK(bulb.slot == 2);  // "bulb", after "metal"
     CHECK(bulb.slotWeight == doctest::Approx(1));
-    CHECK(gpu.Eval(3, float3{}).distance == doctest::Approx(-Objects::kHangingLampBulbRadius));
+    CHECK(gpu.Eval(3, float3{}).distance == doctest::Approx(-Library::kHangingLampBulbRadius));
     // The doorway is open: the middle of it is outside the wall (a subtraction's distance is a lower bound there).
     CHECK(gpu.Eval(4, {0, 1, 0}).distance > 0.0f);
     CHECK(gpu.Eval(4, {0, 1, 5}).distance < 0.0f);
@@ -136,7 +140,7 @@ TEST_CASE("library shapes stand where their comments say") {
 
 TEST_CASE("a shape follows the values of its Params, and Objects of one file keep their own") {
     Scene library;
-    GpuShapes gpu({Objects::Blob(library, 0.6f, 0.2f), Objects::Blob(library, 0.3f, 0.2f)});
+    GpuShapes gpu({Library::Blob(library, 0.6f, 0.2f), Library::Blob(library, 0.3f, 0.2f)});
     // Above the ball, whose center is 1.1 m up.
     CHECK(gpu.Eval(0, {0, 2.1f, 0}).distance == doctest::Approx(0.4f));
     CHECK(gpu.Eval(1, {0, 2.1f, 0}).distance == doctest::Approx(0.7f));
@@ -226,7 +230,7 @@ TEST_CASE("the library's gradients are the slopes of its distances") {
 
 TEST_CASE("a distance from a file's own math has the gradient of the library's same shape") {
     Scene library;
-    GpuShapes gpu({Objects::Blob(library, 0.6f, 0.2f), Object("Own blob", Shape::FromSource("own_blob.slang", kOwnBlob), {{"radius", 0.6f}, {"blend", 0.2f}}, {0})});
+    GpuShapes gpu({Library::Blob(library, 0.6f, 0.2f), Object("Own blob", Shape::FromSource("own_blob.slang", kOwnBlob), {{"radius", 0.6f}, {"blend", 0.2f}}, {0})});
     for (float3 p : {float3{0.9f, 0.4f, 0.2f}, float3{0.3f, 1.9f, -0.2f}, float3{0.55f, 1.05f, 0.1f}}) {
         ShapeValue blob = gpu.Eval(0, p), own = gpu.Eval(1, p);
         CHECK(own.distance == doctest::Approx(blob.distance).epsilon(1e-4));
@@ -269,9 +273,9 @@ TEST_CASE("a bone part's distance, gradient, motion and bounds follow its bone")
 }
 
 TEST_CASE("the walking knight's part boxes hold their pieces in every pose of its clips") {
-    static const RigAsset asset = Objects::WalkingKnightRig();
+    static const RigAsset asset = Library::WalkingKnightRig();
     Scene scene;
-    Object knight = Objects::WalkingKnight(scene);
+    Object knight = Library::WalkingKnight(scene);
     GpuShapes gpu({knight}, &asset.skeleton);
     REQUIRE(gpu.PartCount(0) == 13);
     for (const char* name : {"move", "heavy_attack"}) {

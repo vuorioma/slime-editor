@@ -63,7 +63,7 @@ struct FrameConstants {
 
     // The scene: bounds of every Object, and its buffers.
     float3 sceneMin;
-    uint objectMaterialsIndex;  // StructuredBuffer<uint>
+    uint objectMaterialsIndex;  // StructuredBuffer<uint>: per slot of each Object, its material ID and its Params' block (GpuObject)
     float3 sceneMax;
     uint materialsIndex;  // StructuredBuffer<GpuMaterial>
     uint lightsIndex;     // StructuredBuffer<GpuLight>
@@ -108,7 +108,9 @@ struct GpuObject {
     float3 boundsCenter;  // world space
     uint callable;  // the slot of the entry's part among the shape callables (slang/march/shapes.slang)
     float3 boundsHalfSize;
-    uint materialsOffset;  // objectMaterials[materialsOffset + slot] is the material ID of a slot
+    // objectMaterials[2 * (materialsOffset + slot)] is the material ID of a slot, and the next value where the values of
+    // its material's Params start, from paramsOffset (kInvalidIndex for a material without them).
+    uint materialsOffset;
     // A rigged Object's bones in the poses buffer, jointCount GpuBoneMatrix each: this frame's from poseOffset,
     // then last frame's for motion vectors, then the joints' rest poses. kInvalidIndex for an Object without a rig.
     uint poseOffset;
@@ -153,17 +155,17 @@ struct GpuMaterial {
     float metallic;
     float roughness;
     uint emissiveTexture;  // Texture2D, multiplies emissive; kInvalidIndex for none
-    // A procedural material (a Slime one whose values depend on the point): its color, roughness, metalness, emission
-    // and normal come from the code of the part that paints it (kCallSurface), and the values above are unused.
-    // Nonzero when it is one.
+    // A procedural material (a material file whose values depend on the point or its Params): its color, roughness,
+    // metalness, emission and normal come from its code, its own callable (kCallSurface), and the values above are
+    // unused. Nonzero when it is one.
     uint procedural;
     // Transparency (rgTransmit). baseColor above is what the surface scatters back, without what it lets through.
     float3 transmission;  // the share of the light that is not reflected that passes through, per channel: 0 opaque
     uint texturesOffset;  // a procedural material's textures' descriptor indices in the materialTextures buffer start here
     float cavityRadius;   // the radius its code reads (cavity) at, in meters; 0 when it reads none
     float edgeRadius;     // and (edge)
+    uint callable;        // a procedural one's slot among the shape callables (src/ShapeCalls.h)
     uint pad0;
-    uint pad1;
 };
 SHARED_CHECK_SIZE(GpuMaterial, 80);
 

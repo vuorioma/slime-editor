@@ -1,15 +1,8 @@
-; lava_rock.slime: a lump of rock (a PBR set) with lava glowing in its cracks. The glow is :emission, from its crevices,
-; (cavity), flickering with the time parameter, each place out of step with the next by (noise). The editor runs time
-; from its clock.
-
-(def rock {:color "../textures/AerialRocks02_BaseColor.jpg" :roughness (y (texture "../textures/AerialRocks02_ORM.png" :scale 0.6))
-           :metallic (z (texture "../textures/AerialRocks02_ORM.png" :scale 0.6)) :scale 0.6})
+; lava_rock.slime: a lump of rock with lava glowing in its cracks (materials/glowing_rock.slime). Its time, heat and seed
+; reach the material by name; the editor runs time from its clock.
 
 (defn lava-rock [(time 0.0) (heat 1.0) (seed 0)]
   "A rock 0.9 m across and 0.6 m tall, sunk a little into the floor."
-  (let [cracks (remap (cavity :radius 0.05) 0.1 0.4)
-        flicker (+ 0.7 (* 0.3 (sin (+ (* 3 time) (* 12 (noise :scale 0.15 :seed seed))))))
-        lava {:color [0.25 0.06 0.01] :roughness 0.9 :emission (* heat cracks flicker [8 2 0.3])}]
-    (paint (mix :factor cracks rock lava)
-      (translate :offset [0 0.27 0]
-        (displace-noise :amplitude 0.06 :frequency 7 :octaves 3 (ellipsoid :radii [0.45 0.3 0.4]))))))
+  (paint @glowing-rock
+    (translate :offset [0 0.27 0]
+      (displace-noise :amplitude 0.06 :frequency 7 :octaves 3 (ellipsoid :radii [0.45 0.3 0.4])))))

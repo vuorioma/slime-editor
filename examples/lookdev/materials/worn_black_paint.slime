@@ -1,0 +1,30 @@
+; worn_black_paint.slime: black paint worn off steel corners: it chips off their edges and along scratches to shiny
+; steel, a thin rust at the chips' borders. wear takes it from new (0) to battered (1), seed picks another pattern.
+
+(def scratch-mask "../../../content/materials/textures/Scratches_Mask.png")
+
+(defn worn-black-paint [(color [0.015 0.015 0.016]) (wear 0.5) (seed 0)]
+  "Paint of color worn off steel: wear from 0 (whole) to 1 (mostly bare)."
+  (let [scratches (x (texture scratch-mask :scale 0.35))
+        fine (noise :scale 0.02 :octaves 5 :seed seed)
+        flakes (remap (noise :scale 0.1 :octaves 4 :seed (+ seed 1)) (- 0.8 (* 0.3 wear)) (- 0.85 (* 0.3 wear)))
+        field (+ (* 1.1 (edge :radius 0.008)) (* 0.8 (- fine 0.5)) flakes)
+        threshold (- 1.05 (* 0.6 wear))
+        chipped (max (remap field threshold (+ threshold 0.03)) (remap (* wear scratches) 0.35 0.45))
+        thin (saturate (- (remap field (- threshold 0.3) threshold) chipped))
+        border (saturate (- (remap field (- threshold 0.07) threshold) chipped))
+        rust-spots (* chipped (remap (noise :scale 0.03 :octaves 4 :seed (+ seed 2)) 0.72 0.82))
+        paint {:color (* color (+ 1 (* 1.5 thin)) (+ 0.9 (* 0.2 fine)))
+               :roughness (+ 0.4 (* 0.3 scratches) (* 0.2 thin))
+               :height 0.0004}
+        steel {:color (* [0.6 0.6 0.62] (+ 0.85 (* 0.3 fine)))
+               :metallic 1
+               :roughness (+ 0.1 (* 0.35 scratches) (* 0.2 fine))
+               :height (* 0.00015 fine)}
+        rust {:color (mix :factor (noise :scale 0.015 :seed (+ seed 4)) [0.11 0.05 0.025] [0.05 0.03 0.022])
+              :roughness 0.85
+              :height (+ 0.0002 (* 0.0002 fine))}]
+    (-> paint
+        (mix :factor (* 0.9 border) rust)
+        (mix :factor chipped steel)
+        (mix :factor rust-spots rust))))

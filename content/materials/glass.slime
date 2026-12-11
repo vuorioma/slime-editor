@@ -1,0 +1,5 @@
+; glass.slime: clear glass.
+
+(defn glass []
+  "Clear glass, faintly green: windows, bottles. Seen through one layer deep."
+  {:color [0.9 0.95 0.92] :roughness 0.05 :alpha 0.15})

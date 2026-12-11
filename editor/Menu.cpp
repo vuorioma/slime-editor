@@ -9,7 +9,11 @@ std::vector<ExportItem> Editor::ExportItems() const {
         const EditorObject& o = objects[i];
         if (!o.IsShape() || !files[o.file].shape) continue;
         const SlimeFile& file = files[o.file];
-        items.push_back({o.name, *file.shape, ValuesOf(o, *file.shape), TransformOf(o), file.colors});
+        // Its slots' materials, as the scene the engine draws binds them.
+        std::vector<Material> materials;
+        if (int b = BuiltIndex(o.id); b >= 0)
+            for (uint32_t id : built.objects[b].materials) materials.push_back(built.materials[id]);
+        items.push_back({o.name, *file.shape, ValuesOf(o, *file.shape), TransformOf(o), std::move(materials)});
     }
     return items;
 }

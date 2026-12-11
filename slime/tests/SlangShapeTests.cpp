@@ -21,6 +21,15 @@ SlangShape Generate(const std::string& text, const std::string& path) {
     return GenerateSlang(Evaluate(path, read), path);
 }
 
+// A material file's material, from text, as if at path.
+SlangMaterial Material(const std::string& text, const std::string& path = "materials/oak.slime") {
+    FileReader read = [&](const std::string& p) {
+        if (p != path) throw Error(ErrorKind::File, {p}, "cannot read the file");
+        return text;
+    };
+    return GenerateMaterialSlang(EvaluateMaterial(path, read), path);
+}
+
 std::map<std::string, std::string> DocsExamples() {
     std::map<std::string, std::string> examples;
     for (const auto& [name, text] : DocExamples(Documentation())) examples[name] = text;
@@ -33,9 +42,9 @@ bool Has(const std::string& text, const std::string& part) { return text.find(pa
 
 TEST_CASE("a shape is a struct, its slots named in the order the output names them, after the fallback") {
     SlangShape shape = Generate(R"((def oak {}) (def brass {}) (defn two-tone [(size [1 1 1]) (open false)]
-        (paint oak (box :size size))
-        (paint brass (sphere :r 0.1))
-        (paint oak (sphere :r 0.2))))", "two_tone.slime");
+        (paint @oak (box :size size))
+        (paint @brass (sphere :r 0.1))
+        (paint @oak (sphere :r 0.2))))", "two_tone.slime");
     CHECK(shape.type == "SlimeTwoTone");
     CHECK(shape.materials == std::vector<std::string>{"default", "oak", "brass"});
     CHECK(!shape.fallback);
@@ -48,16 +57,16 @@ TEST_CASE("a shape is a struct, its slots named in the order the output names th
 }
 
 TEST_CASE("a part inside no materialize is painted with the fallback, slot 0") {
-    SlangShape plain = Generate("(def brass {}) (defn plain [] (box :size [1 1 1]) (paint brass (sphere :r 0.1)))", "plain.slime");
+    SlangShape plain = Generate("(def brass {}) (defn plain [] (box :size [1 1 1]) (paint @brass (sphere :r 0.1)))", "plain.slime");
     CHECK(plain.materials == std::vector<std::string>{"default", "brass"});
     CHECK(plain.fallback);
     CHECK(Has(plain.source, "sdfBox<R>(p, float3(0.5, 0.5, 0.5), 0.0, 0u)"));
     CHECK(Has(plain.source, "sdfSphere<R>(p, 0.1, 1u)"));
     // Named, it is slot 0 too; a paint's region is painted with nothing.
-    SlangShape named = Generate("(def default {}) (defn named [] (paint default (sphere :r 1)))", "named.slime");
+    SlangShape named = Generate("(def default {}) (defn named [] (paint @default (sphere :r 1)))", "named.slime");
     CHECK(named.materials == std::vector<std::string>{"default"});
     CHECK(named.fallback);
-    SlangShape region = Generate("(def m {}) (def n {}) (defn region [] (paint m (paint :region (box :size [1 1 1]) n (sphere :r 1))))", "region.slime");
+    SlangShape region = Generate("(def m {}) (def n {}) (defn region [] (paint @m (paint :region (box :size [1 1 1]) @n (sphere :r 1))))", "region.slime");
     CHECK(!region.fallback);
 }
 
@@ -113,12 +122,13 @@ TEST_CASE("the docs' examples each generate, named slots included") {
     std::map<std::string, std::string> examples = DocsExamples();
     for (const auto& [name, text] : examples) {
         INFO(name);
-        CHECK_NOTHROW(Generate(text, name));
+        if (IsMaterialFile(name)) CHECK_NOTHROW(Material(text, name));
+        else CHECK_NOTHROW(Generate(text, name));
     }
     SlangShape crate = Generate(examples["crate.slime"], "crate.slime");
     CHECK(Has(crate.source, "public struct SlimeCrate : IShapeParts {"));
     CHECK(crate.parts == 2);
-    CHECK(crate.materials == std::vector<std::string>{"default", "wood", "dark-wood", "iron"});
+    CHECK(crate.materials == std::vector<std::string>{"default", "oak", "dark-wood", "iron"});
     SlangShape boulder = Generate(examples["boulder.slime"], "boulder.slime");
     CHECK(boulder.materials == std::vector<std::string>{"default", "moss", "granite"});
 }
@@ -131,35 +141,79 @@ TEST_CASE("a translate that moves a repeat's copies out of their cells is an err
     CHECK_NOTHROW(Generate(R"((defn row [] (translate :offset [0.3 0 0] (repeat :spacing [0.2 0 0] :counts [5 1 1] (sphere :r 0.05)))))", "row.slime"));
     // Through a material and an intersection whose every part is moved; not through one with a part left in place.
     CHECK_THROWS_WITH_AS(Generate(R"((def oak {}) (defn row [] (repeat :spacing [0 0.1 0] :counts [1 3 1]
-        (paint oak (intersect (translate :offset [0 0.6 0] (sphere :r 0.2)) (translate :offset [0 0.6 0] (box :size [0.1 0.1 0.1])))))))", "row.slime"),
+        (paint @oak (intersect (translate :offset [0 0.6 0] (sphere :r 0.2)) (translate :offset [0 0.6 0] (box :size [0.1 0.1 0.1])))))))", "row.slime"),
                          doctest::Contains("put the translate outside the repeat"), Error);
     CHECK_NOTHROW(Generate(R"((defn row [] (repeat :spacing [0 0.1 0] :counts [1 3 1]
         (intersect (translate :offset [0 0.6 0] (sphere :r 0.7)) (box :size [0.1 0.05 0.1])))))", "row.slime"));
 }
 
-TEST_CASE("a material the file defines comes with its slot") {
-    SlangShape shape = Generate(R"((def wood {}) (def red {:color [1 0 0] :roughness 0.4})
-        (defn defined [] (paint red (sphere)) (paint wood (box))))", "defined.slime");
-    CHECK(shape.materials == std::vector<std::string>{"default", "red", "wood"});
-    // Each of them the file's, in the order the output first uses them.
-    REQUIRE(shape.definitions.size() == 2);
-    CHECK(shape.definitions[0].name == "red");
-    CHECK(shape.definitions[1].name == "wood");
+TEST_CASE("a shape's slots are named by its paints, and it holds no material") {
+    SlangShape shape = Generate(R"((defn two [] (paint @red (sphere)) (paint @wood (box)) (paint @rusty-iron/lid (box))))", "two.slime");
+    CHECK(shape.materials == std::vector<std::string>{"default", "red", "wood", "rusty-iron/lid"});
+    CHECK(!Has(shape.source, "SurfaceValues"));
+    for (const std::string& part : shape.partSources) CHECK(!Has(part, "SurfaceValues"));
+}
+
+TEST_CASE("a constant material file is its values, as data") {
+    SlangMaterial red = Material("(defn oak [] {:color [1 0 0] :roughness 0.4})");
+    CHECK(red.name == "oak");
+    CHECK(!red.procedural);
+    CHECK(red.source.empty());
     // Every key a material has a default for, in the order MaterialKeys lists them.
-    REQUIRE(shape.definitions[0].values.size() == 6);
-    CHECK(shape.definitions[0].values[0].first == "color");
-    CHECK(shape.definitions[0].values[0].second.items.size() == 3);
-    CHECK(shape.definitions[0].values[1].first == "roughness");
-    CHECK(shape.definitions[0].values[1].second.number == 0.4);
-    CHECK(shape.definitions[0].values[2].first == "metallic");
-    // A texture is its path, as the file gives it; the module reads no material.
-    SlangShape textured = Generate(R"((def wood {:color "../textures/Wood.jpg" :emission "../textures/Wood_Glow.png" :scale 1.5})
-        (defn test [] (paint wood (box))))", "test.slime");
-    std::map<std::string, Form> values(textured.definitions[0].values.begin(), textured.definitions[0].values.end());
+    REQUIRE(red.values.size() == 6);
+    CHECK(red.values[0].first == "color");
+    CHECK(red.values[0].second.items.size() == 3);
+    CHECK(red.values[1].first == "roughness");
+    CHECK(red.values[1].second.number == 0.4);
+    CHECK(red.values[2].first == "metallic");
+    // A texture is its path, as the file gives it.
+    SlangMaterial textured = Material(R"((defn oak [] {:color "../textures/Wood.jpg" :emission "../textures/Wood_Glow.png" :scale 1.5}))");
+    std::map<std::string, Form> values(textured.values.begin(), textured.values.end());
     CHECK(values["color"].text == "../textures/Wood.jpg");
     CHECK(values["emission"].text == "../textures/Wood_Glow.png");
     CHECK(values["scale"].number == doctest::Approx(1.5));
-    CHECK(!Has(textured.source, "IMaterialTextures"));
+    // Helpers: other defs and defns of the file, which its main function reads.
+    CHECK_NOTHROW(Material("(def base {:roughness 0.3}) (defn tint [m c] (merge m {:color c})) (defn oak [] (tint base [0.4 0.3 0.2]))"));
+}
+
+TEST_CASE("a procedural material file is a module of its own, its parameters its Params") {
+    SlangMaterial rusty = Material(R"((defn rusty-iron [(rust 0.2) (seed 0) (worn false) (tint [1 1 1])]
+        (mix :factor (* rust (cavity :radius 0.02)) {:color tint :metallic 1} {:color [0.4 0.2 0.1] :roughness (if worn 0.5 0.9)})))",
+                                   "materials/rusty_iron.slime");
+    CHECK(rusty.procedural);
+    CHECK(rusty.name == "rusty-iron");
+    CHECK(rusty.cavity == doctest::Approx(0.02));
+    CHECK(Has(rusty.source, "public struct MaterialSurface {"));
+    CHECK(Has(rusty.source, "public float rust;"));
+    CHECK(Has(rusty.source, "public int seed;"));
+    CHECK(Has(rusty.source, "public uint worn;"));
+    CHECK(Has(rusty.source, "public float3 tint;"));
+    CHECK(Has(rusty.source, "public static SurfaceValues surface(SurfaceInput s, Params prm) {"));
+    CHECK(Has(rusty.source, "prm.rust"));
+    REQUIRE(rusty.types.size() == 4);
+    CHECK(rusty.types[3] == std::pair<std::string, std::string>{"tint", "float3"});
+    REQUIRE(rusty.defaults.size() == 4);
+    CHECK(rusty.defaults[0].second == std::vector<double>{0.2});
+    // A parameter alone makes it procedural: its value is read as it runs.
+    CHECK(Material("(defn oak [(c [1 0 0])] {:color c})").procedural);
+    // Its textures by path, in the order its code numbers them; :height bends the normal.
+    SlangMaterial bumpy = Material(R"((defn oak [] {:color (texture "../textures/Wood.jpg") :height (* 0.001 (noise :scale 0.1))}))");
+    REQUIRE(bumpy.textures.size() == 1);
+    CHECK(bumpy.textures[0] == "../textures/Wood.jpg");
+    CHECK(Has(bumpy.source, "static float height(SurfaceInput s, Params prm)"));
+    CHECK(Has(bumpy.source, "s.bumped("));
+}
+
+TEST_CASE("a material file's main function gives a dictionary, named like the file") {
+    CHECK_THROWS_WITH_AS(Material("(defn walnut [] {:color [1 0 0]})"), doctest::Contains("the file has no main material: a defn named oak"), Error);
+    CHECK_THROWS_WITH_AS(Material("(defn oak [] (sphere))"), doctest::Contains("the main material gives a dictionary"), Error);
+    CHECK_THROWS_WITH_AS(Material("(def oak {:color [1 0 0]})"), doctest::Contains("not a function"), Error);
+    CHECK_THROWS_WITH_AS(Material("(defn oak [r] {:roughness r})"), doctest::Contains("the main material's parameter `r` has no default"), Error);
+    CHECK_THROWS_WITH_AS(Material("(defn oak [] {:shine 1})"), doctest::Contains("a material has no :shine"), Error);
+    CHECK(IsMaterialFile("scene/materials/oak.slime"));
+    CHECK(IsMaterialFile("content/materials/woods/oak.slime"));
+    CHECK(!IsMaterialFile("scene/shapes/oak.slime"));
+    CHECK(MaterialFileStem("rusty-iron/lid") == "rusty_iron");
 }
 
 TEST_CASE("a parameter's math has no derivative in the distance's code") {
@@ -184,14 +238,14 @@ TEST_CASE("a shape whose unions join several shapes comes in parts, one per shap
     CHECK(!Has(three.source, "opUnion"));
     // A paint, a translate, a rotate and a scale over several: each part takes them for its own.
     SlangShape moved = Generate(R"((def oak {}) (defn moved []
-        (paint oak (translate :offset [0 1 0] (rotate :deg 90 (scale :factor 2 (sphere :r 0.1) (sphere :r 0.2)))))))", "moved.slime");
+        (paint @oak (translate :offset [0 1 0] (rotate :deg 90 (scale :factor 2 (sphere :r 0.1) (sphere :r 0.2)))))))", "moved.slime");
     CHECK(moved.parts == 2);
     CHECK(Has(moved.source, ", 0.1, 1u)"));
     CHECK(Has(moved.source, ", 0.2, 1u)"));
     CHECK(!Has(moved.source, "opUnion"));
     // What blends, carves, folds or paints by region across its shapes is one part with them.
     for (const char* body : {"(smooth-union (box) (sphere))", "(subtract (box) (sphere) (sphere :r 0.1))",
-                             "(mirror (translate :offset [1 0 0] (box) (sphere)))", "(paint :region (box) oak (sphere) (box))",
+                             "(mirror (translate :offset [1 0 0] (box) (sphere)))", "(paint :region (box) @oak (sphere) (box))",
                              "(if wide (union (box) (sphere)) (sphere))"}) {
         INFO(body);
         SlangShape whole = Generate(std::format("(def oak {{}}) (defn whole [(wide true)] {})", body), "whole.slime");

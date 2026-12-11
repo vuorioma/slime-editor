@@ -213,9 +213,12 @@ void WaitUntil(HANDLE timer, LONGLONG until, LONGLONG frequency) {
 Camera SceneCamera(const Scene& scene) { return scene.cameras.empty() ? Camera{} : scene.cameras[0]; }
 
 // The shape files of a scene and the files they import: a Slime shape's .slime file.
+// The shape files and what they import, the material files the slots use, and the materials/ folders a new material
+// file may appear in (a folder's time changes when a file is added to it).
 std::vector<std::string> WatchedPaths(const Scene& scene) {
     std::vector<std::string> paths;
     for (const ShapeModule& module : scene.ShapeModules()) paths.push_back(module.path);
+    for (std::string& path : scene.MaterialPaths()) paths.push_back(std::move(path));
     return paths;
 }
 
@@ -236,8 +239,12 @@ struct RunningScene {
         shapesScene = world;
         appliedLights = world.lights;
         appliedParams.resize(world.objects.size());
+        appliedSlotParams.resize(world.objects.size());
         for (uint32_t i = 0; i < world.objects.size(); ++i)
-            if (world.objects[i].shape) appliedParams[i] = world.objects[i].params;
+            if (world.objects[i].shape) {
+                appliedParams[i] = world.objects[i].params;
+                appliedSlotParams[i] = world.objects[i].slotParams;
+            }
     }
 
     Scene world;
@@ -252,8 +259,10 @@ struct RunningScene {
     float nextFileCheck = 0.0f;
     float reloadStart = 0.0f;
     std::string reloadError;
-    // Per Object, the values of its shape's Params that the renderer has; and the lights it has.
+    // Per Object, the values of its shape's Params and of its slots' materials' that the renderer has; and the lights
+    // it has.
     std::vector<ShapeParams> appliedParams;
+    std::vector<std::map<std::string, ShapeParams, std::less<>>> appliedSlotParams;
     std::vector<Light> appliedLights;
 };
 
@@ -526,6 +535,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
                         object.materials = reloaded->objects[i].materials;
                         // The values as update has them now, which may have moved on while the shapes compiled.
                         run.appliedParams[i] = reloaded->objects[i].params;
+                        run.appliedSlotParams[i] = reloaded->objects[i].slotParams;
                     }
                     run.shapesScene = *reloaded;
                 }
@@ -599,14 +609,16 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
         // The values of Params that update changed reach the next frame.
         for (uint32_t i = 0; i < world.objects.size(); ++i) {
             Object& object = world.objects[i];
-            if (!object.shape || object.params == run.appliedParams[i]) continue;
+            if (!object.shape || (object.params == run.appliedParams[i] && object.slotParams == run.appliedSlotParams[i])) continue;
             try {
                 renderer.SetParams(i, object);
             } catch (const ShapeError& error) {
                 run.reloadError = error.what();
             }
             run.appliedParams[i] = object.params;
+            run.appliedSlotParams[i] = object.slotParams;
             run.shapesScene.objects[i].params = object.params;
+            run.shapesScene.objects[i].slotParams = object.slotParams;
         }
         // The lights as update left them, in place when there are as many of each kind as the renderer has; else they
         // wait for the scene a Rebuild makes with them.

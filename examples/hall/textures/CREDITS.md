@@ -1,6 +1,6 @@
 # Texture credits
 
-All CC0, base color maps (the objects of content/objects keep theirs in their own folders) copied from sdf-demo (`sdf-demo/sdf/materials/textures/`), which took them from the shared texture library (`tools/texture-slurp`).
+All CC0, base color maps (the material library keeps its own in content/materials/textures) copied from sdf-demo (`sdf-demo/sdf/materials/textures/`), which took them from the shared texture library (`tools/texture-slurp`).
 
 | File | Source material | Real size |
 |---|---|---|

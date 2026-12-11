@@ -142,34 +142,21 @@ ExportResult Export(const std::vector<ExportItem>& items, const MeshSettings& se
                 [&](const BrickGrid& grid, const std::vector<uint32_t>& bricks) { return probe.BrickDistances(m, grid, bricks); }, meshProgress);
             std::vector<SurfaceSample> surface = probe.Surface(m, raw.positions);
 
-            // Each slot's material: the one the file defines, with its textures' images, or the slot's colour. Made once per
-            // file, for the slots a triangle is painted with.
-            const std::vector<std::string>& slots = item.shape.MaterialSlots();
-            size_t slotCount = std::max<size_t>(slots.size(), 1);
+            // Each slot's material, with its textures' images, made once per material, for the slots a triangle is
+            // painted with. A slot past the item's materials shows its last one.
+            size_t slotCount = std::max<size_t>(item.shape.MaterialSlots().size(), 1);
             std::vector<Material> slotMaterials(slotCount);
             std::vector<GltfMaterial> slotGltf(slotCount);
             for (size_t s = 0; s < slotCount; ++s) {
-                std::string slot = s < slots.size() ? slots[s] : "default";
-                if (const ShapeMaterial* defined = item.shape.DefinedMaterial(slot)) {
-                    slotMaterials[s] = MaterialOf(slot, *defined);
-                    auto file = [&](const char* key) {
-                        auto it = defined->values.find(key);
-                        return it != defined->values.end() ? it->second.file : std::string();
-                    };
-                    slotGltf[s].baseColorTexture = file("color");
-                    slotGltf[s].emissiveTexture = file("emission");
-                    continue;
-                }
-                slotMaterials[s].name = slot;
-                slotMaterials[s].baseColor = {0.7f, 0.7f, 0.7f};
-                auto color = item.colors.find(slot);
-                if (color != item.colors.end()) slotMaterials[s].baseColor = color->second;
+                if (!item.materials.empty()) slotMaterials[s] = item.materials[std::min(s, item.materials.size() - 1)];
+                slotGltf[s].baseColorTexture = slotMaterials[s].baseColorFile;
+                slotGltf[s].emissiveTexture = slotMaterials[s].emissiveFile;
             }
             std::vector<float3> slotColor(slotCount);
             for (size_t s = 0; s < slotCount; ++s) slotColor[s] = slotMaterials[s].baseColor;
             auto slotMaterial = [&](size_t s) {
                 const Material& m = slotMaterials[s];
-                auto [it, added] = materialOf.try_emplace(item.shape.Path() + "|" + m.name, (uint32_t)materials.size());
+                auto [it, added] = materialOf.try_emplace(m.file.empty() ? "|" + m.name : m.file, (uint32_t)materials.size());
                 if (added) {
                     GltfMaterial g = slotGltf[s];
                     g.name = m.name;

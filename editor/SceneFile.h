@@ -3,14 +3,15 @@
 // The editor's scene files: a scene as JSON, for saving it and for other tools to read.
 //
 // {
-//   "version": 1,
+//   "version": 2,
 //   "camera": {"target": [0, 0.5, 0], "distance": 4, "yaw": 30, "pitch": 20, "fov": 60},
 //   "selected": 0,
 //   "export": {"scope": "selected", "voxel": 0.005, "padding": 0, "brickCells": 8, "triangles": 10000, "keep": 1, "error": 0.002},
 //   "environment": {"sky": "studio.exr", "intensity": 1, "background": [0, 0, 0], "sunThreshold": 20},
 //   "objects": [
 //     {"type": "shape", "name": "crate", "file": "crate.slime", "position": [0, 0, 1.2], "rotation": [0, 45, 0],
-//      "scale": 1, "params": {"size": 0.9, "arched": true}},
+//      "scale": 1, "params": {"size": 0.9, "arched": true},
+//      "materials": {"rusty-iron/hoops": {"params": {"rust": 0.8}}, "rusty-iron/lid": {"material": "brass"}}},
 //     {"type": "light", "name": "lamp", "position": [0, 2.5, 0], "rotation": [0, 0, 0], "scale": 1,
 //      "params": {"kind": "point", "color": [1, 0.9, 0.8], "intensity": 6, "range": 8, "radius": 0.05, "shadows": true}}
 //   ]
@@ -24,7 +25,10 @@
 // on black. An Object is a shape (the default when "type" is left out) or a light: each with a name, a transform and
 // params. A shape's file's path is relative to the scene file's folder (absolute when it is on another drive), and its
 // params are only the ones set in the editor: a number, an
-// array of 2 to 4, or true and false for a bool. A light's params: point or directional, which shines along the
+// array of 2 to 4, or true and false for a bool. A shape's materials, by full slot name, are the slots the editor binds
+// to another material than the one their name finds ("material", a material file's stem) or gives values for that
+// material's Params ("params", only those set); a slot left out finds its material by name, its Params from the Object's
+// params of the same names, else the material's defaults. Version 1 files have no materials. A light's params: point or directional, which shines along the
 // Object's +Z; its color, times intensity; a point light's range and bulb radius; whether it casts shadows. Rotation
 // is in degrees about X, then Y, then Z. Reading is
 // lenient: a value of the wrong kind is a warning, and the default takes its place; only text that is not JSON, or a
@@ -32,6 +36,7 @@
 
 #include "Export.h"
 
+#include <map>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -51,6 +56,17 @@ struct SceneLight {
     bool shadows = true;
 };
 
+// A shape's slot, as the scene file has it: the material it is bound to, empty for the one its name finds, and values for
+// that material's Params.
+struct SceneSlot {
+    std::string material;
+    ShapeParams params;
+    std::set<std::string, std::less<>> bools;  // the params written as true and false
+
+    bool Empty() const { return material.empty() && params.empty(); }
+};
+using SceneSlots = std::map<std::string, SceneSlot, std::less<>>;
+
 struct SceneFileObject {
     SceneObjectType type = SceneObjectType::Shape;
     std::string name;
@@ -60,6 +76,7 @@ struct SceneFileObject {
     float scale = 1.0f;
     ShapeParams params;
     std::set<std::string, std::less<>> bools;  // the params written as true and false
+    SceneSlots slots;  // a shape's, by full slot name
     SceneLight light;  // a light's
 };
 

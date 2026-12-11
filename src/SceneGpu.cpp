@@ -105,6 +105,8 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     };
     std::vector<GpuMaterial> materials;
     std::vector<uint32_t> materialTextures;
+    const std::vector<uint32_t>& materialSlots = pipelines.Calls().MaterialSlots();
+    m_sceneMaterials = scene.materials;
     for (const Material& material : scene.materials) {
         report(std::format("Loading materials... ({}/{})", materials.size() + 1, scene.materials.size()));
         GpuMaterial gpu = {};
@@ -127,9 +129,11 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             for (const std::string& stem : material.textures) materialTextures.push_back(textureIndex(stem));
             gpu.cavityRadius = material.cavityRadius;
             gpu.edgeRadius = material.edgeRadius;
+            gpu.callable = materialSlots[materials.size()];
         }
         materials.push_back(gpu);
     }
+    m_materialsCpu = materials;
 
     // Objects with shapes, then lights.
     // Where each Object's entries go, one per part of its shape, one after the other: the static ones first, then the
@@ -155,7 +159,8 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
 
     std::vector<Transform> world = scene.WorldTransforms();
     std::vector<GpuObject> staticGpu, dynamicGpu;  // the BVH holds the static ones; the dynamic ones are listed
-    std::vector<uint32_t> objectMaterials;
+    std::vector<uint32_t> objectMaterials;  // a pair per slot: its material, and its values' block, which LayOutParams sets
+    m_materialsOffset.assign(scene.objects.size(), kInvalidIndex);
     std::vector<GpuLight> lights;
     std::vector<GpuBoneMatrix> poses;
     m_rigIndex.assign(scene.objects.size(), kInvalidIndex);
@@ -169,7 +174,8 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             gpu.scale = transform.scale;
             gpu.rotation = {transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w};
             // Its box comes from the GPU, which calls the part's bounds callable (ComputeBounds).
-            gpu.materialsOffset = (uint32_t)objectMaterials.size();
+            gpu.materialsOffset = (uint32_t)objectMaterials.size() / 2;
+            m_materialsOffset[i] = gpu.materialsOffset;
             gpu.materialCount = (uint32_t)object.materials.size();
             gpu.poseOffset = gpu.paramsOffset = kInvalidIndex;
             if (object.rig) {
@@ -185,7 +191,10 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
                 m_rigIndex[i] = (uint32_t)m_rigs.size();
                 m_rigs.push_back(std::move(rig));
             }
-            objectMaterials.insert(objectMaterials.end(), object.materials.begin(), object.materials.end());
+            for (uint32_t material : object.materials) {
+                objectMaterials.push_back(material);
+                objectMaterials.push_back(kInvalidIndex);
+            }
             gpu.object = m_gpuIndex[i];
             gpu.shadowTint = PackTint(scene.ShadowTint(object));
             uint32_t parts = m_layouts[object.shapeIndex].PartCount();
@@ -220,11 +229,13 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
         for (uint32_t index = first; index < end; ++index) shadowObjects.push_back(index);
     }
     m_objectsCpu = objects;
+    m_objectMaterialsCpu = objectMaterials;
     try {
         LayOutParams(scene);
     } catch (const ShapeError& error) {
         Fatal("Invalid scene: %s", error.what());
     }
+    objectMaterials = m_objectMaterialsCpu;
     objects = m_objectsCpu;
     m_placed.assign(dynamicGpu.size(), false);
     m_placedBounds.assign(dynamicGpu.size(), Aabb{});
@@ -310,26 +321,41 @@ void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, Pose pos
     rig.changed = true;
 }
 
+std::vector<uint32_t> SceneGpu::PackObject(const Object& object, std::vector<uint32_t>& slotOffsets) const {
+    std::vector<uint32_t> packed = PackParams(m_layouts[object.shapeIndex], object.params, object.bones,
+                                              object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
+    std::vector<uint32_t> slots = PackSlotParams(m_sceneMaterials, object, slotOffsets);
+    for (uint32_t& offset : slotOffsets)
+        if (offset != kNoMaterial) offset += (uint32_t)packed.size();
+    packed.insert(packed.end(), slots.begin(), slots.end());
+    return packed;
+}
+
 bool SceneGpu::LayOutParams(const Scene& scene) {
     std::vector<uint32_t> before = m_paramsOffset;
+    std::vector<uint32_t> slotsBefore = m_objectMaterialsCpu;
     size_t count = scene.objects.size();
     std::vector<uint32_t> values, offsets(count, kInvalidIndex);
     for (size_t i = 0; i < count; ++i) {
         const Object& object = scene.objects[i];
         if (!object.shape) continue;
-        std::vector<uint32_t> packed;
+        std::vector<uint32_t> packed, slotOffsets;
         try {
-            packed = PackParams(m_layouts[object.shapeIndex], object.params, object.bones,
-                                object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
+            packed = PackObject(object, slotOffsets);
         } catch (const ShapeError& error) {
             throw ShapeError(std::format("{}: object {} ({}): {}", object.shape->Path(), i, object.name, error.what()));
         }
+        if (m_materialsOffset[i] != kInvalidIndex)
+            for (size_t k = 0; k < slotOffsets.size(); ++k) m_objectMaterialsCpu[2 * (m_materialsOffset[i] + k) + 1] = slotOffsets[k];
         if (packed.empty()) continue;
         offsets[i] = (uint32_t)values.size();
         values.insert(values.end(), packed.begin(), packed.end());
     }
     m_paramsCpu = std::move(values);
     m_paramsOffset = std::move(offsets);
+    // A shape's Params that grew or shrank move its slots' blocks.
+    if (m_objectMaterials && m_objectMaterialsCpu != slotsBefore)
+        m_uploader->UploadBuffer(m_objectMaterials.Get(), m_objectMaterialsCpu.data(), m_objectMaterialsCpu.size() * sizeof(uint32_t));
     for (size_t i = 0; i < count; ++i) {
         const Object& object = scene.objects[i];
         if (m_gpuIndex[i] == kInvalidIndex) continue;
@@ -344,8 +370,8 @@ bool SceneGpu::LayOutParams(const Scene& scene) {
 
 void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
     if (!object.shape) return;
-    std::vector<uint32_t> packed = PackParams(m_layouts[object.shapeIndex], object.params, object.bones,
-                                              object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
+    std::vector<uint32_t> slotOffsets;
+    std::vector<uint32_t> packed = PackObject(object, slotOffsets);
     if (packed.empty()) return;
     std::copy(packed.begin(), packed.end(), m_paramsCpu.begin() + m_paramsOffset[sceneObject]);
     m_paramsChanged = true;
@@ -359,6 +385,15 @@ void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
 void SceneGpu::UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts, PipelineCache& pipelines) {
     m_layouts = layouts;
     m_shapeSlots = pipelines.Calls().ShapeSlots();
+    // The materials' callables follow the shapes' in the new plan.
+    const std::vector<uint32_t>& materialSlots = pipelines.Calls().MaterialSlots();
+    bool moved = false;
+    for (size_t i = 0; i < m_materialsCpu.size() && i < materialSlots.size(); ++i)
+        if (m_materialsCpu[i].procedural != 0 && m_materialsCpu[i].callable != materialSlots[i]) {
+            m_materialsCpu[i].callable = materialSlots[i];
+            moved = true;
+        }
+    if (moved) m_uploader->UploadBuffer(m_materials.Get(), m_materialsCpu.data(), m_materialsCpu.size() * sizeof(GpuMaterial));
     // A new layout needs a buffer of its own; the frames before still read the old one. Last frame's values in the
     // old layout mean nothing in the new one: the shapes start without motion.
     if (LayOutParams(scene)) {

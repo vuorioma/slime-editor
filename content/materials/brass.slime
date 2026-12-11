@@ -1,0 +1,5 @@
+; brass.slime: polished brass.
+
+(defn brass []
+  "Polished yellow brass: handles, trims, instruments."
+  {:color [0.9 0.7 0.35] :roughness 0.3 :metallic 1})

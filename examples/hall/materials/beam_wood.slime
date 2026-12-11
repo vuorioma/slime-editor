@@ -1,0 +1,5 @@
+; beam_wood.slime: the roof beams' rough timber.
+
+(defn beam-wood []
+  "Rough sawn timber, 2 m a repeat."
+  {:color "../textures/BeamWood_Albedo.jpg" :roughness 0.7 :scale 2})

@@ -1,0 +1,13 @@
+; candy_stripes.slime: patterns from math alone. Spiral stripes from the angle about the Y axis and the height,
+; (position), through atan2 and fract. turns and stripes reach it by name from the shape's Params.
+
+(def white {:color [0.85 0.84 0.8] :roughness 0.15})
+(def red {:color [0.65 0.03 0.03] :roughness 0.15})
+
+(defn candy-stripes [(turns 3.0) (stripes 2)]
+  "Red and white glossy stripes spiralling up about Y, turning turns times a meter."
+  (let [p (position)
+        around (/ (atan2 (z p) (x p)) (* 2 pi))
+        band (fract (* stripes (+ (* turns (y p)) around)))
+        stripe (smoothstep 0.47 0.53 band)]
+    (mix :factor stripe white red)))

@@ -1,42 +1,12 @@
-; machine.slime: a yellow-painted steel machine, worn as old machinery wears (worn-paint, as on the lookdev ball): the
+; machine.slime: a yellow-painted steel machine, worn as old machinery wears (materials/worn_paint.slime): the
 ; paint chips off its edges in ragged flakes, (edge) roughened by fine (noise) and cut sharp by remap, and off its open
 ; faces in bigger flakes; fine scratches (a mask texture) cut through it. The steel bared is shiny and scratched, its
 ; chips' borders rusting; the paint stands 0.4 mm proud (:height), so each chip's edge catches the light. Its steel
 ; undulates a little (displace-noise). wear takes it from new (0) to battered (1).
 
-(def scratch-mask "../../../content/objects/painted_cube/textures/Scratches_Mask.png")
-
-(defn worn-paint [color (wear 0.5) (seed 0)]
-  "Paint of color worn off steel: wear from 0 (whole) to 1 (mostly bare)."
-  (let [scratches (x (texture scratch-mask :scale 0.35))
-        fine (noise :scale 0.02 :octaves 5 :seed seed)
-        flakes (remap (noise :scale 0.1 :octaves 4 :seed (+ seed 1)) (- 0.8 (* 0.3 wear)) (- 0.85 (* 0.3 wear)))
-        field (+ (* 1.4 (edge :radius 0.03)) (* 0.8 (- fine 0.5)) flakes)
-        threshold (- 1.05 (* 0.6 wear))
-        chipped (max (remap field threshold (+ threshold 0.03)) (remap (* wear scratches) 0.35 0.45))
-        thin (saturate (- (remap field (- threshold 0.3) threshold) chipped))
-        border (saturate (- (remap field (- threshold 0.07) threshold) chipped))
-        rust-spots (* chipped (remap (noise :scale 0.03 :octaves 4 :seed (+ seed 2)) 0.72 0.82))
-        faded (remap (noise :scale 0.25 :octaves 3 :seed (+ seed 3)) 0.4 0.8)
-        paint {:color (* (mix :factor (* 0.5 (max faded thin)) color (* 2.2 color [1 1.05 1.1]))
-                         (+ 0.9 (* 0.2 fine)) (- 1 (* 0.25 scratches)))
-               :roughness (+ 0.35 (* 0.25 faded) (* 0.3 scratches) (* 0.2 thin))
-               :height 0.0004}
-        steel {:color (* [0.6 0.6 0.62] (+ 0.85 (* 0.3 fine)))
-               :metallic 1
-               :roughness (+ 0.1 (* 0.35 scratches) (* 0.2 fine))
-               :height (* 0.00015 fine)}
-        rust {:color (mix :factor (noise :scale 0.015 :seed (+ seed 4)) [0.11 0.05 0.025] [0.05 0.03 0.022])
-              :roughness 0.85
-              :height (+ 0.0002 (* 0.0002 fine))}]
-    (-> paint
-        (mix :factor (* 0.9 border) rust)
-        (mix :factor chipped steel)
-        (mix :factor rust-spots rust))))
-
 (defn machine [(wear 0.6) (seed 0)]
   "A cabinet 0.7 m wide with vents in its front, a tank on top and a pipe from the tank down its side."
-  (paint (worn-paint [0.5 0.3 0.015] :wear wear :seed seed)
+  (paint @worn-paint
     (displace-noise :amplitude 0.0006 :frequency 25 :octaves 2
       (subtract (box :size [0.7 0.6 0.5] :align [0 -1 0] :round 0.015)
                 (for [i (range 4)]

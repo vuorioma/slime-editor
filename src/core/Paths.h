@@ -10,8 +10,8 @@
 //   shaders/    the engine's Slang code (slang/)
 //   resources/  the engine's own files (the loading screen's image and font)
 //   textures/   the program's textures and skies, compressed
-//   objects/    the object library's textures, compressed
-//   content/, examples/  the shape files and rigs, at their paths in the source tree
+//   objects/    the textures of the material library and the example scenes, compressed (<folder>/<stem>)
+//   content/, examples/  the shape files, material files and rigs, at their paths in the source tree
 //   cache/      the compiled shaders
 bool Packaged();
 

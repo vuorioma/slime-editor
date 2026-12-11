@@ -1,0 +1,5 @@
+; book_purple.slime: the bookshelf's purple cloth bindings.
+
+(defn book-purple []
+  "A book's purple cloth binding."
+  {:color [0.35 0.2 0.4] :roughness 0.7})

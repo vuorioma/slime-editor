@@ -39,6 +39,12 @@ Form Form::Keyword(std::string name, Location at) {
     return f;
 }
 
+Form Form::Slot(std::string name, Location at) {
+    Form f = Symbol(std::move(name), std::move(at));
+    f.kind = FormKind::Slot;
+    return f;
+}
+
 Form Form::Int(int64_t value, Location at) {
     Form f;
     f.kind = FormKind::Int;

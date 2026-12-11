@@ -8,18 +8,15 @@ description: The Slime language reference (shapes, operations and materials in .
 
 Slime describes 3D objects as signed distance fields: for any point in space, a shape tells how far that point is from its surface. There are no triangles to model. Start from built-in shapes, combine them with operations, and paint them with materials.
 
-Version 9. It goes up by one whenever the language changes.
+Version 11. It goes up by one whenever the language changes.
 
 ```
 ; mushroom.slime
-(def stalk {:color [0.85 0.8 0.7] :roughness 0.8})
-(def cap {:color [0.6 0.1 0.06] :roughness 0.5})
-
 (defn mushroom []
   "A mushroom, 0.3 m tall, standing on the floor."
-  (paint stalk
+  (paint @cream
     (cylinder :r 0.03 :height 0.2 :align [0 -1 0]))
-  (paint cap
+  (paint @red
     (subtract (translate :offset [0 0.18 0] (sphere :r 0.12))
               (half-space :normal [0 1 0] :offset 0.18))))
 ```
@@ -36,7 +33,8 @@ Type | Written | Holds
 `bool` | `true`, `false`, `(> a b)` | a condition, for `if`
 `vec2`, `vec3`, `vec4` | `[1 2 3]`, `(vec3 1)` | 2 to 4 floats: points, sizes, directions
 `string` | `"../textures/Rock_Albedo.jpg"` | a texture's path, relative to the file
-`dictionary` | `{:color [1 0 0] :roughness 0.4}` | keywords and their values: a material
+`dictionary` | `{:color [1 0 0] :roughness 0.4}` | keywords and their values: a material, in a material file
+`slot` | `@wood`, `@rusty-iron/lid` | the name of a material slot, which `paint` paints with
 `function` | `(fn [s] (scale :factor 2 s))` | a helper, or a curve of `t`
 
 Values convert as in GLSL: an int becomes a float where one is needed, and math between a number and a vector applies to each component. `/` on two ints divides as ints, so write `(/ 1.0 3)` for a third. Directions are normalized for you: `[0 1 0]` is up.
@@ -73,7 +71,7 @@ The main shape is the function named like the file: `desk_lamp.slime` defines `d
 
 ### Arguments
 
-Optional arguments have a keyword and a default. Required arguments have neither, and go in order. Keywords may go anywhere: `(rotate :axis [0 1 0] :deg 90 s)` is `(rotate s :axis [0 1 0] :deg 90)`. An operation's shapes are required, and so is `paint`'s material; everything else a built-in takes is optional. Math and the forms `let`, `for`, `if`, `pick`, `get`, `->` and `->>` take their arguments in order.
+Optional arguments have a keyword and a default. Required arguments have neither, and go in order. Keywords may go anywhere: `(rotate :axis [0 1 0] :deg 90 s)` is `(rotate s :axis [0 1 0] :deg 90)`. An operation's shapes are required, and so is `paint`'s slot; everything else a built-in takes is optional. Math and the forms `let`, `for`, `if`, `pick`, `get`, `->` and `->>` take their arguments in order.
 
 - Defaults. A left-out argument takes its default: `(sphere)` is a ball of radius 0.5.
 - Points. One point, or a list of them: `:normal [1 0 0]` or `:normal [[1 0 0] [0 0 1]]`.
@@ -91,7 +89,7 @@ Optional arguments have a keyword and a default. Required arguments have neither
 (pick i a b c)                    ; the item at a constant index, from 0
 ```
 
-Inside an operation, a `for`'s copies are separate arguments: `(smooth-union :k 0.01 (for ...))` blends them. An `if` on a parameter keeps both branches and picks one as the object runs. `pick` takes any value, materials too: `(paint (pick i red green blue) ...)`.
+Inside an operation, a `for`'s copies are separate arguments: `(smooth-union :k 0.01 (for ...))` blends them. An `if` on a parameter keeps both branches and picks one as the object runs. `pick` takes any value, slots too: `(paint (pick i @red @green @blue) ...)`.
 
 ## Threading
 
@@ -99,9 +97,9 @@ Inside an operation, a `for`'s copies are separate arguments: `(smooth-union :k 
 (-> (box :size [1 0.2 1])
     (translate :offset [0 0.1 0])
     (rotate :axis [0 1 0] :deg 30)
-    (paint wood))
+    (paint @wood))
 ; is
-(paint (rotate (translate (box :size [1 0.2 1]) :offset [0 0.1 0]) :axis [0 1 0] :deg 30) wood)
+(paint (rotate (translate (box :size [1 0.2 1]) :offset [0 0.1 0]) :axis [0 1 0] :deg 30) @wood)
 
 (->> 2 (* size) (- 1))           ; (- 1 (* size 2))
 ```
@@ -117,7 +115,7 @@ Inside an operation, a `for`'s copies are separate arguments: `(smooth-union :k 
 (merge a b)                            ; every key of both, b's value where both have it
 ```
 
-A dictionary is a material: `(def dark-oak (merge oak {:color [0.3 0.2 0.1]}))` is oak, darker.
+In a material file, a dictionary is the material: `(merge (oak-planks) {:color [0.3 0.2 0.1]})` is oak, darker (Part 5).
 
 ## Math
 
@@ -338,9 +336,6 @@ A shape of your own is a helper: a function that returns built-ins, with paramet
 
 ```
 ; lantern.slime
-(def brass {:color [0.75 0.55 0.25] :roughness 0.35 :metallic 1})
-(def glass {:color [1 0.9 0.7] :roughness 0.05 :alpha 0.2})
-
 (defn cage [(height 0.2) (r 0.06) (bars 6)]
   "Bars round a circle, r in radius, height tall, standing on the floor."
   (for [i (range bars)]
@@ -350,13 +345,13 @@ A shape of your own is a helper: a function that returns built-ins, with paramet
 (defn lantern [(height 0.3)]
   "A brass lantern height tall, a glass pane inside a cage of bars, with a ring on top to hang it by."
   (let [body (- height 0.06)]
-    (paint brass
+    (paint @brass
       (cylinder :r 0.075 :height 0.02 :align [0 -1 0])
       (translate :offset [0 (- body 0.02) 0] (cone :bottom 0.08 :top 0.01 :height 0.05 :align [0 -1 0]))
       (translate :offset [0 0.02 0] (cage :height (- body 0.04) :r 0.065))
       (translate :offset [0 (+ body 0.04) 0]
         (rotate :axis [1 0 0] :deg 90 (torus :r 0.02 :thickness 0.006))))
-    (paint glass
+    (paint @glass
       (translate :offset [0 0.02 0] (cylinder :r 0.055 :height (- body 0.04) :align [0 -1 0])))))
 ```
 
@@ -368,11 +363,9 @@ Curves are the exception: a function of `t`, from 0 to 1, that gives a point.
 
 ```
 ; coil.slime
-(def steel {:color [0.6 0.6 0.62] :roughness 0.3 :metallic 1})
-
 (defn coil [(turns 3)]
   "A wire coiled turns times round Y, 0.2 m tall, on a disc."
-  (paint steel
+  (paint @steel
     (wire :r 0.008 :segments 96
       :curve (fn [t] (let [a (* 2 pi turns t)]
                        [(* 0.06 (cos a)) (* 0.2 t) (* 0.06 (sin a))])))
@@ -610,10 +603,6 @@ Note: Each copy must stay inside its cell. What reaches past it is cut off. For 
 
 ```
 ; crate.slime
-(def wood {:color [0.55 0.38 0.22] :roughness 0.7})
-(def dark-wood {:color [0.3 0.18 0.1] :roughness 0.7})
-(def iron {:color [0.25 0.24 0.23] :roughness 0.5 :metallic 1})
-
 (defn crate [(size [1 1 1])]
   "A wooden crate standing on the floor, with dark bands across its planks and iron at its edges."
   (let [lift (* size [0 0.5 0])                    ; from the crate's middle up onto the floor
@@ -621,11 +610,11 @@ Note: Each copy must stay inside its cell. What reaches past it is cut off. For 
         rim (+ size 0.01)                          ; the iron edges sit just outside the wood
         gap (- rim 0.08)]                          ; and are 4 cm wide
     (translate :offset lift
-      (paint wood
+      (paint @oak
         (paint :region (for [i (range -2 3)] (translate :offset (* size [0 0.2 0] i) (box :size band)))
-          dark-wood
+          @dark-wood
           (box :size size)))
-      (paint iron
+      (paint @iron
         (subtract (box :size rim)
                   (box :size (+ (* gap [1 1 0]) (* rim [0 0 2])))
                   (box :size (+ (* gap [1 0 1]) (* rim [0 2 0])))
@@ -659,8 +648,6 @@ An operation of your own is a helper that takes a shape, as a required parameter
 
 ```
 ; stool.slime
-(def oak {:color [0.5 0.33 0.18] :roughness 0.6})
-
 (defn around [part (count 3) (radius 0.15)]
   "count copies of part, each moved radius out along X, turned evenly round Y."
   (for [i (range count)]
@@ -669,7 +656,7 @@ An operation of your own is a helper that takes a shape, as a required parameter
 
 (defn stool [(height 0.45)]
   "A three-legged oak stool height tall, standing on the floor, its legs turned in waves."
-  (paint oak
+  (paint @oak
     (translate :offset [0 (- height 0.02) 0] (cylinder :r 0.17 :height 0.04 :round 0.01))
     (around :count 3 :radius 0.12
       (displace :amplitude 0.003 :frequency 25
@@ -684,7 +671,7 @@ The main shape's parameters are what changes per object and over time: a crate's
 
 Each parameter has a default, `(defn crate [(size [1 1 1])] ...)`, which is what the shape shows on its own. Objects give their own values, and may change them as they run. The type comes from the default: a float, an int, a vec2 to vec4, or a bool.
 
-- Parameters spread. Anything computed from one changes with it: `(* 0.5 size)`. It goes anywhere a number goes, a material's values too (but `:alpha` and `:scale`).
+- Parameters spread. Anything computed from one changes with it: `(* 0.5 size)`. It goes anywhere a number goes; and a material's Param of the same name takes its value (Part 5), so `wear` wears the shape's materials too.
 - Counts stay constant. `for` ranges, `polygon` corners, `repeat` and `repeat-polar` counts, `displace-noise` octaves and a curve's `:segments` cannot come from a parameter.
 - Choices can. `(if arched (arch) (square))` on a bool parameter keeps both, and picks one as it runs.
 
@@ -694,20 +681,17 @@ Slime has no clock of its own. By convention a `time` parameter, in seconds, dri
 
 ```
 ; fan.slime
-(def metal {:color [0.8 0.8 0.82] :roughness 0.3 :metallic 1})
-(def blade {:color [0.2 0.4 0.7] :roughness 0.5})
-
 (defn fan [(time 0.0) (speed 2.0) (swing 30.0)]
   "A desk fan 0.35 m tall on a round foot, its blades turning speed times a second, its head swinging swing degrees
    each way every 8 seconds."
-  (paint metal
+  (paint @steel
     (cylinder :r 0.08 :height 0.02 :align [0 -1 0])
     (cylinder :r 0.012 :height 0.27 :align [0 -1 0]))
   (translate :offset [0 0.3 0]
     (rotate :axis [0 1 0] :deg (* swing (sin (* 2 pi (/ time 8))))
-      (paint metal
+      (paint @steel
         (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.03 :height 0.08 :round 0.01)))
-      (paint blade
+      (paint @blue-plastic
         (translate :offset [0 0 0.05]
           (rotate :axis [0 0 1] :deg (* 360 speed time)
             (for [i (range 3)]
@@ -730,12 +714,79 @@ For motion decided from outside, such as a door or a lid, use a 0 to 1 parameter
 ### Rules for moving shapes
 
 - Move, don't create. Counts are fixed: reveal a part by moving it out, growing it, or switching it with `if`.
-- Materials follow the parameters. A material's color, roughness, metal and emission may be math on a parameter: `{:emission (* glow [1 0.8 0.5])}`.
+- Materials follow the parameters. A material's color, roughness, metal and emission may be math on its Params, `{:emission (* glow [1 0.8 0.5])}`, and a shape's parameter of the same name sets a Param.
 - Keep sizes valid. Values from parameters are not checked: keep a size above 0 with `max`.
 
 # Part 5: Materials
 
-A material is what the surface is at each point: the values glTF gives a surface, its colors linear RGB from 0 to 1. The surface's normal and its occlusion are the shape's own, not the material's. A material is a dictionary, and every key is optional, so `{}` is plain white. `paint` takes it with no keyword, `(paint clay (sphere))`, and it is named after the `def` that holds it.
+A shape says where its surface is painted; a material says what it is. A shape paints named slots, `(paint @wood ...)`; a material is a file of its own, in a `materials/` folder; and the scene binds each slot to a material, by default the one named like the slot. So a shape previews in color with no setup, any shape can be placed with any materials, and a material is written once for every shape that uses it.
+
+## Slots
+
+(paint :region slot @slot ...)
+Paints. The shapes, painted with the material slot `@slot`, which the scene binds to a material: by default the material file named like the slot, without its variant. Without `:region`, all of them, but what a paint inside paints already: the innermost wins. With it, their surface inside the region, over whatever paints it there already.
+  slot: the material slot: @wood, @iron/hoops
+  :region shape: where it paints; it adds nothing to the shape
+
+- A slot is `@` and its name: `@wood`, `@dark-green`. It is a value like any other: a helper may take one, `(defn leg [m] (paint m ...))`, and `(pick i @red @green @blue)` picks one.
+- Variants: `@rusty-iron/hoops` and `@rusty-iron/lid` both find `rusty_iron.slime`, but the scene can bind each to its own material, or give each its own values. The part after the slash only tells them apart.
+- The fallback: what is inside no `paint` is painted with the slot `default`, which finds `default.slime`, a neutral grey, unless its object binds it. A shape that can be any material, a shader ball or a plinth, paints nothing, and each object binds `default`: `"materials": {"default": {"material": "rusty-metal"}}`.
+- A shape holds no material. A dictionary in `paint` is an error that says to put it in a material file.
+
+## Material files
+
+A material file is one material, a `.slime` file in a `materials/` folder: its main function, named like the file (`rusty_iron.slime` defines `rusty-iron`), gives a dictionary, and its parameters are the material's Params, each with a default. Other `def`s and `defn`s in it are helpers. Textures are relative to the file. A material whose values are all constant is data; one whose values change over the surface or with a Param is code of its own, which compiles once however many shapes use it, and apart from them: a shape's edit never compiles a material, nor a material's a shape.
+
+```
+; materials/rusty_iron.slime
+(def iron {:color [0.25 0.24 0.23] :roughness 0.5 :metallic 1})
+(def rust {:color [0.35 0.15 0.06] :roughness 0.9})
+
+(defn rusty-iron [(rust-amount 0.2) (seed 0)]
+  "Iron with rust in its crevices and in patches, more of it as rust-amount grows."
+  (mix :factor (* rust-amount (max (cavity :radius 0.02) (remap (noise :scale 0.1 :seed seed) 0.6 0.8))) iron rust))
+```
+
+`slime.exe materials/rusty_iron.slime --slang` checks a material file without the GPU, as it does a shape's.
+
+## Finding a material by name
+
+A slot finds the material file named like it, without its variant (`-` and `_` alike), looking in order in:
+
+- the shape's folder's `materials/`: its own materials,
+- the scene's folder's `materials/`: the scene's,
+- the library, `content/materials/`, and the folders in it.
+
+A slot whose name finds no file gets a constant color guessed from its name: a color word in it (`@red-paint`, `@dark-green`, `@pale-blue`) gives that color, a metal's word (`@gold`, `@brass`) that metal, and any other name a muted color of its own. The editor's Object window, `--info` and `--preview` say which slots are guessed: write their material files, or bind them to others. The library's materials:
+
+Slot | Material
+`@brass` | Polished yellow brass: handles, trims, instruments.
+`@brick` | Red brick laid in mortar, 1.4 m a repeat: walls.
+`@bulb` | A glowing bulb: black, giving off glow, a warm white unless a slot sets it. A light Object lights the scene.
+`@clay` | Unglazed terracotta, a warm orange brown.
+`@concrete` | Cast concrete, grey and rough: columns, walls, floors.
+`@dark-metal` | Black, lightly glossy metal: lamp posts, lamp fittings, railings.
+`@dark-wood` | Dark varnished hardwood: furniture, shelves, chairs.
+`@default` | A neutral mid-grey, lightly rough: what a shape's unpainted parts are, unless its object binds the slot default.
+`@fabric` | Woven cloth of color, dark red unless a slot sets it: upholstery, curtains, bags.
+`@glass` | Clear glass, faintly green: windows, bottles. Seen through one layer deep.
+`@iron` | Bare dark iron: hoops, bands, hinges, tools.
+`@oak` | Oak planks, mid brown, a plank every 0.2 m or so: crates, barrels, floors.
+`@pine` | Coated pine, pale and smooth: tabletops, shelves.
+`@plastic` | Glossy plastic of color, red unless a slot sets it: toys, crates, handles.
+`@rubber` | Black matte rubber: cords, tyres, seals.
+`@rusty-metal` | Steel rusting: pale bare metal, darker tarnished metal, and orange rust over them, eaten away in crumbly patches.
+`@steel` | Bright, lightly brushed steel: fittings, cutlery, machines.
+
+## Values per slot
+
+A material's Params take their values, for each slot of each object, from the first that has one: the slot's own value in the scene file; the object's value of the shape's parameter of the same name; the material file's default. So a crate whose shape has a `wear` parameter wears its wood and its paint alike, its materials each reading `wear`. In the scene file, an object's `materials` binds a slot to another material and gives it values:
+
+```
+{"name": "barrel", "file": "shapes/barrel.slime", "params": {"rust-amount": 0.4},
+ "materials": {"rusty-iron/hoops": {"params": {"rust-amount": 0.8}},
+               "rusty-iron/lid": {"material": "brass"}}}
+```
 
 ## The dictionary
 
@@ -748,7 +799,7 @@ Key | Type | Default | Meaning
 `:alpha` | float, 0 to 1 | `1` | how opaque: 1 opaque, 0 clear, the light it lets through tinted by its color
 `:scale` | float, > 0 | `1` | the meters one repeat of its textures given by path covers
 
-`:color` and `:emission` also take a texture, the image's path relative to the file. A texture repeats every `:scale` meters. It follows a built-in's own texture coordinates where it has them, and elsewhere is projected along each axis, with no seams. A number can come from a texture's channel: `:roughness (y (texture "../textures/Rock_ORM.png"))`; name such data textures `..._ORM`, which keeps them linear. `:alpha` below 1 lets light through, tinted by the color, and exports as the base color's alpha. `:alpha` and `:scale` are constant; every other value may change over the surface (below) or with a parameter.
+Every key is optional: `{}` is plain white. Colors are linear RGB from 0 to 1. The surface's normal and its occlusion are the shape's own, not the material's. `:color` and `:emission` also take a texture, the image's path relative to the file, in a `textures/` folder. A texture repeats every `:scale` meters. It follows a built-in's own texture coordinates where it has them, and elsewhere is projected along each axis, with no seams. A number can come from a texture's channel: `:roughness (y (texture "../textures/Rock_ORM.png"))`; name such data textures `..._ORM`, which keeps them linear. `:alpha` below 1 lets light through, tinted by the color, and exports as the base color's alpha. `:alpha` and `:scale` are constant; every other value may change over the surface (below) or with a Param.
 
 ## Values that change over the surface
 
@@ -756,8 +807,8 @@ A material's value may be a function of the point being painted, not only a cons
 
 Built-in | Gives
 `(texture path :scale 1 :at (position))` | A color from an image, its path relative to the file, repeating every `scale` meters: on a built-in's own texture coordinates where it has them, elsewhere projected along each axis of the shape's space. `:at` reads it at another point, always projected: `(warp :amount 0.003 (position))` distorts it.
-`(noise :scale 1 :octaves 3 :seed 0 :at (position))` | Fractal gradient noise from 0 to 1, its blobs about `scale` meters across, in the shape's space. `:octaves`, a constant int from 1 to 8, adds finer layers; `:seed`, which may be a parameter, another pattern. `:at` is the point it is read at: `(* (position) [1 0.1 1])` stretches it into vertical streaks, a `(warp)` tears it.
-`(ridges :scale 1 :octaves 3 :seed 0 :at (position))` | Ridged noise from 0 to 1: 1 along thin, branching lines about `scale` meters apart, falling away between them: cracks, veins, scratches. Its arguments are noise's.
+`(noise :scale 1 :octaves 3 :gain 0.5 :seed 0 :at (position))` | Fractal gradient noise from 0 to 1, its blobs about `scale` meters across, in the shape's space. `:octaves`, a constant int from 1 to 8, adds finer layers, each twice as fine and `gain` times as strong as the one before: 0.5 soft clouds, 0.7 to 0.9 grainy breakup whose fine layers stay strong: rust, grime, stone. `:seed`, which may be a parameter, another pattern. `:at` is the point it is read at: `(* (position) [1 0.1 1])` stretches it into vertical streaks, a `(warp)` tears it.
+`(ridges :scale 1 :octaves 3 :seed 0 :at (position))` | Ridged noise from 0 to 1: 1 along thin, branching lines about `scale` meters apart, falling away between them: cracks, veins, scratches. Its arguments are noise's, but for `:gain`.
 `(cells :scale 1 :jitter 1 :seed 0 :at (position))` | Cellular noise: a random point in each cell of a grid `scale` meters across, moved from the cell's middle by up to `jitter` of a cell (0 a regular grid). A vec3: x the distance to the nearest point and y to the second nearest, in cells, and z the nearest point's cell's own value from 0 to 1. `(- (y c) (x c))` is 0 on the border between two cells: flakes, cracks, cobbles; z colors each cell its own.
 `(warp :amount 0.01 :scale 0.1 :octaves 3 :seed 0 point)` | `point`, a vec3, moved by up to `amount` meters along each axis by smooth noise `scale` meters across: points near each other move alike. Give it to a pattern's `:at` to tear its shapes: `(noise :at (warp :amount 0.004 (position)))`. Warps nest.
 `(blur :radius 0.002 :samples 12 value)` | `value`, any number or color of the surface, averaged over a disc `radius` meters across around the point, on the surface: a mask's edges softened, a halo round it. It reads `value` again at `samples` points (a constant, 1 to 64), turned differently each pixel and frame, which the view settles; each costs as much as `value` itself. The `(cavity)` and `(edge)` in it stay the point's own.
@@ -773,47 +824,47 @@ Built-in | Gives
 
 `:height` gives a surface relief the light sees without moving it: paint 0.4 mm proud of the metal under it, `{:height 0.0004}`, mixed with bare metal by a chip mask, catches the light along every chip's edge; `(* 0.0002 (noise :scale 0.01))` roughens. It is read across a pixel, so relief finer than a pixel fades out. The `(cavity)` and `(edge)` in a height stay the point's own, so their slopes do not show.
 
-`mix` blends whole materials key by key, so one mask can lay a whole second material over the first. Textures and `noise` are in the shape's own space, so a pattern moves with its object. A value of the surface, like a parameter, is known only as the shape runs: name a mask with `let` inside a function, as a `def` cannot see the parameters.
+`mix` blends whole materials key by key, so one mask can lay a whole second material over the first. Textures and `noise` are in the shape's own space, so a pattern moves with its object. An old crate's planks, dirt in their corners:
+
+```
+; materials/grimy_planks.slime
+(def planks {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.7 :scale 0.5})
+(def dirt {:color [0.1 0.08 0.06] :roughness 0.95})
+
+(defn grimy-planks [(seed 0)]
+  "Wooden planks, dirt gathered in their corners and at their foot, in patches."
+  (let [grime (* (cavity :radius 0.15) (remap (noise :scale 0.1 :seed seed) 0.3 0.7))]
+    (mix :factor grime planks dirt)))
+```
 
 ```
 ; crate_old.slime
-(def planks {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.7 :scale 0.5})
-(def dirt {:color [0.1 0.08 0.06] :roughness 0.95})
-(def paint-blue {:color [0.1 0.25 0.5] :roughness 0.4})
-(def steel {:color [0.6 0.6 0.62] :roughness 0.3 :metallic 1})
-
 (defn crate-old [(size 0.8) (seed 0)]
-  "An old crate standing on the floor, dirt in its corners and at its foot, its blue bands worn to the steel at the edges."
-  (let [grime (* (cavity :radius 0.15) (remap (noise :scale 0.1 :seed seed) 0.3 0.7))]
-    (translate :offset [0 (* 0.5 size) 0]
-      (paint (mix :factor grime planks dirt)
-        (box :size (vec3 size) :round 0.01))
-      (paint (mix :factor (edge :radius 0.01) paint-blue steel)
-        (for [y [-0.3 0.3]]
-          (translate :offset [0 (* y size) 0] (box :size (* size [1.02 0.08 1.02]) :round 0.004)))))))
+  "An old crate standing on the floor, its planks dirty, bound by two steel bands."
+  (translate :offset [0 (* 0.5 size) 0]
+    (paint @grimy-planks
+      (box :size (vec3 size) :round 0.01))
+    (paint @steel
+      (for [y [-0.3 0.3]]
+        (translate :offset [0 (* y size) 0] (box :size (* size [1.02 0.08 1.02]) :round 0.004))))))
 ```
 
+The crate's `seed` reaches its planks by name. `@steel` finds the library's.
+
 Note: `(cavity)` reads every object near the point, a few distances each, and `(edge)` the object's own: a material that reads neither costs no more than a constant one.
-
-## paint
-
-(paint :region material ...)
-Paints. The shapes, painted `material`. Without `:region`, all of them, but what a paint inside paints already: the innermost wins. With it, their surface inside the region, over whatever paints it there already.
-  :region shape: where it paints; it adds nothing to the shape
 
 ## Example: a boulder
 
 ```
 ; boulder.slime
-(def granite {:color [0.45 0.43 0.4] :roughness 0.7})
-(def moss {:color [0.2 0.45 0.15] :roughness 0.9})
-
 (defn boulder [(size 1.0)]
   "A granite boulder standing on the floor, moss on its top."
-  (paint :region (translate :offset (* size [0 0.95 0]) (box :size [2 0.4 2])) moss
-    (paint granite
+  (paint :region (translate :offset (* size [0 0.95 0]) (box :size [2 0.4 2])) @moss
+    (paint @granite
       (translate :offset (* size [0 0.5 0]) (displace-noise :amplitude 0.02 (sphere :r (* size 0.5)))))))
 ```
+
+Until `materials/granite.slime` and `materials/moss.slime` exist, both are guessed, each a muted color of its own. Write them, `(defn moss [] {:color [0.2 0.45 0.15] :roughness 0.9})`, and the boulder takes them.
 
 # Part 6: Building a scene
 
@@ -831,22 +882,23 @@ A scene is built in four steps, from the user's description of it.
 ## Getting started
 
 - The program. `editor.exe` is the Slime editor the user runs. Ask for its path once, if you do not know it.
-- Find the scene with `editor.exe --info`. It prints a table for each running editor: its process id, its scene's file, whether the scene is temporary, the `shapes/` folder for its parts, how many objects, shapes, lights and shape files it has, each file's errors (with the line) and warnings, and the `.slime` files no object uses yet. The objects themselves are in the scene file. Run it before you start, and again whenever you want to see where the scene stands. `--info scene.json` tells the same of a scene file. With no editor running, ask the user to open it; with two, ask which scene is theirs.
+- Find the scene with `editor.exe --info`. It prints a table for each running editor: its process id, its scene's file, whether the scene is temporary, the `shapes/` folder for its parts, how many objects, shapes, lights and shape files it has, each file's errors (with the line) and warnings, each object's slots and the material file each finds (or that it is guessed), and the `.slime` files no object uses yet. The objects themselves are in the scene file. Run it before you start, and again whenever you want to see where the scene stands. `--info scene.json` tells the same of a scene file. With no editor running, ask the user to open it; with two, ask which scene is theirs.
 - The scene file. Every scene has one, from the moment the editor opens it. A new scene is temporary, in a folder of its own: when the user saves it, the folder moves where they choose, and the old paths stop working. A path that is gone means just that: run `--info` again for the new one.
-- The parts. One `.slime` file per kind of object, in `shapes/` beside the scene file.
+- The parts. One `.slime` file per kind of object, in `shapes/` beside the scene file; the scene's own materials in `materials/` beside it, one file each.
 - A reference image, when the user gives one: note its camera (height, direction, lens) and its light, and check your previews against it from the same side.
 
 ## The scene file
 
 ```
 {
-  "version": 1,
+  "version": 2,
   "camera": {"target": [0, 1, 0], "distance": 12, "yaw": 30, "pitch": 15, "fov": 50},
   "objects": [
     {"name": "ground", "file": "shapes/ground.slime", "position": [0, 0, 0]},
     {"name": "tree 1", "file": "shapes/tree.slime", "position": [-3, 0, 1.5], "rotation": [0, 40, 0],
      "params": {"height": 4.5, "seed": 1}},
-    {"name": "tree 2", "file": "shapes/tree.slime", "position": [2.5, 0, -2], "scale": 0.8, "params": {"seed": 2}},
+    {"name": "tree 2", "file": "shapes/tree.slime", "position": [2.5, 0, -2], "scale": 0.8, "params": {"seed": 2},
+     "materials": {"leaves": {"material": "autumn_leaves"}}},
     {"type": "light", "name": "sun", "rotation": [50, 30, 0],
      "params": {"kind": "directional", "color": [1, 0.85, 0.65], "intensity": 4}},
     {"type": "light", "name": "lamp", "position": [1, 2.2, 0],
@@ -855,11 +907,12 @@ A scene is built in four steps, from the user's description of it.
 }
 ```
 
-Meters, Y up. An object is a shape, a `file` relative to the scene file, or a `"light"`; each has a `name`, a `position`, a `rotation` in degrees about X, then Y, then Z, and a uniform `scale`, all optional. A shape's `params` are its main shape's parameters, by name; one left out takes its default. A light is `"point"` (with a `range` it fades out at, and a bulb `radius`) or `"directional"`, shining along its +Z (a rotation about X above 0 tilts it down); both take `color`, `intensity` and `shadows`. The `camera` orbits `target`: `distance` from it, turned `yaw` degrees about Y and `pitch` above the ground, with a vertical `fov`. Left out, the editor frames the scene.
+Meters, Y up. An object is a shape, a `file` relative to the scene file, or a `"light"`; each has a `name`, a `position`, a `rotation` in degrees about X, then Y, then Z, and a uniform `scale`, all optional. A shape's `params` are its main shape's parameters, by name; one left out takes its default. Its `materials` bind slots to other materials and give them values (Part 5). A light is `"point"` (with a `range` it fades out at, and a bulb `radius`) or `"directional"`, shining along its +Z (a rotation about X above 0 tilts it down); both take `color`, `intensity` and `shadows`. The `camera` orbits `target`: `distance` from it, turned `yaw` degrees about Y and `pitch` above the ground, with a vertical `fov`. Left out, the editor frames the scene.
 
 - Read it before you write it. The editor writes the user's own changes to the file a second after they make them: start from the file as it is, and write it whole, as valid JSON, at once.
 - A write wins. When the file changes on disk just as the user changes the scene, the editor takes the file, and the user's change comes back with Undo. Read, change and write in one go, never from a copy read long before.
 - Part first, then its object. Write a part's file and check it before adding objects that use it.
+- Materials by name. Paint with slot names the library has (Part 5), or write the scene's materials in `materials/`; `--info` and `--preview` list the slots still guessed.
 
 ## Checking your work
 
@@ -882,11 +935,9 @@ Before modelling anything, block the scene out. Make one part file per kind of o
 
 ```
 ; teapot.slime, a greybox
-(def grey {:color [0.5 0.5 0.5] :roughness 0.8})
-
 (defn teapot []
   "A teapot 0.3 m wide with its spout and handle and 0.17 m tall, standing on the floor, its spout on +X."
-  (paint grey (box :size [0.3 0.17 0.17] :align [0 -1 0])))
+  (paint @grey (box :size [0.3 0.17 0.17] :align [0 -1 0])))
 ```
 
 - The box is the brief. Its size, its origin, its facing and its doc string are what the part must fill. Whoever models it replaces the box and keeps the file name, the function name and the parameters the scene uses.
@@ -897,7 +948,7 @@ Before modelling anything, block the scene out. Make one part file per kind of o
 
 When the user chooses agents (step 2), split the main pieces among them, one agent per part file. You are the lead: you write the brief and the scene file; each agent writes only its part.
 
-- A brief from the greybox. With the layout confirmed, write a brief in a file beside the scene that every agent reads: the look, the layout in meters (Y up, the ground at y 0, where the camera stands), each part's file, size and place, and a shared palette as `def`s to copy in verbatim, as files cannot import each other.
+- A brief from the greybox. With the layout confirmed, write a brief in a file beside the scene that every agent reads: the look, the layout in meters (Y up, the ground at y 0, where the camera stands), each part's file, size and place, and the materials: the library's and the scene's `materials/`, which every agent's slots find by name.
 - Where parts are modelled. An object that is one thing, a tree, a crate, a lamp post, stands on the floor about its own origin, and the scene places it: one file, many objects, varied by their params. A structure that must fit the layout, terrain or a wall around a town, is modelled where it goes and placed at [0 0 0].
 - Previews take turns. Each needs gigabytes of memory and the GPU the user's editor runs on, so one waits for another to finish, saying so: run them with a generous timeout. Six to eight agents is plenty.
 - The lead checks the whole. As parts land, preview the scene, fix where parts meet, and add the lights and camera.

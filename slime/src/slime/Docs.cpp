@@ -269,14 +269,11 @@ std::vector<std::vector<std::string>> MathTable() {
 
 constexpr std::string_view kMushroom = R"slime(
 ; mushroom.slime
-(def stalk {:color [0.85 0.8 0.7] :roughness 0.8})
-(def cap {:color [0.6 0.1 0.06] :roughness 0.5})
-
 (defn mushroom []
   "A mushroom, 0.3 m tall, standing on the floor."
-  (paint stalk
+  (paint @cream
     (cylinder :r 0.03 :height 0.2 :align [0 -1 0]))
-  (paint cap
+  (paint @red
     (subtract (translate :offset [0 0.18 0] (sphere :r 0.12))
               (half-space :normal [0 1 0] :offset 0.18))))
 )slime";
@@ -294,7 +291,8 @@ void Language(Builder& d) {
         {"`bool`", "`true`, `false`, `(> a b)`", "a condition, for `if`"},
         {"`vec2`, `vec3`, `vec4`", "`[1 2 3]`, `(vec3 1)`", "2 to 4 floats: points, sizes, directions"},
         {"`string`", "`\"../textures/Rock_Albedo.jpg\"`", "a texture's path, relative to the file"},
-        {"`dictionary`", "`{:color [1 0 0] :roughness 0.4}`", "keywords and their values: a material"},
+        {"`dictionary`", "`{:color [1 0 0] :roughness 0.4}`", "keywords and their values: a material, in a material file"},
+        {"`slot`", "`@wood`, `@rusty-iron/lid`", "the name of a material slot, which `paint` paints with"},
         {"`function`", "`(fn [s] (scale :factor 2 s))`", "a helper, or a curve of `t`"},
     });
     d.Paragraph(R"(Values convert as in GLSL: an int becomes a float where one is needed, and math between a number and a
@@ -337,7 +335,7 @@ void Language(Builder& d) {
     d.Heading(3, "Arguments");
     d.Paragraph(R"(**Optional arguments have a keyword and a default. Required arguments have neither, and go in order.**
         Keywords may go anywhere: `(rotate :axis [0 1 0] :deg 90 s)` is `(rotate s :axis [0 1 0] :deg 90)`. An
-        operation's shapes are required, and so is `paint`'s material; everything else a built-in takes is optional.
+        operation's shapes are required, and so is `paint`'s slot; everything else a built-in takes is optional.
         Math and the forms `let`, `for`, `if`, `pick`, `get`, `->` and `->>` take their arguments in order.)");
     d.List({
         R"(**Defaults.** A left-out argument takes its default: `(sphere)` is a ball of radius 0.5.)",
@@ -358,16 +356,16 @@ void Language(Builder& d) {
 )slime");
     d.Paragraph(R"(Inside an operation, a `for`'s copies are separate arguments: `(smooth-union :k 0.01 (for ...))` blends
         them. An `if` on a parameter keeps both branches and picks one as the object runs. `pick` takes any value,
-        materials too: `(paint (pick i red green blue) ...)`.)");
+        slots too: `(paint (pick i @red @green @blue) ...)`.)");
 
     d.Heading(2, "Threading");
     d.CodeBlock(R"slime(
 (-> (box :size [1 0.2 1])
     (translate :offset [0 0.1 0])
     (rotate :axis [0 1 0] :deg 30)
-    (paint wood))
+    (paint @wood))
 ; is
-(paint (rotate (translate (box :size [1 0.2 1]) :offset [0 0.1 0]) :axis [0 1 0] :deg 30) wood)
+(paint (rotate (translate (box :size [1 0.2 1]) :offset [0 0.1 0]) :axis [0 1 0] :deg 30) @wood)
 
 (->> 2 (* size) (- 1))           ; (- 1 (* size 2))
 )slime");
@@ -381,7 +379,8 @@ void Language(Builder& d) {
 (get d :color [1 1 1])                 ; or the default given
 (merge a b)                            ; every key of both, b's value where both have it
 )slime");
-    d.Paragraph(R"(A dictionary is a material: `(def dark-oak (merge oak {:color [0.3 0.2 0.1]}))` is oak, darker.)");
+    d.Paragraph(R"(In a material file, a dictionary is the material: `(merge (oak-planks) {:color [0.3 0.2 0.1]})` is oak,
+        darker (Part 5).)");
 
     d.Heading(2, "Math");
     d.Paragraph(R"(Math works per component, as in GLSL: `(* 0.5 size)`, `(- radius 0.003)`.)");
@@ -435,9 +434,6 @@ void Shapes(Builder& d) {
         Most files are a main shape that calls a few helpers.)");
     d.CodeBlock(R"slime(
 ; lantern.slime
-(def brass {:color [0.75 0.55 0.25] :roughness 0.35 :metallic 1})
-(def glass {:color [1 0.9 0.7] :roughness 0.05 :alpha 0.2})
-
 (defn cage [(height 0.2) (r 0.06) (bars 6)]
   "Bars round a circle, r in radius, height tall, standing on the floor."
   (for [i (range bars)]
@@ -447,13 +443,13 @@ void Shapes(Builder& d) {
 (defn lantern [(height 0.3)]
   "A brass lantern height tall, a glass pane inside a cage of bars, with a ring on top to hang it by."
   (let [body (- height 0.06)]
-    (paint brass
+    (paint @brass
       (cylinder :r 0.075 :height 0.02 :align [0 -1 0])
       (translate :offset [0 (- body 0.02) 0] (cone :bottom 0.08 :top 0.01 :height 0.05 :align [0 -1 0]))
       (translate :offset [0 0.02 0] (cage :height (- body 0.04) :r 0.065))
       (translate :offset [0 (+ body 0.04) 0]
         (rotate :axis [1 0 0] :deg 90 (torus :r 0.02 :thickness 0.006))))
-    (paint glass
+    (paint @glass
       (translate :offset [0 0.02 0] (cylinder :r 0.055 :height (- body 0.04) :align [0 -1 0])))))
 )slime");
     d.Note(R"(Because shapes are only made of built-ins, every shape has an exact distance, a tight box and its parts'
@@ -463,11 +459,9 @@ void Shapes(Builder& d) {
     d.Paragraph(R"(Curves are the exception: a function of `t`, from 0 to 1, that gives a point.)");
     d.CodeBlock(R"slime(
 ; coil.slime
-(def steel {:color [0.6 0.6 0.62] :roughness 0.3 :metallic 1})
-
 (defn coil [(turns 3)]
   "A wire coiled turns times round Y, 0.2 m tall, on a disc."
-  (paint steel
+  (paint @steel
     (wire :r 0.008 :segments 96
       :curve (fn [t] (let [a (* 2 pi turns t)]
                        [(* 0.06 (cos a)) (* 0.2 t) (* 0.06 (sin a))])))
@@ -527,10 +521,6 @@ void Operations(Builder& d) {
     d.Heading(2, "Example: a crate");
     d.CodeBlock(R"slime(
 ; crate.slime
-(def wood {:color [0.55 0.38 0.22] :roughness 0.7})
-(def dark-wood {:color [0.3 0.18 0.1] :roughness 0.7})
-(def iron {:color [0.25 0.24 0.23] :roughness 0.5 :metallic 1})
-
 (defn crate [(size [1 1 1])]
   "A wooden crate standing on the floor, with dark bands across its planks and iron at its edges."
   (let [lift (* size [0 0.5 0])                    ; from the crate's middle up onto the floor
@@ -538,11 +528,11 @@ void Operations(Builder& d) {
         rim (+ size 0.01)                          ; the iron edges sit just outside the wood
         gap (- rim 0.08)]                          ; and are 4 cm wide
     (translate :offset lift
-      (paint wood
+      (paint @oak
         (paint :region (for [i (range -2 3)] (translate :offset (* size [0 0.2 0] i) (box :size band)))
-          dark-wood
+          @dark-wood
           (box :size size)))
-      (paint iron
+      (paint @iron
         (subtract (box :size rim)
                   (box :size (+ (* gap [1 1 0]) (* rim [0 0 2])))
                   (box :size (+ (* gap [1 0 1]) (* rim [0 2 0])))
@@ -574,8 +564,6 @@ void Operations(Builder& d) {
     d.Heading(3, "Example: a stool");
     d.CodeBlock(R"slime(
 ; stool.slime
-(def oak {:color [0.5 0.33 0.18] :roughness 0.6})
-
 (defn around [part (count 3) (radius 0.15)]
   "count copies of part, each moved radius out along X, turned evenly round Y."
   (for [i (range count)]
@@ -584,7 +572,7 @@ void Operations(Builder& d) {
 
 (defn stool [(height 0.45)]
   "A three-legged oak stool height tall, standing on the floor, its legs turned in waves."
-  (paint oak
+  (paint @oak
     (translate :offset [0 (- height 0.02) 0] (cylinder :r 0.17 :height 0.04 :round 0.01))
     (around :count 3 :radius 0.12
       (displace :amplitude 0.003 :frequency 25
@@ -603,7 +591,8 @@ void ParametersAndAnimation(Builder& d) {
         an int, a vec2 to vec4, or a bool.)");
     d.List({
         R"(**Parameters spread.** Anything computed from one changes with it: `(* 0.5 size)`. It goes anywhere a number
-        goes, a material's values too (but `:alpha` and `:scale`).)",
+        goes; and a material's Param of the same name takes its value (Part 5), so `wear` wears the shape's
+        materials too.)",
         R"(**Counts stay constant.** `for` ranges, `polygon` corners, `repeat` and `repeat-polar` counts, `displace-noise`
         octaves and a curve's `:segments` cannot come from a parameter.)",
         R"(**Choices can.** `(if arched (arch) (square))` on a bool parameter keeps both, and picks one as it runs.)",
@@ -615,20 +604,17 @@ void ParametersAndAnimation(Builder& d) {
         the parameter's control; every object follows the same clock. A fan whose blades spin while its head swings:)");
     d.CodeBlock(R"slime(
 ; fan.slime
-(def metal {:color [0.8 0.8 0.82] :roughness 0.3 :metallic 1})
-(def blade {:color [0.2 0.4 0.7] :roughness 0.5})
-
 (defn fan [(time 0.0) (speed 2.0) (swing 30.0)]
   "A desk fan 0.35 m tall on a round foot, its blades turning speed times a second, its head swinging swing degrees
    each way every 8 seconds."
-  (paint metal
+  (paint @steel
     (cylinder :r 0.08 :height 0.02 :align [0 -1 0])
     (cylinder :r 0.012 :height 0.27 :align [0 -1 0]))
   (translate :offset [0 0.3 0]
     (rotate :axis [0 1 0] :deg (* swing (sin (* 2 pi (/ time 8))))
-      (paint metal
+      (paint @steel
         (rotate :axis [1 0 0] :deg 90 (cylinder :r 0.03 :height 0.08 :round 0.01)))
-      (paint blade
+      (paint @blue-plastic
         (translate :offset [0 0 0.05]
           (rotate :axis [0 0 1] :deg (* 360 speed time)
             (for [i (range 3)]
@@ -653,27 +639,92 @@ void ParametersAndAnimation(Builder& d) {
     d.List({
         R"(**Move, don't create.** Counts are fixed: reveal a part by moving it out, growing it, or switching it with
         `if`.)",
-        R"(**Materials follow the parameters.** A material's color, roughness, metal and emission may be math on a parameter:
-        `{:emission (* glow [1 0.8 0.5])}`.)",
+        R"(**Materials follow the parameters.** A material's color, roughness, metal and emission may be math on its
+        Params, `{:emission (* glow [1 0.8 0.5])}`, and a shape's parameter of the same name sets a Param.)",
         R"(**Keep sizes valid.** Values from parameters are not checked: keep a size above 0 with `max`.)",
     });
 }
 
-void Materials(Builder& d) {
+void Materials(Builder& d, const std::vector<LibraryMaterial>& library) {
     d.Heading(1, "Part 5: Materials");
-    d.Paragraph(R"(A material is what the surface is at each point: the values glTF gives a surface, its colors linear
-        RGB from 0 to 1. The surface's normal and its occlusion are the shape's own, not the material's. A material is
-        a dictionary, and every key is optional, so `{}` is plain white. `paint` takes it with no keyword,
-        `(paint clay (sphere))`, and it is named after the `def` that holds it.)");
+    d.Paragraph(R"(A shape says where its surface is painted; a material says what it is. A shape paints named **slots**,
+        `(paint @wood ...)`; a **material** is a file of its own, in a `materials/` folder; and the scene binds each slot
+        to a material, by default the one named like the slot. So a shape previews in color with no setup, any shape
+        can be placed with any materials, and a material is written once for every shape that uses it.)");
+
+    d.Heading(2, "Slots");
+    d.Add(NodeTable([](const NodeSpec& n) { return n.kind == Kind::Paints; }));
+    d.List({
+        R"(**A slot is `@` and its name**: `@wood`, `@dark-green`. It is a value like any other: a helper may take one,
+        `(defn leg [m] (paint m ...))`, and `(pick i @red @green @blue)` picks one.)",
+        R"(**Variants**: `@rusty-iron/hoops` and `@rusty-iron/lid` both find `rusty_iron.slime`, but the scene can bind
+        each to its own material, or give each its own values. The part after the slash only tells them apart.)",
+        R"(**The fallback**: what is inside no `paint` is painted with the slot `default`, which finds `default.slime`, a
+        neutral grey, unless its object binds it. A shape that can be any material, a shader ball or a plinth, paints
+        nothing, and each object binds `default`: `"materials": {"default": {"material": "rusty-metal"}}`.)",
+        R"(**A shape holds no material.** A dictionary in `paint` is an error that says to put it in a material file.)",
+    });
+
+    d.Heading(2, "Material files");
+    d.Paragraph(R"(A material file is one material, a `.slime` file in a `materials/` folder: its main function, named like
+        the file (`rusty_iron.slime` defines `rusty-iron`), gives a dictionary, and its parameters are the material's
+        Params, each with a default. Other `def`s and `defn`s in it are helpers. Textures are relative to the file. A
+        material whose values are all constant is data; one whose values change over the surface or with a Param is
+        code of its own, which compiles once however many shapes use it, and apart from them: a shape's edit never
+        compiles a material, nor a material's a shape.)");
+    d.CodeBlock(R"slime(
+; materials/rusty_iron.slime
+(def iron {:color [0.25 0.24 0.23] :roughness 0.5 :metallic 1})
+(def rust {:color [0.35 0.15 0.06] :roughness 0.9})
+
+(defn rusty-iron [(rust-amount 0.2) (seed 0)]
+  "Iron with rust in its crevices and in patches, more of it as rust-amount grows."
+  (mix :factor (* rust-amount (max (cavity :radius 0.02) (remap (noise :scale 0.1 :seed seed) 0.6 0.8))) iron rust))
+)slime");
+    d.Paragraph(R"(`slime.exe materials/rusty_iron.slime --slang` checks a material file without the GPU, as it does a
+        shape's.)");
+
+    d.Heading(2, "Finding a material by name");
+    d.Paragraph(R"(A slot finds the material file named like it, without its variant (`-` and `_` alike), looking in
+        order in:)");
+    d.List({
+        R"(the shape's folder's `materials/`: its own materials,)",
+        R"(the scene's folder's `materials/`: the scene's,)",
+        R"(the library, `content/materials/`, and the folders in it.)",
+    });
+    d.Paragraph(R"(A slot whose name finds no file gets a constant color **guessed** from its name: a color word in it
+        (`@red-paint`, `@dark-green`, `@pale-blue`) gives that color, a metal's word (`@gold`, `@brass`) that metal, and
+        any other name a muted color of its own. The editor's Object window, `--info` and `--preview` say which slots
+        are guessed: write their material files, or bind them to others. The library's materials:)");
+    {
+        std::vector<std::vector<std::string>> rows = {{"Slot", "Material"}};
+        for (const LibraryMaterial& m : library) rows.push_back({"`@" + m.name + "`", m.doc});
+        if (library.empty()) rows.push_back({"", "none"});
+        d.Table(std::move(rows));
+    }
+
+    d.Heading(2, "Values per slot");
+    d.Paragraph(R"(A material's Params take their values, for each slot of each object, from the first that has one: the
+        slot's own value in the scene file; the object's value of **the shape's parameter of the same name**; the
+        material file's default. So a crate whose shape has a `wear` parameter wears its wood and its paint alike, its
+        materials each reading `wear`. In the scene file, an object's `materials` binds a slot to another material and
+        gives it values:)");
+    d.CodeBlock(R"json(
+{"name": "barrel", "file": "shapes/barrel.slime", "params": {"rust-amount": 0.4},
+ "materials": {"rusty-iron/hoops": {"params": {"rust-amount": 0.8}},
+               "rusty-iron/lid": {"material": "brass"}}}
+)json");
 
     d.Heading(2, "The dictionary");
     d.Table(MaterialTable());
-    d.Paragraph(R"(`:color` and `:emission` also take a texture, the image's path relative to the file. A texture
-        repeats every `:scale` meters. It follows a built-in's own texture coordinates where it has them, and elsewhere is
-        projected along each axis, with no seams. A number can come from a texture's channel: `:roughness (y (texture
-        "../textures/Rock_ORM.png"))`; name such data textures `..._ORM`, which keeps them linear. `:alpha` below 1 lets
-        light through, tinted by the color, and exports as the base color's alpha. `:alpha` and `:scale` are constant;
-        every other value may change over the surface (below) or with a parameter.)");
+    d.Paragraph(R"(Every key is optional: `{}` is plain white. Colors are linear RGB from 0 to 1. The surface's normal and
+        its occlusion are the shape's own, not the material's. `:color` and `:emission` also take a texture, the image's
+        path relative to the file, in a `textures/` folder. A texture repeats every `:scale` meters. It follows a
+        built-in's own texture coordinates where it has them, and elsewhere is projected along each axis, with no seams.
+        A number can come from a texture's channel: `:roughness (y (texture "../textures/Rock_ORM.png"))`; name such
+        data textures `..._ORM`, which keeps them linear. `:alpha` below 1 lets light through, tinted by the color, and
+        exports as the base color's alpha. `:alpha` and `:scale` are constant; every other value may change over the
+        surface (below) or with a Param.)");
 
     d.Heading(2, "Values that change over the surface");
     d.Paragraph(R"(A material's value may be a function of the point being painted, not only a constant: grime in the
@@ -690,44 +741,44 @@ void Materials(Builder& d) {
         `(* 0.0002 (noise :scale 0.01))` roughens. It is read across a pixel, so relief finer than a pixel fades out. The
         `(cavity)` and `(edge)` in a height stay the point's own, so their slopes do not show.)");
     d.Paragraph(R"(`mix` blends whole materials key by key, so one mask can lay a whole second material over the first.
-        Textures and `noise` are in the shape's own space, so a pattern moves with its object. A value of the surface,
-        like a parameter, is known only as the shape runs: name a mask with `let` inside a function, as a `def` cannot
-        see the parameters.)");
+        Textures and `noise` are in the shape's own space, so a pattern moves with its object. An old crate's planks,
+        dirt in their corners:)");
     d.CodeBlock(R"slime(
-; crate_old.slime
+; materials/grimy_planks.slime
 (def planks {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.7 :scale 0.5})
 (def dirt {:color [0.1 0.08 0.06] :roughness 0.95})
-(def paint-blue {:color [0.1 0.25 0.5] :roughness 0.4})
-(def steel {:color [0.6 0.6 0.62] :roughness 0.3 :metallic 1})
 
-(defn crate-old [(size 0.8) (seed 0)]
-  "An old crate standing on the floor, dirt in its corners and at its foot, its blue bands worn to the steel at the edges."
+(defn grimy-planks [(seed 0)]
+  "Wooden planks, dirt gathered in their corners and at their foot, in patches."
   (let [grime (* (cavity :radius 0.15) (remap (noise :scale 0.1 :seed seed) 0.3 0.7))]
-    (translate :offset [0 (* 0.5 size) 0]
-      (paint (mix :factor grime planks dirt)
-        (box :size (vec3 size) :round 0.01))
-      (paint (mix :factor (edge :radius 0.01) paint-blue steel)
-        (for [y [-0.3 0.3]]
-          (translate :offset [0 (* y size) 0] (box :size (* size [1.02 0.08 1.02]) :round 0.004)))))))
+    (mix :factor grime planks dirt)))
 )slime");
+    d.CodeBlock(R"slime(
+; crate_old.slime
+(defn crate-old [(size 0.8) (seed 0)]
+  "An old crate standing on the floor, its planks dirty, bound by two steel bands."
+  (translate :offset [0 (* 0.5 size) 0]
+    (paint @grimy-planks
+      (box :size (vec3 size) :round 0.01))
+    (paint @steel
+      (for [y [-0.3 0.3]]
+        (translate :offset [0 (* y size) 0] (box :size (* size [1.02 0.08 1.02]) :round 0.004))))))
+)slime");
+    d.Paragraph(R"(The crate's `seed` reaches its planks by name. `@steel` finds the library's.)");
     d.Note(R"(`(cavity)` reads every object near the point, a few distances each, and `(edge)` the object's own: a material
         that reads neither costs no more than a constant one.)");
-
-    d.Heading(2, "paint");
-    d.Add(NodeTable([](const NodeSpec& n) { return n.kind == Kind::Paints; }));
 
     d.Heading(2, "Example: a boulder");
     d.CodeBlock(R"slime(
 ; boulder.slime
-(def granite {:color [0.45 0.43 0.4] :roughness 0.7})
-(def moss {:color [0.2 0.45 0.15] :roughness 0.9})
-
 (defn boulder [(size 1.0)]
   "A granite boulder standing on the floor, moss on its top."
-  (paint :region (translate :offset (* size [0 0.95 0]) (box :size [2 0.4 2])) moss
-    (paint granite
+  (paint :region (translate :offset (* size [0 0.95 0]) (box :size [2 0.4 2])) @moss
+    (paint @granite
       (translate :offset (* size [0 0.5 0]) (displace-noise :amplitude 0.02 (sphere :r (* size 0.5)))))))
 )slime");
+    d.Paragraph(R"(Until `materials/granite.slime` and `materials/moss.slime` exist, both are guessed, each a muted color
+        of its own. Write them, `(defn moss [] {:color [0.2 0.45 0.15] :roughness 0.9})`, and the boulder takes them.)");
 }
 
 void BuildingAScene(Builder& d) {
@@ -758,14 +809,15 @@ void BuildingAScene(Builder& d) {
         it.)",
         R"(**Find the scene** with `editor.exe --info`. It prints a table for each running editor: its process id, its
         scene's file, whether the scene is temporary, the `shapes/` folder for its parts, how many objects, shapes,
-        lights and shape files it has, each file's errors (with the line) and warnings, and the `.slime` files no object
-        uses yet. The objects themselves are in the scene file. Run it before you start, and again whenever you want to
+        lights and shape files it has, each file's errors (with the line) and warnings, each object's slots and the
+        material file each finds (or that it is guessed), and the `.slime` files no object uses yet. The objects themselves are in the scene file. Run it before you start, and again whenever you want to
         see where the scene stands. `--info scene.json` tells the same of a scene file. With no editor running, ask the
         user to open it; with two, ask which scene is theirs.)",
         R"(**The scene file.** Every scene has one, from the moment the editor opens it. A new scene is temporary, in a
         folder of its own: when the user saves it, the folder moves where they choose, and the old paths stop working.
         A path that is gone means just that: run `--info` again for the new one.)",
-        R"(**The parts.** One `.slime` file per kind of object, in `shapes/` beside the scene file.)",
+        R"(**The parts.** One `.slime` file per kind of object, in `shapes/` beside the scene file; the scene's own
+        materials in `materials/` beside it, one file each.)",
         R"(**A reference image**, when the user gives one: note its camera (height, direction, lens) and its light, and
         check your previews against it from the same side.)",
     });
@@ -773,13 +825,14 @@ void BuildingAScene(Builder& d) {
     d.Heading(2, "The scene file");
     d.CodeBlock(R"json(
 {
-  "version": 1,
+  "version": 2,
   "camera": {"target": [0, 1, 0], "distance": 12, "yaw": 30, "pitch": 15, "fov": 50},
   "objects": [
     {"name": "ground", "file": "shapes/ground.slime", "position": [0, 0, 0]},
     {"name": "tree 1", "file": "shapes/tree.slime", "position": [-3, 0, 1.5], "rotation": [0, 40, 0],
      "params": {"height": 4.5, "seed": 1}},
-    {"name": "tree 2", "file": "shapes/tree.slime", "position": [2.5, 0, -2], "scale": 0.8, "params": {"seed": 2}},
+    {"name": "tree 2", "file": "shapes/tree.slime", "position": [2.5, 0, -2], "scale": 0.8, "params": {"seed": 2},
+     "materials": {"leaves": {"material": "autumn_leaves"}}},
     {"type": "light", "name": "sun", "rotation": [50, 30, 0],
      "params": {"kind": "directional", "color": [1, 0.85, 0.65], "intensity": 4}},
     {"type": "light", "name": "lamp", "position": [1, 2.2, 0],
@@ -789,7 +842,8 @@ void BuildingAScene(Builder& d) {
 )json");
     d.Paragraph(R"(Meters, Y up. An object is a shape, a `file` relative to the scene file, or a `"light"`; each has a
         `name`, a `position`, a `rotation` in degrees about X, then Y, then Z, and a uniform `scale`, all optional. A
-        shape's `params` are its main shape's parameters, by name; one left out takes its default. A light is
+        shape's `params` are its main shape's parameters, by name; one left out takes its default. Its `materials`
+        bind slots to other materials and give them values (Part 5). A light is
         `"point"` (with a `range` it fades out at, and a bulb `radius`) or `"directional"`, shining along its +Z (a rotation about X above 0 tilts it down); both
         take `color`, `intensity` and `shadows`. The `camera` orbits `target`: `distance` from it, turned `yaw` degrees
         about Y and `pitch` above the ground, with a vertical `fov`. Left out, the editor frames the scene.)");
@@ -800,6 +854,8 @@ void BuildingAScene(Builder& d) {
         file, and the user's change comes back with Undo. Read, change and write in one go, never from a copy read long
         before.)",
         R"(**Part first, then its object.** Write a part's file and check it before adding objects that use it.)",
+        R"(**Materials by name.** Paint with slot names the library has (Part 5), or write the scene's materials in
+        `materials/`; `--info` and `--preview` list the slots still guessed.)",
     });
 
     d.Heading(2, "Checking your work");
@@ -835,11 +891,9 @@ editor.exe scene.json --preview previews/scene.png --yaw 30 --pitch 15 --size 16
         the scale and the gaps show before any detail is made, and the user sees the scene take shape at once.)");
     d.CodeBlock(R"slime(
 ; teapot.slime, a greybox
-(def grey {:color [0.5 0.5 0.5] :roughness 0.8})
-
 (defn teapot []
   "A teapot 0.3 m wide with its spout and handle and 0.17 m tall, standing on the floor, its spout on +X."
-  (paint grey (box :size [0.3 0.17 0.17] :align [0 -1 0])))
+  (paint @grey (box :size [0.3 0.17 0.17] :align [0 -1 0])))
 )slime");
     d.List({
         R"(**The box is the brief.** Its size, its origin, its facing and its doc string are what the part must fill.
@@ -858,8 +912,8 @@ editor.exe scene.json --preview previews/scene.png --yaw 30 --pitch 15 --size 16
     d.List({
         R"(**A brief from the greybox.** With the layout confirmed, write a brief in a file beside the scene that every
         agent reads: the look, the layout in meters (Y up,
-        the ground at y 0, where the camera stands), each part's file, size and place, and a shared palette as `def`s
-        to copy in verbatim, as files cannot import each other.)",
+        the ground at y 0, where the camera stands), each part's file, size and place, and the materials: the library's
+        and the scene's `materials/`, which every agent's slots find by name.)",
         R"(**Where parts are modelled.** An object that is one thing, a tree, a crate, a lamp post, stands on the floor
         about its own origin, and the scene places it: one file, many objects, varied by their params. A structure that
         must fit the layout, terrain or a wall around a town, is modelled where it goes and placed at [0 0 0].)",
@@ -877,7 +931,7 @@ editor.exe scene.json --preview previews/scene.png --yaw 30 --pitch 15 --size 16
 
 }  // namespace
 
-std::vector<DocBlock> Documentation() {
+std::vector<DocBlock> Documentation(const std::vector<LibraryMaterial>& library) {
     Builder d;
     d.Heading(1, "Slime Engine Authoring Language (.slime)");
     d.Paragraph(R"(Slime describes 3D objects as **signed distance fields**: for any point in space, a shape tells how far
@@ -889,7 +943,7 @@ std::vector<DocBlock> Documentation() {
     Shapes(d);
     Operations(d);
     ParametersAndAnimation(d);
-    Materials(d);
+    Materials(d, library);
     BuildingAScene(d);
     return d.blocks;
 }

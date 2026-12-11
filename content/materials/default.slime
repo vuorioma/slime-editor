@@ -1,0 +1,5 @@
+; default.slime: a neutral grey, for the default slot: what a shape paints inside no paint, unless its object binds it.
+
+(defn default []
+  "A neutral mid-grey, lightly rough: what a shape's unpainted parts are, unless its object binds the slot default."
+  {:color [0.5 0.5 0.5] :roughness 0.5})

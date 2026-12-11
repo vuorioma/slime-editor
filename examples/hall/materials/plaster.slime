@@ -1,0 +1,5 @@
+; plaster.slime: the walls' plaster.
+
+(defn plaster []
+  "Off-white plaster, 2 m a repeat."
+  {:color "../textures/Plaster_Albedo.jpg" :roughness 0.85 :scale 2})

@@ -1,0 +1,14 @@
+; mossy_concrete.slime: chipped concrete (a PBR set), moss growing on it. Moss takes the surfaces that face up,
+; (normal), and the crevices, (cavity), in patches of (noise); moss takes it from bare (0) to overgrown (1). The moss's
+; color varies by a finer noise.
+
+(def stone {:color "../textures/ChippedConcrete_BaseColor.jpg" :roughness (y (texture "../textures/ChippedConcrete_ORM.png" :scale 1))
+            :metallic (z (texture "../textures/ChippedConcrete_ORM.png" :scale 1)) :scale 1})
+
+(defn mossy-concrete [(moss 0.5) (seed 0)]
+  "Concrete with moss on its tops and in its crevices, more as moss grows."
+  (let [up (remap (y (normal)) 0.3 0.9)
+        growth (remap (noise :scale 0.07 :seed seed) (- 0.85 (* 0.5 moss)) (- 0.95 (* 0.5 moss)))
+        mask (saturate (* growth (max up (cavity :radius 0.05))))
+        moss-mat {:color (mix :factor (noise :scale 0.015 :seed (+ seed 5)) [0.08 0.2 0.03] [0.22 0.32 0.06]) :roughness 0.95}]
+    (mix :factor mask stone moss-mat)))

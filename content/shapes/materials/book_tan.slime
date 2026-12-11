@@ -1,0 +1,5 @@
+; book_tan.slime: the bookshelf's tan cloth bindings.
+
+(defn book-tan []
+  "A book's tan cloth binding."
+  {:color [0.7 0.6 0.35] :roughness 0.7})

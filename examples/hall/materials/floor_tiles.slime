@@ -1,0 +1,5 @@
+; floor_tiles.slime: the hall's floor tiles.
+
+(defn floor-tiles []
+  "Worn stone floor tiles, 3 m a repeat."
+  {:color "../textures/FloorTiles_Albedo.jpg" :roughness 0.9 :scale 3})

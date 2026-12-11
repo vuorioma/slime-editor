@@ -1,0 +1,5 @@
+; book_red.slime: the bookshelf's red cloth bindings.
+
+(defn book-red []
+  "A book's red cloth binding."
+  {:color [0.55 0.12 0.1] :roughness 0.7})

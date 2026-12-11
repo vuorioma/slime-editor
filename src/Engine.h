@@ -7,7 +7,6 @@
 #include "core/MaterialBuilders.h"
 #include "core/Paths.h"
 #include "core/Primitives.h"
-#include "objects/Objects.h"
 #include "core/Camera.h"
 #include "core/Rig.h"
 #include "core/Scene.h"

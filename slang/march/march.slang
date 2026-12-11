@@ -742,7 +742,13 @@ MaterialSet surfaceMaterials(GpuObject o, float3 local, out SurfaceUv uv, out fl
 // The material ID the Object gives a slot of its shape. A slot the Object gives no material shows its last one.
 uint slotMaterial(GpuObject o, uint slot) {
     StructuredBuffer<uint> table = ResourceDescriptorHeap[g_frame.objectMaterialsIndex];
-    return table[o.materialsOffset + min(slot, o.materialCount - 1)];
+    return table[2 * (o.materialsOffset + min(slot, o.materialCount - 1))];
+}
+
+// Where the values of a slot's material's Params start among the Object's (paramsOffset), kInvalidIndex for none.
+uint slotParams(GpuObject o, uint slot) {
+    StructuredBuffer<uint> table = ResourceDescriptorHeap[g_frame.objectMaterialsIndex];
+    return table[2 * (o.materialsOffset + min(slot, o.materialCount - 1)) + 1];
 }
 
 // How far into a corner the surface at p (world) facing n is, within radius: 0 on an open face, 1 where another
@@ -791,8 +797,8 @@ float surfaceEdge(GpuObject o, float3 p, float3 n, float radius, float slope) {
 }
 
 // A material's surface at a hit: p in the world, local in the shape's units, localNormal the shape's normal. A
-// procedural material's color, roughness, metalness, emission and normal are its code's, which the part that paints slot runs
-// (mapSurface), reading the cavity and edge only if the material does.
+// procedural material's color, roughness, metalness, emission and normal are its code's, which its own callable runs
+// (mapSurface) with the slot's values of its Params, reading the cavity and edge only if the material does.
 Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localMeters, float3 localNormal, float footprint, SurfaceUv uv) {
     StructuredBuffer<GpuMaterial> materials = ResourceDescriptorHeap[g_frame.materialsIndex];
     GpuMaterial m = materials[id];
@@ -825,14 +831,15 @@ Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localM
         input.jitter = shadowDither(p);
         input.textures = g_frame.materialTexturesIndex;
         input.texturesOffset = m.texturesOffset;
-        SurfaceValues values;
-        if (mapSurface(o.callable, slot, input, objectPose(o), values)) {
-            s.baseColor = max(values.color, 0.0) * (1.0 - m.transmission.x);
-            s.roughness = saturate(values.roughness);
-            s.metallic = saturate(values.metallic);
-            s.emissive = max(values.emission, 0.0);
-            s.normal = values.normal;
-        }
+        Pose pose = objectPose(o);
+        uint block = slotParams(o, slot);
+        if (block != kInvalidIndex) pose.paramsOffset += block;
+        SurfaceValues values = mapSurface(m.callable, input, pose);
+        s.baseColor = max(values.color, 0.0) * (1.0 - m.transmission.x);
+        s.roughness = saturate(values.roughness);
+        s.metallic = saturate(values.metallic);
+        s.emissive = max(values.emission, 0.0);
+        s.normal = values.normal;
     }
     // Drawn opaque (kSkipTransparency), a transparent material is a surface of its base color: what it lets through is
     // scattered back instead.

@@ -49,13 +49,15 @@ const std::vector<SurfaceFunctionSpec>& SurfaceFunctions() {
         {"texture", "(texture path :scale 1 :at (position))",
          "A color from an image, its path relative to the file, repeating every `scale` meters: on a built-in's own texture "
          "coordinates where it has them, elsewhere projected along each axis of the shape's space. `:at` reads it at another point, always projected: `(warp :amount 0.003 (position))` distorts it."},
-        {"noise", "(noise :scale 1 :octaves 3 :seed 0 :at (position))",
+        {"noise", "(noise :scale 1 :octaves 3 :gain 0.5 :seed 0 :at (position))",
          "Fractal gradient noise from 0 to 1, its blobs about `scale` meters across, in the shape's space. `:octaves`, a "
-         "constant int from 1 to 8, adds finer layers; `:seed`, which may be a parameter, another pattern. `:at` is the "
-         "point it is read at: `(* (position) [1 0.1 1])` stretches it into vertical streaks, a `(warp)` tears it."},
+         "constant int from 1 to 8, adds finer layers, each twice as fine and `gain` times as strong as the one before: "
+         "0.5 soft clouds, 0.7 to 0.9 grainy breakup whose fine layers stay strong: rust, grime, stone. `:seed`, which "
+         "may be a parameter, another pattern. `:at` is the point it is read at: `(* (position) [1 0.1 1])` stretches it "
+         "into vertical streaks, a `(warp)` tears it."},
         {"ridges", "(ridges :scale 1 :octaves 3 :seed 0 :at (position))",
          "Ridged noise from 0 to 1: 1 along thin, branching lines about `scale` meters apart, falling away between them: "
-         "cracks, veins, scratches. Its arguments are noise's."},
+         "cracks, veins, scratches. Its arguments are noise's, but for `:gain`."},
         {"cells", "(cells :scale 1 :jitter 1 :seed 0 :at (position))",
          "Cellular noise: a random point in each cell of a grid `scale` meters across, moved from the cell's middle by up "
          "to `jitter` of a cell (0 a regular grid). A vec3: x the distance to the nearest point and y to the second "
@@ -121,7 +123,7 @@ const char* ArgTypeName(ArgType type) {
         case ArgType::Point: return "vec2 or vec3";
         case ArgType::Curve: return "curve";
         case ArgType::FloatList: return "float, or a list of them [...]";
-        case ArgType::Material: return "material";
+        case ArgType::Slot: return "slot";
         case ArgType::Region: return "shape";
     }
     return "";
@@ -572,11 +574,12 @@ std::vector<NodeSpec> MakeNodes() {
     {
         // The evaluator reads paint itself: its output is a materialize, or with a region a paint of the region and
         // the shapes' union.
-        NodeSpec& n = add(Operation("paint", {Required("material", ArgType::Material, "the material")}, Children::Shapes, 1,
-                                    "(paint :region material ...)",
-                                    "The shapes, painted `material`. Without `:region`, all of them, but what a paint inside paints "
-                                    "already: the innermost wins. With it, their surface inside the region, over whatever paints it "
-                                    "there already."));
+        NodeSpec& n = add(Operation("paint", {Required("slot", ArgType::Slot, "the material slot: @wood, @iron/hoops")},
+                                    Children::Shapes, 1, "(paint :region @slot ...)",
+                                    "The shapes, painted with the material slot `@slot`, which the scene binds to a material: "
+                                    "by default the material file named like the slot, without its variant. Without `:region`, all "
+                                    "of them, but what a paint inside paints already: the innermost wins. With it, their surface "
+                                    "inside the region, over whatever paints it there already."));
         n.options = {Arg("region", ArgType::Region, Limit::Any, "", "where it paints; it adds nothing to the shape")};
     }
     add(Operation("join", {}, Children::Curves, 1, "(join a b ...)",

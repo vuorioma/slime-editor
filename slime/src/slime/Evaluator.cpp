@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -117,12 +118,15 @@ size_t EditDistance(std::string_view a, std::string_view b) {
     return row[b.size()];
 }
 
+}  // namespace
+
 std::string MainName(const std::string& path) {
     std::string stem = std::filesystem::path(path).stem().string();
     std::replace(stem.begin(), stem.end(), '_', '-');
     return stem;
 }
 
+namespace {
 
 class Evaluator {
 public:
@@ -130,17 +134,19 @@ public:
 
     std::vector<Warning>* warnings = nullptr;  // where the warnings go, when anywhere
 
-    Form Run(const std::string& path) {
+    // The output of the file at path: its main shape's, or with material its main material's.
+    Form Run(const std::string& path, bool material) {
+        const char* what = material ? "material" : "shape";
         for (const Form& form : Read(m_read(path), path)) Define(form);
         std::string name = MainName(path);
         auto main = m_values.find(name);
         if (main == m_values.end())
-            throw Error(ErrorKind::Name, {path}, std::format("the file has no main shape: a defn named {}", name));
+            throw Error(ErrorKind::Name, {path}, std::format("the file has no main {}: a defn named {}", what, name));
         Value v = DefValue(main->second, Form::Symbol(name, main->second.at));
         if (v.type != Type::Function)
             throw Error(ErrorKind::Definition, main->second.at,
-                        std::format("the main shape {} is a {}, not a function: (defn {} [params] ...)", name, TypeName(v.type), name));
-        return EvaluateMain(*v.function, name);
+                        std::format("the main {} {} is a {}, not a function: (defn {} [params] ...)", what, name, TypeName(v.type), name));
+        return material ? EvaluateMaterial(*v.function, name) : EvaluateMain(*v.function, name);
     }
 
 private:
@@ -149,9 +155,6 @@ private:
     std::map<std::string, Location, std::less<>> m_defined;  // every top-level name, where it is defined
     std::vector<std::string> m_calls;  // the named functions being evaluated, outermost first: errors say which
     std::vector<const Closure*> m_active;  // every function being applied, to find one that calls itself
-    // The materials the file defines, by the slot names they are given, each as its dictionary: what output's materials
-    // holds.
-    std::vector<std::pair<std::string, Form>> m_materials;
 
     // --- Errors
 
@@ -360,25 +363,32 @@ private:
 
     // --- The main shape
 
-    Form EvaluateMain(const Closure& main, const std::string& name) {
-        m_calls.push_back(name);
-        Scope scope;
-        scope.parent = &main.closure;
+    // The main function's parameters, each a run-time value in scope, and as output lists them: (params (name default)
+    // ...). what is "shape" or "material".
+    Form MainParams(const Closure& main, Scope& scope, const char* what) {
         std::vector<Form> params = {Form::Symbol("params", main.at)};
         for (const Param& p : main.params) {
             if (!p.defaultValue)
                 Throw(ErrorKind::Definition, Form::Symbol(p.name, p.at),
-                      std::format("the main shape's parameter `{0}` has no default: each object may leave it out, so it takes "
+                      std::format("the main {1}'s parameter `{0}` has no default: each object may leave it out, so it takes "
                                   "one, ({0} 0.5)",
-                                  p.name));
+                                  p.name, what));
             Scope empty;
             Value v = Single(Evaluate(*p.defaultValue, empty), *p.defaultValue);
             if (!v.IsConstant())
                 Throw(ErrorKind::Type, *p.defaultValue,
-                      std::format("a main shape's parameter takes a number, vector or bool as its default, got {}", TypeName(v.type)));
+                      std::format("a main {}'s parameter takes a number, vector or bool as its default, got {}", what, TypeName(v.type)));
             scope.names[p.name] = Value::Runtime(v.type, Form::Symbol(p.name, p.at));
             params.push_back(Form::List({Form::Symbol(p.name, p.at), v.ToForm()}, p.at));
         }
+        return Form::List(std::move(params), main.at);
+    }
+
+    Form EvaluateMain(const Closure& main, const std::string& name) {
+        m_calls.push_back(name);
+        Scope scope;
+        scope.parent = &main.closure;
+        Form params = MainParams(main, scope, "shape");
 
         Form mainForm = Form::List({Form::Symbol("defn", main.at), Form::Symbol(name, main.at)}, main.at);
         Value body = Body(main.body, scope, mainForm);
@@ -387,15 +397,28 @@ private:
         if (body.type != Type::Shape)
             Throw(ErrorKind::Type, mainForm, std::format("the main shape is a {}: make a shape of it, with wire or sweep", TypeName(body.type)));
 
-        std::vector<Form> output = {Form::Symbol("shape", main.at), Form::String(name, main.at),
-                                    Form::List(std::move(params), main.at), body.node};
-        if (!m_materials.empty()) {
-            std::vector<Form> materials = {Form::Symbol("materials", main.at)};
-            for (const auto& [slot, map] : m_materials) materials.push_back(Form::List({Form::String(slot, map.at), map}, map.at));
-            output.push_back(Form::List(std::move(materials), main.at));
-        }
+        std::vector<Form> output = {Form::Symbol("shape", main.at), Form::String(name, main.at), std::move(params), body.node};
         m_calls.pop_back();
         return Form::List(std::move(output), main.at);
+    }
+
+    // A material file's main function: (material "name" (params ...) {:key value ...}), every key a material knows, as
+    // MaterialFrom writes it.
+    Form EvaluateMaterial(const Closure& main, const std::string& name) {
+        m_calls.push_back(name);
+        Scope scope;
+        scope.parent = &main.closure;
+        Form params = MainParams(main, scope, "material");
+        Form mainForm = Form::List({Form::Symbol("defn", main.at), Form::Symbol(name, main.at)}, main.at);
+        if (main.body.size() != 1)
+            Throw(ErrorKind::Argument, mainForm, "the main material's body is one form, which gives its dictionary: (defn oak [] {:color [0.5 0.3 0.1]})");
+        Value body = Single(Evaluate(main.body[0], scope), main.body[0]);
+        if (body.type != Type::Dictionary)
+            Throw(ErrorKind::Type, mainForm,
+                  std::format("the main material gives a dictionary, {{:color [0.8 0.2 0.1] :roughness 0.4}}, got {}", TypeName(body.type)));
+        Value material = MaterialFrom(body, mainForm);
+        m_calls.pop_back();
+        return Form::List({Form::Symbol("material", main.at), Form::String(name, main.at), std::move(params), material.ToForm()}, main.at);
     }
 
     // --- Evaluation
@@ -472,7 +495,9 @@ private:
                 v.at = form.at;
                 return v;
             }
-            case FormKind::Keyword: Throw(ErrorKind::Argument, form, "a keyword where a value goes");
+            case FormKind::Keyword:
+                Throw(ErrorKind::Argument, form, std::format("a keyword where a value goes: :{} names an optional argument", form.text));
+            case FormKind::Slot: return SlotValue(form);
             case FormKind::Symbol: return Lookup(form, scope);
             case FormKind::Vector: return VectorLiteral(form, scope);
             case FormKind::Map: return Dictionary(form, scope);
@@ -1403,12 +1428,17 @@ private:
                 Throw(ErrorKind::Name, form,
                       "noise is a pattern for materials now: on shapes it is displace-noise, (displace-noise :amplitude 0.01 :frequency 10 ...)");
             }
-            SurfaceArgs a = SurfaceArguments(form, scope, spec, {{"scale", "1"}, {"octaves", "3"}, {"seed", "0"}, {"at", "(position)"}}, 0);
+            SurfaceArgs a = SurfaceArguments(form, scope, spec,
+                                             {{"scale", "1"}, {"octaves", "3"}, {"gain", "0.5"}, {"seed", "0"}, {"at", "(position)"}}, 0);
             const auto& [octaves, at] = a.keys.at("octaves");
             if (octaves.type != Type::Int || octaves.runtime) Throw(ErrorKind::Type, *at, ":octaves takes a constant int");
             if (octaves.v[0] < 1 || octaves.v[0] > 8) Throw(ErrorKind::Limit, *at, std::format(":octaves is 1 to 8, got {}", octaves.v[0]));
-            std::vector<Form> args = {SurfaceNumber(a, "scale", false).ToForm(), octaves.ToForm(), SurfaceNumber(a, "seed", false).ToForm()};
-            // A point given, not the surface's own, is the noise's fourth argument.
+            Value gain = SurfaceNumber(a, "gain", false);
+            if (!gain.runtime && gain.v[0] > 1.0)
+                Throw(ErrorKind::Limit, *a.keys.at("gain").second, std::format(":gain is 0 to 1, got {}", PrintNumber(gain.v[0])));
+            std::vector<Form> args = {SurfaceNumber(a, "scale", false).ToForm(), octaves.ToForm(), gain.ToForm(),
+                                      SurfaceNumber(a, "seed", false).ToForm()};
+            // A point given, not the surface's own, is the noise's fifth argument.
             const auto& [point, pointForm] = a.keys.at("at");
             if (point.type != Type::Vec3) Throw(ErrorKind::Type, *pointForm, std::format(":at takes a point, a vec3, got {}", TypeName(point.type)));
             if (point.node.Head() != "surface-position") args.push_back(point.ToForm());
@@ -1464,41 +1494,24 @@ private:
         return m;
     }
 
-    // The slot name of a material the file defines: its own name, or "material" for one nothing names, with -2, -3, ...
-    // after it for others of that name that differ. The same material is the same slot.
-    std::string AddMaterial(const Value& d) {
-        std::string base = d.text.empty() ? "material" : d.text;
-        Form map = d.ToForm();
-        std::string flat = PrintShort(map, std::string::npos);
-        for (int n = 1;; ++n) {
-            std::string name = n == 1 ? base : std::format("{}-{}", base, n);
-            auto it = std::find_if(m_materials.begin(), m_materials.end(), [&](const auto& m) { return m.first == name; });
-            if (it == m_materials.end()) {
-                m_materials.push_back({name, map});
-                return name;
-            }
-            if (PrintShort(it->second, std::string::npos) == flat) return name;
-        }
-    }
-
-    // A material argument, v given as valueForm: a dictionary, {:color [1 0 0]}, as the slot it is given, a string
-    // holding the slot's name.
-    Value MaterialArgument(const Value& v, const Form& valueForm) {
-        if (v.type == Type::String)
+    // A slot argument, v given as valueForm: a keyword, :wood, as the slot's name in a string. A material itself, a
+    // dictionary, goes in a material file of its own, which the slot finds by its name.
+    Value SlotArgument(const Value& v, const Form& valueForm) {
+        if (v.type == Type::Dictionary)
             Throw(ErrorKind::Type, valueForm,
-                  std::format("\"{0}\" is a string, not a material: make one, (def {0} {{:color [1 1 1]}}), and paint with {0}", v.text));
-        if (v.type == Type::Function)
-            Throw(ErrorKind::Type, valueForm, "a material is a dictionary, not a function: (def clay {:color [0.8 0.2 0.1]})");
-        if (v.type != Type::Dictionary)
-            Throw(ErrorKind::Type, valueForm, std::format("a material is a dictionary, {{:color [1 0 0]}}, got {}", TypeName(v.type)));
-        Value m = MaterialFrom(v, valueForm);
-        m.text = v.text;
+                  std::format("paint takes a material slot, such as @{0}, not a material: put the material in a material "
+                              "file, materials/{1}.slime, and paint with @{0}",
+                              v.text.empty() ? "wood" : v.text, v.text.empty() ? "wood" : MaterialFileStem(v.text)));
+        if (v.type == Type::String)
+            Throw(ErrorKind::Type, valueForm, std::format("\"{0}\" is a string, not a slot: paint with @{0}", v.text));
+        if (v.type != Type::Slot) Throw(ErrorKind::Type, valueForm, std::format("paint takes a material slot, such as @wood, got {}", TypeName(v.type)));
         Value slot;
         slot.type = Type::String;
-        slot.text = AddMaterial(m);
+        slot.text = v.text;
         slot.at = valueForm.at;
         return slot;
     }
+
 
     // --- Built-in nodes
 
@@ -1518,7 +1531,7 @@ private:
             case ArgType::Point: return value == Type::Vec2 || value == Type::Vec3;
             case ArgType::Curve: return IsCurve(value);
             case ArgType::FloatList: return value == Type::Float || value == Type::Int;
-            case ArgType::Material: return value == Type::Dictionary;
+            case ArgType::Slot: return value == Type::Slot;
             case ArgType::Region: return value == Type::Shape;
         }
         return false;
@@ -1736,21 +1749,23 @@ private:
         return points;
     }
 
-    // (paint :region r material shapes...), the keyword anywhere and the material anywhere among the shapes: the shapes
-    // painted with material, all of them or, with :region, where
-    // their surface is inside r. Output as (materialize slot shape), the innermost winning, or (paint slot r shape),
-    // over what is painted inside it.
+    // (paint :region r @slot shapes...), :region anywhere among the shapes: the shapes painted with the material slot,
+    // all of them or, with :region, where their surface is inside r. The slot is @name, or anything that gives one,
+    // (pick i @red @blue). Output as (materialize slot shape), the innermost winning, or (paint slot r shape), over what is
+    // painted inside it.
     Value Paint(const Form& form, const Scope& scope) {
         const NodeSpec& spec = *FindNodes("paint")[0];
         std::optional<Value> region;
-        std::optional<std::pair<Value, const Form*>> material;
+        std::optional<std::pair<Value, const Form*>> slot;
         std::vector<Value> shapes;
+        auto setSlot = [&](Value v, const Form& f) {
+            if (slot) Throw(ErrorKind::Argument, f, std::format("paint takes one slot, got @{} and @{}", slot->first.text, v.text));
+            slot = std::make_pair(std::move(v), &f);
+        };
         for (size_t i = 1; i < form.items.size(); ++i) {
             const Form& f = form.items[i];
+            if (f.IsKeyword() && f.text != "region") Throw(ErrorKind::Argument, form, std::format("unknown :{}; paint takes :region", f.text));
             if (f.IsKeyword()) {
-                if (f.text == "material")
-                    Throw(ErrorKind::Argument, form, std::format("`material` is required, so it has no keyword: {}", spec.usage));
-                if (f.text != "region") Throw(ErrorKind::Argument, form, std::format("unknown :{}; paint takes :region", f.text));
                 if (region) Throw(ErrorKind::Argument, form, ":region given twice");
                 if (i + 1 >= form.items.size()) Throw(ErrorKind::Argument, form, ":region without a value");
                 const Form& r = form.items[++i];
@@ -1760,27 +1775,45 @@ private:
                 region = std::move(v);
                 continue;
             }
-            // The material and the shapes in any order, told apart by what they are: (paint wood s) or (paint s wood). A
-            // function is a shape; anything else is meant as the material, which should be a dictionary.
+            // The slot and the shapes in any order, told apart by what they are: (paint @wood s) or (paint s @wood). A
+            // function is a shape; anything else is meant as the slot.
             Value v = Evaluate(f, scope);
             if (IsGeometry(v.type) || v.type == Type::Copies || v.type == Type::Function) {
                 Spread(std::move(v), shapes);
                 continue;
             }
-            if (material) Throw(ErrorKind::Argument, f, std::format("paint takes one material and shapes: got a {} besides its material", TypeName(v.type)));
-            material = std::make_pair(std::move(v), &f);
+            if (v.type != Type::Slot) SlotArgument(v, f);
+            setSlot(std::move(v), f);
         }
-        if (!material) Throw(ErrorKind::Argument, form, std::format("paint takes a material, a dictionary, with no keyword: {}", spec.usage));
-        if (shapes.empty()) Throw(ErrorKind::Argument, form, std::format("paint takes shapes besides its material: {}", spec.usage));
+        if (!slot) Throw(ErrorKind::Argument, form, std::format("paint takes a material slot, such as @wood: {}", spec.usage));
+        if (shapes.empty()) Throw(ErrorKind::Argument, form, std::format("paint takes shapes besides its slot: {}", spec.usage));
         Resolve(shapes, form, Type::Shape);
         for (const Value& s : shapes)
             if (s.type != Type::Shape) Throw(ErrorKind::Type, form, std::format("paint takes shapes, got a {}", TypeName(s.type)));
-        Value slot = MaterialArgument(material->first, *material->second);
+        Value name = SlotArgument(slot->first, *slot->second);
 
         Form shape = Union(shapes, form).node;
         if (region)
-            return Value::Geometry(Type::Shape, Form::List({Form::Symbol("paint", form.at), slot.ToForm(), region->node, std::move(shape)}, form.at));
-        return Value::Geometry(Type::Shape, Form::List({Form::Symbol("materialize", form.at), slot.ToForm(), std::move(shape)}, form.at));
+            return Value::Geometry(Type::Shape, Form::List({Form::Symbol("paint", form.at), name.ToForm(), region->node, std::move(shape)}, form.at));
+        return Value::Geometry(Type::Shape, Form::List({Form::Symbol("materialize", form.at), name.ToForm(), std::move(shape)}, form.at));
+    }
+
+    // @wood or @rusty-iron/lid: a material slot, its material's name and, after a slash, what tells it from other slots of
+    // that material.
+    Value SlotValue(const Form& form) const {
+        const std::string& name = form.text;
+        size_t slash = name.find('/');
+        auto word = [](std::string_view w) {
+            return !w.empty() && std::all_of(w.begin(), w.end(), [](char c) { return std::isalnum((unsigned char)c) || c == '-' || c == '_'; });
+        };
+        if (!word(std::string_view(name).substr(0, slash)) || (slash != std::string::npos && !word(std::string_view(name).substr(slash + 1))))
+            Throw(ErrorKind::Argument, form,
+                  std::format("@{} is not a slot's name: letters, digits, - and _, and a variant after one /, as in @rusty-iron/lid", name));
+        Value v;
+        v.type = Type::Slot;
+        v.text = name;
+        v.at = form.at;
+        return v;
     }
 
     // A node's :segments, which samples its curves that are functions: a constant int > 0, read before its other
@@ -1796,7 +1829,7 @@ private:
     Value Node(const Form& form, const Scope& scope) {
         const std::string& name = form.Head();
         if (name == "paint") return Paint(form, scope);
-        if (name == "materialize") Throw(ErrorKind::Name, form, "materialize is now paint: (paint material ...)");
+        if (name == "materialize") Throw(ErrorKind::Name, form, "materialize is now paint: (paint @slot ...)");
         std::vector<const NodeSpec*> specs = FindNodes(name);
         if (specs[0]->internal && name == "align") Throw(ErrorKind::Name, form, "`align` is written as :align on the node it places");
         if (specs[0]->internal) Throw(ErrorKind::Name, form, std::format("`{}` is the compiler's, never written in a file", name));
@@ -1955,12 +1988,12 @@ private:
             }
             named[key] = Argument(*found, Single(Evaluate(*valueForm, scope), *valueForm), *valueForm);
         }
-        // The required arguments, in order; a material given as the slot it paints with.
+        // The required arguments, in order; a slot as its name.
         for (size_t a = 0, r = 0; a < spec->args.size(); ++a) {
             const ArgSpec& arg = spec->args[a];
             if (!arg.required) continue;
             auto& [v, f] = required[r++];
-            named[arg.name] = arg.type == ArgType::Material ? MaterialArgument(v, *f) : Argument(arg, std::move(v), *f);
+            named[arg.name] = arg.type == ArgType::Slot ? SlotArgument(v, *f) : Argument(arg, std::move(v), *f);
         }
         if (hasFrom != hasTo) Throw(ErrorKind::Argument, form, ":from and :to go together");
         if (hasFrom && named.contains(spec->args.back().name))
@@ -2093,7 +2126,28 @@ private:
 Form Evaluate(const std::string& path, const FileReader& read, std::vector<Warning>* warnings) {
     Evaluator evaluator(read);
     evaluator.warnings = warnings;
-    return evaluator.Run(path);
+    return evaluator.Run(path, false);
+}
+
+Form EvaluateMaterial(const std::string& path, const FileReader& read, std::vector<Warning>* warnings) {
+    Evaluator evaluator(read);
+    evaluator.warnings = warnings;
+    return evaluator.Run(path, true);
+}
+
+bool IsMaterialFile(const std::string& path) {
+    std::error_code error;
+    std::filesystem::path file = std::filesystem::absolute(path, error);
+    if (file.extension() != ".slime") return false;
+    for (std::filesystem::path folder = file.parent_path(); !folder.empty() && folder != folder.parent_path(); folder = folder.parent_path())
+        if (folder.filename() == "materials") return true;
+    return false;
+}
+
+std::string MaterialFileStem(const std::string& slot) {
+    std::string stem = slot.substr(0, slot.find('/'));
+    std::replace(stem.begin(), stem.end(), '-', '_');
+    return stem;
 }
 
 }  // namespace slime

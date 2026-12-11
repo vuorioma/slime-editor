@@ -3,7 +3,7 @@
 namespace Objects {
 
 Object Crate(Scene& scene, float size, float tint) {
-    uint32_t wood = scene.AddMaterial(Textured("CrateWood", "crate/CrateWood", 1.2f, 0.75f, tint));
+    uint32_t wood = scene.AddMaterial(Pbr("CrateWood", {.color = {tint, tint, tint}, .colorTexture = "crate/CrateWood_Albedo", .roughness = 0.75f, .scale = 1.2f}));
     return Object("Crate", LoadShape("crate"), {{"size", size}}, MaterialNames{{"wood", wood}});
 }
 

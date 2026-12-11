@@ -95,9 +95,8 @@ TEST_CASE("scene buffer elements match their shader layout") {
     CHECK(offsetof(GpuBoneMatrix, row2) == 32);
     CHECK(offsetof(GpuMaterial, emissive) == 16);
     CHECK(offsetof(GpuMaterial, roughness) == 36);
-    CHECK(offsetof(GpuMaterial, ormTexture) == 40);
-    CHECK(offsetof(GpuMaterial, normalTexture) == 44);
-    CHECK(offsetof(GpuMaterial, procedural) == 80);
-    CHECK(offsetof(GpuMaterial, edgeRadius) == 92);
+    CHECK(offsetof(GpuMaterial, procedural) == 44);
+    CHECK(offsetof(GpuMaterial, transmission) == 48);
+    CHECK(offsetof(GpuMaterial, edgeRadius) == 68);
     CHECK(offsetof(GpuLight, bulbRadius) == 28);
 }

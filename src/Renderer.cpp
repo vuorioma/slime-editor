@@ -89,7 +89,7 @@ const ShaderCompiler::Entries kComputePasses = {
 // Whether a material of the scene is transparent, which rgTransmit draws.
 bool HasTransparency(const Scene& scene) {
     for (const Material& material : scene.materials)
-        if (material.transmission > 0.0f) return true;
+        if (material.alpha < 1.0f) return true;
     return false;
 }
 
@@ -102,10 +102,9 @@ bool HasMirrors(const Scene& scene) {
 
 
 bool SameMaterial(const Material& a, const Material& b) {
-    return a.name == b.name && a.baseColor == b.baseColor && a.baseColorTexture == b.baseColorTexture && a.ormTexture == b.ormTexture &&
-           a.normalTexture == b.normalTexture && a.textureScale == b.textureScale && a.metallic == b.metallic && a.roughness == b.roughness &&
-           a.emissive == b.emissive && a.transmission == b.transmission && a.attenuationColor == b.attenuationColor &&
-           a.attenuationDistance == b.attenuationDistance && a.code == b.code && a.textures == b.textures &&
+    return a.name == b.name && a.baseColor == b.baseColor && a.baseColorTexture == b.baseColorTexture &&
+           a.emissiveTexture == b.emissiveTexture && a.textureScale == b.textureScale && a.metallic == b.metallic &&
+           a.roughness == b.roughness && a.emissive == b.emissive && a.alpha == b.alpha && a.code == b.code && a.textures == b.textures &&
            a.cavityRadius == b.cavityRadius && a.edgeRadius == b.edgeRadius;
 }
 

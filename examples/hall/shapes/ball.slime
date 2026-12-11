@@ -1,4 +1,4 @@
-(def surface {:color [0.8 0.1 0.1] :orm [1 0.35 0]})
+(def surface {:color [0.8 0.1 0.1] :roughness 0.35})
 
 (defn ball [(r 0.5)]
   "A ball r in radius. Origin at its center."

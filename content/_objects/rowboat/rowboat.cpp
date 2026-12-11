@@ -4,10 +4,10 @@ namespace Objects {
 
 Object Rowboat(Scene& scene) {
     MaterialNames materials = {
-        {"hull", scene.AddMaterial(Textured("Boat wood", "dining_table/TableWood", 1.0f, 0.55f))},
-        {"trim", scene.AddMaterial(Textured("Dark trim", "chair/DarkWood", 1.0f, 0.6f))},
-        {"seat", scene.AddMaterial(Textured("Boat wood", "dining_table/TableWood", 1.0f, 0.55f))},
-        {"oar", scene.AddMaterial(Textured("Boat wood", "dining_table/TableWood", 1.0f, 0.55f))},
+        {"hull", scene.AddMaterial(Pbr("Boat wood", {.colorTexture = "dining_table/TableWood_Albedo", .roughness = 0.55f, .scale = 1.0f}))},
+        {"trim", scene.AddMaterial(Pbr("Dark trim", {.colorTexture = "chair/DarkWood_Albedo", .roughness = 0.6f, .scale = 1.0f}))},
+        {"seat", scene.AddMaterial(Pbr("Boat wood", {.colorTexture = "dining_table/TableWood_Albedo", .roughness = 0.55f, .scale = 1.0f}))},
+        {"oar", scene.AddMaterial(Pbr("Boat wood", {.colorTexture = "dining_table/TableWood_Albedo", .roughness = 0.55f, .scale = 1.0f}))},
     };
     return Object("Rowboat", LoadShape("rowboat"), materials);
 }

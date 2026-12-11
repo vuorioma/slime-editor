@@ -19,7 +19,6 @@
   <div class="wrap topbar">
     <a class="brand" href="./">Slime Editor</a>
     <nav>
-      <a href="library/">Library</a>
       <a href="../slime/docs/slime.html">Docs</a>
       <a href="#releases">Releases</a>
     </nav>
@@ -29,14 +28,15 @@
     <h1>Procedural 3D for the agentic era.</h1>
     <p class="lead">Use Slime Editor to create complex 3D environments with your LLM.</p>
     <ol class="steps">
-      <li><span>Copy the <a href="../slime/docs/SKILL.md" target="_blank">skill</a> to your LLM.</span>
-        <button class="copy" type="button" data-src="../slime/docs/SKILL.md">Click to copy</button></li>
-      <li><span>Open the Slime Editor and describe your scene to your LLM.</span></li>
-      <li><span>Fine-tune and export to glTF.</span></li>
+      <li><span>Copy the <a href="../slime/docs/SKILL.md" target="_blank">skill</a> to your LLM.
+      <button class="copy" type="button" data-src="../slime/docs/SKILL.md">Click to copy</button></span></li>
+      <li><span>Open the Slime Editor and describe the scene to your agent.
+      <pre>/slime A dining table with porcelain teacups and a strawberry cake </pre></span></li>
+      <li><span>Watch it build in real-time. Fine-tune the parameters and export to glTF.</span></li>
     </ol>
     <ul class="features">
-      <li><strong>Concise language</strong><span>An expressive authoring language, short to write and easy to read.</span></li>
-      <li><strong>Seconds to recompile</strong><span>Fast scene iteration: edits show in a few seconds at most.</span></li>
+      <li><strong>Expressive authoring language</strong><span>Expressive and concise authoring language: Agents spend less tokens building.</span></li>
+      <li><strong>Seconds to recompile</strong><span>Fast scene iteration: code edits show up in a few seconds at most.</span></li>
       <li><strong>Procedural everything</strong><span>Shapes, materials and animations, all generated from code.</span></li>
       <li><strong>glTF export</strong><span>Clean geometry with baked-in textures and animations.</span></li>
     </ul>
@@ -47,36 +47,6 @@
     </div>
   </div>
 </header>
-
-<main class="wrap paths">
-  <a class="path" href="library/">
-    <span class="eyebrow">Content</span>
-    <h2>Content library</h2>
-    <p>Every object in the library, each a Slime shape with its materials. See how they are built and borrow from them.</p>
-    <span class="go">Browse objects →</span>
-  </a>
-  <!-- TODO: link the GitHub releases page and drop the "soon" class and tag. -->
-  <div class="path soon" id="releases">
-    <span class="eyebrow">Download</span>
-    <h2>Editor releases <span class="tag">Soon</span></h2>
-    <p>Builds of the editor for Windows and Direct3D 12. Open a <code>.slime</code> file and edit it live.</p>
-    <span class="go">Coming soon</span>
-  </div>
-  <a class="path" href="../slime/docs/slime.html">
-    <span class="eyebrow">Reference</span>
-    <h2>Slime docs</h2>
-    <p>The authoring language: definitions, primitives, modifiers, smooth operations and materials, with examples.</p>
-    <span class="go">Read the docs →</span>
-  </a>
-</main>
-
-<footer>
-  <div class="wrap">
-    <span>Slime Editor</span>
-    <a href="library/">Content library</a>
-    <a href="../slime/docs/slime.html">Slime docs</a>
-  </div>
-</footer>
 
 <script>
 // Copies the schema to the clipboard. The Clipboard API needs a secure page (https or localhost); elsewhere, such as a

@@ -2,9 +2,9 @@
 ; The store's ceiling at 3.5 m: white tiles in a grey grid, with rows of glowing light panels. It covers the shell's
 ; 24 by 18 m floor and walls. Origin in the middle of the floor; the ceiling's underside is at y = 3.5.
 
-(def tile {:color [0.9 0.9 0.88] :orm [1 0.9 0]})
-(def grid {:color [0.55 0.56 0.57] :orm [1 0.5 0.4]})
-(def panel {:color [0.95 0.96 1] :orm [1 0.3 0] :emission [6 6.2 6.6]})
+(def tile {:color [0.9 0.9 0.88] :roughness 0.9})
+(def grid {:color [0.55 0.56 0.57] :roughness 0.5 :metallic 0.4})
+(def panel {:color [0.95 0.96 1] :roughness 0.3 :emission [6 6.2 6.6]})
 
 (def h 3.5)
 

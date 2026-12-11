@@ -135,12 +135,7 @@ bool WriteGlb(const std::string& path, const std::vector<GltfMesh>& meshes, cons
                                           Number(m.roughness));
             std::string extra;
             if (!m.baseColorTexture.empty()) pbr += std::format(R"(,"baseColorTexture":{{"index":{}}})", texture(m.baseColorTexture));
-            if (!m.ormTexture.empty()) {
-                uint32_t orm = texture(m.ormTexture);
-                pbr += std::format(R"(,"metallicRoughnessTexture":{{"index":{}}})", orm);
-                extra += std::format(R"(,"occlusionTexture":{{"index":{}}})", orm);
-            }
-            if (!m.normalTexture.empty()) extra += std::format(R"(,"normalTexture":{{"index":{}}})", texture(m.normalTexture));
+            if (m.baseColor.w < 1.0f) extra += R"(,"alphaMode":"BLEND")";
             if (!m.emissiveTexture.empty()) extra += std::format(R"(,"emissiveTexture":{{"index":{}}})", texture(m.emissiveTexture));
             if (m.emissive.x > 0.0f || m.emissive.y > 0.0f || m.emissive.z > 0.0f)
                 extra += std::format(R"(,"emissiveFactor":[{},{},{}])", Number(std::min(m.emissive.x, 1.0f)), Number(std::min(m.emissive.y, 1.0f)),

@@ -7,13 +7,13 @@
 Scene BuildHall() {
     Scene scene;
     // The hall's own surfaces; the furniture and lamps bring theirs (content/objects).
-    uint32_t floorTiles = scene.AddMaterial(Textured("FloorTiles", "FloorTiles", 3, 0.9f));
-    uint32_t plaster = scene.AddMaterial(Tinted("Plaster", {1, 0.96f, 0.9f}, "Plaster", 2, 0.85f));
-    uint32_t beamWood = scene.AddMaterial(Textured("BeamWood", "BeamWood", 2, 0.7f, 0.85f));
-    uint32_t concrete = scene.AddMaterial(Textured("Concrete", "Concrete", 2, 0.85f));
-    uint32_t marble = scene.AddMaterial(Textured("Marble", "Marble", 1, 0.25f));
-    uint32_t metalOrange = scene.AddMaterial(Tinted("MetalOrange", {1, 0.6f, 0.3f}, "MetalPlates", 1.5f, 0.45f));
-    uint32_t metalBlue = scene.AddMaterial(Tinted("MetalBlue", {0.5f, 0.75f, 1}, "MetalPlates", 1.5f, 0.45f));
+    uint32_t floorTiles = scene.AddMaterial(Pbr("FloorTiles", {.colorTexture = "FloorTiles_Albedo", .roughness = 0.9f, .scale = 3}));
+    uint32_t plaster = scene.AddMaterial(Pbr("Plaster", {.color = {1, 0.96f, 0.9f}, .colorTexture = "Plaster_Albedo", .roughness = 0.85f, .scale = 2}));
+    uint32_t beamWood = scene.AddMaterial(Pbr("BeamWood", {.color = {0.85f, 0.85f, 0.85f}, .colorTexture = "BeamWood_Albedo", .roughness = 0.7f, .scale = 2}));
+    uint32_t concrete = scene.AddMaterial(Pbr("Concrete", {.colorTexture = "Concrete_Albedo", .roughness = 0.85f, .scale = 2}));
+    uint32_t marble = scene.AddMaterial(Pbr("Marble", {.colorTexture = "Marble_Albedo", .roughness = 0.25f, .scale = 1}));
+    uint32_t metalOrange = scene.AddMaterial(Pbr("MetalOrange", {.color = {1, 0.6f, 0.3f}, .colorTexture = "MetalPlates_Albedo", .roughness = 0.45f, .scale = 1.5f}));
+    uint32_t metalBlue = scene.AddMaterial(Pbr("MetalBlue", {.color = {0.5f, 0.75f, 1}, .colorTexture = "MetalPlates_Albedo", .roughness = 0.45f, .scale = 1.5f}));
     uint32_t redPaint = scene.AddMaterial(Plain("RedPaint", {0.8f, 0.1f, 0.1f}, 0.35f));
 
     Object floor("Floor", Primitives::Box(24, 1, 24), {floorTiles});

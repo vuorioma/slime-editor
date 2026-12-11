@@ -137,3 +137,7 @@ using UpdateFunction = std::function<void(Frame&)>;
 // stats window and no debug view (--view is ignored). --dev gives a package the tools back; --release takes them
 // away in the build.
 int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& settings = {}, const UpdateFunction& update = {});
+
+// How many values one of RunApp's options takes, 0 or 1; -1 for an argument that is none of them. For a program
+// checking its own command line, so that a mistyped option is an error rather than ignored.
+int AppOptionValues(const char* arg);

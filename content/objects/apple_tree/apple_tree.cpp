@@ -9,9 +9,9 @@ namespace {
 // The tree's materials, by the names its shape paints with.
 MaterialNames AppleTreeMaterials(Scene& scene) {
     return {
-        {"bark", scene.AddMaterial(Textured("AppleBark", "apple_tree/BarkPine002", 1.0f, 0.9f, 0.8f))},
-        {"leaves", scene.AddMaterial(Textured("AppleLeaves", "apple_tree/Hedge001", 1.5f, 0.75f))},
-        {"lawn", scene.AddMaterial(Textured("AppleGrass", "apple_tree/Grass005", 2.0f, 0.95f))},
+        {"bark", scene.AddMaterial(Pbr("AppleBark", {.color = {0.8f, 0.8f, 0.8f}, .colorTexture = "apple_tree/BarkPine002_Albedo", .roughness = 0.9f, .scale = 1.0f}))},
+        {"leaves", scene.AddMaterial(Pbr("AppleLeaves", {.colorTexture = "apple_tree/Hedge001_Albedo", .roughness = 0.75f, .scale = 1.5f}))},
+        {"lawn", scene.AddMaterial(Pbr("AppleGrass", {.colorTexture = "apple_tree/Grass005_Albedo", .roughness = 0.95f, .scale = 2.0f}))},
         {"apple-skin", scene.AddMaterial(Plain("Apple", {0.62f, 0.06f, 0.04f}, 0.35f))},
         {"stem", scene.AddMaterial(Plain("Apple stem", {0.2f, 0.13f, 0.07f}, 0.8f))},
     };

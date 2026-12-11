@@ -20,7 +20,7 @@
         rust (* chips (remap (noise :scale 0.02 :octaves 3 :seed (+ seed 3)) 0.6 0.75))
         smudge (remap (noise :scale 0.15 :octaves 4 :seed (+ seed 4)) 0.4 0.8)]
     (-> (merge m {:roughness (+ 0.42 (* 0.12 smudge))})
-        (mix :factor chips {:color bare :roughness 0.35 :metal 1})
+        (mix :factor chips {:color bare :roughness 0.35 :metallic 1})
         (mix :factor rust {:color [0.2 0.08 0.03] :roughness 0.9})
         (grimy :amount 0.5 :seed seed)
         (dust-on :seed seed))))
@@ -57,11 +57,11 @@
         (mix :factor (* 0.5 (remap (edge :radius 0.01) 0.3 0.9)) {:color [0.75 0.68 0.55] :roughness 1})
         (dust-on :seed seed))))
 
-(def chrome (wear-chrome {:color [0.8 0.8 0.82] :orm [1 0.25 1]} :seed 1))
-(def green-plastic (wear-plastic {:color [0.1 0.5 0.3] :orm [1 0.4 0]} :seed 2))
-(def flap-plastic (wear-plastic {:color [0.14 0.56 0.36] :orm [1 0.5 0]} :seed 3))
-(def dark-trim (wear-paint {:color [0.2 0.21 0.22] :orm [1 0.5 0]} :seed 4))
-(def tyre (wear-plastic {:color [0.06 0.06 0.065] :orm [1 0.8 0]} :seed 5))
+(def chrome (wear-chrome {:color [0.8 0.8 0.82] :roughness 0.25 :metallic 1} :seed 1))
+(def green-plastic (wear-plastic {:color [0.1 0.5 0.3] :roughness 0.4} :seed 2))
+(def flap-plastic (wear-plastic {:color [0.14 0.56 0.36] :roughness 0.5} :seed 3))
+(def dark-trim (wear-paint {:color [0.2 0.21 0.22] :roughness 0.5} :seed 4))
+(def tyre (wear-plastic {:color [0.06 0.06 0.065] :roughness 0.8} :seed 5))
 
 ; basket corners: top rim y 0.955, x +-0.26, z -0.40..0.47; bottom y 0.46, x +-0.23, z -0.36..0.36
 (defn basket-solid []

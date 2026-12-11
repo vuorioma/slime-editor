@@ -157,8 +157,6 @@ ExportResult Export(const std::vector<ExportItem>& items, const MeshSettings& se
                         return it != defined->values.end() ? it->second.file : std::string();
                     };
                     slotGltf[s].baseColorTexture = file("color");
-                    slotGltf[s].ormTexture = file("orm");
-                    slotGltf[s].normalTexture = file("normal");
                     slotGltf[s].emissiveTexture = file("emission");
                     continue;
                 }
@@ -175,7 +173,7 @@ ExportResult Export(const std::vector<ExportItem>& items, const MeshSettings& se
                 if (added) {
                     GltfMaterial g = slotGltf[s];
                     g.name = m.name;
-                    g.baseColor = {m.baseColor.x, m.baseColor.y, m.baseColor.z, 1.0f};
+                    g.baseColor = {m.baseColor.x, m.baseColor.y, m.baseColor.z, m.alpha};
                     g.metallic = m.metallic;
                     g.roughness = m.roughness;
                     g.emissive = m.emissive;

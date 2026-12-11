@@ -259,6 +259,17 @@ struct RunningScene {
 
 }  // namespace
 
+int AppOptionValues(const char* arg) {
+    // RunApp's options, as its loop reads them.
+    static const char* const kFlags[] = {"--debug", "--release", "--dev", "--precompile", "--hidden", "--vsync", "--no-vsync", "--jitter"};
+    static const char* const kValued[] = {"--max-fps",      "--size",     "--frames",  "--view",    "--skip", "--capture", "--capture-frames",
+                                          "--reload-every", "--upscaler", "--quality", "--normals", "--turn", "--orbit",   "--camera"};
+    auto is = [&](const char* name) { return strcmp(arg, name) == 0; };
+    if (std::any_of(std::begin(kFlags), std::end(kFlags), is)) return 0;
+    if (std::any_of(std::begin(kValued), std::end(kValued), is)) return 1;
+    return -1;
+}
+
 int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSettings, const UpdateFunction& update) {
     // What the program prints shows as it happens, also when a script reads it through a pipe.
     setvbuf(stdout, nullptr, _IONBF, 0);
@@ -295,6 +306,7 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
     // A release run, the default in a package, has no tools: no shape file watching, no stats window and no debug
     // views. --dev turns them on in a package, --release off in the build.
     bool release = Packaged();
+    // Every option here is in AppOptionValues too.
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--debug") == 0) debugLayer = true;
         else if (strcmp(argv[i], "--release") == 0) release = true;
@@ -506,6 +518,8 @@ int RunApp(int argc, char** argv, const Scene& scene, const AppSettings& appSett
                     world.shapes = reloaded->shapes;
                     for (uint32_t i = 0; i < world.objects.size(); ++i) {
                         Object& object = world.objects[i];
+                        // Its name too: a scene asked for anew (Frame::Rebuild) may name the same Objects otherwise.
+                        object.name = reloaded->objects[i].name;
                         if (!object.shape) continue;
                         object.shapeIndex = reloaded->objects[i].shapeIndex;
                         object.shape = world.shapes[object.shapeIndex];

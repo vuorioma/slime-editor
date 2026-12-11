@@ -13,36 +13,28 @@
 #include <string>
 #include <vector>
 
-// How a surface looks: glTF-style metallic-roughness. Textures are projected triplanar, one repeat
-// every textureScale meters, unless the primitive the surface belongs to carries its own UV (box,
-// cylinder and sphere: see SurfaceUv in slang/sdf/core.slang), which is then used instead. A base color texture, when set, is multiplied by baseColor. An ORM
-// texture (R occlusion, G roughness, B metalness) multiplies roughness and metallic, and its
-// occlusion darkens the ambient light. A normal map perturbs the shading normal.
+// How a surface looks: glTF's metallic-roughness, the values a .slime material gives (MaterialOf) or Plain and Pbr
+// build. Textures are projected triplanar, one repeat every textureScale meters, unless the primitive the surface
+// belongs to carries its own UV (box, cylinder and sphere: see SurfaceUv in slang/sdf/core.slang), which is then used
+// instead. A base color texture multiplies baseColor, an emissive one emissive. Normal and occlusion are the shape's own.
 struct Material {
     std::string name;
     float3 baseColor = {1, 1, 1};
     std::string baseColorTexture;  // file stem in the texture directory, or <object>/<stem> for the object library's; empty for none
-    std::string ormTexture;        // file stem, empty for none
-    std::string normalTexture;     // file stem, tangent-space normal in OpenGL convention, empty for none
     std::string emissiveTexture;   // file stem, multiplies emissive; empty for none
     float textureScale = 1.0f;
     float metallic = 0.0f;
     float roughness = 0.6f;
-    float occlusion = 1.0f;  // 1 open, 0 enclosed: how much of the ambient light reaches it; an ORM texture's replaces it
-    float3 emissive;
-    // Transparency, as glTF's KHR_materials_transmission and _volume. transmission is the share of the light that is
-    // not reflected that passes through, tinted by baseColor: 0 opaque, 1 clear glass. Inside, the light keeps
-    // attenuationColor of itself over every attenuationDistance meters (0: it is not absorbed). The light passes
-    // straight through: nothing refracts. An Object with a transparent material is transparent as a whole: the camera
-    // sees through it one layer deep. Shadow rays pass it by, so a transparent Object casts no shadow, unless its
-    // shape has a shadow shape: that casts its shadow whole.
-    float transmission = 0.0f;
-    float3 attenuationColor = {1, 1, 1};
-    float attenuationDistance = 0.0f;
+    float3 emissive;  // light it gives off; none at 0
+    // How opaque: 1 opaque, below 1 transparent, the light it lets through tinted by baseColor (glTF's transmission,
+    // 1 - alpha; the export writes it as the base color's alpha). The light passes straight through, nothing refracts,
+    // and the camera sees through the Object one layer deep. Shadow rays pass it by, so a transparent Object casts no
+    // shadow, unless its shape has a shadow shape: that casts its shadow whole.
+    float alpha = 1.0f;
     // A Slime material whose values depend on the point (ShapeMaterial::procedural): its code, in the parts of the
-    // shape that paints with it, gives the color, ORM, emission and normal, and the values above but transmission are
-    // unused. code tells two apart; textures are the stems of the textures it reads, in the order it numbers them; and
-    // the radii, in meters, those its (cavity) and (edge) read at, 0 for none.
+    // shape that paints with it, gives the color, roughness, metalness, emission and normal, and the values above but
+    // alpha are unused. code tells two apart; textures are the stems of the textures it reads, in the order it numbers
+    // them; and the radii, in meters, those its (cavity) and (edge) read at, 0 for none.
     std::string code;
     std::vector<std::string> textures;
     float cavityRadius = 0.0f;
@@ -52,9 +44,9 @@ struct Material {
 // Material IDs are 32-bit everywhere; past this many, a scene is surely built wrong (a material per Object in a loop).
 static constexpr uint32_t kMaxMaterials = 65536;
 
-// The Material of one a .slime file defines (Shape::DefinedMaterial), named name: :color, :orm (occlusion, roughness,
-// metalness) and :emission, each a vec3 or a texture; :normal a texture; :alpha, as transmission 1 - alpha; and :scale,
-// the meters a repeat of its textures covers. A key left out keeps Material's default.
+// The Material of one a .slime file defines (Shape::DefinedMaterial), named name: :color and :emission, each a vec3 or
+// a texture; :roughness, :metallic and :alpha; and :scale, the meters a repeat of its textures covers. A key left out
+// keeps Material's default.
 Material MaterialOf(std::string name, const ShapeMaterial& defined);
 
 // A shape with values for its Params, to build an Object from: what Primitives:: give. A Shape alone will do for
@@ -191,8 +183,7 @@ public:
     std::vector<Transform> WorldTransforms() const;
 
     // The light that passes through an Object in shadows, per channel: zero for an opaque one. A transparent one lets
-    // through its most transparent material's share, tinted by its base color and by one attenuationDistance of
-    // absorption, whatever the Object's thickness.
+    // through its most transparent material's share, 1 - alpha, tinted by its base color.
     float3 ShadowTint(const Object& object) const;
 
     // Empty when the Scene is consistent; otherwise one line per problem.

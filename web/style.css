@@ -1,11 +1,10 @@
-/* style.css: the site's pages (the landing page and the content library). The tokens are the Slime docs' own
+/* style.css: the landing page. The tokens are the Slime docs' own
    (slime/docs/slime.html), so the pages read as one site. */
 
 :root {
   --bg: #f7f6f2; --surface: #ffffff; --fg: #1c2023; --muted: #5f6870; --faint: #8a929a; --line: #e3e0d8;
   --accent: #23824a; --accent-soft: #e3f2e7; --accent-line: #b9dcc4;
   --shadow: 0 1px 2px rgba(20, 30, 25, 0.05), 0 4px 16px rgba(20, 30, 25, 0.04);
-  --thumb: #050505;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -119,25 +118,3 @@ button.copy.done { color: #6fd391; border-color: #6fd391; }
 footer { border-top: 1px solid var(--line); color: var(--faint); font-size: 0.85rem; padding: 1.5rem 0 2.5rem; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
 footer a { color: var(--muted); }
-
-/* Content library. */
-.page-head { padding: 2.5rem 0 1.5rem; }
-.page-head h1 { font-size: clamp(2rem, 5vw, 2.8rem); letter-spacing: -0.03em; margin: 0.4rem 0 0.6rem; }
-.page-head p { color: var(--muted); max-width: 42rem; margin: 0; }
-.filter { margin: 1.5rem 0 0; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
-.filter input { font: inherit; font-size: 0.95rem; padding: 0.55rem 0.9rem; border-radius: 999px; width: min(100%, 22rem);
-  border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
-.filter input:focus { outline: 2px solid var(--accent-line); border-color: var(--accent); }
-.filter .count { color: var(--faint); font-size: 0.88rem; }
-.grid { list-style: none; padding: 0; margin: 1.5rem 0 4rem; display: grid; gap: 1rem;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr)); }
-.item { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
-  box-shadow: var(--shadow); display: flex; flex-direction: column; }
-.item .thumb { aspect-ratio: 1; background: var(--thumb); display: grid; place-items: center; }
-.item .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.item .thumb.missing::after { content: "No preview"; color: #5f6870; font-size: 0.8rem; }
-.item .meta { padding: 0.75rem 0.9rem 0.9rem; display: flex; flex-direction: column; gap: 0.3rem; flex: 1; }
-.item h2 { font-size: 1rem; margin: 0; }
-.item p { margin: 0; color: var(--muted); font-size: 0.84rem; line-height: 1.5; }
-.item .src { margin-top: auto; padding-top: 0.35rem; font-size: 0.8rem; }
-.item[hidden] { display: none; }

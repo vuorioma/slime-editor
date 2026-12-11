@@ -1,4 +1,4 @@
-# The Slime editor (EDITOR.md): bin/editor.exe, lit by its sky (textures/sky.hdr).
+# The Slime editor (its manual is main.cpp's header comment): bin/editor.exe, lit by its sky (textures/sky.hdr).
 add_program(editor "${CMAKE_CURRENT_SOURCE_DIR}")
 # It colours Slime with its built-ins' names and docs (slime/src/slime/Builtins.h), simplifies exported meshes with
 # meshoptimizer, and saves scenes as JSON (SceneFile.cpp).

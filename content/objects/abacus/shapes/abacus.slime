@@ -1,13 +1,13 @@
 ; abacus.slime
 ; A child's abacus 30 cm wide along X and 30 cm tall, its frame facing +Z, standing on its feet on Y = 0.
 
-(def wood {:color "../textures/TableWood_Albedo.jpg" :orm [1 0.5 0] :scale 0.5})
-(def steel {:color [0.7 0.71 0.72] :orm [1 0.25 1]})
-(def red {:color [0.8 0.08 0.06] :orm [1 0.35 0]})
-(def orange {:color [0.95 0.45 0.05] :orm [1 0.35 0]})
-(def yellow {:color [0.95 0.8 0.1] :orm [1 0.35 0]})
-(def green {:color [0.15 0.6 0.2] :orm [1 0.35 0]})
-(def blue {:color [0.1 0.3 0.8] :orm [1 0.35 0]})
+(def wood {:color "../textures/TableWood_Albedo.jpg" :roughness 0.5 :scale 0.5})
+(def steel {:color [0.7 0.71 0.72] :roughness 0.25 :metallic 1})
+(def red {:color [0.8 0.08 0.06] :roughness 0.35})
+(def orange {:color [0.95 0.45 0.05] :roughness 0.35})
+(def yellow {:color [0.95 0.8 0.1] :roughness 0.35})
+(def green {:color [0.15 0.6 0.2] :roughness 0.35})
+(def blue {:color [0.1 0.3 0.8] :roughness 0.35})
 
 (defn abacus []
   "A wooden frame on two feet, ten rods across it, and on each rod ten beads of that rod's color, some slid along."

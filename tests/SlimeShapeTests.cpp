@@ -313,11 +313,11 @@ TEST_CASE("an Object of a Slime shape gets the materials its file defines, one p
     std::filesystem::create_directories(folder / "rock" / "shapes");
     std::ofstream(folder / "rock" / "textures" / "Rock_Albedo.jpg") << "";
     std::ofstream(folder / "rock" / "textures" / "Glow.png") << "";
-    Shape shape = Shape::FromSlimeText((folder / "rock" / "shapes" / "defined.slime").string(), R"((def red {:color [1 0 0] :orm [0.5 0.25 1]})
+    Shape shape = Shape::FromSlimeText((folder / "rock" / "shapes" / "defined.slime").string(), R"((def red {:color [1 0 0] :roughness 0.25 :metallic 1})
         (def rock {:color "../textures/Rock_Albedo.jpg" :emission "../textures/Glow.png" :alpha 0.25 :scale 2})
         (defn defined [] (paint red (sphere)) (paint rock (box))))");
     REQUIRE(shape.DefinedMaterial("red"));
-    CHECK(shape.DefinedMaterial("red")->values.at("orm").numbers == std::vector<float>{0.5f, 0.25f, 1.0f});
+    CHECK(shape.DefinedMaterial("red")->values.at("roughness").numbers == std::vector<float>{0.25f});
     CHECK(shape.DefinedMaterial("rock")->values.at("color").text == "rock/Rock_Albedo");
     CHECK(!shape.DefinedMaterial("default"));
     Scene scene;
@@ -329,18 +329,17 @@ TEST_CASE("an Object of a Slime shape gets the materials its file defines, one p
     CHECK(red.name == "red");
     CHECK(red.baseColor.x == 1.0f);
     CHECK(red.baseColor.y == 0.0f);
-    CHECK(red.occlusion == 0.5f);
     CHECK(red.roughness == 0.25f);
     CHECK(red.metallic == 1.0f);
-    CHECK(red.transmission == 0.0f);
-    // A texture in place of a value: the texture alone, its factor 1. Alpha is what is not let through.
+    CHECK(red.alpha == 1.0f);
+    // A texture in place of a value: the texture alone, its factor 1.
     const Material& rock = scene.materials[scene.objects[first].materials[2]];
     CHECK(rock.baseColorTexture == "rock/Rock_Albedo");
     CHECK(rock.emissiveTexture == "rock/Glow");
     CHECK(rock.emissive.x == 1.0f);
     CHECK(rock.textureScale == 2.0f);
     CHECK(rock.baseColor.x == 1.0f);
-    CHECK(rock.transmission == 0.75f);
+    CHECK(rock.alpha == 0.25f);
     // A material the Object names for a slot is its, not the file's.
     uint32_t mine = scene.AddMaterial({});
     uint32_t third = scene.Add(Object("C", shape, MaterialNames{{"red", mine}}));

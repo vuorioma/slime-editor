@@ -2,8 +2,8 @@
 ; (cavity), flickering with the time parameter, each place out of step with the next by (noise). The editor runs time
 ; from its clock.
 
-(def rock {:color "../textures/AerialRocks02_BaseColor.jpg" :orm "../textures/AerialRocks02_ORM.png"
-           :normal "../textures/AerialRocks02_Normal.jpg" :scale 0.6})
+(def rock {:color "../textures/AerialRocks02_BaseColor.jpg" :roughness (y (texture "../textures/AerialRocks02_ORM.png" :scale 0.6))
+           :metallic (z (texture "../textures/AerialRocks02_ORM.png" :scale 0.6)) :scale 0.6})
 
 (defn lava-rock [(time 0.0) (heat 1.0) (seed 0)]
   "A rock 0.9 m across and 0.6 m tall, sunk a little into the floor."

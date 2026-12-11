@@ -4,8 +4,8 @@ namespace Objects {
 
 Object SpiceRack(Scene& scene) {
     MaterialNames materials = {
-        {"wood", scene.AddMaterial(Textured("Rack wood", "dining_table/TableWood", 0.4f, 0.55f))},
-        {"glass", scene.AddMaterial(Glass("Glass", {0.95f, 0.97f, 0.97f}, 0.3f))},
+        {"wood", scene.AddMaterial(Pbr("Rack wood", {.colorTexture = "dining_table/TableWood_Albedo", .roughness = 0.55f, .scale = 0.4f}))},
+        {"glass", scene.AddMaterial(Pbr("Glass", {.color = {0.95f, 0.97f, 0.97f}, .roughness = 0.02f, .alpha = 0.0f}))},
         {"paprika", scene.AddMaterial(Plain("Paprika", {0.7f, 0.15f, 0.06f}, 0.9f))},
         {"cap", scene.AddMaterial(Plain("Black", {0.03f, 0.03f, 0.035f}, 0.4f))},
         {"turmeric", scene.AddMaterial(Plain("Turmeric", {0.9f, 0.6f, 0.1f}, 0.9f))},

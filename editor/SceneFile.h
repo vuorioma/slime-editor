@@ -1,6 +1,6 @@
 #pragma once
 
-// The editor's scene files (EDITOR.md, "Scene files"): a scene as JSON, for saving it and for other tools to read.
+// The editor's scene files: a scene as JSON, for saving it and for other tools to read.
 //
 // {
 //   "version": 1,

@@ -1,8 +1,8 @@
 ; banana.slime
 ; A banana 21 cm long lying on Y = 0, curving in XZ, its stem toward +X.
 
-(def peel {:color [0.92 0.76 0.15] :orm [1 0.45 0]})
-(def stem {:color [0.25 0.2 0.08] :orm [1 0.7 0]})
+(def peel {:color [0.92 0.76 0.15] :roughness 0.45})
+(def stem {:color [0.25 0.2 0.08] :roughness 0.7})
 
 (defn banana []
   "A five-sided body tapering to both ends, bent along its length, a dark stem at one end and a dark tip at the other."

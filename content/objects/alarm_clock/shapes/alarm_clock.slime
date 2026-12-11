@@ -1,10 +1,10 @@
 ; alarm_clock.slime
 ; A twin-bell wind-up alarm clock 16 cm tall, its face toward +Z, standing on two feet on Y = 0.
 
-(def metal {:color [0.75 0.08 0.06] :orm [1 0.25 0.6]})
-(def dial {:color [0.95 0.94 0.9] :orm [1 0.4 0]})
-(def mark {:color [0.03 0.03 0.03] :orm [1 0.4 0]})
-(def hand {:color [0.03 0.03 0.03] :orm [1 0.3 0]})
+(def metal {:color [0.75 0.08 0.06] :roughness 0.25 :metallic 0.6})
+(def dial {:color [0.95 0.94 0.9] :roughness 0.4})
+(def mark {:color [0.03 0.03 0.03] :roughness 0.4})
+(def hand {:color [0.03 0.03 0.03] :roughness 0.3})
 
 (defn alarm-clock []
   "A round drum body with a white dial, twelve hour marks and two hands, two bells on top with a striker between

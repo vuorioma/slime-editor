@@ -12,8 +12,8 @@ Version 9. It goes up by one whenever the language changes.
 
 ```
 ; mushroom.slime
-(def stalk {:color [0.85 0.8 0.7] :orm [1 0.8 0]})
-(def cap {:color [0.6 0.1 0.06] :orm [1 0.5 0]})
+(def stalk {:color [0.85 0.8 0.7] :roughness 0.8})
+(def cap {:color [0.6 0.1 0.06] :roughness 0.5})
 
 (defn mushroom []
   "A mushroom, 0.3 m tall, standing on the floor."
@@ -36,7 +36,7 @@ Type | Written | Holds
 `bool` | `true`, `false`, `(> a b)` | a condition, for `if`
 `vec2`, `vec3`, `vec4` | `[1 2 3]`, `(vec3 1)` | 2 to 4 floats: points, sizes, directions
 `string` | `"../textures/Rock_Albedo.jpg"` | a texture's path, relative to the file
-`dictionary` | `{:color [1 0 0] :orm [1 0.4 0]}` | keywords and their values: a material
+`dictionary` | `{:color [1 0 0] :roughness 0.4}` | keywords and their values: a material
 `function` | `(fn [s] (scale :factor 2 s))` | a helper, or a curve of `t`
 
 Values convert as in GLSL: an int becomes a float where one is needed, and math between a number and a vector applies to each component. `/` on two ints divides as ints, so write `(/ 1.0 3)` for a third. Directions are normalized for you: `[0 1 0]` is up.
@@ -111,7 +111,7 @@ Inside an operation, a `for`'s copies are separate arguments: `(smooth-union :k 
 ## Dictionaries
 
 ```
-{:color [0.8 0.2 0.1] :orm [1 0.4 0]}  ; keywords and their values, in pairs
+{:color [0.8 0.2 0.1] :roughness 0.4}  ; keywords and their values, in pairs
 (get d :color)                         ; a key's value: an error when d has none
 (get d :color [1 1 1])                 ; or the default given
 (merge a b)                            ; every key of both, b's value where both have it
@@ -338,8 +338,8 @@ A shape of your own is a helper: a function that returns built-ins, with paramet
 
 ```
 ; lantern.slime
-(def brass {:color [0.75 0.55 0.25] :orm [1 0.35 1]})
-(def glass {:color [1 0.9 0.7] :orm [1 0.05 0] :alpha 0.2})
+(def brass {:color [0.75 0.55 0.25] :roughness 0.35 :metallic 1})
+(def glass {:color [1 0.9 0.7] :roughness 0.05 :alpha 0.2})
 
 (defn cage [(height 0.2) (r 0.06) (bars 6)]
   "Bars round a circle, r in radius, height tall, standing on the floor."
@@ -368,7 +368,7 @@ Curves are the exception: a function of `t`, from 0 to 1, that gives a point.
 
 ```
 ; coil.slime
-(def steel {:color [0.6 0.6 0.62] :orm [1 0.3 1]})
+(def steel {:color [0.6 0.6 0.62] :roughness 0.3 :metallic 1})
 
 (defn coil [(turns 3)]
   "A wire coiled turns times round Y, 0.2 m tall, on a disc."
@@ -610,9 +610,9 @@ Note: Each copy must stay inside its cell. What reaches past it is cut off. For 
 
 ```
 ; crate.slime
-(def wood {:color [0.55 0.38 0.22] :orm [1 0.7 0]})
-(def dark-wood {:color [0.3 0.18 0.1] :orm [1 0.7 0]})
-(def iron {:color [0.25 0.24 0.23] :orm [1 0.5 1]})
+(def wood {:color [0.55 0.38 0.22] :roughness 0.7})
+(def dark-wood {:color [0.3 0.18 0.1] :roughness 0.7})
+(def iron {:color [0.25 0.24 0.23] :roughness 0.5 :metallic 1})
 
 (defn crate [(size [1 1 1])]
   "A wooden crate standing on the floor, with dark bands across its planks and iron at its edges."
@@ -659,7 +659,7 @@ An operation of your own is a helper that takes a shape, as a required parameter
 
 ```
 ; stool.slime
-(def oak {:color [0.5 0.33 0.18] :orm [1 0.6 0]})
+(def oak {:color [0.5 0.33 0.18] :roughness 0.6})
 
 (defn around [part (count 3) (radius 0.15)]
   "count copies of part, each moved radius out along X, turned evenly round Y."
@@ -694,8 +694,8 @@ Slime has no clock of its own. By convention a `time` parameter, in seconds, dri
 
 ```
 ; fan.slime
-(def metal {:color [0.8 0.8 0.82] :orm [1 0.3 1]})
-(def blade {:color [0.2 0.4 0.7] :orm [1 0.5 0]})
+(def metal {:color [0.8 0.8 0.82] :roughness 0.3 :metallic 1})
+(def blade {:color [0.2 0.4 0.7] :roughness 0.5})
 
 (defn fan [(time 0.0) (speed 2.0) (swing 30.0)]
   "A desk fan 0.35 m tall on a round foot, its blades turning speed times a second, its head swinging swing degrees
@@ -730,35 +730,32 @@ For motion decided from outside, such as a door or a lid, use a 0 to 1 parameter
 ### Rules for moving shapes
 
 - Move, don't create. Counts are fixed: reveal a part by moving it out, growing it, or switching it with `if`.
-- Materials follow the parameters. A material's color, ORM and emission may be math on a parameter: `{:emission (* glow [1 0.8 0.5])}`.
+- Materials follow the parameters. A material's color, roughness, metal and emission may be math on a parameter: `{:emission (* glow [1 0.8 0.5])}`.
 - Keep sizes valid. Values from parameters are not checked: keep a size above 0 with `max`.
 
 # Part 5: Materials
 
-A material is a dictionary of how a surface looks, its colors linear RGB from 0 to 1. Every key is optional, so `{}` is plain white. `paint` takes it with no keyword, `(paint clay (sphere))`, and it is named after the `def` that holds it.
+A material is what the surface is at each point: the values glTF gives a surface, its colors linear RGB from 0 to 1. The surface's normal and its occlusion are the shape's own, not the material's. A material is a dictionary, and every key is optional, so `{}` is plain white. `paint` takes it with no keyword, `(paint clay (sphere))`, and it is named after the `def` that holds it.
 
 ## The dictionary
 
 Key | Type | Default | Meaning
 `:color` | vec3, or a texture | `[1 1 1]` | the base color, linear RGB
-`:orm` | vec3, each 0 to 1, or a texture | `[1 0.6 0]` | occlusion (1 open, 0 enclosed), roughness (0 a mirror, 1 fully rough) and metalness (0 a dielectric, 1 a metal)
-`:roughness` | float, 0 to 1 | `:orm`'s | 0 a mirror, 1 fully rough: in place of :orm's roughness
-`:metal` | float, 0 to 1 | `:orm`'s | 0 a dielectric, 1 a metal: in place of :orm's metalness
-`:occlusion` | float, 0 to 1 | `:orm`'s | 1 open, 0 enclosed: in place of :orm's occlusion
-`:normal` | texture | none | a tangent-space normal map, OpenGL convention, or a mix of them; none: the shape's own normal
-`:height` | float, meters | `:orm`'s | how far the surface stands out, in meters, as the light sees it: it bends the shading normal (bump mapping), and moves nothing; none: flat
+`:roughness` | float, 0 to 1 | `0.6` | 0 a mirror, 1 fully rough
+`:metallic` | float, 0 to 1 | `0` | 0 a dielectric, 1 a metal
+`:height` | float, meters | none | how far the surface stands out, in meters, as the light sees it: it bends the shading normal (bump mapping), and moves nothing; none: flat
 `:emission` | vec3, or a texture | `[0 0 0]` | light it gives off, linear RGB
 `:alpha` | float, 0 to 1 | `1` | how opaque: 1 opaque, 0 clear, the light it lets through tinted by its color
 `:scale` | float, > 0 | `1` | the meters one repeat of its textures given by path covers
 
-`:color`, `:orm` and `:emission` also take a texture, the image's path relative to the file. Name ORM and normal maps `..._ORM` and `..._Normal`, which keeps them linear. A texture repeats every `:scale` meters. It follows a built-in's own texture coordinates where it has them, and elsewhere is projected along each axis, with no seams. `:alpha` below 1 lets light through, tinted by the color, as glass does. `:alpha` and `:scale` are constant; every other value may change over the surface (below) or with a parameter.
+`:color` and `:emission` also take a texture, the image's path relative to the file. A texture repeats every `:scale` meters. It follows a built-in's own texture coordinates where it has them, and elsewhere is projected along each axis, with no seams. A number can come from a texture's channel: `:roughness (y (texture "../textures/Rock_ORM.png"))`; name such data textures `..._ORM`, which keeps them linear. `:alpha` below 1 lets light through, tinted by the color, and exports as the base color's alpha. `:alpha` and `:scale` are constant; every other value may change over the surface (below) or with a parameter.
 
 ## Values that change over the surface
 
 A material's value may be a function of the point being painted, not only a constant: grime in the corners, paint worn off the edges, moss on the top, rust in patches. These built-ins give such values, numbers from 0 to 1 or colors, and math, `mix` and `remap` combine them like any number. They go only into a material: a shape's size cannot depend on the surface.
 
 Built-in | Gives
-`(texture path :scale 1 :at (position))` | A color from an image, its path relative to the file, repeating every `scale` meters: on a built-in's own texture coordinates where it has them, elsewhere projected along each axis of the shape's space. Under `:normal`, a normal map. `:at` reads it at another point, always projected: `(warp :amount 0.003 (position))` distorts it.
+`(texture path :scale 1 :at (position))` | A color from an image, its path relative to the file, repeating every `scale` meters: on a built-in's own texture coordinates where it has them, elsewhere projected along each axis of the shape's space. `:at` reads it at another point, always projected: `(warp :amount 0.003 (position))` distorts it.
 `(noise :scale 1 :octaves 3 :seed 0 :at (position))` | Fractal gradient noise from 0 to 1, its blobs about `scale` meters across, in the shape's space. `:octaves`, a constant int from 1 to 8, adds finer layers; `:seed`, which may be a parameter, another pattern. `:at` is the point it is read at: `(* (position) [1 0.1 1])` stretches it into vertical streaks, a `(warp)` tears it.
 `(ridges :scale 1 :octaves 3 :seed 0 :at (position))` | Ridged noise from 0 to 1: 1 along thin, branching lines about `scale` meters apart, falling away between them: cracks, veins, scratches. Its arguments are noise's.
 `(cells :scale 1 :jitter 1 :seed 0 :at (position))` | Cellular noise: a random point in each cell of a grid `scale` meters across, moved from the cell's middle by up to `jitter` of a cell (0 a regular grid). A vec3: x the distance to the nearest point and y to the second nearest, in cells, and z the nearest point's cell's own value from 0 to 1. `(- (y c) (x c))` is 0 on the border between two cells: flakes, cracks, cobbles; z colors each cell its own.
@@ -770,7 +767,7 @@ Built-in | Gives
 `(edge :radius 0.02)` | 0 on flat faces, toward 1 on convex edges, within `radius` meters: where paint wears.
 `(height)` | The point's height above the floor, Y = 0 of the world, in meters.
 `(position)` | The point, a vec3 in the shape's space: for masks of your own.
-`(normal)` | The surface's normal, a vec3 in the shape's space, before any normal map.
+`(normal)` | The surface's normal, a vec3 in the shape's space, before any `:height` bends it.
 `(mix :factor 0.5 a b)` | `a` at 0, `b` at 1, `factor` clamped to 0 to 1 and blending in between: numbers, colors, or whole materials, key by key, a key one leaves out at its default.
 `(remap x lo hi)` | 0 where `x` is below `lo`, 1 above `hi`, smooth between: noise into patches with edges you choose.
 
@@ -783,7 +780,7 @@ Built-in | Gives
 (def planks {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.7 :scale 0.5})
 (def dirt {:color [0.1 0.08 0.06] :roughness 0.95})
 (def paint-blue {:color [0.1 0.25 0.5] :roughness 0.4})
-(def steel {:color [0.6 0.6 0.62] :orm [1 0.3 1]})
+(def steel {:color [0.6 0.6 0.62] :roughness 0.3 :metallic 1})
 
 (defn crate-old [(size 0.8) (seed 0)]
   "An old crate standing on the floor, dirt in its corners and at its foot, its blue bands worn to the steel at the edges."
@@ -808,8 +805,8 @@ Paints. The shapes, painted `material`. Without `:region`, all of them, but what
 
 ```
 ; boulder.slime
-(def granite {:color [0.45 0.43 0.4] :orm [1 0.7 0]})
-(def moss {:color [0.2 0.45 0.15] :orm [1 0.9 0]})
+(def granite {:color [0.45 0.43 0.4] :roughness 0.7})
+(def moss {:color [0.2 0.45 0.15] :roughness 0.9})
 
 (defn boulder [(size 1.0)]
   "A granite boulder standing on the floor, moss on its top."
@@ -821,6 +818,15 @@ Paints. The shapes, painted `material`. Without `:region`, all of them, but what
 # Part 6: Building a scene
 
 The user keeps the Slime editor open on a scene and watches it as you build it. You build by writing files: the editor reads the scene file, or any `.slime` file in it, again within a quarter of a second of it changing on disk, and draws what changed.
+
+## The steps
+
+A scene is built in four steps, from the user's description of it.
+
+- 1. Greybox. Block the scene out (Greybox first, below): every kind of object a grey box its planned size, placed in the scene file, and previewed from the camera and from above. Done when every object the user described stands in the scene as a box, nothing overlaps, and the camera frames it.
+- 2. Ask. Show the user the greybox: each part file with its size and place, and the previews. Ask in one message whether the layout is right, and whether they want agents to model the main pieces, one agent per part file (Several agents at once, below), or you to model them yourself. Wait for the answer; move the boxes as it says and ask again, until the user confirms the layout.
+- 3. Build. Replace every box with its model, as the user chose: by agents, or one by one yourself. Done when no grey box is left in the scene.
+- 4. Finish. Light the scene, set its camera, fix where parts meet, and preview the whole with the default settings for the final look.
 
 ## Getting started
 
@@ -885,13 +891,13 @@ Before modelling anything, block the scene out. Make one part file per kind of o
 
 - The box is the brief. Its size, its origin, its facing and its doc string are what the part must fill. Whoever models it replaces the box and keeps the file name, the function name and the parameters the scene uses.
 - Fix the layout on the boxes. Move them until nothing overlaps and the camera frames the scene: a box moves for free, while moving a finished part means reworking the parts around it.
-- Then model. Replace the boxes one by one, or hand each file to an agent (below); the scene stays whole throughout. A greybox is new and only a box, so it goes straight into `shapes/`; its model is drafted in `work/` like any part.
+- Then ask, then model. With the layout fixed, ask the user (step 2) before modelling. The boxes are replaced one by one, by you or by agents, and the scene stays whole throughout. A greybox is new and only a box, so it goes straight into `shapes/`; its model is drafted in `work/` like any part.
 
 ## Several agents at once
 
-A big scene goes faster split among agents, one per part file. The lead writes the plan and the scene file; the others write only their parts.
+When the user chooses agents (step 2), split the main pieces among them, one agent per part file. You are the lead: you write the brief and the scene file; each agent writes only its part.
 
-- A greybox and a brief first. Block the scene out (above), then write a brief in a file beside the scene that every agent reads: the look, the layout in meters (Y up, the ground at y 0, where the camera stands), each part's file, size and place, and a shared palette as `def`s to copy in verbatim, as files cannot import each other.
+- A brief from the greybox. With the layout confirmed, write a brief in a file beside the scene that every agent reads: the look, the layout in meters (Y up, the ground at y 0, where the camera stands), each part's file, size and place, and a shared palette as `def`s to copy in verbatim, as files cannot import each other.
 - Where parts are modelled. An object that is one thing, a tree, a crate, a lamp post, stands on the floor about its own origin, and the scene places it: one file, many objects, varied by their params. A structure that must fit the layout, terrain or a wall around a town, is modelled where it goes and placed at [0 0 0].
 - Previews take turns. Each needs gigabytes of memory and the GPU the user's editor runs on, so one waits for another to finish, saying so: run them with a generous timeout. Six to eight agents is plenty.
 - The lead checks the whole. As parts land, preview the scene, fix where parts meet, and add the lights and camera.

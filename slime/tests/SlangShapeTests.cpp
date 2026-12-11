@@ -138,7 +138,7 @@ TEST_CASE("a translate that moves a repeat's copies out of their cells is an err
 }
 
 TEST_CASE("a material the file defines comes with its slot") {
-    SlangShape shape = Generate(R"((def wood {}) (def red {:color [1 0 0] :orm [1 0.4 0]})
+    SlangShape shape = Generate(R"((def wood {}) (def red {:color [1 0 0] :roughness 0.4})
         (defn defined [] (paint red (sphere)) (paint wood (box))))", "defined.slime");
     CHECK(shape.materials == std::vector<std::string>{"default", "red", "wood"});
     // Each of them the file's, in the order the output first uses them.
@@ -146,17 +146,18 @@ TEST_CASE("a material the file defines comes with its slot") {
     CHECK(shape.definitions[0].name == "red");
     CHECK(shape.definitions[1].name == "wood");
     // Every key a material has a default for, in the order MaterialKeys lists them.
-    REQUIRE(shape.definitions[0].values.size() == 5);
+    REQUIRE(shape.definitions[0].values.size() == 6);
     CHECK(shape.definitions[0].values[0].first == "color");
     CHECK(shape.definitions[0].values[0].second.items.size() == 3);
-    CHECK(shape.definitions[0].values[1].first == "orm");
-    CHECK(shape.definitions[0].values[1].second.items[1].number == 0.4);
+    CHECK(shape.definitions[0].values[1].first == "roughness");
+    CHECK(shape.definitions[0].values[1].second.number == 0.4);
+    CHECK(shape.definitions[0].values[2].first == "metallic");
     // A texture is its path, as the file gives it; the module reads no material.
-    SlangShape textured = Generate(R"((def wood {:color "../textures/Wood.jpg" :normal "../textures/Wood_Normal.png" :scale 1.5})
+    SlangShape textured = Generate(R"((def wood {:color "../textures/Wood.jpg" :emission "../textures/Wood_Glow.png" :scale 1.5})
         (defn test [] (paint wood (box))))", "test.slime");
     std::map<std::string, Form> values(textured.definitions[0].values.begin(), textured.definitions[0].values.end());
     CHECK(values["color"].text == "../textures/Wood.jpg");
-    CHECK(values["normal"].text == "../textures/Wood_Normal.png");
+    CHECK(values["emission"].text == "../textures/Wood_Glow.png");
     CHECK(values["scale"].number == doctest::Approx(1.5));
     CHECK(!Has(textured.source, "IMaterialTextures"));
 }

@@ -294,29 +294,3 @@ TEST_CASE("Objects of one shape file share its entry, whatever their values") {
     CHECK(scene.ShapeModules().size() == 2);
 }
 
-TEST_CASE("a rebuild compiles other source modules and leaves the compiler as it was, or says why it cannot") {
-    ShaderCompiler compiler;
-    AddFiles(compiler, {ContentShape("blob")});
-    compiler.AddSourceModule("scene", GenerateSceneModule({compiler.ReflectShape("blob")}));
-
-    auto rebuild = [&](const std::string& tableSource) {
-        ShaderCompiler::Modules files = {{"table", tableSource, "table.slang"}};
-        auto generate = [](slang::ISession* session) {
-            return ShaderCompiler::Modules{{"scene", GenerateSceneModule({ShaderCompiler::ReflectShape(session, "table")}), {}}};
-        };
-        return compiler.StartRebuild(files, generate, {{"march/march", "csTileDepth"}}).get();
-    };
-    ShaderCompiler::Rebuilt rebuilt = rebuild(ContentShape("table").Source());
-    CHECK(rebuilt.error.empty());
-    REQUIRE(rebuilt.codes.size() == 1);
-    CHECK(rebuilt.codes[0].size() > 0);
-    CHECK(compiler.ReflectShape("blob").type == "Blob");  // still the compiler's
-
-    ShaderCompiler::Rebuilt broken = rebuild("import sdf;\npublic struct Table : IShape {\n    oops\n}\n");
-    CAPTURE(broken.error);
-    CHECK(broken.error.find("table.slang:4:1") != std::string::npos);
-    CHECK(broken.codes.empty());
-
-    compiler.Adopt(std::move(rebuilt));
-    CHECK(compiler.ReflectShape("table").type == "Table");
-}

@@ -4,7 +4,7 @@ namespace Objects {
 
 Object Ladder(Scene& scene) {
     MaterialNames materials = {
-        {"wood", scene.AddMaterial(Textured("Ladder wood", "dining_table/TableWood", 1.0f, 0.6f))},
+        {"wood", scene.AddMaterial(Pbr("Ladder wood", {.colorTexture = "dining_table/TableWood_Albedo", .roughness = 0.6f, .scale = 1.0f}))},
     };
     return Object("Ladder", LoadShape("ladder"), materials);
 }

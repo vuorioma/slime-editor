@@ -1,9 +1,9 @@
 ; axe.slime
 ; A felling axe 75 cm long lying on its side on Y = 0: its handle along X, its head at +X, its blade toward -Z.
 
-(def wood {:color "../textures/TableWood_Albedo.jpg" :orm [1 0.55 0] :scale 0.3})
-(def edge {:color [0.85 0.85 0.87] :orm [1 0.12 1]})
-(def steel {:color [0.25 0.25 0.27] :orm [1 0.45 1]})
+(def wood {:color "../textures/TableWood_Albedo.jpg" :roughness 0.55 :scale 0.3})
+(def edge {:color [0.85 0.85 0.87] :roughness 0.12 :metallic 1})
+(def steel {:color [0.25 0.25 0.27] :roughness 0.45 :metallic 1})
 
 (defn axe-head []
   "The head in its own frame: X along the handle, Y toward the edge, Z its thickness, 3 cm at the eye and thinning to

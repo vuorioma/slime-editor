@@ -10,7 +10,7 @@ Object Slime(Scene& scene, float3 color, float3 eyes) {
     jelly.attenuationColor = 0.5f * (color + float3{1, 1, 1});
     jelly.attenuationDistance = 1.0f;
     uint32_t goo = scene.AddMaterial(jelly);
-    uint32_t glow = scene.AddMaterial(Glowing("SlimeEyes", eyes));
+    uint32_t glow = scene.AddMaterial(Pbr("SlimeEyes", {.color = {}, .emission = eyes}));
     Object slime("Slime", {LoadShape("slime"), {{"time", 0.0f}}}, {goo, glow});
     slime.dynamic = true;
     return slime;

@@ -4,7 +4,7 @@ namespace Objects {
 
 Object LampPost(Scene& scene, float3 bulb) {
     uint32_t metal = scene.AddMaterial(Plain("Lamp metal", {0.12f, 0.12f, 0.13f}, 0.35f, 1.0f));
-    uint32_t glow = scene.AddMaterial(Glowing("Bulb", bulb));
+    uint32_t glow = scene.AddMaterial(Pbr("Bulb", {.color = {}, .emission = bulb}));
     return Object("LampPost", LoadShape("lamp_post"), MaterialNames{{"metal", metal}, {"bulb", glow}});
 }
 

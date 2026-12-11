@@ -1,6 +1,6 @@
 ; wall_light.slime: wall_light.slang in Slime.
 
-(def metal {:color [0.12 0.12 0.13] :orm [1 0.35 1]})
+(def metal {:color [0.12 0.12 0.13] :roughness 0.35 :metallic 1})
 (def bulb {:color [0 0 0] :emission [4 3.4 2.4]})
 
 (defn wall-light []

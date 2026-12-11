@@ -4,7 +4,7 @@ namespace Objects {
 
 Object Xylophone(Scene& scene) {
     MaterialNames materials = {
-        {"frame", scene.AddMaterial(Textured("Frame wood", "dining_table/TableWood", 0.4f, 0.55f))},
+        {"frame", scene.AddMaterial(Pbr("Frame wood", {.colorTexture = "dining_table/TableWood_Albedo", .roughness = 0.55f, .scale = 0.4f}))},
         {"red", scene.AddMaterial(Plain("Bar red", {0.8f, 0.1f, 0.1f}, 0.35f))},
         {"orange", scene.AddMaterial(Plain("Bar orange", {0.95f, 0.45f, 0.05f}, 0.35f))},
         {"yellow", scene.AddMaterial(Plain("Bar yellow", {0.95f, 0.8f, 0.1f}, 0.35f))},

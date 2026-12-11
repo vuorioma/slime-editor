@@ -150,24 +150,22 @@ struct GpuMaterial {
     uint baseColorTexture;  // descriptor heap index of a Texture2D, kInvalidIndex for none
     float3 emissive;
     float textureScale;  // meters per texture repeat
-    float metallic;      // a factor: multiplied by the ORM's blue channel
-    float roughness;     // a factor: multiplied by the ORM's green channel
-    uint ormTexture;     // Texture2D: R occlusion, G roughness, B metalness; kInvalidIndex for none
-    uint normalTexture;  // Texture2D: tangent-space normal, OpenGL convention; kInvalidIndex for none
-    // Transparency (rgTransmit). baseColor above is what the surface scatters back, without what it lets through.
-    float3 absorption;   // the light inside the material falls off as exp(-absorption * meters), per channel
+    float metallic;
+    float roughness;
     uint emissiveTexture;  // Texture2D, multiplies emissive; kInvalidIndex for none
-    float3 transmission;  // the share of the light that is not reflected that passes through, per channel: 0 opaque
-    float occlusion;      // 1 open, 0 enclosed; an ORM texture's red channel replaces it
-    // A procedural material (a Slime one whose values depend on the point): its color, ORM, emission and normal come
-    // from the code of the part that paints it (kCallSurface), and the values above but transmission and absorption
-    // are unused. Nonzero when it is one.
+    // A procedural material (a Slime one whose values depend on the point): its color, roughness, metalness, emission
+    // and normal come from the code of the part that paints it (kCallSurface), and the values above are unused.
+    // Nonzero when it is one.
     uint procedural;
-    uint texturesOffset;  // its textures' descriptor indices in the materialTextures buffer start here
+    // Transparency (rgTransmit). baseColor above is what the surface scatters back, without what it lets through.
+    float3 transmission;  // the share of the light that is not reflected that passes through, per channel: 0 opaque
+    uint texturesOffset;  // a procedural material's textures' descriptor indices in the materialTextures buffer start here
     float cavityRadius;   // the radius its code reads (cavity) at, in meters; 0 when it reads none
     float edgeRadius;     // and (edge)
+    uint pad0;
+    uint pad1;
 };
-SHARED_CHECK_SIZE(GpuMaterial, 96);
+SHARED_CHECK_SIZE(GpuMaterial, 80);
 
 struct GpuLight {
     float3 position;

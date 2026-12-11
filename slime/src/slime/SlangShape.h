@@ -22,7 +22,7 @@
 
 namespace slime {
 
-// A material the file defines, {:color [0.8 0.2 0.1] :orm [1 0.4 0]}: its values, by key, in the order MaterialKeys
+// A material the file defines, {:color [0.8 0.2 0.1] :roughness 0.4}: its values, by key, in the order MaterialKeys
 // lists them, each a number, a vector, or a texture's path relative to the file, a string.
 //
 // A material with a value that depends on the point or on a parameter, (mix :factor (cavity) a b), is procedural: its

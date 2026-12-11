@@ -16,11 +16,9 @@ bool NodeSpec::MakesProfile(bool childrenAreProfiles) const {
 const char* MaterialValueName(MaterialValue value) {
     switch (value) {
         case MaterialValue::Rgb: return "vec3";
-        case MaterialValue::Fractions: return "vec3, each 0 to 1";
         case MaterialValue::Fraction: return "float, 0 to 1";
         case MaterialValue::Positive: return "float, > 0";
         case MaterialValue::Meters: return "float, meters";
-        case MaterialValue::Texture: return "texture";
     }
     return "";
 }
@@ -28,13 +26,8 @@ const char* MaterialValueName(MaterialValue value) {
 const std::vector<MaterialKeySpec>& MaterialKeys() {
     static const std::vector<MaterialKeySpec> keys = {
         {"color", MaterialValue::Rgb, "[1 1 1]", "the base color, linear RGB", true},
-        {"orm", MaterialValue::Fractions, "[1 0.6 0]",
-         "occlusion (1 open, 0 enclosed), roughness (0 a mirror, 1 fully rough) and metalness (0 a dielectric, 1 a metal)", true},
-        {"roughness", MaterialValue::Fraction, "", "0 a mirror, 1 fully rough: in place of :orm's roughness"},
-        {"metal", MaterialValue::Fraction, "", "0 a dielectric, 1 a metal: in place of :orm's metalness"},
-        {"occlusion", MaterialValue::Fraction, "", "1 open, 0 enclosed: in place of :orm's occlusion"},
-        {"normal", MaterialValue::Texture, "",
-         "a tangent-space normal map, OpenGL convention, or a mix of them; none: the shape's own normal"},
+        {"roughness", MaterialValue::Fraction, "0.6", "0 a mirror, 1 fully rough"},
+        {"metallic", MaterialValue::Fraction, "0", "0 a dielectric, 1 a metal"},
         {"height", MaterialValue::Meters, "",
          "how far the surface stands out, in meters, as the light sees it: it bends the shading normal (bump mapping), and "
          "moves nothing; none: flat"},
@@ -55,8 +48,7 @@ const std::vector<SurfaceFunctionSpec>& SurfaceFunctions() {
     static const std::vector<SurfaceFunctionSpec> functions = {
         {"texture", "(texture path :scale 1 :at (position))",
          "A color from an image, its path relative to the file, repeating every `scale` meters: on a built-in's own texture "
-         "coordinates where it has them, elsewhere projected along each axis of the shape's space. Under `:normal`, a normal "
-         "map. `:at` reads it at another point, always projected: `(warp :amount 0.003 (position))` distorts it."},
+         "coordinates where it has them, elsewhere projected along each axis of the shape's space. `:at` reads it at another point, always projected: `(warp :amount 0.003 (position))` distorts it."},
         {"noise", "(noise :scale 1 :octaves 3 :seed 0 :at (position))",
          "Fractal gradient noise from 0 to 1, its blobs about `scale` meters across, in the shape's space. `:octaves`, a "
          "constant int from 1 to 8, adds finer layers; `:seed`, which may be a parameter, another pattern. `:at` is the "
@@ -90,7 +82,7 @@ const std::vector<SurfaceFunctionSpec>& SurfaceFunctions() {
         {"edge", "(edge :radius 0.02)", "0 on flat faces, toward 1 on convex edges, within `radius` meters: where paint wears."},
         {"height", "(height)", "The point's height above the floor, Y = 0 of the world, in meters."},
         {"position", "(position)", "The point, a vec3 in the shape's space: for masks of your own."},
-        {"normal", "(normal)", "The surface's normal, a vec3 in the shape's space, before any normal map."},
+        {"normal", "(normal)", "The surface's normal, a vec3 in the shape's space, before any `:height` bends it."},
         {"mix", "(mix :factor 0.5 a b)",
          "`a` at 0, `b` at 1, `factor` clamped to 0 to 1 and blending in between: numbers, colors, or whole materials, "
          "key by key, a key one leaves out at its default."},

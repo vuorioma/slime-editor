@@ -1,8 +1,8 @@
 ; basketball.slime
 ; A basketball 24 cm across resting on Y = 0.
 
-(def seam {:color [0.03 0.03 0.03] :orm [1 0.5 0]})
-(def leather {:color [0.8 0.3 0.06] :orm [1 0.75 0]})
+(def seam {:color [0.03 0.03 0.03] :roughness 0.5})
+(def leather {:color [0.8 0.3 0.06] :roughness 0.75})
 
 (defn basketball []
   "An orange ball, pebbled by fine noise, its black seams two great circles and two curves round the X axis."

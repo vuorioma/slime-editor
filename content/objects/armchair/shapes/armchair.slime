@@ -1,8 +1,8 @@
 ; armchair.slime
 ; An upholstered armchair 85 cm wide along X, 80 cm deep and 95 cm tall, facing +Z, standing on Y = 0.
 
-(def fabric {:color [0.45 0.1 0.12] :orm [1 0.85 0]})
-(def wood {:color "../textures/DarkWood_Albedo.jpg" :orm [1 0.6 0] :scale 1})
+(def fabric {:color [0.45 0.1 0.12] :roughness 0.85})
+(def wood {:color "../textures/DarkWood_Albedo.jpg" :roughness 0.6 :scale 1})
 
 (defn armchair []
   "A deep seat cushion on a padded base, rolled arms, a tall back with wings, and four short turned legs."

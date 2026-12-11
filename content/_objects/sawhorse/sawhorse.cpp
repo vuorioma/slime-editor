@@ -4,8 +4,8 @@ namespace Objects {
 
 Object Sawhorse(Scene& scene) {
     MaterialNames materials = {
-        {"wood", scene.AddMaterial(Textured("Wood", "crate/CrateWood", 1.0f, 0.75f))},
-        {"plank", scene.AddMaterial(Textured("Plank", "dining_table/TableWood", 1.0f, 0.6f))},
+        {"wood", scene.AddMaterial(Pbr("Wood", {.colorTexture = "crate/CrateWood_Albedo", .roughness = 0.75f, .scale = 1.0f}))},
+        {"plank", scene.AddMaterial(Pbr("Plank", {.colorTexture = "dining_table/TableWood_Albedo", .roughness = 0.6f, .scale = 1.0f}))},
     };
     return Object("Sawhorse", LoadShape("sawhorse"), materials);
 }

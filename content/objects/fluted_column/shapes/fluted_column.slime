@@ -1,6 +1,6 @@
 ; fluted_column.slime: a classical column. The courtyard's fountain has a copy of its helper, fluted, with 12 flutes.
 
-(def concrete {:color "../textures/Concrete_Albedo.jpg" :orm [1 0.85 0] :scale 2})
+(def concrete {:color "../textures/Concrete_Albedo.jpg" :roughness 0.85 :scale 2})
 
 (def flutes 16)  ; how many grooves the column has
 (def plinth 0.12)  ; the height of the base and of the capital

@@ -8,7 +8,7 @@ Object RoadBarrier(Scene& scene) {
         {"red", scene.AddMaterial(Plain("Barrier red", {0.8f, 0.06f, 0.05f}, 0.4f))},
         {"white", scene.AddMaterial(Plain("Barrier white", {0.95f, 0.95f, 0.95f}, 0.4f))},
         {"black", scene.AddMaterial(Plain("Black", {0.03f, 0.03f, 0.03f}, 0.5f))},
-        {"lamp", scene.AddMaterial(Glowing("Amber lamp", {6.0f, 3.0f, 0.3f}))},
+        {"lamp", scene.AddMaterial(Pbr("Amber lamp", {.color = {}, .emission = {6.0f, 3.0f, 0.3f}}))},
     };
     return Object("RoadBarrier", LoadShape("road_barrier"), materials);
 }

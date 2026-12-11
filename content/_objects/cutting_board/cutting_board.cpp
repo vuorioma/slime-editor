@@ -4,7 +4,7 @@ namespace Objects {
 
 Object CuttingBoard(Scene& scene) {
     MaterialNames materials = {
-        {"wood", scene.AddMaterial(Textured("Board wood", "dining_table/TableWood", 0.5f, 0.55f))},
+        {"wood", scene.AddMaterial(Pbr("Board wood", {.colorTexture = "dining_table/TableWood_Albedo", .roughness = 0.55f, .scale = 0.5f}))},
     };
     return Object("CuttingBoard", LoadShape("cutting_board"), materials);
 }

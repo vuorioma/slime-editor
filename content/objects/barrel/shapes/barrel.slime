@@ -1,7 +1,7 @@
 ; barrel.slime: barrel.slang in Slime.
 
-(def wood {:color "../textures/CrateWood_Albedo.jpg" :orm [1 0.75 0] :scale 1.2})
-(def iron {:color [0.25 0.24 0.23] :orm [1 0.5 1]})
+(def wood {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.75 :scale 1.2})
+(def iron {:color [0.25 0.24 0.23] :roughness 0.5 :metallic 1})
 
 (defn barrel []
   "A barrel 0.9 m tall with three iron hoops. Origin on the floor at its center."

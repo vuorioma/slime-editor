@@ -3,8 +3,8 @@
 ; chips off their edges and along scratches to shiny steel, a thin rust at the chips' borders (worn-paint). wear takes
 ; it from new (0) to battered (1), seed picks another pattern.
 
-(def planks {:color "../textures/BrownPlanks05_BaseColor.jpg" :orm "../textures/BrownPlanks05_ORM.png"
-             :normal "../textures/BrownPlanks05_Normal.jpg" :scale 0.8})
+(def planks {:color "../textures/BrownPlanks05_BaseColor.jpg" :roughness (y (texture "../textures/BrownPlanks05_ORM.png" :scale 0.8))
+             :metallic (z (texture "../textures/BrownPlanks05_ORM.png" :scale 0.8)) :scale 0.8})
 (def scratch-mask "../../../content/objects/painted_cube/textures/Scratches_Mask.png")
 
 (defn worn-paint [color (wear 0.5) (seed 0)]
@@ -22,7 +22,7 @@
                :roughness (+ 0.4 (* 0.3 scratches) (* 0.2 thin))
                :height 0.0004}
         steel {:color (* [0.6 0.6 0.62] (+ 0.85 (* 0.3 fine)))
-               :metal 1
+               :metallic 1
                :roughness (+ 0.1 (* 0.35 scratches) (* 0.2 fine))
                :height (* 0.00015 fine)}
         rust {:color (mix :factor (noise :scale 0.015 :seed (+ seed 4)) [0.11 0.05 0.025] [0.05 0.03 0.022])

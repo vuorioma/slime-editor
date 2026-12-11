@@ -9,7 +9,7 @@ Object Bookshelf(Scene& scene, uint32_t seed) {
     // The seed picks the books as the shelf runs, so the shape paints the covers of every seed's books.
     Shape shape = LoadShape("bookshelf");
     // The frame, then a cover per color the books have.
-    MaterialNames materials = {{"wood", scene.AddMaterial(Textured("ShelfWood", "bookshelf/DarkWood", 1.5f, 0.6f, 0.85f))}};
+    MaterialNames materials = {{"wood", scene.AddMaterial(Pbr("ShelfWood", {.color = {0.85f, 0.85f, 0.85f}, .colorTexture = "bookshelf/DarkWood_Albedo", .roughness = 0.6f, .scale = 1.5f}))}};
     const std::vector<std::string>& slots = shape.MaterialSlots();
     auto book = [&](const char* slot, const char* name, float3 color) {
         if (std::find(slots.begin(), slots.end(), slot) != slots.end()) materials.byName[slot] = scene.AddMaterial(Plain(name, color, 0.7f));

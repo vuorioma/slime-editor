@@ -1,13 +1,13 @@
 ; bookshelf.slime: a bookshelf filled with books, written by ../books.py for the seeds 1, 2, 3, 8.
 ; The books were drawn from a hash of a seed, which Slime cannot compute: books.py computes them once.
 
-(def wood {:color "../textures/DarkWood_Albedo.jpg" :orm [1 0.6 0] :scale 1.5})
-(def book-red {:color [0.55 0.12 0.1] :orm [1 0.7 0]})
-(def book-blue {:color [0.12 0.25 0.5] :orm [1 0.7 0]})
-(def book-green {:color [0.15 0.4 0.2] :orm [1 0.7 0]})
-(def book-tan {:color [0.7 0.6 0.35] :orm [1 0.7 0]})
-(def book-purple {:color [0.35 0.2 0.4] :orm [1 0.7 0]})
-(def book-white {:color [0.75 0.75 0.7] :orm [1 0.7 0]})
+(def wood {:color "../textures/DarkWood_Albedo.jpg" :roughness 0.6 :scale 1.5})
+(def book-red {:color [0.55 0.12 0.1] :roughness 0.7})
+(def book-blue {:color [0.12 0.25 0.5] :roughness 0.7})
+(def book-green {:color [0.15 0.4 0.2] :roughness 0.7})
+(def book-tan {:color [0.7 0.6 0.35] :roughness 0.7})
+(def book-purple {:color [0.35 0.2 0.4] :roughness 0.7})
+(def book-white {:color [0.75 0.75 0.7] :roughness 0.7})
 
 (defn shelf-frame []
   "The back panel, the sides and five shelves, 0.49 m apart, from 0.02 to 1.98 m."

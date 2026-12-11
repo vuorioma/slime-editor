@@ -4,7 +4,7 @@ namespace Objects {
 
 Object PicnicTable(Scene& scene) {
     MaterialNames materials = {
-        {"wood", scene.AddMaterial(Textured("Weathered wood", "crate/CrateWood", 1.0f, 0.75f))},
+        {"wood", scene.AddMaterial(Pbr("Weathered wood", {.colorTexture = "crate/CrateWood_Albedo", .roughness = 0.75f, .scale = 1.0f}))},
     };
     return Object("PicnicTable", LoadShape("picnic_table"), materials);
 }

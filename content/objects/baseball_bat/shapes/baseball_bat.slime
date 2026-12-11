@@ -1,10 +1,10 @@
 ; baseball_bat.slime
 ; A wooden baseball bat 84 cm long lying on Y = 0 along X, its barrel at +X, and a baseball beside it.
 
-(def wood {:color "../textures/TableWood_Albedo.jpg" :orm [1 0.35 0] :scale 1})
-(def tape {:color [0.03 0.03 0.03] :orm [1 0.6 0]})
-(def ball {:color [0.92 0.92 0.9] :orm [1 0.45 0]})
-(def stitch {:color [0.75 0.05 0.05] :orm [1 0.4 0]})
+(def wood {:color "../textures/TableWood_Albedo.jpg" :roughness 0.35 :scale 1})
+(def tape {:color [0.03 0.03 0.03] :roughness 0.6})
+(def ball {:color [0.92 0.92 0.9] :roughness 0.45})
+(def stitch {:color [0.75 0.05 0.05] :roughness 0.4})
 
 (defn baseball-bat []
   "A turned bat swelling from a thin taped handle with a knob to a thick rounded barrel, and a white ball with red

@@ -65,7 +65,7 @@ struct ShapeMaterialValue {
     std::string file;
 };
 // A material a .slime file defines (slime/docs/SKILL.md, Part 6). Its values, by key without the colon: "color"
-// {0.8, 0.2, 0.1}, "orm" {1, 0.4, 0}, "scale" {1.2}, or a texture as the renderer names it, "color"
+// {0.8, 0.2, 0.1}, "roughness" {0.4}, "scale" {1.2}, or a texture as the renderer names it, "color"
 // "crate/CrateWood_Albedo".
 //
 // A procedural one (slime::MaterialDefinition) is code in the shape's parts: values holds only its constant ones
@@ -108,7 +108,7 @@ public:
     const std::vector<std::string>& MaterialSlots() const { return m_file->materials; }
     // Whether a .slime file's shape paints anything with the fallback, slot 0.
     bool PaintsFallback() const { return m_file->fallback; }
-    // The material a .slime file defines for a slot, (def red {:color [0.8 0.2 0.1] :orm [1 0.4 0]}), or null for a
+    // The material a .slime file defines for a slot, (def red {:color [0.8 0.2 0.1] :roughness 0.4}), or null for a
     // slot whose material the scene gives by name. Scene::Add makes the Object's material from it (MaterialOf).
     const ShapeMaterial* DefinedMaterial(std::string_view slot) const;
     // A .slime file's shape's parameters' defaults, which Scene::Add gives an Object for what it leaves out; empty for

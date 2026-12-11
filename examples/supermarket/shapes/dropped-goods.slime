@@ -20,7 +20,7 @@
         rust (* chips (remap (noise :scale 0.02 :octaves 3 :seed (+ seed 3)) 0.6 0.75))
         smudge (remap (noise :scale 0.15 :octaves 4 :seed (+ seed 4)) 0.4 0.8)]
     (-> (merge m {:roughness (+ 0.42 (* 0.12 smudge))})
-        (mix :factor chips {:color bare :roughness 0.35 :metal 1})
+        (mix :factor chips {:color bare :roughness 0.35 :metallic 1})
         (mix :factor rust {:color [0.2 0.08 0.03] :roughness 0.9})
         (grimy :amount 0.5 :seed seed)
         (dust-on :seed seed))))
@@ -57,11 +57,11 @@
         (mix :factor (* 0.5 (remap (edge :radius 0.01) 0.3 0.9)) {:color [0.75 0.68 0.55] :roughness 1})
         (dust-on :seed seed))))
 
-(def can-red {:color [0.75 0.12 0.1] :orm [1 0.35 0.7]})
-(def orange {:color [0.95 0.45 0.05] :orm [1 0.6 0]})
-(def box-yellow {:color [0.9 0.75 0.1] :orm [1 0.6 0]})
-(def band-blue {:color [0.1 0.25 0.6] :orm [1 0.6 0]})
-(def paper (wear-card {:color [0.92 0.92 0.88] :orm [1 0.9 0]} :seed 1))
+(def can-red {:color [0.75 0.12 0.1] :roughness 0.35 :metallic 0.7})
+(def orange {:color [0.95 0.45 0.05] :roughness 0.6})
+(def box-yellow {:color [0.9 0.75 0.1] :roughness 0.6})
+(def band-blue {:color [0.1 0.25 0.6] :roughness 0.6})
+(def paper (wear-card {:color [0.92 0.92 0.88] :roughness 0.9} :seed 1))
 
 (defn dropped-goods []
   "The dropped things."

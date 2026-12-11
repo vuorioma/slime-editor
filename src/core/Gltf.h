@@ -12,16 +12,12 @@
 
 struct GltfMaterial {
     std::string name;
-    float4 baseColor = {1, 1, 1, 1};
+    float4 baseColor = {1, 1, 1, 1};  // w is alpha: below 1, the material is written blended (alphaMode BLEND)
     float metallic = 0.0f;
     float roughness = 0.6f;
     float3 emissive;  // written clamped to 1, as glTF's emissiveFactor is
-    // Image files, by path; empty for none. Each multiplies its factors, read at TEXCOORD_0, repeating. The ORM image
-    // is both the occlusion texture (red) and the metallic-roughness one (green roughness, blue metalness); the normal
-    // map is tangent-space, OpenGL convention, as glTF's is.
+    // Image files, by path; empty for none. Each multiplies its factors, read at TEXCOORD_0, repeating.
     std::string baseColorTexture;
-    std::string ormTexture;
-    std::string normalTexture;
     std::string emissiveTexture;
 };
 

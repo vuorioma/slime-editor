@@ -1,10 +1,10 @@
 ; beach_umbrella.slime
 ; A striped beach umbrella 1.8 m across and 2.2 m tall, tilted a little, its pole stuck in a mound of sand on Y = 0.
 
-(def sand {:color [0.85 0.72 0.5] :orm [1 0.9 0]})
-(def pole {:color [0.85 0.85 0.87] :orm [1 0.3 1]})
-(def white {:color [0.94 0.94 0.92] :orm [1 0.4 0]})
-(def red {:color [0.8 0.08 0.06] :orm [1 0.4 0]})
+(def sand {:color [0.85 0.72 0.5] :roughness 0.9})
+(def pole {:color [0.85 0.85 0.87] :roughness 0.3 :metallic 1})
+(def white {:color [0.94 0.94 0.92] :roughness 0.4})
+(def red {:color [0.8 0.08 0.06] :roughness 0.4})
 
 (defn beach-umbrella []
   "A low cone of a canopy in eight alternating stripes with a scalloped fringe, on a pole, tilted toward +X, its foot

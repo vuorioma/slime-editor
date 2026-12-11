@@ -98,9 +98,9 @@ TEST_CASE("marching cubes keeps a box's extent, and bricks that the surface does
 TEST_CASE("a glb holds its materials' images, each file once, as textures that repeat") {
     std::filesystem::path folder = std::filesystem::temp_directory_path() / "sdf_editor_tests";
     std::filesystem::create_directories(folder);
-    std::string albedo = (folder / "Wood_Albedo.jpg").string(), orm = (folder / "Wood_ORM.png").string();
+    std::string albedo = (folder / "Wood_Albedo.jpg").string(), glow = (folder / "Wood_Glow.png").string();
     std::ofstream(albedo, std::ios::binary) << "JPEGBYTES";
-    std::ofstream(orm, std::ios::binary) << "PNGBYTES";
+    std::ofstream(glow, std::ios::binary) << "PNGBYTES";
     GltfMesh mesh;
     mesh.name = "triangle";
     mesh.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
@@ -108,7 +108,8 @@ TEST_CASE("a glb holds its materials' images, each file once, as textures that r
     mesh.primitives = {{0, {0, 1, 2}}, {1, {0, 1, 2}}};
     GltfMaterial wood{"wood"}, oak{"oak"};
     wood.baseColorTexture = oak.baseColorTexture = albedo;
-    oak.ormTexture = orm;
+    oak.emissiveTexture = glow;
+    oak.baseColor.w = 0.5f;
     std::string path = (folder / "textured.glb").string(), error;
     REQUIRE(WriteGlb(path, {mesh}, {wood, oak}, {{"node", 0, {}, {}, 1.0f}}, error));
     std::ifstream in(path, std::ios::binary);
@@ -117,14 +118,14 @@ TEST_CASE("a glb holds its materials' images, each file once, as textures that r
     memcpy(&jsonLength, data.data() + 12, 4);
     std::string json = data.substr(20, jsonLength);
     for (const char* part : {R"("mimeType":"image/jpeg")", R"("mimeType":"image/png")", R"("textures":[{"sampler":0,"source":0},{"sampler":0,"source":1}])",
-                             R"("wrapS":10497)", R"("baseColorTexture":{"index":0})", R"("metallicRoughnessTexture":{"index":1})",
-                             R"("occlusionTexture":{"index":1})"})
+                             R"("wrapS":10497)", R"("baseColorTexture":{"index":0})", R"("emissiveTexture":{"index":1})",
+                             R"("baseColorFactor":[1,1,1,0.5])", R"("alphaMode":"BLEND")"})
         CHECK_MESSAGE(json.find(part) != std::string::npos, part);
     CHECK(data.find("JPEGBYTES") != std::string::npos);
     CHECK(data.find("PNGBYTES") != std::string::npos);
     // An image that is neither PNG nor JPEG is an error.
     GltfMaterial odd{"odd"};
-    odd.normalTexture = (folder / "Wood_Normal.tga").string();
+    odd.baseColorTexture = (folder / "Wood_Albedo.tga").string();
     CHECK(!WriteGlb(path, {mesh}, {odd}, {{"node", 0, {}, {}, 1.0f}}, error));
     CHECK(error.find("a glTF image is a PNG or a JPEG") != std::string::npos);
 }

@@ -1147,7 +1147,7 @@ private:
     // parameters or of the surface point, a number where a color goes standing for a gray.
     void CheckMaterialValue(const MaterialKeySpec& key, Value& v, const Form& at) const {
         if (v.type == Type::String) {
-            if (!key.texture && key.value != MaterialValue::Texture)
+            if (!key.texture)
                 Throw(ErrorKind::Type, at, std::format(":{} takes {}, not a texture", key.name, MaterialValueName(key.value)));
             if (v.text.empty()) Throw(ErrorKind::Argument, at, std::format(":{} takes a texture's path, relative to the file", key.name));
             return;
@@ -1157,16 +1157,13 @@ private:
                 Throw(ErrorKind::Constant, at,
                       std::format(":{} is constant: the same all over the surface, and depending on no parameter", key.name));
             if (v.type == Type::Int) v.type = Type::Float;
-            bool color = key.value == MaterialValue::Rgb || key.value == MaterialValue::Fractions || key.value == MaterialValue::Texture;
+            bool color = key.value == MaterialValue::Rgb;
             if (color && v.type == Type::Float) v = Value::Runtime(Type::Vec3, Form::List({Form::Symbol("vec3", at.at), v.node}, at.at));
             if (v.type != (color ? Type::Vec3 : Type::Float))
                 Throw(ErrorKind::Type, at,
                       std::format(":{} takes {}, got {}", key.name, color ? "a color, a vec3" : "a number", TypeName(v.type)));
             return;
         }
-        if (key.value == MaterialValue::Texture)
-            Throw(ErrorKind::Type, at,
-                  std::format(":{} takes a normal map, (texture \"../textures/Rock_Normal.png\"), or its path", key.name));
         if (v.type == Type::Int) v.type = Type::Float;
         auto expect = [&](bool ok) {
             if (!ok)
@@ -1184,10 +1181,6 @@ private:
                 expect(v.type == Type::Vec3);
                 within(0.0, kHuge, ">= 0");
                 break;
-            case MaterialValue::Fractions:
-                expect(v.type == Type::Vec3);
-                within(0.0, 1.0, "0 to 1");
-                break;
             case MaterialValue::Fraction:
                 expect(v.type == Type::Float);
                 within(0.0, 1.0, "0 to 1");
@@ -1197,7 +1190,6 @@ private:
                 if (!(v.v[0] > 0.0)) Throw(ErrorKind::Limit, at, std::format(":{} must be > 0, got {}", key.name, PrintNumber(v.v[0])));
                 break;
             case MaterialValue::Meters: expect(v.type == Type::Float); break;
-            case MaterialValue::Texture: break;
         }
     }
 
@@ -1208,7 +1200,7 @@ private:
     }
 
     // The material a dictionary describes: every key a material knows, in the order MaterialKeys lists them, each given
-    // or at its default; :normal left out is none. :roughness, :metal and :occlusion go into :orm. A material whose
+    // or at its default; :height left out is none. A material whose
     // values are all constant keeps its textures as paths, and its :scale; one with an expression among them, or any
     // with expand (mix's), has its textures as (texture path :scale scale) instead, and no :scale.
     Value MaterialFrom(const Value& d, const Form& form, bool expand = false) {
@@ -1240,22 +1232,6 @@ private:
         auto expanded = [&](Value& v) {
             if (v.type == Type::String) v = TextureValue(v.text, scale, form.at);
         };
-        const char* parts[3] = {"occlusion", "roughness", "metal"};
-        if (std::any_of(std::begin(parts), std::end(parts), [&](const char* k) { return values.contains(k); })) {
-            Value& orm = values.at("orm");
-            if (orm.type == Type::String) {
-                expanded(orm);
-                procedural = true;
-            }
-            std::vector<Value> components;
-            for (int i = 0; i < 3; ++i) {
-                auto it = values.find(parts[i]);
-                components.push_back(it != values.end() ? it->second : Math(std::string(1, "xyz"[i]), {orm}, form));
-            }
-            orm = Math("vec3", components, form);
-            for (const char* k : parts) values.erase(k);
-            procedural = procedural || orm.runtime;
-        }
         Value m;
         m.type = Type::Dictionary;
         m.at = form.at;
@@ -1465,11 +1441,9 @@ private:
         return Math("lerp", {x, y, t}, form);
     }
 
-    // Two materials blended key by key by t, from 0 to 1: a key one leaves out at its default, the shape's own normal
-    // for :normal and 0 for :height. :alpha is constant, so two materials of different :alpha blend only by a constant.
+    // Two materials blended key by key by t, from 0 to 1: a key one leaves out at its default, and 0 for :height. :alpha is constant, so two materials of different :alpha blend only by a constant.
     Value MixMaterials(const Value& a, const Value& b, const Value& t, const Form& form) {
         Value x = MaterialFrom(a, form, true), y = MaterialFrom(b, form, true);
-        Value normal = Value::Runtime(Type::Vec3, Form::List({Form::Symbol("surface-normal", form.at)}, form.at));
         Value flat = Value::Scalar(Type::Float, 0.0, form.at);
         Value m;
         m.type = Type::Dictionary;
@@ -1478,9 +1452,8 @@ private:
             const Value* p = x.Find(key.name);
             const Value* q = y.Find(key.name);
             if (!p && !q) continue;
-            const Value& absent = key.name == "height" ? flat : normal;
-            const Value& u = p ? *p : absent;
-            const Value& v = q ? *q : absent;
+            const Value& u = p ? *p : flat;
+            const Value& v = q ? *q : flat;
             if (key.name == "alpha" && t.runtime && u.v[0] != v.v[0])
                 Throw(ErrorKind::Constant, form,
                       std::format(":alpha is constant: materials of :alpha {} and {} mix only by a constant :factor", PrintNumber(u.v[0]),

@@ -1,8 +1,8 @@
 ; anvil.slime
 ; A blacksmith's anvil 60 cm long along X, its horn toward +X, on a wooden stump, 80 cm tall in all, standing on Y = 0.
 
-(def wood {:color [0.3 0.2 0.12] :orm [1 0.9 0]})
-(def iron {:color [0.15 0.15 0.16] :orm [1 0.5 1]})
+(def wood {:color [0.3 0.2 0.12] :roughness 0.9})
+(def iron {:color [0.15 0.15 0.16] :roughness 0.5 :metallic 1})
 
 (defn anvil []
   "A tree stump, and on it the anvil: a waisted foot, a flat face with a hardy hole, a step, and a tapering horn."

@@ -4,7 +4,7 @@ namespace Objects {
 
 Object Rake(Scene& scene) {
     MaterialNames materials = {
-        {"wood", scene.AddMaterial(Textured("Ash handle", "dining_table/TableWood", 1.0f, 0.5f))},
+        {"wood", scene.AddMaterial(Pbr("Ash handle", {.colorTexture = "dining_table/TableWood_Albedo", .roughness = 0.5f, .scale = 1.0f}))},
         {"steel", scene.AddMaterial(Plain("Tool steel", {0.45f, 0.46f, 0.48f}, 0.35f, 1.0f))},
     };
     return Object("Rake", LoadShape("rake"), materials);

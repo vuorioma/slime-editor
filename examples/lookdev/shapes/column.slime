@@ -2,8 +2,8 @@
 ; face up, (normal), and the flutes and steps, (cavity), in patches of (noise); moss takes it from bare (0) to overgrown
 ; (1). The moss's color varies by a finer noise.
 
-(def stone {:color "../textures/ChippedConcrete_BaseColor.jpg" :orm "../textures/ChippedConcrete_ORM.png"
-            :normal "../textures/ChippedConcrete_Normal.jpg" :scale 1})
+(def stone {:color "../textures/ChippedConcrete_BaseColor.jpg" :roughness (y (texture "../textures/ChippedConcrete_ORM.png" :scale 1))
+            :metallic (z (texture "../textures/ChippedConcrete_ORM.png" :scale 1)) :scale 1})
 
 (defn column [(moss 0.5) (seed 0)]
   "A column 1.45 m tall: two square steps, a fluted shaft and a square capital."

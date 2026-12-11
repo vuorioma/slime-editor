@@ -3,7 +3,7 @@
 namespace Objects {
 
 Object Chair(Scene& scene) {
-    uint32_t wood = scene.AddMaterial(Textured("DarkWood", "chair/DarkWood", 1.5f, 0.6f));
+    uint32_t wood = scene.AddMaterial(Pbr("DarkWood", {.colorTexture = "chair/DarkWood_Albedo", .roughness = 0.6f, .scale = 1.5f}));
     return Object("Chair", LoadShape("chair"), MaterialNames{{"wood", wood}});
 }
 

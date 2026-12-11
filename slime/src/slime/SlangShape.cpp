@@ -274,13 +274,10 @@ public:
                 d.height = heightCode.text + "        return " + height + ";\n";
                 continue;
             }
-            if (key != "color" && key != "orm" && key != "emission" && key != "normal")
+            if (key != "color" && key != "roughness" && key != "metallic" && key != "emission")
                 Fail(value, std::format("a procedural material has no :{}", key));
-            m_normalMap = key == "normal";
-            std::string e = Expr(value, &code);
-            code.Line(std::format("v.{} = {};", key, m_normalMap ? "normalize(" + e + ")" : e));
+            code.Line(std::format("v.{} = {};", key, Expr(value, &code)));
         }
-        m_normalMap = false;
         m_surface = nullptr;
         d.code = code.text;
         m_definitions.push_back(std::move(d));
@@ -460,11 +457,9 @@ private:
     std::vector<std::string> m_materials = {"default"};
     std::vector<MaterialDefinition> m_definitions;
     mutable bool m_differentiable = false;  // whether the function being written is
-    // The procedural material whose code is being written, which its textures, cavity and edge are noted in; and
-    // whether the value is its :normal, where a texture is a normal map.
+    // The procedural material whose code is being written, which its textures, cavity and edge are noted in.
     mutable MaterialDefinition* m_surface = nullptr;
     mutable int m_helperCount = 0;  // the blur and grow functions written so far, which number the next
-    mutable bool m_normalMap = false;
 
     static constexpr const char* kHelpers = R"slang(
     // Copies on a grid, counts along each axis centered on the origin; an axis with one copy or no spacing is left
@@ -561,9 +556,8 @@ private:
             size_t k = std::find(textures.begin(), textures.end(), path) - textures.begin();
             if (k == textures.size()) textures.push_back(path);
             if (f.items.size() > 3)
-                return std::format("s.{}At({}u, {}, {})", m_normalMap ? "normalMap" : "textureColor", k, Expr(f.items[2], code),
-                                   Expr(f.items[3], code));
-            return std::format("s.{}({}u, {})", m_normalMap ? "normalMap" : "textureColor", k, Expr(f.items[2], code));
+                return std::format("s.textureColorAt({}u, {}, {})", k, Expr(f.items[2], code), Expr(f.items[3], code));
+            return std::format("s.textureColor({}u, {})", k, Expr(f.items[2], code));
         }
         if (h == "surface-noise") {
             std::string at = f.items.size() > 4 ? Expr(f.items[4], code) : "s.p";
@@ -1240,8 +1234,10 @@ std::string Code::Hit(const std::vector<Segment>& segments, const std::string& q
     return h;
 }
 
+// One statement per segment: a single chained expression nests a call per segment, past Slang's limit near 190.
 std::string Code::SegmentsBox(const std::vector<Segment>& segments) {
-    std::string expression;
+    std::string b = Name("b");
+    bool first = true;
     for (const Segment& s : segments) {
         std::string one;
         switch (s.kind) {
@@ -1251,10 +1247,9 @@ std::string Code::SegmentsBox(const std::vector<Segment>& segments) {
                 break;
             case Segment::Kind::Arc: one = std::format("Aabb.centered({}, float3({}, {}, 0.0))", s.a, s.r, s.r); break;
         }
-        expression = expression.empty() ? one : std::format("{}.join({})", expression, one);
+        Line(first ? std::format("Aabb {} = {};", b, one) : std::format("{0} = {0}.join({1});", b, one));
+        first = false;
     }
-    std::string b = Name("b");
-    Line(std::format("Aabb {} = {};", b, expression));
     return b;
 }
 
@@ -1344,12 +1339,10 @@ std::string Code::Box(const Form& node) {
         return box(std::format("{}.grown(float3({}, {}, 0.0))", SegmentsBox(ConversionSegments(node)), half, half));
     }
     if (h == "triangle" || h == "polygon") {
-        std::string lo = std::format("float3({}, 0.0)", arg(0)), hi = lo;
-        for (size_t i = 1; i < a.args.size(); ++i) {
-            lo = std::format("min({}, float3({}, 0.0))", lo, arg(i));
-            hi = std::format("max({}, float3({}, 0.0))", hi, arg(i));
-        }
-        return box(std::format("Aabb({}, {})", lo, hi));
+        // A statement per corner, as in SegmentsBox, to keep the nesting flat.
+        std::string b = box(std::format("Aabb(float3({0}, 0.0), float3({0}, 0.0))", arg(0)));
+        for (size_t i = 1; i < a.args.size(); ++i) Line(std::format("{0} = {0}.join(Aabb(float3({1}, 0.0), float3({1}, 0.0)));", b, arg(i)));
+        return b;
     }
 
     // Solids from profiles

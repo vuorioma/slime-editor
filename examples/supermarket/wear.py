@@ -32,7 +32,7 @@ KIT = MARK + '''
         rust (* chips (remap (noise :scale 0.02 :octaves 3 :seed (+ seed 3)) 0.6 0.75))
         smudge (remap (noise :scale 0.15 :octaves 4 :seed (+ seed 4)) 0.4 0.8)]
     (-> (merge m {:roughness (+ 0.42 (* 0.12 smudge))})
-        (mix :factor chips {:color bare :roughness 0.35 :metal 1})
+        (mix :factor chips {:color bare :roughness 0.35 :metallic 1})
         (mix :factor rust {:color [0.2 0.08 0.03] :roughness 0.9})
         (grimy :amount 0.5 :seed seed)
         (dust-on :seed seed))))

@@ -8,22 +8,18 @@ public struct Surface {
     public float3 baseColor;
     public float metallic;
     public float roughness;
-    public float occlusion;  // ambient occlusion from the ORM map: 1 for none
     public float3 normal;    // shading normal, in the space the material was sampled in
     public float3 emissive;
     public float3 transmission;  // the share of the light that is not reflected that passes through (GpuMaterial)
-    public float3 absorption;    // per meter inside
 
     public static Surface zero() {
         Surface s;
         s.baseColor = 0;
         s.metallic = 0;
         s.roughness = 0;
-        s.occlusion = 0;
         s.normal = 0;
         s.emissive = 0;
         s.transmission = 0;
-        s.absorption = 0;
         return s;
     }
 
@@ -32,11 +28,9 @@ public struct Surface {
         baseColor += other.baseColor * weight;
         metallic += other.metallic * weight;
         roughness += other.roughness * weight;
-        occlusion += other.occlusion * weight;
         normal += other.normal * weight;
         emissive += other.emissive * weight;
         transmission += other.transmission * weight;
-        absorption += other.absorption * weight;
     }
 
     public float3 diffuseColor() { return baseColor * (1.0 - metallic); }

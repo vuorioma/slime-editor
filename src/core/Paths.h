@@ -15,7 +15,7 @@
 //   cache/      the compiled shaders
 bool Packaged();
 
-// A file of the source tree's content/ or examples/, by its path there: ContentPath("examples/rig/Armature.glb").
+// A file of the source tree's content/ or examples/, by its path there: ContentPath("examples/hall/hall.json").
 std::string ContentPath(const std::string& relative);
 
 const std::string& ShaderDir();

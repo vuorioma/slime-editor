@@ -534,21 +534,23 @@ TEST_CASE("every math function is in one group of the docs") {
 }
 
 TEST_CASE("a material is a dictionary; {} is plain white") {
-    const char* white = "{:color [1 1 1] :orm [1 0.6 0] :emission [0 0 0] :alpha 1 :scale 1}";
+    const char* white = "{:color [1 1 1] :roughness 0.6 :metallic 0 :emission [0 0 0] :alpha 1 :scale 1}";
     CHECK(Output("(defn test [] (paint {} (sphere)))") ==
           std::string("(shape \"test\" (params) (materialize \"material\" (sphere 0.5)) (materials (\"material\" ") + white + ")))");
-    CHECK(Output("(defn test [] (paint {:color [1 0 0] :orm [1 0.4 0]} (sphere)))").find("{:color [1 0 0] :orm [1 0.4 0] ") != std::string::npos);
+    CHECK(Output("(defn test [] (paint {:color [1 0 0] :roughness 0.4} (sphere)))").find("{:color [1 0 0] :roughness 0.4 ") != std::string::npos);
     // A texture's path, relative to the file, in place of a value; an int where a float goes.
     CHECK(Output("(defn test [] (paint {:color \"../textures/Rock_Albedo.jpg\" :alpha 1 :scale 2} (sphere)))")
-              .find("{:color \"../textures/Rock_Albedo.jpg\" :orm [1 0.6 0] :emission [0 0 0] :alpha 1 :scale 2}") != std::string::npos);
-    CHECK(Output("(defn test [] (paint {:normal \"Rock_Normal.png\" :orm \"Rock_ORM.png\" :emission \"Glow.png\"} (sphere)))")
-              .find(":orm \"Rock_ORM.png\" :normal \"Rock_Normal.png\" :emission \"Glow.png\"") != std::string::npos);
-    CHECK(ErrorOf("(defn test [] (paint {:orm [1 2 0]} (sphere)))").kind == ErrorKind::Limit);
+              .find("{:color \"../textures/Rock_Albedo.jpg\" :roughness 0.6 :metallic 0 :emission [0 0 0] :alpha 1 :scale 2}") != std::string::npos);
+    CHECK(Output("(defn test [] (paint {:emission \"Glow.png\"} (sphere)))").find(":emission \"Glow.png\"") != std::string::npos);
+    CHECK(ErrorOf("(defn test [] (paint {:roughness 2} (sphere)))").kind == ErrorKind::Limit);
     CHECK(ErrorOf("(defn test [] (paint {:alpha 1.5} (sphere)))").kind == ErrorKind::Limit);
     CHECK(ErrorOf("(defn test [] (paint {:scale 0} (sphere)))").kind == ErrorKind::Limit);
     CHECK(ErrorOf("(defn test [] (paint {:color [1 -1 0]} (sphere)))").kind == ErrorKind::Limit);
     CHECK(ErrorOf("(defn test [] (paint {:color 1} (sphere)))").kind == ErrorKind::Type);
-    CHECK(ErrorOf("(defn test [] (paint {:normal [0 0 1]} (sphere)))").kind == ErrorKind::Type);
+    CHECK(ErrorOf("(defn test [] (paint {:roughness \"Rock_ORM.png\"} (sphere)))").kind == ErrorKind::Type);
+    // Normal and occlusion are the shape's own: no material sets them.
+    CHECK(ErrorOf("(defn test [] (paint {:normal \"Rock_Normal.png\"} (sphere)))").kind == ErrorKind::Argument);
+    CHECK(ErrorOf("(defn test [] (paint {:orm [1 0.5 0]} (sphere)))").kind == ErrorKind::Argument);
     CHECK(ErrorOf("(defn test [] (paint {:alpha \"Mask.png\"} (sphere)))").kind == ErrorKind::Type);
     CHECK(ErrorOf("(defn test [] (paint {:color \"\"} (sphere)))").kind == ErrorKind::Argument);
     // :alpha and :scale are constant: never a parameter.
@@ -557,11 +559,10 @@ TEST_CASE("a material is a dictionary; {} is plain white") {
     CHECK(ErrorOf("(defn test [] (paint {:color} (sphere)))").kind == ErrorKind::Argument);
     CHECK(ErrorOf("(defn test [] (paint {[1 0 0] 1} (sphere)))").kind == ErrorKind::Argument);
     CHECK_THROWS_WITH_AS(Output("(defn test [] (paint {:colour [1 0 0]} (sphere)))"),
-                         doctest::Contains("a material has no :colour, did you mean :color?; it has :color, :orm, :roughness, :metal, :occlusion, :normal, :height, "
+                         doctest::Contains("a material has no :colour, did you mean :color?; it has :color, :roughness, :metallic, :height, "
                                            ":emission, :alpha, :scale"),
                          Error);
-    // :roughness, :metal and :occlusion stand in for :orm's parts.
-    CHECK(Output("(defn test [] (paint {:orm [0.5 0.4 0] :roughness 0.2 :metal 1} (sphere)))").find(":orm [0.5 0.2 1] ") != std::string::npos);
+    CHECK(Output("(defn test [] (paint {:roughness 0.2 :metallic 1} (sphere)))").find(":roughness 0.2 :metallic 1 ") != std::string::npos);
     CHECK(ErrorOf("(defn test [] (paint {:roughness 2} (sphere)))").kind == ErrorKind::Limit);
 }
 
@@ -574,7 +575,7 @@ TEST_CASE("material, blend, curvature, bones, texture and material functions are
     CHECK(ErrorOf("(defn test [] (sphere :r (x (rest 1))))").kind == ErrorKind::Name);
     CHECK_THROWS(Output("(defn test [] (sphere :r (x (lerp {:a 1} {:b 2} 0.5))))"));
     // Their names are free for a file's own definitions.
-    CHECK_NOTHROW(Output("(def material {:orm [1 0.2 0]}) (def curvature 0.4) (def texture 0.1) (defn test [] (paint material (sphere :r curvature)))"));
+    CHECK_NOTHROW(Output("(def material {:roughness 0.2}) (def curvature 0.4) (def texture 0.1) (defn test [] (paint material (sphere :r curvature)))"));
 }
 
 TEST_CASE("paint takes a material, required, with no keyword; materialize is gone") {
@@ -596,21 +597,21 @@ TEST_CASE("paint takes a material, required, with no keyword; materialize is gon
 
 TEST_CASE("a material is named by the def that holds it, and the same one is one slot") {
     CHECK(Body("(def red {:color [1 0 0]}) (defn test [] (paint red (sphere)))") == "(materialize \"red\" (sphere 0.5))");
-    std::string twice = Output(R"((def wet {:orm [1 0.5 0]})
+    std::string twice = Output(R"((def wet {:roughness 0.5})
         (defn test []
           (paint wet (sphere))
           (paint wet (box))
-          (paint {:orm [1 0.25 0]} (box :size [2 1 1]))))");
+          (paint {:roughness 0.25} (box :size [2 1 1]))))");
     CHECK(twice.find("(materialize \"wet\" (sphere 0.5)) (materialize \"wet\" (box") != std::string::npos);
     CHECK(twice.find("(materialize \"material\" (box [2 1 1]") != std::string::npos);
-    CHECK(twice.find("(\"wet\" {:color [1 1 1] :orm [1 0.5 0] ") != std::string::npos);
-    CHECK(twice.find("(\"material\" {:color [1 1 1] :orm [1 0.25 0] ") != std::string::npos);
-    std::string named = Output(R"((def wet {:orm [1 0.5 0]})
-        (defn test [] (paint wet (sphere)) (paint {:orm [1 0.1 0]} (box))  (paint {:orm [1 0.2 0]} (box))))");
+    CHECK(twice.find("(\"wet\" {:color [1 1 1] :roughness 0.5 ") != std::string::npos);
+    CHECK(twice.find("(\"material\" {:color [1 1 1] :roughness 0.25 ") != std::string::npos);
+    std::string named = Output(R"((def wet {:roughness 0.5})
+        (defn test [] (paint wet (sphere)) (paint {:roughness 0.1} (box))  (paint {:roughness 0.2} (box))))");
     CHECK(named.find("(materialize \"wet\" (sphere 0.5))") != std::string::npos);
     CHECK(named.find("(materialize \"material-2\" (box") != std::string::npos);
     // A merge is a new material, named after its own def.
-    CHECK(Body("(def oak {:orm [1 0.7 0]}) (def dark-oak (merge oak {:color [0.3 0.2 0.1]})) (defn test [] (paint dark-oak (sphere)))") ==
+    CHECK(Body("(def oak {:roughness 0.7}) (def dark-oak (merge oak {:color [0.3 0.2 0.1]})) (defn test [] (paint dark-oak (sphere)))") ==
           "(materialize \"dark-oak\" (sphere 0.5))");
 }
 
@@ -673,15 +674,18 @@ TEST_CASE("a function where a curve goes is sampled into a polyline") {
 TEST_CASE("a material's values may depend on the surface point and on the parameters") {
     // Point-dependent values are expressions of (surface-...) forms; a material with one has its textures as expressions
     // too, and no :scale.
-    std::string out = Output("(defn test [] (paint {:color (texture \"Bricks.jpg\" :scale 1.2) :orm \"Bricks_ORM.png\" :scale 2} (sphere)))");
-    CHECK(out.find(":color (surface-texture \"Bricks.jpg\" 1.2) :orm (surface-texture \"Bricks_ORM.png\" 2) :emission [0 0 0] :alpha 1}") !=
+    std::string out = Output("(defn test [] (paint {:color (texture \"Bricks.jpg\" :scale 1.2) :emission \"Glow.png\" :scale 2} (sphere)))");
+    CHECK(out.find(":color (surface-texture \"Bricks.jpg\" 1.2) :roughness 0.6 :metallic 0 :emission (surface-texture \"Glow.png\" 2) :alpha 1}") !=
           std::string::npos);
+    // A number from a texture's channel.
+    CHECK(Output("(defn test [] (paint {:roughness (y (texture \"Bricks_ORM.png\"))} (sphere)))")
+              .find(":roughness (y (surface-texture \"Bricks_ORM.png\" 1))") != std::string::npos);
     CHECK(Output("(defn test [] (paint {:color (noise :scale 0.3)} (sphere)))").find(":color (vec3 (surface-noise 0.3 3 0))") != std::string::npos);
     CHECK(Output("(defn test [] (paint {:color [1 1 1] :roughness (* (cavity) (edge :radius 0.01))} (sphere)))")
-              .find(":orm (vec3 1 (* (surface-cavity 0.1) (surface-edge 0.01)) 0)") != std::string::npos);
+              .find(":roughness (* (surface-cavity 0.1) (surface-edge 0.01))") != std::string::npos);
     CHECK(Output("(defn test [] (paint {:emission (vec3 (height))} (sphere)))").find("(surface-height)") != std::string::npos);
     // A parameter: the seed of a noise, or any value.
-    CHECK(Output("(defn test [(seed 3) (r 0.5)] (paint {:color (noise :seed seed) :orm [1 r 0]} (sphere)))").find("(surface-noise 1 3 seed)") !=
+    CHECK(Output("(defn test [(seed 3) (r 0.5)] (paint {:color (noise :seed seed) :roughness r} (sphere)))").find("(surface-noise 1 3 seed)") !=
           std::string::npos);
     // A file's own names come first: a parameter named height is not the surface's.
     CHECK_NOTHROW(Output("(defn test [(height 1.0)] (sphere :r height))"));
@@ -693,12 +697,11 @@ TEST_CASE("mix blends numbers, colors and materials; remap makes patches") {
     CHECK(Output("(defn test [] (paint {:color [1 1 1] :roughness (remap (noise) 0.4 0.6)} (sphere)))")
               .find("(smoothstep 0.4 0.6 (surface-noise 1 3 0))") != std::string::npos);
     // Materials key by key, a key one leaves out at its default; alike values stay as they are.
-    std::string mixed = Output("(def a {:color [1 0 0] :roughness 0.2}) (def b {:color [0 0 1] :normal \"N_Normal.png\"}) "
+    std::string mixed = Output("(def a {:color [1 0 0] :roughness 0.2}) (def b {:color [0 0 1] :emission \"Glow.png\"}) "
                                "(defn test [] (paint (mix :factor (cavity) a b) (sphere)))");
     CHECK(mixed.find(":color (lerp [1 0 0] [0 0 1] (saturate (surface-cavity 0.1)))") != std::string::npos);
-    CHECK(mixed.find(":orm (lerp [1 0.2 0] [1 0.6 0] (saturate (surface-cavity 0.1)))") != std::string::npos);
-    CHECK(mixed.find(":normal (lerp (surface-normal) (surface-texture \"N_Normal.png\" 1) (saturate (surface-cavity 0.1)))") != std::string::npos);
-    CHECK(mixed.find(":emission [0 0 0] :alpha 1}") != std::string::npos);
+    CHECK(mixed.find(":roughness (lerp 0.2 0.6 (saturate (surface-cavity 0.1))) :metallic 0 ") != std::string::npos);
+    CHECK(mixed.find(":emission (lerp [0 0 0] (surface-texture \"Glow.png\" 1) (saturate (surface-cavity 0.1))) :alpha 1}") != std::string::npos);
     // A constant factor between constant materials folds.
     CHECK(Output("(defn test [] (paint (mix :factor 0.5 {:color [1 0 0]} {:color [0 0 1]}) (sphere)))").find(":color [0.5 0 0.5]") !=
           std::string::npos);

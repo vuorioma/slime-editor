@@ -1,10 +1,10 @@
 ; beach_ball.slime
 ; An inflatable beach ball 40 cm across resting on Y = 0, in six colored gores with white caps.
 
-(def white {:color [0.94 0.94 0.92] :orm [1 0.4 0]})
-(def yellow {:color [0.95 0.8 0.1] :orm [1 0.25 0]})
-(def blue {:color [0.1 0.3 0.8] :orm [1 0.25 0]})
-(def red {:color [0.8 0.08 0.06] :orm [1 0.4 0]})
+(def white {:color [0.94 0.94 0.92] :roughness 0.4})
+(def yellow {:color [0.95 0.8 0.1] :roughness 0.25})
+(def blue {:color [0.1 0.3 0.8] :roughness 0.25})
+(def red {:color [0.8 0.08 0.06] :roughness 0.4})
 
 (defn beach-ball []
   "A ball in six gores of three colors, each pair opposite, white caps at the poles and a little valve."

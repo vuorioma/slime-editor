@@ -1,4 +1,4 @@
-(def surface {:color "../textures/Plaster_Albedo.jpg" :orm [1 0.85 0] :scale 2})
+(def surface {:color "../textures/Plaster_Albedo.jpg" :roughness 0.85 :scale 2})
 
 (defn wall [(size [1 1 1]) (round 0.0)]
   "A box size wide, tall and deep, its edges rounded by round. Origin at its center."

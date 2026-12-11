@@ -73,9 +73,8 @@ float3 Scene::ShadowTint(const Object& object) const {
     float3 tint = {};
     for (uint32_t id : object.materials) {
         const Material& m = materials[id];
-        if (m.transmission <= 0.0f) continue;
-        float3 absorbed = m.attenuationDistance > 0.0f ? m.attenuationColor : float3{1, 1, 1};
-        tint = Max(tint, m.transmission * m.baseColor * absorbed);
+        if (m.alpha >= 1.0f) continue;
+        tint = Max(tint, (1.0f - m.alpha) * m.baseColor);
     }
     return tint;
 }
@@ -99,20 +98,12 @@ Material MaterialOf(std::string name, const ShapeMaterial& defined) {
     // A texture in place of a value: the texture alone, its factor 1.
     color("color", m.baseColor);
     texture("color", m.baseColorTexture);
-    float3 orm = {m.occlusion, m.roughness, m.metallic};
-    color("orm", orm);
-    texture("orm", m.ormTexture);
-    if (!m.ormTexture.empty()) orm = {1, 1, 1};
-    m.occlusion = orm.x;
-    m.roughness = orm.y;
-    m.metallic = orm.z;
-    texture("normal", m.normalTexture);
+    number("roughness", m.roughness);
+    number("metallic", m.metallic);
     color("emission", m.emissive);
     texture("emission", m.emissiveTexture);
     if (!m.emissiveTexture.empty()) m.emissive = {1, 1, 1};
-    float alpha = 1.0f;
-    number("alpha", alpha);
-    m.transmission = 1.0f - alpha;
+    number("alpha", m.alpha);
     number("scale", m.textureScale);
     if (defined.procedural) {
         m.code = defined.code;
@@ -130,10 +121,9 @@ uint32_t Scene::DefinedMaterialId(const Shape& shape, const std::string& slot, c
     // Files that define a material alike (a "chrome" in each) share one: a scene of many files stays few materials.
     Material material = MaterialOf(slot, defined);
     const Material& m = material;
-    std::string values = std::format("{} {} {}|{}|{}|{}|{} {} {} {} {} {} {}|{} {} {} {} {}", m.baseColor.x, m.baseColor.y, m.baseColor.z,
-                                     m.baseColorTexture, m.ormTexture, m.normalTexture, m.emissiveTexture, m.textureScale, m.metallic,
-                                     m.roughness, m.occlusion, m.emissive.x, m.emissive.y, m.emissive.z, m.transmission,
-                                     m.attenuationColor.x, m.attenuationColor.y, m.attenuationColor.z, m.attenuationDistance);
+    std::string values = std::format("{} {} {}|{}|{}|{} {} {}|{} {} {}|{}", m.baseColor.x, m.baseColor.y, m.baseColor.z, m.baseColorTexture,
+                                     m.emissiveTexture, m.textureScale, m.metallic, m.roughness, m.emissive.x, m.emissive.y, m.emissive.z,
+                                     m.alpha);
     values += std::format("|{}|{} {}|{}", m.code, m.cavityRadius, m.edgeRadius, m.textures.size());
     for (const std::string& t : m.textures) values += "|" + t;
     auto [shared, added] = m_definedByValue.try_emplace(values, 0u);

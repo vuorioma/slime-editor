@@ -28,34 +28,6 @@ public float3 triplanar(uint textureIndex, float3 p, float3 n, float textureScal
     return x * w.x + y * w.y + z * w.z;
 }
 
-// A tangent-space normal from a normal map's color. Green is flipped: image rows run down while the
-// texture's v runs up the world, so a bump's slope along v is the negative of the stored green.
-public float3 tangentNormal(float3 color) {
-    return float3(color.x * 2.0 - 1.0, 1.0 - color.y * 2.0, color.z * 2.0 - 1.0);
-}
-
-// Triplanar normal map: each projection's tangent-space normal is turned into the world frame of its
-// axis, then the three are blended (whiteout blend, Ben Golus). Gives the flat geometric normal back
-// where the map is flat. Returns a normal in the same space as localNormal.
-public float3 triplanarNormal(uint textureIndex, float3 p, float3 n, float textureScale, float footprint) {
-    Texture2D<float4> texture = ResourceDescriptorHeap[NonUniformResourceIndex(textureIndex)];
-    SamplerState samplerState = SamplerDescriptorHeap[kSamplerLinearWrap];
-    uint width, height;
-    texture.GetDimensions(width, height);
-    float lod = log2(max(footprint / textureScale * float(width), 1e-6));
-
-    float3 w = pow(abs(n), 4.0);
-    w /= w.x + w.y + w.z;
-    float3 q = p / textureScale;
-    float3 tx = tangentNormal(texture.SampleLevel(samplerState, q.zy, lod).rgb);
-    float3 ty = tangentNormal(texture.SampleLevel(samplerState, q.xz, lod).rgb);
-    float3 tz = tangentNormal(texture.SampleLevel(samplerState, q.xy, lod).rgb);
-    tx = float3(tx.xy + n.zy, abs(tx.z) * n.x);
-    ty = float3(ty.xy + n.xz, abs(ty.z) * n.y);
-    tz = float3(tz.xy + n.xy, abs(tz.z) * n.z);
-    return normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
-}
-
 // A color texture at a hit: through the primitive's UV where it has one, else projected triplanar.
 // footprint picks the mip level either way.
 public float3 sampleTexture(uint textureIndex, float3 localMeters, float3 localNormal, float textureScale, float footprint, SurfaceUv uv) {
@@ -186,7 +158,7 @@ public float3 warpPoint(float3 p, float amount, float scale, uint octaves, float
 public struct SurfaceInput {
     public float3 p;          // the point in the shape's space, in meters as the Object's scale makes them: (position)
     public float footprint;   // the pixel's size on the surface, in meters: what picks a texture's mip
-    public float3 n;          // the shape's normal there, before any normal map: (normal)
+    public float3 n;          // the shape's normal there, before any :height bends it: (normal)
     public float cavity;      // (cavity): 0 open, toward 1 in corners, at the material's radius; 0 unless it reads it
     public float3 world;      // the point in the world: (height) is its y
     public float edge;        // (edge): 0 flat, toward 1 on convex edges
@@ -205,17 +177,6 @@ public struct SurfaceInput {
     public float3 textureColorAt(uint k, float scale, float3 at) {
         StructuredBuffer<uint> list = ResourceDescriptorHeap[textures];
         return triplanar(list[texturesOffset + k], at, n, scale, footprint);
-    }
-
-    // The material's texture k as a normal map: the normal it gives, in the shape's space.
-    public float3 normalMap(uint k, float scale) {
-        StructuredBuffer<uint> list = ResourceDescriptorHeap[textures];
-        return triplanarNormal(list[texturesOffset + k], p, n, scale, footprint);
-    }
-
-    public float3 normalMapAt(uint k, float scale, float3 at) {
-        StructuredBuffer<uint> list = ResourceDescriptorHeap[textures];
-        return triplanarNormal(list[texturesOffset + k], at, n, scale, footprint);
     }
 
     public float noise(float scale, uint octaves, float seed) { return fractalNoise(p, scale, octaves, seed); }
@@ -259,14 +220,16 @@ public struct SurfaceInput {
 // What a material gives at a point.
 public struct SurfaceValues {
     public float3 color;
-    public float3 orm;       // occlusion, roughness, metalness
+    public float roughness;
+    public float metallic;
     public float3 emission;
     public float3 normal;    // the shading normal, in the shape's space
 
     public static SurfaceValues none(SurfaceInput s) {
         SurfaceValues v;
         v.color = 1.0;
-        v.orm = float3(1.0, 0.6, 0.0);
+        v.roughness = 0.6;
+        v.metallic = 0.0;
         v.emission = 0.0;
         v.normal = s.n;
         return v;

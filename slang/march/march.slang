@@ -104,7 +104,6 @@ static const uint kSourceRayList = 3;  // a shadow ray's own list
 static const uint kSourceTile = 4;     // the tile's list in group shared memory
 static const uint kSourceShadows = 5;     // what the dynamic Objects cast shadows with (shadow entries, or parts), through their BVH
 static const uint kSourceAllShadows = 6;  // the static BVH, then kSourceShadows
-static const uint kSourceSingle = 7;      // one entry (objectsDistance's single): inside a transparent Object
 static const uint kSourceTileGlass = 8;   // the tile's transparent Objects (rgTransmit)
 
 // Which Objects a shadow ray sees: every one, the dynamic ones as they cast shadows (kSourceShadows).
@@ -205,7 +204,7 @@ RayList gatherShadowObjects(float3 origin, float3 direction, float tEnd, float r
 // everything, so the scene's distance code (mapDist: a branch for every shape) is compiled once
 // per call site: keep calls of this few, and call it from loops rather than several times in a row.
 float objectsDistance(float3 p, uint source, RayList rays, out uint nearest, out uint nearestTint, float reach, uint self,
-                      bool skipTransparent = false, uint single = kInvalidIndex) {
+                      bool skipTransparent = false) {
     float best = reach;
     nearest = kInvalidIndex;
     nearestTint = 0;
@@ -219,7 +218,6 @@ float objectsDistance(float3 p, uint source, RayList rays, out uint nearest, out
     uint count = dynamicTree                                                ? 0
                  : source == kSourceRayList                                 ? rays.count
                  : source == kSourceTile || source == kSourceTileGlass      ? s_tileCount
-                 : source == kSourceSingle                                  ? 1
                                                                             : 0;
     // The tile's march sees its opaque Objects, rgTransmit's its transparent ones (loadTile).
     bool tileOpaque = source == kSourceTile && g_pass.seeThrough != 0;
@@ -296,7 +294,7 @@ float objectsDistance(float3 p, uint source, RayList rays, out uint nearest, out
                 StructuredBuffer<uint> lists = ResourceDescriptorHeap[g_pass.tileListsIndex];
                 candidate = lists[s_tileBase + kTileListHeader + next];
             } else {
-                candidate = source == kSourceRayList ? rays.indices[next] : single;
+                candidate = rays.indices[next];
             }
             o = loadObject(candidate);
             ++next;
@@ -341,15 +339,8 @@ struct Hit {
 
 // From tStart to tEnd through source's Objects (the tile's rays are free of surfaces before s_tileStart,
 // rgTileDepth). travelled is how far the ray came before origin, which the hit tolerance grows with. With
-// kSourceSingle, the ray is inside entry single and looks for where it leaves it, coarsely: only the length of the way
-// through is wanted (for absorption), and each step evaluates the whole shape, so the ray takes at least kInsideStep at
-// a time and kInsideSteps steps at most, and the leaving is where it first finds itself outside. A ray still inside
-// after them has gone its last step's distance on: as far as the surface was then, at least. With skipTransparent, the
-// transparent Objects are not seen.
-static const float kInsideStep = 0.02;
-static const uint kInsideSteps = 24;
-Hit march(float3 origin, float3 direction, float tStart, float tEnd, uint source, uint single, float travelled,
-          bool skipTransparent = false) {
+// skipTransparent, the transparent Objects are not seen.
+Hit march(float3 origin, float3 direction, float tStart, float tEnd, uint source, float travelled, bool skipTransparent = false) {
     float2 range = sceneRange(origin, direction);
     float t = max(max(range.x, 0.0), tStart);
     tEnd = min(range.y, tEnd);
@@ -358,21 +349,16 @@ Hit march(float3 origin, float3 direction, float tStart, float tEnd, uint source
     result.hit = false;
     result.steps = 0;
     result.object = kInvalidIndex;
-    bool inside = source == kSourceSingle;
-    uint maxSteps = inside ? kInsideSteps : g_pass.maxSteps;
-    for (uint i = 0; i < maxSteps && t < tEnd; ++i) {
+    for (uint i = 0; i < g_pass.maxSteps && t < tEnd; ++i) {
         result.steps = i + 1;
         uint nearest, unusedTint;
-        float d = objectsDistance(origin + direction * t, source, emptyRayList(), nearest, unusedTint, kSdfFar, kInvalidIndex, skipTransparent,
-                                  single);
-        // Inside, the distance to the surface is positive while within and negative once out.
-        if (inside) d = -d;
+        float d = objectsDistance(origin + direction * t, source, emptyRayList(), nearest, unusedTint, kSdfFar, kInvalidIndex, skipTransparent);
         if (d < max(g_pass.hitEpsilon * (travelled + t), 1e-4)) {
             result.hit = true;
             result.object = nearest;
             break;
         }
-        t += inside ? max(d, kInsideStep) : d;
+        t += d;
     }
     result.t = t;
     return result;
@@ -679,9 +665,9 @@ LiveShadow directionalLight(GpuDirectionalLight light, float3 p, float3 geometri
     return ray;
 }
 
-// n is the shading normal (after any normal map), for the BRDF and the sky. geometric is the normal before
-// the map: shadows and occlusion use it, since they sample along it and the map's bumps would read as
-// occluding the surface itself. self is the Object p is on (its first entry).
+// n is the shading normal (bent by a material's :height), for the BRDF and the sky. geometric is the normal before
+// that: shadows and occlusion use it, since they sample along it and the bumps would read as occluding the surface
+// itself. self is the Object p is on (its first entry).
 //
 // With mirror, the surface's reflection is left out, for rgReflect to trace: reflection is what rgReflect multiplies the
 // scene's reflection by (rgb), and the sky's by besides (a: ambient occlusion and the sun's shadow on its glow).
@@ -729,7 +715,6 @@ float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, uint sel
     color += evalBrdf(s, n, v, l) * g_frame.sunColor * sunVisibility;
 
     float ao = (g_pass.skip & kSkipAmbientOcclusion) == 0 ? ambientOcclusion(p, geometric, self) : 1.0;
-    ao *= s.occlusion;
     float ndv = saturate(dot(n, v));
     color += s.diffuseColor() * skyIrradiance(n) * ao;
     // The sky keeps a bright glow around the sun (ExtractSun only takes the sun itself out of it),
@@ -806,7 +791,7 @@ float surfaceEdge(GpuObject o, float3 p, float3 n, float radius, float slope) {
 }
 
 // A material's surface at a hit: p in the world, local in the shape's units, localNormal the shape's normal. A
-// procedural material's color, ORM, emission and normal are its code's, which the part that paints slot runs
+// procedural material's color, roughness, metalness, emission and normal are its code's, which the part that paints slot runs
 // (mapSurface), reading the cavity and edge only if the material does.
 Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localMeters, float3 localNormal, float footprint, SurfaceUv uv) {
     StructuredBuffer<GpuMaterial> materials = ResourceDescriptorHeap[g_frame.materialsIndex];
@@ -815,11 +800,9 @@ Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localM
     s.baseColor = m.baseColor;
     s.metallic = m.metallic;
     s.roughness = m.roughness;
-    s.occlusion = m.occlusion;
     s.normal = localNormal;
     s.emissive = m.emissive;
     s.transmission = m.transmission;
-    s.absorption = m.absorption;
     if (m.procedural != 0) {
         SurfaceInput input;
         input.p = localMeters;
@@ -845,9 +828,8 @@ Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localM
         SurfaceValues values;
         if (mapSurface(o.callable, slot, input, objectPose(o), values)) {
             s.baseColor = max(values.color, 0.0) * (1.0 - m.transmission.x);
-            s.occlusion = saturate(values.orm.x);
-            s.roughness = saturate(values.orm.y);
-            s.metallic = saturate(values.orm.z);
+            s.roughness = saturate(values.roughness);
+            s.metallic = saturate(values.metallic);
             s.emissive = max(values.emission, 0.0);
             s.normal = values.normal;
         }
@@ -861,17 +843,8 @@ Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localM
     if (m.procedural != 0) return s;
     if (m.baseColorTexture != kInvalidIndex)
         s.baseColor *= sampleTexture(m.baseColorTexture, localMeters, localNormal, m.textureScale, footprint, uv);
-    if (m.ormTexture != kInvalidIndex) {
-        float3 orm = sampleTexture(m.ormTexture, localMeters, localNormal, m.textureScale, footprint, uv);
-        s.occlusion = orm.r;
-        s.roughness *= orm.g;
-        s.metallic *= orm.b;
-    }
     if (m.emissiveTexture != kInvalidIndex)
         s.emissive *= sampleTexture(m.emissiveTexture, localMeters, localNormal, m.textureScale, footprint, uv);
-    // Normal maps are still projected triplanar, even on a surface with a UV: they do not follow the UV yet.
-    if (m.normalTexture != kInvalidIndex)
-        s.normal = triplanarNormal(m.normalTexture, localMeters, localNormal, m.textureScale, footprint);
     return s;
 }
 
@@ -892,11 +865,9 @@ Surface blendedSurface(MaterialSet slots, GpuObject o, float3 p, float3 local, f
     s.baseColor /= total;
     s.metallic /= total;
     s.roughness /= total;
-    s.occlusion /= total;
     s.normal = normalize(s.normal);
     s.emissive /= total;
     s.transmission /= total;
-    s.absorption /= total;
     return s;
 }
 
@@ -1066,7 +1037,7 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         // The pixel's footprint grows with distance and with how obliquely the ray meets the surface.
         float footprint = t * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(n, v)), 0.05));
         Surface s = blendedSurface(materials, o, p, local, localNormal, footprint, uv);
-        // The shading normal, after any normal map: what the normals view shows.
+        // The shading normal, bent by any :height: what the normals view shows.
         float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
 
         if (g_pass.view == kViewNormals) {
@@ -1134,7 +1105,7 @@ void rgMain() {
 
     float3 origin = g_frame.cameraPosition;
     float3 direction = pixelRay(float2(id.xy) + 0.5);
-    Hit hit = march(origin, direction, s_tileStart, g_pass.maxDistance, kSourceTile, kInvalidIndex, 0.0);
+    Hit hit = march(origin, direction, s_tileStart, g_pass.maxDistance, kSourceTile, 0.0);
     uint nearest = hit.object;
 
     distanceOut[id.xy] = nearest != kInvalidIndex ? hit.t : asfloat(0x7F800000u);
@@ -1154,7 +1125,7 @@ void rgMain() {
 // meets, shaded as rgMain shades (its own reflection of the sky included) and fogged over the way, or the sky, by
 // skyWeight. The transparent Objects that rgTransmit draws are not seen (light goes straight through them).
 float3 mirrorLight(float3 from, float3 r, float travelled, float skyWeight) {
-    Hit hit = march(from, r, 0.0, g_pass.maxDistance, kSourceAll, kInvalidIndex, travelled, g_pass.seeThrough != 0);
+    Hit hit = march(from, r, 0.0, g_pass.maxDistance, kSourceAll, travelled, g_pass.seeThrough != 0);
     if (!hit.hit) return skyReflection(r, 0.0) * skyWeight;
     float3 p = from + r * hit.t;
     GpuObject o = loadObject(hit.object);
@@ -1210,9 +1181,8 @@ void rgReflect() {
 
 // After rgMain, which drew what is behind them: the tile's transparent Objects (loadTile), seen straight through. A
 // pixel's ray marches them up to rgMain's hit; at the nearest one's surface, the color behind keeps what the surface
-// does not reflect (envBrdf), tinted by the material's transmission and darkened by its absorption over the length of
-// the ray inside the Object, which marches it alone from there; and the surface's own light (its reflections, and what
-// it scatters back) is added. One layer: a transparent Object behind another is not drawn. A part of the surface with
+// does not reflect (envBrdf), tinted by the material's transmission; and the surface's own light (its reflections, and
+// what it scatters back) is added. One layer: a transparent Object behind another is not drawn. A part of the surface with
 // an opaque material is drawn over what is behind, as rgMain would draw it. Light does not bend.
 [shader("raygeneration")]
 void rgTransmit() {
@@ -1225,33 +1195,10 @@ void rgTransmit() {
     float3 origin = g_frame.cameraPosition;
     float3 direction = pixelRay(float2(id.xy) + 0.5);
     float behind = min(distanceOut[id.xy], g_pass.maxDistance);
-    // Two marches through one call, as each call compiles the scene's distance code again: to the nearest transparent
-    // surface through the tile's transparent Objects, then on through its Object alone to where the ray leaves it, from
-    // a little way in along the ray (a grazing ray that is out again there is taken as having crossed nothing).
-    float3 from = origin;
-    float tStart = s_tileStart;
-    float tEnd = behind;
-    uint source = kSourceTileGlass;
-    uint glass = kInvalidIndex;
-    float t = 0.0;
-    float into = 0.0;
-    float thickness = 0.0;
-    [loop]
-    for (uint pass = 0; pass < 2; ++pass) {
-        Hit hit = march(from, direction, tStart, tEnd, source, glass, t);
-        if (pass == 1) {
-            thickness = min(hit.t + into, behind - t);
-        } else {
-            if (!hit.hit) return;
-            t = hit.t;
-            glass = hit.object;
-            into = 4.0 * max(g_pass.hitEpsilon * t, 1e-4);
-            from = origin + direction * (t + into);
-            tStart = 0.0;
-            tEnd = behind - t - into;
-            source = kSourceSingle;
-        }
-    }
+    Hit hit = march(origin, direction, s_tileStart, behind, kSourceTileGlass, 0.0);
+    if (!hit.hit) return;
+    float t = hit.t;
+    uint glass = hit.object;
     float tolerance = max(g_pass.hitEpsilon * t, 1e-4);
 
     float3 p = origin + direction * t;
@@ -1285,9 +1232,7 @@ void rgTransmit() {
         // The fog before the surface is in rgMain's color already: the surface's own light fades into it.
         light *= 1.0 - fog;
         color = light;
-        // Through the Object to where the ray leaves it, or to what rgMain met inside it.
-
-        float3 kept = s.transmission * exp(-s.absorption * thickness) * (1.0 - envBrdf(s, saturate(dot(shadingNormal, v))));
+        float3 kept = s.transmission * (1.0 - envBrdf(s, saturate(dot(shadingNormal, v))));
         color += kept * colorOut[id.xy].rgb;
         // What is seen through moves unlike the surface, whose motion the upscaler is not given.
         reactiveOut[id.xy] = max(reactiveOut[id.xy], saturate(luminance(light) / max(luminance(color), 1e-4)));

@@ -2,10 +2,10 @@
 ; its creases, (cavity), and its foot, (height). Its color is two browns mixed by another noise; where paint is left,
 ; its rims are worn to bare steel, (edge). rust takes it from new (0) to rotten (1).
 
-(def blue-paint {:color "../textures/BlueMetalPlate_BaseColor.jpg" :orm "../textures/BlueMetalPlate_ORM.png"
-            :normal "../textures/BlueMetalPlate_Normal.jpg" :scale 0.6})
-(def steel {:color "../textures/BatteredMetal01_BaseColor.jpg" :orm "../textures/BatteredMetal01_ORM.png"
-            :normal "../textures/BatteredMetal01_Normal.jpg" :scale 0.5})
+(def blue-paint {:color "../textures/BlueMetalPlate_BaseColor.jpg" :roughness (y (texture "../textures/BlueMetalPlate_ORM.png" :scale 0.6))
+            :metallic (z (texture "../textures/BlueMetalPlate_ORM.png" :scale 0.6)) :scale 0.6})
+(def steel {:color "../textures/BatteredMetal01_BaseColor.jpg" :roughness (y (texture "../textures/BatteredMetal01_ORM.png" :scale 0.5))
+            :metallic (z (texture "../textures/BatteredMetal01_ORM.png" :scale 0.5)) :scale 0.5})
 
 (defn barrel [(rust 0.5) (seed 0)]
   "A drum 0.88 m tall and 0.58 m across, standing on the floor, with four ribs round it."

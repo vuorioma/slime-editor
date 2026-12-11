@@ -49,11 +49,16 @@ TEST_CASE("validation finds missing materials and bad parents") {
     CHECK(scene.Validate().size() == 3);
 }
 
-TEST_CASE("a PBR material names its base color, ORM and normal maps") {
-    Material m = Pbr("Brick", "Brick", 1.4f);
+TEST_CASE("Pbr takes a .slime material's values, with its defaults") {
+    Material m = Pbr("Brick", {.colorTexture = "Brick_Albedo", .roughness = 0.8f, .scale = 1.4f});
     CHECK(m.baseColorTexture == "Brick_Albedo");
-    CHECK(m.ormTexture == "Brick_ORM");
-    CHECK(m.normalTexture == "Brick_Normal");
-    CHECK(m.metallic == doctest::Approx(1.0f));
-    CHECK(m.roughness == doctest::Approx(1.0f));
+    CHECK(m.baseColor.x == 1.0f);
+    CHECK(m.roughness == 0.8f);
+    CHECK(m.metallic == 0.0f);
+    CHECK(m.textureScale == 1.4f);
+    CHECK(m.alpha == 1.0f);
+    Material plain = Plain("Steel", {0.6f, 0.6f, 0.62f}, 0.3f, 1.0f);
+    CHECK(plain.baseColorTexture.empty());
+    CHECK(plain.metallic == 1.0f);
+    CHECK(plain.roughness == 0.3f);
 }

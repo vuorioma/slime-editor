@@ -4,7 +4,7 @@ namespace Objects {
 
 Object Pallet(Scene& scene) {
     MaterialNames materials = {
-        {"wood", scene.AddMaterial(Textured("Wood", "crate/CrateWood", 1.0f, 0.75f))},
+        {"wood", scene.AddMaterial(Pbr("Wood", {.colorTexture = "crate/CrateWood_Albedo", .roughness = 0.75f, .scale = 1.0f}))},
     };
     return Object("Pallet", LoadShape("pallet"), materials);
 }

@@ -203,7 +203,7 @@ endfunction()
 
 # The object library's textures: content/objects/<object>/textures/ to assets/objects/<object>/ in the build folder,
 # compressed as add_program_textures does, as the target object_textures. A material names one by
-# <object>/<stem> (Textured("Crate", "crate/CrateWood", ...)), and the renderer looks for it there when the
+# <object>/<stem> (Pbr("Crate", {.colorTexture = "crate/CrateWood_Albedo"})), and the renderer looks for it there when the
 # example's own texture folder does not have it.
 set(OBJECT_TEXTURE_DIR "${CMAKE_BINARY_DIR}/assets/objects")
 # A scene's shapes (examples/<scene>/shapes/*.slime) name their textures the same way, <scene>/<stem>: every
@@ -354,7 +354,7 @@ string(REPLACE ";" "|" RUNTIME_LIBS "${runtime_libs}")
 add_custom_target(packages)
 
 add_subdirectory(examples)
-# The Slime editor (EDITOR.md).
+# The Slime editor (editor/main.cpp).
 add_subdirectory(editor)
 
 # --- Tests ----------------------------------------------------------------------

@@ -1,7 +1,7 @@
 ; bench.slime
 ; A wooden bench 1.4 m long along X, 35 cm deep and 45 cm tall, standing on Y = 0.
 
-(def wood {:color "../textures/CrateWood_Albedo.jpg" :orm [1 0.7 0] :scale 1})
+(def wood {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.7 :scale 1})
 
 (defn bench []
   "A seat of two planks on two trestles, each a slab with an arched cut-out underneath, braced by a stretcher."

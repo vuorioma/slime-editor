@@ -1,6 +1,6 @@
 ; crate.slime: crate.slang in Slime.
 
-(def wood {:color "../textures/CrateWood_Albedo.jpg" :orm [1 0.75 0] :scale 1.2})
+(def wood {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.75 :scale 1.2})
 
 (defn crate [(size 0.7)]
   "A wooden crate size wide, with plank seams grooved into its sides and top. Origin at its center."

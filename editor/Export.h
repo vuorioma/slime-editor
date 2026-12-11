@@ -1,6 +1,6 @@
 #pragma once
 
-// Export (EDITOR.md, steps 9 to 13): Objects' shapes meshed by marching cubes on distances the GPU gives
+// Export (the editor's Export button, main.cpp): Objects' shapes meshed by marching cubes on distances the GPU gives
 // (ShapeProbe), each vertex given the shape's normal, material slots and UV there, and written to a glTF binary file.
 
 #include "Engine.h"

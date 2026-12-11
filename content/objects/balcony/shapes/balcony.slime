@@ -2,8 +2,8 @@
 ; A stone balcony 2 m wide along X jutting 80 cm out toward +Z from a section of wall, its floor 2.5 m up, standing on
 ; the wall's foot on Y = 0.
 
-(def wall {:color [0.85 0.8 0.72] :orm [1 0.85 0]})
-(def stone {:color "../textures/Concrete_Albedo.jpg" :orm [1 0.85 0] :scale 1})
+(def wall {:color [0.85 0.8 0.72] :roughness 0.85})
+(def stone {:color "../textures/Concrete_Albedo.jpg" :roughness 0.85 :scale 1})
 
 (defn balcony []
   "A section of wall, a stone slab carried on three curved corbels, and a balustrade of turned balusters under a

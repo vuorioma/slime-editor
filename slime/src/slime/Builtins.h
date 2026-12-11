@@ -113,14 +113,12 @@ const char* KindName(Kind kind);
 // What a material's key holds.
 enum class MaterialValue {
     Rgb,        // a vec3 of linear RGB, each >= 0
-    Fractions,  // a vec3, each 0 to 1
     Fraction,   // a float from 0 to 1
     Positive,   // a float > 0
     Meters,     // a float, any sign: a length
-    Texture,    // a texture alone: its path, a string
 };
 
-// A key of a material, a dictionary, {:color [1 0 0] :orm [1 0.4 0]}, which the renderer and the export read. Each is
+// A key of a material, a dictionary, {:color [1 0 0] :roughness 0.4}, which the renderer and the export read. Each is
 // optional; left out, it takes its default, so {} is plain white. Its value is a number or vector, or where the key
 // takes one, a texture's path, a string, relative to the file; unless it is constant, it may also depend on the point
 // being shaded (SurfaceFunctions) or on a parameter.

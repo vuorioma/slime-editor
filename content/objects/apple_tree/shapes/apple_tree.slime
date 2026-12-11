@@ -7,11 +7,11 @@
 ; part, while each clump of leaves stays a part of its own. The crown is one limb folded six times about the trunk
 ; (repeat-polar), with a leader climbing up the middle to the clump on top.
 
-(def bark {:color "../textures/BarkPine002_Albedo.jpg" :orm [1 0.9 0]})
-(def leaves {:color "../textures/Hedge001_Albedo.jpg" :orm [1 0.75 0] :scale 1.5})
-(def lawn {:color "../textures/Grass005_Albedo.jpg" :orm [1 0.95 0] :scale 2.0})
-(def apple-skin {:color [0.62 0.06 0.04] :orm [1 0.35 0]})
-(def stem {:color [0.2 0.13 0.07] :orm [1 0.8 0]})
+(def bark {:color "../textures/BarkPine002_Albedo.jpg" :roughness 0.9})
+(def leaves {:color "../textures/Hedge001_Albedo.jpg" :roughness 0.75 :scale 1.5})
+(def lawn {:color "../textures/Grass005_Albedo.jpg" :roughness 0.95 :scale 2.0})
+(def apple-skin {:color [0.62 0.06 0.04] :roughness 0.35})
+(def stem {:color [0.2 0.13 0.07] :roughness 0.8})
 
 (defn apple []
   "An apple hanging from its stem, the stem's top at the origin."

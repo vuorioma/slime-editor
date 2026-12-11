@@ -110,31 +110,23 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
         GpuMaterial gpu = {};
         // A transparent material lets through transmission of what it does not reflect, tinted by its base color, and
         // scatters back the rest.
-        gpu.baseColor = material.baseColor * (1.0f - material.transmission);
-        gpu.transmission = material.baseColor * material.transmission;
+        float transmission = 1.0f - material.alpha;
+        gpu.baseColor = material.baseColor * material.alpha;
+        gpu.transmission = material.baseColor * transmission;
         gpu.baseColorTexture = textureIndex(material.baseColorTexture);
-        gpu.ormTexture = textureIndex(material.ormTexture);
-        gpu.normalTexture = textureIndex(material.normalTexture);
         gpu.emissiveTexture = textureIndex(material.emissiveTexture);
         gpu.emissive = material.emissive;
         gpu.textureScale = material.textureScale;
         gpu.metallic = material.metallic;
         gpu.roughness = material.roughness;
-        gpu.occlusion = material.occlusion;
         if (!material.code.empty()) {
             // Its code gives the color, which the light it lets through is not tinted by.
             gpu.procedural = 1;
-            gpu.transmission = float3{1, 1, 1} * material.transmission;
+            gpu.transmission = float3{1, 1, 1} * transmission;
             gpu.texturesOffset = (uint32_t)materialTextures.size();
             for (const std::string& stem : material.textures) materialTextures.push_back(textureIndex(stem));
             gpu.cavityRadius = material.cavityRadius;
             gpu.edgeRadius = material.edgeRadius;
-        }
-        // glTF's attenuation as a coefficient: the light keeps attenuationColor of itself over attenuationDistance.
-        if (material.attenuationDistance > 0.0f) {
-            auto coefficient = [&](float kept) { return -std::log(std::max(kept, 1e-4f)) / material.attenuationDistance; };
-            gpu.absorption = {coefficient(material.attenuationColor.x), coefficient(material.attenuationColor.y),
-                              coefficient(material.attenuationColor.z)};
         }
         materials.push_back(gpu);
     }

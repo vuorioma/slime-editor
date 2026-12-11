@@ -1,6 +1,6 @@
 ; hanging_lamp.slime: hanging_lamp.slang in Slime.
 
-(def cord {:color [0.1 0.1 0.1] :orm [1 0.8 0]})
+(def cord {:color [0.1 0.1 0.1] :roughness 0.8})
 (def bulb {:color [0 0 0] :emission [4 3.4 2.4]})
 
 (def bulb-radius 0.1)  ; kHangingLampBulbRadius in content/objects/Objects.h

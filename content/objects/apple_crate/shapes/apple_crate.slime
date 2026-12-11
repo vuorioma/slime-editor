@@ -1,8 +1,8 @@
 ; apple_crate.slime
 ; A slatted wooden crate 50 cm long along X, 35 cm wide and 30 cm tall, heaped with red apples, standing on Y = 0.
 
-(def wood {:color "../textures/CrateWood_Albedo.jpg" :orm [1 0.75 0] :scale 1})
-(def apple {:color [0.65 0.06 0.05] :orm [1 0.3 0]})
+(def wood {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.75 :scale 1})
+(def apple {:color [0.65 0.06 0.05] :roughness 0.3})
 
 (defn apple-crate []
   "Corner posts and slatted sides round a floor, and two layers of apples scattered in it, the top one heaped."

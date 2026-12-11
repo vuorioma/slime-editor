@@ -250,8 +250,7 @@ std::vector<std::vector<std::string>> MaterialTable() {
     for (const MaterialKeySpec& k : MaterialKeys()) {
         std::string type = MaterialValueName(k.value);
         if (k.texture) type += ", or a texture";
-        std::string fallback = k.value == MaterialValue::Texture ? "none" : "`:orm`'s";
-        rows.push_back({"`:" + k.name + "`", type, k.defaultSource.empty() ? fallback : "`" + k.defaultSource + "`", k.doc});
+        rows.push_back({"`:" + k.name + "`", type, k.defaultSource.empty() ? "none" : "`" + k.defaultSource + "`", k.doc});
     }
     return rows;
 }
@@ -270,8 +269,8 @@ std::vector<std::vector<std::string>> MathTable() {
 
 constexpr std::string_view kMushroom = R"slime(
 ; mushroom.slime
-(def stalk {:color [0.85 0.8 0.7] :orm [1 0.8 0]})
-(def cap {:color [0.6 0.1 0.06] :orm [1 0.5 0]})
+(def stalk {:color [0.85 0.8 0.7] :roughness 0.8})
+(def cap {:color [0.6 0.1 0.06] :roughness 0.5})
 
 (defn mushroom []
   "A mushroom, 0.3 m tall, standing on the floor."
@@ -295,7 +294,7 @@ void Language(Builder& d) {
         {"`bool`", "`true`, `false`, `(> a b)`", "a condition, for `if`"},
         {"`vec2`, `vec3`, `vec4`", "`[1 2 3]`, `(vec3 1)`", "2 to 4 floats: points, sizes, directions"},
         {"`string`", "`\"../textures/Rock_Albedo.jpg\"`", "a texture's path, relative to the file"},
-        {"`dictionary`", "`{:color [1 0 0] :orm [1 0.4 0]}`", "keywords and their values: a material"},
+        {"`dictionary`", "`{:color [1 0 0] :roughness 0.4}`", "keywords and their values: a material"},
         {"`function`", "`(fn [s] (scale :factor 2 s))`", "a helper, or a curve of `t`"},
     });
     d.Paragraph(R"(Values convert as in GLSL: an int becomes a float where one is needed, and math between a number and a
@@ -377,7 +376,7 @@ void Language(Builder& d) {
 
     d.Heading(2, "Dictionaries");
     d.CodeBlock(R"slime(
-{:color [0.8 0.2 0.1] :orm [1 0.4 0]}  ; keywords and their values, in pairs
+{:color [0.8 0.2 0.1] :roughness 0.4}  ; keywords and their values, in pairs
 (get d :color)                         ; a key's value: an error when d has none
 (get d :color [1 1 1])                 ; or the default given
 (merge a b)                            ; every key of both, b's value where both have it
@@ -436,8 +435,8 @@ void Shapes(Builder& d) {
         Most files are a main shape that calls a few helpers.)");
     d.CodeBlock(R"slime(
 ; lantern.slime
-(def brass {:color [0.75 0.55 0.25] :orm [1 0.35 1]})
-(def glass {:color [1 0.9 0.7] :orm [1 0.05 0] :alpha 0.2})
+(def brass {:color [0.75 0.55 0.25] :roughness 0.35 :metallic 1})
+(def glass {:color [1 0.9 0.7] :roughness 0.05 :alpha 0.2})
 
 (defn cage [(height 0.2) (r 0.06) (bars 6)]
   "Bars round a circle, r in radius, height tall, standing on the floor."
@@ -464,7 +463,7 @@ void Shapes(Builder& d) {
     d.Paragraph(R"(Curves are the exception: a function of `t`, from 0 to 1, that gives a point.)");
     d.CodeBlock(R"slime(
 ; coil.slime
-(def steel {:color [0.6 0.6 0.62] :orm [1 0.3 1]})
+(def steel {:color [0.6 0.6 0.62] :roughness 0.3 :metallic 1})
 
 (defn coil [(turns 3)]
   "A wire coiled turns times round Y, 0.2 m tall, on a disc."
@@ -528,9 +527,9 @@ void Operations(Builder& d) {
     d.Heading(2, "Example: a crate");
     d.CodeBlock(R"slime(
 ; crate.slime
-(def wood {:color [0.55 0.38 0.22] :orm [1 0.7 0]})
-(def dark-wood {:color [0.3 0.18 0.1] :orm [1 0.7 0]})
-(def iron {:color [0.25 0.24 0.23] :orm [1 0.5 1]})
+(def wood {:color [0.55 0.38 0.22] :roughness 0.7})
+(def dark-wood {:color [0.3 0.18 0.1] :roughness 0.7})
+(def iron {:color [0.25 0.24 0.23] :roughness 0.5 :metallic 1})
 
 (defn crate [(size [1 1 1])]
   "A wooden crate standing on the floor, with dark bands across its planks and iron at its edges."
@@ -575,7 +574,7 @@ void Operations(Builder& d) {
     d.Heading(3, "Example: a stool");
     d.CodeBlock(R"slime(
 ; stool.slime
-(def oak {:color [0.5 0.33 0.18] :orm [1 0.6 0]})
+(def oak {:color [0.5 0.33 0.18] :roughness 0.6})
 
 (defn around [part (count 3) (radius 0.15)]
   "count copies of part, each moved radius out along X, turned evenly round Y."
@@ -616,8 +615,8 @@ void ParametersAndAnimation(Builder& d) {
         the parameter's control; every object follows the same clock. A fan whose blades spin while its head swings:)");
     d.CodeBlock(R"slime(
 ; fan.slime
-(def metal {:color [0.8 0.8 0.82] :orm [1 0.3 1]})
-(def blade {:color [0.2 0.4 0.7] :orm [1 0.5 0]})
+(def metal {:color [0.8 0.8 0.82] :roughness 0.3 :metallic 1})
+(def blade {:color [0.2 0.4 0.7] :roughness 0.5})
 
 (defn fan [(time 0.0) (speed 2.0) (swing 30.0)]
   "A desk fan 0.35 m tall on a round foot, its blades turning speed times a second, its head swinging swing degrees
@@ -654,7 +653,7 @@ void ParametersAndAnimation(Builder& d) {
     d.List({
         R"(**Move, don't create.** Counts are fixed: reveal a part by moving it out, growing it, or switching it with
         `if`.)",
-        R"(**Materials follow the parameters.** A material's color, ORM and emission may be math on a parameter:
+        R"(**Materials follow the parameters.** A material's color, roughness, metal and emission may be math on a parameter:
         `{:emission (* glow [1 0.8 0.5])}`.)",
         R"(**Keep sizes valid.** Values from parameters are not checked: keep a size above 0 with `max`.)",
     });
@@ -662,17 +661,19 @@ void ParametersAndAnimation(Builder& d) {
 
 void Materials(Builder& d) {
     d.Heading(1, "Part 5: Materials");
-    d.Paragraph(R"(A material is a dictionary of how a surface looks, its colors linear RGB from 0 to 1. Every key is
-        optional, so `{}` is plain white. `paint` takes it with no keyword, `(paint clay (sphere))`, and it is named
-        after the `def` that holds it.)");
+    d.Paragraph(R"(A material is what the surface is at each point: the values glTF gives a surface, its colors linear
+        RGB from 0 to 1. The surface's normal and its occlusion are the shape's own, not the material's. A material is
+        a dictionary, and every key is optional, so `{}` is plain white. `paint` takes it with no keyword,
+        `(paint clay (sphere))`, and it is named after the `def` that holds it.)");
 
     d.Heading(2, "The dictionary");
     d.Table(MaterialTable());
-    d.Paragraph(R"(`:color`, `:orm` and `:emission` also take a texture, the image's path relative to the file. Name ORM
-        and normal maps `..._ORM` and `..._Normal`, which keeps them linear. A texture repeats every `:scale` meters. It
-        follows a built-in's own texture coordinates where it has them, and elsewhere is projected along each axis, with
-        no seams. `:alpha` below 1 lets light through, tinted by the color, as glass does. `:alpha` and `:scale` are
-        constant; every other value may change over the surface (below) or with a parameter.)");
+    d.Paragraph(R"(`:color` and `:emission` also take a texture, the image's path relative to the file. A texture
+        repeats every `:scale` meters. It follows a built-in's own texture coordinates where it has them, and elsewhere is
+        projected along each axis, with no seams. A number can come from a texture's channel: `:roughness (y (texture
+        "../textures/Rock_ORM.png"))`; name such data textures `..._ORM`, which keeps them linear. `:alpha` below 1 lets
+        light through, tinted by the color, and exports as the base color's alpha. `:alpha` and `:scale` are constant;
+        every other value may change over the surface (below) or with a parameter.)");
 
     d.Heading(2, "Values that change over the surface");
     d.Paragraph(R"(A material's value may be a function of the point being painted, not only a constant: grime in the
@@ -697,7 +698,7 @@ void Materials(Builder& d) {
 (def planks {:color "../textures/CrateWood_Albedo.jpg" :roughness 0.7 :scale 0.5})
 (def dirt {:color [0.1 0.08 0.06] :roughness 0.95})
 (def paint-blue {:color [0.1 0.25 0.5] :roughness 0.4})
-(def steel {:color [0.6 0.6 0.62] :orm [1 0.3 1]})
+(def steel {:color [0.6 0.6 0.62] :roughness 0.3 :metallic 1})
 
 (defn crate-old [(size 0.8) (seed 0)]
   "An old crate standing on the floor, dirt in its corners and at its foot, its blue bands worn to the steel at the edges."
@@ -718,8 +719,8 @@ void Materials(Builder& d) {
     d.Heading(2, "Example: a boulder");
     d.CodeBlock(R"slime(
 ; boulder.slime
-(def granite {:color [0.45 0.43 0.4] :orm [1 0.7 0]})
-(def moss {:color [0.2 0.45 0.15] :orm [1 0.9 0]})
+(def granite {:color [0.45 0.43 0.4] :roughness 0.7})
+(def moss {:color [0.2 0.45 0.15] :roughness 0.9})
 
 (defn boulder [(size 1.0)]
   "A granite boulder standing on the floor, moss on its top."
@@ -734,6 +735,22 @@ void BuildingAScene(Builder& d) {
     d.Paragraph(R"(The user keeps the Slime editor open on a scene and watches it as you build it. You build by writing
         files: the editor reads the scene file, or any `.slime` file in it, again within a quarter of a second of it
         changing on disk, and draws what changed.)");
+
+    d.Heading(2, "The steps");
+    d.Paragraph(R"(A scene is built in four steps, from the user's description of it.)");
+    d.List({
+        R"(**1. Greybox.** Block the scene out (Greybox first, below): every kind of object a grey box its planned size,
+        placed in the scene file, and previewed from the camera and from above. Done when every object the user
+        described stands in the scene as a box, nothing overlaps, and the camera frames it.)",
+        R"(**2. Ask.** Show the user the greybox: each part file with its size and place, and the previews. Ask in one
+        message whether the layout is right, and whether they want agents to model the main pieces, one agent per part
+        file (Several agents at once, below), or you to model them yourself. Wait for the answer; move the boxes as it
+        says and ask again, until the user confirms the layout.)",
+        R"(**3. Build.** Replace every box with its model, as the user chose: by agents, or one by one yourself. Done
+        when no grey box is left in the scene.)",
+        R"(**4. Finish.** Light the scene, set its camera, fix where parts meet, and preview the whole with the default
+        settings for the final look.)",
+    });
 
     d.Heading(2, "Getting started");
     d.List({
@@ -830,17 +847,17 @@ editor.exe scene.json --preview previews/scene.png --yaw 30 --pitch 15 --size 16
         uses.)",
         R"(**Fix the layout on the boxes.** Move them until nothing overlaps and the camera frames the scene: a box
         moves for free, while moving a finished part means reworking the parts around it.)",
-        R"(**Then model.** Replace the boxes one by one, or hand each file to an agent (below); the scene stays whole
-        throughout. A greybox is new and only a box, so it goes straight into `shapes/`; its model is drafted in
-        `work/` like any part.)",
+        R"(**Then ask, then model.** With the layout fixed, ask the user (step 2) before modelling. The boxes are
+        replaced one by one, by you or by agents, and the scene stays whole throughout. A greybox is new and only a
+        box, so it goes straight into `shapes/`; its model is drafted in `work/` like any part.)",
     });
 
     d.Heading(2, "Several agents at once");
-    d.Paragraph(R"(A big scene goes faster split among agents, one per part file. The lead writes the plan and the scene
-        file; the others write only their parts.)");
+    d.Paragraph(R"(When the user chooses agents (step 2), split the main pieces among them, one agent per part file. You
+        are the lead: you write the brief and the scene file; each agent writes only its part.)");
     d.List({
-        R"(**A greybox and a brief first.** Block the scene out (above), then write a brief in a file beside the scene
-        that every agent reads: the look, the layout in meters (Y up,
+        R"(**A brief from the greybox.** With the layout confirmed, write a brief in a file beside the scene that every
+        agent reads: the look, the layout in meters (Y up,
         the ground at y 0, where the camera stands), each part's file, size and place, and a shared palette as `def`s
         to copy in verbatim, as files cannot import each other.)",
         R"(**Where parts are modelled.** An object that is one thing, a tree, a crate, a lamp post, stands on the floor

@@ -1,4 +1,4 @@
-// The Slime editor (EDITOR.md): a scene of Objects, each a shape (a .slime file) or a light, placed by a translation, a
+// The Slime editor: a scene of Objects, each a shape (a .slime file) or a light, placed by a translation, a
 // rotation and a scale, and its one camera, the view. The Scene window, in the top left corner, lists the camera and
 // the Objects with an icon for each kind, to select, add (Add: a shape, or a point or directional light) and remove;
 // the Object window under it has the selected one's name, transform and params: a shape's Params (a float time Param
@@ -290,7 +290,7 @@ enum class Primitive { Sphere, Box };
 // material the file defines at its top, to edit there.
 std::string NewFileText(const std::string& path, Primitive primitive = Primitive::Sphere) {
     std::string name = MainName(path);
-    const char* material = "(def surface {:color [0.8 0.55 0.35] :orm [1 0.6 0]})\n\n";
+    const char* material = "(def surface {:color [0.8 0.55 0.35] :roughness 0.6})\n\n";
     if (primitive == Primitive::Box)
         return std::format("{}(defn {} [(size [1 1 1]) (round 0.0)]\n  \"A box size wide, tall and deep, its edges rounded by round. Origin at its center.\"\n"
                            "  (paint surface (box :size size :round round)))\n",
@@ -2447,27 +2447,51 @@ int main(int argc, char** argv) {
     std::optional<float3> target;
     std::optional<float> extent;
     std::string mode = "rendered", from, projection = "perspective";
-    bool distance = false;  // --distance, which --extent replaced
+    // Anything else on the command line is an error, not ignored: a mistyped --preview would otherwise open the editor's
+    // window on a new scene, as agents checking their work found.
+    static const char* const kValued[] = {"--export", "--voxel", "--keep",  "--triangles", "--preview",    "--yaw",   "--pitch",
+                                          "--target", "--frames", "--mode", "--from",      "--projection", "--extent"};
     for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], "--export") == 0 && i + 1 < argc) glb = argv[++i];
-        else if (strcmp(argv[i], "--voxel") == 0 && i + 1 < argc) voxel = (float)atof(argv[++i]);
-        else if (strcmp(argv[i], "--keep") == 0 && i + 1 < argc) keep = std::clamp((float)atof(argv[++i]), 0.01f, 1.0f);
-        else if (strcmp(argv[i], "--triangles") == 0 && i + 1 < argc) triangles = (uint32_t)std::max(atoi(argv[++i]), 0);
-        else if (strcmp(argv[i], "--preview") == 0 && i + 1 < argc) preview = argv[++i];
+        bool valued = AppOptionValues(argv[i]) == 1 ||
+                      std::any_of(std::begin(kValued), std::end(kValued), [&](const char* name) { return strcmp(argv[i], name) == 0; });
+        if (valued && i + 1 == argc) {
+            fprintf(stderr, "%s: needs a value after it\n", argv[i]);
+            return 2;
+        }
+        std::string extension = std::filesystem::path(argv[i]).extension().string();
+        if (strcmp(argv[i], "--export") == 0) glb = argv[++i];
+        else if (strcmp(argv[i], "--voxel") == 0) voxel = (float)atof(argv[++i]);
+        else if (strcmp(argv[i], "--keep") == 0) keep = std::clamp((float)atof(argv[++i]), 0.01f, 1.0f);
+        else if (strcmp(argv[i], "--triangles") == 0) triangles = (uint32_t)std::max(atoi(argv[++i]), 0);
+        else if (strcmp(argv[i], "--preview") == 0) preview = argv[++i];
         else if (strcmp(argv[i], "--info") == 0) info = true;
-        else if (strcmp(argv[i], "--yaw") == 0 && i + 1 < argc) yaws = Angles(argv[++i]);
-        else if (strcmp(argv[i], "--pitch") == 0 && i + 1 < argc) pitches = Angles(argv[++i]);
-        else if (strcmp(argv[i], "--target") == 0 && i + 1 < argc) {
+        else if (strcmp(argv[i], "--yaw") == 0) yaws = Angles(argv[++i]);
+        else if (strcmp(argv[i], "--pitch") == 0) pitches = Angles(argv[++i]);
+        else if (strcmp(argv[i], "--target") == 0) {
             float3 t;
-            if (sscanf_s(argv[++i], "%f,%f,%f", &t.x, &t.y, &t.z) == 3) target = t;
-        } else if (strcmp(argv[i], "--distance") == 0) distance = true;
-        else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) framesPerSide = (uint32_t)std::max(atoi(argv[++i]), 1);
-        else if (strcmp(argv[i], "--mode") == 0 && i + 1 < argc) mode = argv[++i];
-        else if (strcmp(argv[i], "--from") == 0 && i + 1 < argc) from = argv[++i];
-        else if (strcmp(argv[i], "--projection") == 0 && i + 1 < argc) projection = argv[++i];
-        else if (strcmp(argv[i], "--extent") == 0 && i + 1 < argc) extent = std::max((float)atof(argv[++i]), 0.01f);
-        else if (first.empty() && std::filesystem::path(argv[i]).extension() == ".slime") first = argv[i];
-        else if (sceneFile.empty() && std::filesystem::path(argv[i]).extension() == ".json") sceneFile = argv[i];
+            if (sscanf_s(argv[++i], "%f,%f,%f", &t.x, &t.y, &t.z) != 3) {
+                fprintf(stderr, "--target %s: three numbers, x,y,z\n", argv[i]);
+                return 2;
+            }
+            target = t;
+        } else if (strcmp(argv[i], "--distance") == 0) {
+            fprintf(stderr, "--distance: replaced by --extent meters, the height the view covers at --target, in either projection\n");
+            return 2;
+        } else if (strcmp(argv[i], "--frames") == 0) framesPerSide = (uint32_t)std::max(atoi(argv[++i]), 1);
+        else if (strcmp(argv[i], "--mode") == 0) mode = argv[++i];
+        else if (strcmp(argv[i], "--from") == 0) from = argv[++i];
+        else if (strcmp(argv[i], "--projection") == 0) projection = argv[++i];
+        else if (strcmp(argv[i], "--extent") == 0) extent = std::max((float)atof(argv[++i]), 0.01f);
+        else if (int values = AppOptionValues(argv[i]); values >= 0) i += values;
+        else if (argv[i][0] == '-') {
+            fprintf(stderr, "%s: not an option of the editor%s\n", argv[i], strchr(argv[i], '=') ? " (a value goes after a space, not '=')" : "");
+            return 2;
+        } else if (extension == ".slime" && first.empty()) first = argv[i];
+        else if (extension == ".json" && sceneFile.empty()) sceneFile = argv[i];
+        else {
+            fprintf(stderr, "%s: not an option, nor the one .slime file or scene file (.json) the editor takes\n", argv[i]);
+            return 2;
+        }
     }
     if (info) return PrintInfo(sceneFile);
     if (!glb.empty()) {
@@ -2497,10 +2521,6 @@ int main(int argc, char** argv) {
     bool orthographic = projection == "orthographic";
     if (!preview.empty() && !orthographic && projection != "perspective") {
         fprintf(stderr, "--projection %s: perspective or orthographic\n", projection.c_str());
-        return 2;
-    }
-    if (!preview.empty() && distance) {
-        fprintf(stderr, "--distance: replaced by --extent meters, the height the view covers at --target, in either projection\n");
         return 2;
     }
     // --from: sides by name, in place of --yaw and --pitch. Left is the shape's own, +X, as front is +Z.

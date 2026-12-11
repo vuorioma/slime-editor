@@ -1,10 +1,10 @@
 ; avocado.slime
 ; An avocado cut in half lying on Y = 0: one half cut side up with its stone, the other skin side up beside it.
 
-(def flesh {:color [0.65 0.8 0.3] :orm [1 0.4 0]})
-(def pale {:color [0.9 0.9 0.45] :orm [1 0.4 0]})
-(def peel {:color [0.08 0.12 0.05] :orm [1 0.6 0]})
-(def stone {:color [0.4 0.22 0.1] :orm [1 0.3 0]})
+(def flesh {:color [0.65 0.8 0.3] :roughness 0.4})
+(def pale {:color [0.9 0.9 0.45] :roughness 0.4})
+(def peel {:color [0.08 0.12 0.05] :roughness 0.6})
+(def stone {:color [0.4 0.22 0.1] :roughness 0.3})
 
 (defn avocado-half []
   "Half an avocado lying cut side up: the egg-shaped fruit cut lengthwise, its dark rough skin, pale green flesh

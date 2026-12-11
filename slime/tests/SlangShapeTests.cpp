@@ -264,3 +264,49 @@ TEST_CASE("past 32 parts, neighbouring ones share a part, as evenly as they go")
     for (size_t at = many.source.find("opUnion"); at != std::string::npos; at = many.source.find("opUnion", at + 1)) ++unions;
     CHECK(unions == 80 - 32);  // each sphere past its part's first joins it
 }
+
+TEST_CASE("displace reads a volume, a field of Params named after it, and its bounds grow only outward") {
+    SlangShape shape = Generate(R"((defn pitted [(rust 0.4) (seed 0)]
+        (displace :volume "rust-spread" :amplitude -0.001 :coverage rust :seed seed (sphere :r 0.3))
+        (translate :offset [1 0 0] (displace :volume "rust-spread" :amplitude 0.002 (displace :volume "dents" (box :size [1 1 1]))))))",
+                                "pitted.slime");
+    CHECK(shape.volumes == std::vector<std::string>{"rust_spread", "dents"});
+    CHECK(shape.types == std::vector<std::pair<std::string, std::string>>{{"rust", "float"}, {"seed", "int"}});
+    CHECK(Has(shape.source, "public Volume volume_rust_spread;"));
+    CHECK(Has(shape.source, "public Volume volume_dents;"));
+    CHECK(Has(shape.partSources[0], "public Volume volume_dents;"));
+    CHECK(Has(shape.source, "displacedByVolume(v0, p, prm.volume_rust_spread, -0.001, prm.rust, 0.1, 0.25, prm.seed)"));
+    // Carving in leaves the box as it was; standing out grows it.
+    CHECK(Has(shape.source, ".grown(float3(max(-0.001, 0.0)))"));
+    CHECK(Has(shape.source, ".grown(float3(max(0.002, 0.0)))"));
+}
+
+TEST_CASE("displace takes a volume's name, and its sine waves are ripple's") {
+    auto error = [](const std::string& text) {
+        try {
+            Generate(text, "bad.slime");
+        } catch (const Error& e) {
+            return std::string(e.what());
+        }
+        return std::string();
+    };
+    CHECK(Has(error("(defn bad [] (displace :amplitude 0.01 :frequency 10 (sphere :r 1)))"), "its sine waves are ripple"));
+    CHECK(Has(error("(defn bad [] (displace :amplitude 0.01 (sphere :r 1)))"), "displace takes :volume"));
+    CHECK(Has(error("(defn bad [] (displace :volume \"rust spread\" (sphere :r 1)))"), "a volume's name is letters"));
+    CHECK(Has(error("(defn bad [(v \"dents\")] (displace :volume v (sphere :r 1)))"), ""));
+    SlangShape ripple = Generate("(defn wavy [] (ripple :amplitude 0.01 :frequency 10 (sphere :r 1)))", "wavy.slime");
+    CHECK(Has(ripple.source, "displaced(v0, p, 0.01, 10.0)"));
+    CHECK(ripple.volumes.empty());
+}
+
+TEST_CASE("a material reads a volume after its textures, and the displacement of the shape's displace") {
+    SlangMaterial m = Material(R"((defn oak [(rust 0.3)]
+        {:color (mix :factor (displacement) [1 1 1] (* [1 0 0] (volume "rust_spread" :coverage rust :scale 0.1)))
+         :roughness (x (texture "../textures/Oak.png"))}))");
+    CHECK(m.procedural);
+    CHECK(m.volumes == std::vector<std::string>{"rust_spread"});
+    CHECK(m.textures.size() == 1);
+    CHECK(Has(m.source, "static const uint kVolumeBase = 1;"));
+    CHECK(Has(m.source, "surfaceVolume(s, kVolumeBase + 0u, s.p, 0.1, 0.0, prm.rust, 0.1)"));
+    CHECK(Has(m.source, "s.displacement"));
+}

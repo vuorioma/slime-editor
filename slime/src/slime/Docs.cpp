@@ -453,7 +453,7 @@ void Shapes(Builder& d) {
       (translate :offset [0 0.02 0] (cylinder :r 0.055 :height (- body 0.04) :align [0 -1 0])))))
 )slime");
     d.Note(R"(Because shapes are only made of built-ins, every shape has an exact distance, a tight box and its parts'
-        texture coordinates. For surface detail, use `displace`, `displace-noise`, `twist`, `bend` or `taper`.)");
+        texture coordinates. For surface detail, use `displace` (by a volume), `ripple`, `displace-noise`, `twist`, `bend` or `taper`.)");
 
     d.Heading(3, "Hand-written curves");
     d.Paragraph(R"(Curves are the exception: a function of `t`, from 0 to 1, that gives a point.)");
@@ -575,7 +575,7 @@ void Operations(Builder& d) {
   (paint @oak
     (translate :offset [0 (- height 0.02) 0] (cylinder :r 0.17 :height 0.04 :round 0.01))
     (around :count 3 :radius 0.12
-      (displace :amplitude 0.003 :frequency 25
+      (ripple :amplitude 0.003 :frequency 25
         (cylinder :r 0.018 :height (- height 0.04) :align [0 -1 0])))))
 )slime");
 }
@@ -767,6 +767,49 @@ void Materials(Builder& d, const std::vector<LibraryMaterial>& library) {
     d.Paragraph(R"(The crate's `seed` reaches its planks by name. `@steel` finds the library's.)");
     d.Note(R"(`(cavity)` reads every object near the point, a few distances each, and `(edge)` the object's own: a material
         that reads neither costs no more than a constant one.)");
+
+    d.Heading(2, "Volumes: relief the paint follows");
+    d.Paragraph(R"(A **volume** is a tileable 3D field from 0 to 1, a file in a `volumes/` folder. A shape moves its surface
+        by one with `displace`, and the material at a hit reads how much it moved there with `(displacement)`: rust eats
+        into the metal exactly where it is colored, with no texture coordinates and no seams. The mask is the field
+        thresholded so that `:coverage` of the surface is in it, rising over `:softness` at its edges; `:amplitude` is
+        how far it moves the surface where the mask is whole, out above 0 and carved in below; `:scale` is meters per
+        repeat; `:seed` turns and moves the pattern, so objects of one shape differ. All but the name may be
+        parameters.)");
+    d.CodeBlock(R"slime(
+; shapes/rusted_ball.slime
+(defn rusted-ball [(rust 0.4) (seed 0)]
+  "A ball 0.6 m across on the floor, eaten 0.8 mm deep where the rust is, rust of it as rust says."
+  (paint @rusty-steel
+    (translate :offset [0 0.3 0]
+      (displace :volume "rust_spread" :amplitude -0.0008 :coverage rust :scale 0.2 :seed seed
+        (sphere :r 0.3)))))
+)slime");
+    d.CodeBlock(R"slime(
+; materials/rusty_steel.slime
+(defn rusty-steel []
+  "Steel, rust where the shape is eaten."
+  (mix :factor (displacement) {:color [0.6 0.6 0.58] :metallic 1 :roughness 0.4}
+                              {:color [0.3 0.1 0.035] :roughness 0.9}))
+)slime");
+    d.List({
+        R"(**Put `displace` inside what moves.** It reads the point as it stands: inside a `rotate`, `bend`, `twist` or
+        `translate` the relief sticks to the part as the part moves; outside them, the part moves through a still
+        pattern.)",
+        R"(**`(displacement)` is the shape's own**: how much of its amplitude the shape's `displace` moved the surface at
+        this point, 0 to 1, whatever its Params are called; 0 where nothing is displaced. With nested displaces,
+        whose reliefs add, it is the innermost one's.)",
+        R"(**`(volume name ...)` paints by a volume** in a material, where nothing is displaced. It reads at
+        `(position)`, so on a moving part it swims, as `noise` does.)",
+        R"(**Keep it small.** A volume's relief is for millimeters: pits, rust, dents. The steeper the relief (a large
+        amplitude, a small scale or softness), the more slowly the shape draws.)",
+        R"(**Finding a volume**: the shape's folder's `volumes/`, the scene's, then the library's, `content/volumes/`;
+        a material's beside its `materials/` folder, then the library's. A `.dds` file of one 16-bit channel, 256 or 128
+        texels a side, tiling on every side: what `grunge ... --3d --tileable` writes.)",
+    });
+    d.Table({{"Volume", "What it is"},
+             {"`rust_spread`", "domain-warped fractal noise: rust's spreading, ragged patches; also wear and stains"},
+             {"`dents`", "soft fractal clouds: dents, hammered metal, uneven plaster"}});
 
     d.Heading(2, "Example: a boulder");
     d.CodeBlock(R"slime(

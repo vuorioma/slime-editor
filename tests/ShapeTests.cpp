@@ -75,10 +75,11 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     MaterialSet m;
     SurfaceUv uv;
     float3 motion;
+    float displacement;
     Pose pose = Pose.rest();
     pose.buffer = id.z;
     pose.params = id.z + 1;
-    float d = mapMaterial(id.y, id.z, p, pose, m, uv, motion);
+    float d = mapMaterial(id.y, id.z, p, pose, m, uv, motion, displacement);
     g_output[id.x] = float4(mapDist(id.y, id.z, p, pose) + mapGradient(id.y, id.z, p, pose).x, d + motion.x, float(m.ids.x),
                             m.weights.x + mapBounds(id.y, id.z, pose).hi.x);
 }

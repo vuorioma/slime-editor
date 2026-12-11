@@ -24,3 +24,15 @@ struct DdsImage {
 
 // Returns false and sets error when the file can't be read or isn't a supported DDS.
 bool LoadDds(const std::string& path, DdsImage& image, std::string& error);
+
+// A 3D texture of one 16-bit channel (R16_UNORM) read from a DDS file with a DX10 header, as grunge writes them: its
+// first level, x fastest, then y, then z.
+struct DdsVolume {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t depth = 0;
+    std::vector<uint16_t> texels;
+};
+
+// Returns false and sets error when the file can't be read or isn't such a volume.
+bool LoadDdsVolume(const std::string& path, DdsVolume& volume, std::string& error);

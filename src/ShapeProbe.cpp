@@ -4,6 +4,7 @@
 #include "DescriptorHeap.h"
 #include "GpuResources.h"
 #include "PipelineCache.h"
+#include "Volume.h"
 #include "common/Shared.h"
 #include "core/Paths.h"
 #include "core/SceneModule.h"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <stdexcept>
 
 namespace {
@@ -121,7 +123,8 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     MaterialSet slots;
     SurfaceUv uv;
     float3 motion;
-    mapMaterial(g_pass.shape, part, p, pose, slots, uv, motion);
+    float displacement;
+    mapMaterial(g_pass.shape, part, p, pose, slots, uv, motion, displacement);
     // The heaviest slot first.
     for (uint a = 0; a < slots.count; ++a)
         for (uint b = a + 1; b < slots.count; ++b)
@@ -173,6 +176,7 @@ struct ShapeProbe::Impl {
     DescriptorHeap heap, samplers;
     Uploader uploader;
     PipelineCache pipelines;
+    Volumes volumes;  // what the shapes' Volume fields read
 
     Scene scene;  // an Object per shape asked about
     std::vector<ShapeLayout> layouts;
@@ -258,11 +262,15 @@ ShapeProbe::ShapeProbe(std::vector<Object> objects) : m_impl(std::make_unique<Im
     impl.samplers.Init(impl.device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, kSamplerCount, true);
     impl.uploader.Init(impl.device.Get(), impl.queue.Get());
     impl.pipelines.Init(impl.device.Get(), ShaderDir().c_str(), CacheDir());
+    impl.volumes.Init(impl.device.Get(), impl.heap, impl.uploader);
 
     for (Object& object : objects) {
-        // The probe reads slots, not materials: any material IDs will do.
+        // The probe reads slots, not materials: any material IDs will do, and a Slime shape's slots find theirs by name.
         object.materialNames = {};
-        if (object.shape) object.materials.assign(std::max<size_t>(object.shape->MaterialSlots().size(), 1), 0);
+        object.slotParams = {};
+        bool named = object.shape && !object.shape->MaterialSlots().empty();
+        if (named) object.materials.clear();
+        else if (object.shape) object.materials.assign(1, 0);
         impl.scene.Add(std::move(object));
     }
     ShaderCompiler& compiler = impl.pipelines.Compiler();
@@ -271,7 +279,9 @@ ShapeProbe::ShapeProbe(std::vector<Object> objects) : m_impl(std::make_unique<Im
     compiler.AddSourceModule("scene", GenerateSceneModule(impl.layouts));
     compiler.AddSourceModule("probe", kProbeShader);
     for (const Object& object : impl.scene.objects) {
-        std::vector<uint32_t> packed = PackParams(impl.layouts[object.shapeIndex], object.params, object.bones, nullptr);
+        VolumeBindings volumes =
+            impl.volumes.Bind(impl.layouts[object.shapeIndex], std::filesystem::path(object.shape->Path()).parent_path().string(), "");
+        std::vector<uint32_t> packed = PackParams(impl.layouts[object.shapeIndex], object.params, object.bones, nullptr, &volumes);
         impl.paramsOffset.push_back((uint32_t)impl.params.size());
         impl.params.insert(impl.params.end(), packed.begin(), packed.end());
     }

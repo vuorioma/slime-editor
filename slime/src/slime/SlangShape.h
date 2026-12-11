@@ -39,6 +39,9 @@ struct SlangShape {
     // eval (IShape). The text depends only on the part and the Params, so the renderer compiles a part apart and keeps
     // the code of a part an edit leaves as it was.
     std::vector<std::string> partSources;
+    // The volumes its displaces read, by name ('-' as '_'): fields of Params after the parameters, a Volume named
+    // volume_<name> each (slang/sdf/volume.slang), which the engine binds to the volume of that name.
+    std::vector<std::string> volumes;
 };
 
 // The shape of output, (shape name (params ...) body). source names the file it came from, for the generated module's
@@ -57,9 +60,11 @@ struct SlangMaterial {
     std::vector<std::pair<std::string, Form>> values;
     bool procedural = false;
     // A procedural one's: its module; the textures its code reads, by path relative to the file, in the order it
-    // numbers them; and the radius its (cavity) and its (edge) read at, 0 for one it does not read.
+    // numbers them; the volumes it reads, by name ('-' as '_'), numbered after the textures; and the radius its (cavity)
+    // and its (edge) read at, 0 for one it does not read.
     std::string source;
     std::vector<std::string> textures;
+    std::vector<std::string> volumes;
     double cavity = 0.0;
     double edge = 0.0;
     // Each parameter's default and Slang type, by its field's name, in the order Params lists them, as a shape's.

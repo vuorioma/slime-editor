@@ -101,6 +101,15 @@ Material MaterialOf(const std::string& path, const slime::SlangMaterial& generat
             std::string file;
             m.textures.push_back(Texture(path, given, file));
         }
+        // A volume is looked for beside the materials/ folder the file is in, then in the library's.
+        std::string folder = std::filesystem::path(path).parent_path().parent_path().string();
+        for (const std::string& name : generated.volumes) {
+            std::string file = FindVolume(name, folder, "");
+            if (file.empty())
+                throw ShapeError(std::format("{}: no volume '{}' (looked for {}.dds in {}/volumes/ and content/volumes/)", path, name, name,
+                                             std::filesystem::path(folder).generic_string()));
+            m.volumes.push_back(file);
+        }
         m.cavityRadius = (float)generated.cavity;
         m.edgeRadius = (float)generated.edge;
     }

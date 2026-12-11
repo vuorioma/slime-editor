@@ -8,7 +8,7 @@ description: The Slime language reference (shapes, operations and materials in .
 
 Slime describes 3D objects as signed distance fields: for any point in space, a shape tells how far that point is from its surface. There are no triangles to model. Start from built-in shapes, combine them with operations, and paint them with materials.
 
-Version 11. It goes up by one whenever the language changes.
+Version 12. It goes up by one whenever the language changes.
 
 ```
 ; mushroom.slime
@@ -355,7 +355,7 @@ A shape of your own is a helper: a function that returns built-ins, with paramet
       (translate :offset [0 0.02 0] (cylinder :r 0.055 :height (- body 0.04) :align [0 -1 0])))))
 ```
 
-Note: Because shapes are only made of built-ins, every shape has an exact distance, a tight box and its parts' texture coordinates. For surface detail, use `displace`, `displace-noise`, `twist`, `bend` or `taper`.
+Note: Because shapes are only made of built-ins, every shape has an exact distance, a tight box and its parts' texture coordinates. For surface detail, use `displace` (by a volume), `ripple`, `displace-noise`, `twist`, `bend` or `taper`.
 
 ### Hand-written curves
 
@@ -510,7 +510,16 @@ Moves space. Bent along its axis, X unless given, curling toward `:up`, Y unless
   :deg-per-meter any sign: the turn per meter along its axis
   :up vec3 direction, constant: the direction it curls toward, Y unless given: across the axis
 
-(displace :amplitude 0.01 :frequency 10 shapes...)
+(displace :volume "" :amplitude 0.001 :coverage 0.5 :softness 0.1 :scale 0.25 :seed 0 shapes...)
+Changes surface. The surface moved along its normal by a volume, a tileable 3D field: by `amplitude` where the mask is whole, the mask the field thresholded so that `coverage` of the surface is in it. Rust eating into metal, dents, pits, worn stone. The material at a hit reads how much it moved there, `(displacement)`, so the paint follows the relief. It reads the point as it stands: put it inside what moves, a `rotate`, `bend` or `twist`, and the relief sticks to the part. Nested ones add.
+  :volume string, constant: the volume's name: a file in a volumes/ folder
+  :amplitude any sign: how far, in meters, where the mask is whole: out above 0, carved in below
+  :coverage any sign: how much of the surface the mask covers, 0 to 1
+  :softness: how gradually the mask rises at its edges, as a share of the field's values: 0.02 sharp, 0.3 soft
+  :scale: meters per repeat of the volume
+  :seed any sign: another seed turns and moves the pattern
+
+(ripple :amplitude 0.01 :frequency 10 shapes...)
 Changes surface. Sine waves on the surface.
   :amplitude any sign: how far in and out
   :frequency: waves per meter
@@ -659,7 +668,7 @@ An operation of your own is a helper that takes a shape, as a required parameter
   (paint @oak
     (translate :offset [0 (- height 0.02) 0] (cylinder :r 0.17 :height 0.04 :round 0.01))
     (around :count 3 :radius 0.12
-      (displace :amplitude 0.003 :frequency 25
+      (ripple :amplitude 0.003 :frequency 25
         (cylinder :r 0.018 :height (- height 0.04) :align [0 -1 0])))))
 ```
 
@@ -775,7 +784,7 @@ Slot | Material
 `@pine` | Coated pine, pale and smooth: tabletops, shelves.
 `@plastic` | Glossy plastic of color, red unless a slot sets it: toys, crates, handles.
 `@rubber` | Black matte rubber: cords, tyres, seals.
-`@rusty-metal` | Steel rusting: pale bare metal, darker tarnished metal, and orange rust over them, eaten away in crumbly patches.
+`@rusty-metal` | Steel rusting: rust, orange-brown and granular, where the shape's displace raises a crust (the shader ball's rust), in creases and in specks; pale steel tarnished bluish-dark between.
 `@steel` | Bright, lightly brushed steel: fittings, cutlery, machines.
 
 ## Values per slot
@@ -813,6 +822,8 @@ Built-in | Gives
 `(warp :amount 0.01 :scale 0.1 :octaves 3 :seed 0 point)` | `point`, a vec3, moved by up to `amount` meters along each axis by smooth noise `scale` meters across: points near each other move alike. Give it to a pattern's `:at` to tear its shapes: `(noise :at (warp :amount 0.004 (position)))`. Warps nest.
 `(blur :radius 0.002 :samples 12 value)` | `value`, any number or color of the surface, averaged over a disc `radius` meters across around the point, on the surface: a mask's edges softened, a halo round it. It reads `value` again at `samples` points (a constant, 1 to 64), turned differently each pixel and frame, which the view settles; each costs as much as `value` itself. The `(cavity)` and `(edge)` in it stay the point's own.
 `(grow :radius 0.002 :samples 12 value)` | `value` at its greatest over the same disc: a mask grown by `radius` all round. `(- (grow m) m)` is a band `radius` wide just outside `m`: rust round a chip, a paint edge's lip. Read as blur reads it.
+`(volume name :coverage 0.5 :softness 0.1 :scale 0.25 :seed 0 :at (position))` | A volume, a tileable 3D field named `name` (a file in a volumes/ folder), as a mask from 0 to 1: the field thresholded so that `coverage` of the surface is in it, rising over `softness` at its edges, repeating every `scale` meters; `:seed` turns and moves it. `coverage` and `softness` may depend on the surface: `:coverage (* 0.8 (cavity))` gathers it in corners. The volumes `displace` reads, read where nothing is displaced. It reads at `(position)`, so on a moving part it swims, as `noise` does.
+`(displacement)` | How much of its amplitude the shape's `displace` moved the surface at this point, 0 to 1: 0 where nothing is displaced. The paint follows the relief, on moving parts too: `(mix :factor (displacement) steel rust)`. With nested displaces, the innermost one's.
 `(random :seed 0 point)` | A value from 0 to 1 for the unit cell `point` is in, the same all over it and unrelated to its neighbours': `(random (floor (/ (position) 0.2)))` is one value per 20 cm block.
 `(cavity :radius 0.1)` | 0 on open faces, toward 1 in corners, crevices and under overhangs, within `radius` meters: where dirt collects. Read from every object near, so a wall's foot is a cavity where it meets the floor.
 `(edge :radius 0.02)` | 0 on flat faces, toward 1 on convex edges, within `radius` meters: where paint wears.
@@ -852,6 +863,38 @@ Built-in | Gives
 The crate's `seed` reaches its planks by name. `@steel` finds the library's.
 
 Note: `(cavity)` reads every object near the point, a few distances each, and `(edge)` the object's own: a material that reads neither costs no more than a constant one.
+
+## Volumes: relief the paint follows
+
+A volume is a tileable 3D field from 0 to 1, a file in a `volumes/` folder. A shape moves its surface by one with `displace`, and the material at a hit reads how much it moved there with `(displacement)`: rust eats into the metal exactly where it is colored, with no texture coordinates and no seams. The mask is the field thresholded so that `:coverage` of the surface is in it, rising over `:softness` at its edges; `:amplitude` is how far it moves the surface where the mask is whole, out above 0 and carved in below; `:scale` is meters per repeat; `:seed` turns and moves the pattern, so objects of one shape differ. All but the name may be parameters.
+
+```
+; shapes/rusted_ball.slime
+(defn rusted-ball [(rust 0.4) (seed 0)]
+  "A ball 0.6 m across on the floor, eaten 0.8 mm deep where the rust is, rust of it as rust says."
+  (paint @rusty-steel
+    (translate :offset [0 0.3 0]
+      (displace :volume "rust_spread" :amplitude -0.0008 :coverage rust :scale 0.2 :seed seed
+        (sphere :r 0.3)))))
+```
+
+```
+; materials/rusty_steel.slime
+(defn rusty-steel []
+  "Steel, rust where the shape is eaten."
+  (mix :factor (displacement) {:color [0.6 0.6 0.58] :metallic 1 :roughness 0.4}
+                              {:color [0.3 0.1 0.035] :roughness 0.9}))
+```
+
+- Put `displace` inside what moves. It reads the point as it stands: inside a `rotate`, `bend`, `twist` or `translate` the relief sticks to the part as the part moves; outside them, the part moves through a still pattern.
+- `(displacement)` is the shape's own: how much of its amplitude the shape's `displace` moved the surface at this point, 0 to 1, whatever its Params are called; 0 where nothing is displaced. With nested displaces, whose reliefs add, it is the innermost one's.
+- `(volume name ...)` paints by a volume in a material, where nothing is displaced. It reads at `(position)`, so on a moving part it swims, as `noise` does.
+- Keep it small. A volume's relief is for millimeters: pits, rust, dents. The steeper the relief (a large amplitude, a small scale or softness), the more slowly the shape draws.
+- Finding a volume: the shape's folder's `volumes/`, the scene's, then the library's, `content/volumes/`; a material's beside its `materials/` folder, then the library's. A `.dds` file of one 16-bit channel, 256 or 128 texels a side, tiling on every side: what `grunge ... --3d --tileable` writes.
+
+Volume | What it is
+`rust_spread` | domain-warped fractal noise: rust's spreading, ragged patches; also wear and stains
+`dents` | soft fractal clouds: dents, hammered metal, uneven plaster
 
 ## Example: a boulder
 

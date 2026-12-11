@@ -21,15 +21,6 @@ namespace {
 // The march's images between the march and the end of the frame: read by the upscaler and the present pass.
 constexpr D3D12_RESOURCE_STATES kImageRead = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
-// What a .slime file's shape declares, from its parameters: no compile needed. The callables call its parts as
-// PartShape (ShapeCalls).
-ShapeLayout SlimeLayout(const Shape& shape) {
-    ShapeLayout layout = LayoutOf(shape.ParamTypes(), shape.Module(), "PartShape");
-    size_t parts = shape.PartSources().size();
-    layout.parts = parts > 1 ? (uint32_t)parts : 0;
-    return layout;
-}
-
 // What each shape of a scene declares: a .slime file's from its parameters, a Slang file's by reflection, in a session
 // of its own that holds the Slang files. Any thread. Throws ShaderError when a file holds no shape, or the values an
 // Object gives do not fit its shape's Params.
@@ -62,6 +53,11 @@ std::vector<ShapeLayout> SceneLayouts(const ShaderCompiler& compiler, const Scen
         try {
             PackParams(layouts[object.shapeIndex], object.params, object.bones,
                        object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
+            for (const std::string& name : layouts[object.shapeIndex].Volumes())
+                if (FindVolume(name, std::filesystem::path(object.shape->Path()).parent_path().string(), scene.folder).empty())
+                    throw ShapeError(std::format("no volume '{}': looked for {}.dds in volumes/ beside the shape, beside the scene and "
+                                                 "in content/volumes/",
+                                                 name, name));
             std::vector<uint32_t> slotOffsets;
             PackSlotParams(scene.materials, object, slotOffsets);
         } catch (const ShapeError& error) {
@@ -96,7 +92,7 @@ bool HasMirrors(const Scene& scene) {
 bool SameMaterial(const Material& a, const Material& b) {
     return a.name == b.name && a.baseColor == b.baseColor && a.baseColorTexture == b.baseColorTexture &&
            a.emissiveTexture == b.emissiveTexture && a.textureScale == b.textureScale && a.metallic == b.metallic &&
-           a.roughness == b.roughness && a.emissive == b.emissive && a.alpha == b.alpha && a.code == b.code && a.textures == b.textures &&
+           a.roughness == b.roughness && a.emissive == b.emissive && a.alpha == b.alpha && a.code == b.code && a.textures == b.textures && a.volumes == b.volumes &&
            a.cavityRadius == b.cavityRadius && a.edgeRadius == b.edgeRadius && a.paramTypes == b.paramTypes;
 }
 

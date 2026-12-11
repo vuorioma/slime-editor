@@ -6,6 +6,6 @@
 
 namespace slime {
 
-inline constexpr int kLanguageVersion = 11;
+inline constexpr int kLanguageVersion = 12;
 
 }  // namespace slime

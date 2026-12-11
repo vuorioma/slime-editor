@@ -279,6 +279,8 @@ public struct SurfaceUv {
 // material slot, and optionally the UV of its surface (float ignores both). A modifier changes a part's distance
 // with withDistance. A bone part sets the surface's motion (withMotion): where it was last frame, relative to the
 // point. Only SdfSample keeps it, and the modifiers that turn or scale their child turn it with them (turnMotion).
+// A displace by a volume notes how much of its amplitude it moved the surface (withDisplacement), which the material
+// at a hit reads as (displacement); only SdfSample keeps it, and the innermost displace's stands.
 //
 // A value is IDifferentiable and the requirements are [Differentiable], so that the derivative of eval<float> goes
 // through R: float's are differentiated, and SdfSample's are [TreatAsDifferentiable], as nothing takes the gradient of
@@ -290,6 +292,11 @@ public interface ISdfValue : IDifferentiable {
     [Differentiable] This withDistance(float d);
     [Differentiable] This withMotion(no_diff float3 motion);
     [Differentiable] This turnMotion(no_diff float3x3 m);
+    // How much of its amplitude a displace moved the surface here, 0 to 1, unless one inside it has said already.
+    [Differentiable] This withDisplacement(no_diff float mask);
+    // Whether it carries the surface's materials: true for SdfSample, which is evaluated once per hit, so a modifier
+    // that skips reading a texture far from the surface reads it anyway for the material.
+    static bool carriesSurface();
     // The same value painted with another material slot: its distance, UV and motion kept.
     [Differentiable] This withSlot(no_diff uint slot);
 
@@ -311,6 +318,8 @@ public extension float : ISdfValue {
     [Differentiable] public float withDistance(float d) { return d; }
     [Differentiable] public float withMotion(no_diff float3 motion) { return this; }
     [Differentiable] public float turnMotion(no_diff float3x3 m) { return this; }
+    [Differentiable] public float withDisplacement(no_diff float mask) { return this; }
+    public static bool carriesSurface() { return false; }
     [Differentiable] public float withSlot(no_diff uint slot) { return this; }
 
     [Differentiable] public static float opUnion(float a, float b) { return min(a, b); }
@@ -328,6 +337,8 @@ public struct SdfSample : ISdfValue {
     public MaterialSet m;
     public SurfaceUv uv;
     public float3 motion;  // where the surface was last frame, relative to the point; zero unless a bone moves it
+    public float displacement;  // how much of its amplitude a displace moved the surface, 0 to 1; 0 where none did
+    public uint displaced;      // whether a displace has set displacement
 
     [TreatAsDifferentiable]
     public static SdfSample leaf(float d, uint slot) {
@@ -336,6 +347,8 @@ public struct SdfSample : ISdfValue {
         s.m = MaterialSet.single(slot);
         s.uv = SurfaceUv.none();
         s.motion = 0.0;
+        s.displacement = 0.0;
+        s.displaced = 0;
         return s;
     }
     [TreatAsDifferentiable]
@@ -352,6 +365,15 @@ public struct SdfSample : ISdfValue {
     }
     [TreatAsDifferentiable]
     public SdfSample turnMotion(no_diff float3x3 m) { return withMotion(mul(m, motion)); }
+    public static bool carriesSurface() { return true; }
+    [TreatAsDifferentiable]
+    public SdfSample withDisplacement(no_diff float mask) {
+        if (displaced != 0) return this;
+        SdfSample s = this;
+        s.displacement = mask;
+        s.displaced = 1;
+        return s;
+    }
     [TreatAsDifferentiable]
     public SdfSample withSlot(no_diff uint slot) {
         SdfSample s = this;
@@ -380,8 +402,10 @@ public struct SdfSample : ISdfValue {
         float w = paintWeight(a.d, b.d, k * paint);
         s.m = MaterialSet.blend(a.m, b.m, w);
         s.uv = w < 0.5 ? a.uv : b.uv;
-        // Across a joint the two bones' motions blend with the shapes.
+        // Across a joint the two bones' motions blend with the shapes, and so do the displacements.
         s.motion = lerp(a.motion, b.motion, t);
+        s.displacement = lerp(a.displacement, b.displacement, t);
+        s.displaced = a.displaced | b.displaced;
         return s;
     }
     [TreatAsDifferentiable]
@@ -397,14 +421,20 @@ public struct SdfSample : ISdfValue {
         s.m = MaterialSet.blend(a.m, b.m, w);
         s.uv = w < 0.5 ? a.uv : b.uv;
         s.motion = lerp(a.motion, b.motion, t);
+        s.displacement = lerp(a.displacement, b.displacement, t);
+        s.displaced = a.displaced | b.displaced;
         return s;
     }
     // The carved faces keep the first child's materials. Its walls are the cutter's own surface, so
-    // they take the cutter's UV.
+    // they take the cutter's UV and displacement.
     [TreatAsDifferentiable]
     public static SdfSample opSubtract(SdfSample a, SdfSample b) {
         SdfSample s = a.withDistance(max(a.d, -b.d));
-        if (-b.d > a.d) s.uv = b.uv;
+        if (-b.d > a.d) {
+            s.uv = b.uv;
+            s.displacement = b.displacement;
+            s.displaced = b.displaced;
+        }
         return s;
     }
     [TreatAsDifferentiable]
@@ -412,6 +442,8 @@ public struct SdfSample : ISdfValue {
         float t;
         SdfSample s = a.withDistance(-smoothMin(-a.d, b.d, k, t));
         s.uv = t < 0.5 ? a.uv : b.uv;
+        s.displacement = lerp(a.displacement, b.displacement, t);
+        s.displaced = a.displaced | b.displaced;
         return s;
     }
 }

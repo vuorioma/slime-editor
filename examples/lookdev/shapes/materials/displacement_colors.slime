@@ -1,0 +1,5 @@
+; displacement_colors.slime: how far the shape's displace moved the surface, (displacement), as its color.
+
+(defn displacement-colors []
+  "Pale grey where the surface is as it was, orange where a displace moved it the whole amplitude, blended between."
+  (mix :factor (displacement) {:color [0.7 0.7 0.68] :roughness 0.4} {:color [0.8 0.25 0.05] :roughness 0.7}))

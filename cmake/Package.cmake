@@ -21,9 +21,10 @@ if(EXISTS "${ASSET_DIR}/objects")
     file(COPY "${ASSET_DIR}/objects/" DESTINATION "${PACKAGE_DIR}/objects")
 endif()
 
-# Every shape file, material file and rig, at their paths in the source tree: which ones a program loads is up to its
+# Every shape file, material file, volume and rig, at their paths in the source tree: which ones a program loads is up to its
 # code. Not a folder kept out of the build (content/_objects).
 file(GLOB_RECURSE content RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/content/*.slang" "${SOURCE_DIR}/content/*.slime" "${SOURCE_DIR}/content/*.glb"
+     "${SOURCE_DIR}/content/volumes/*.dds" "${SOURCE_DIR}/examples/*/volumes/*.dds"
      "${SOURCE_DIR}/examples/*.slang" "${SOURCE_DIR}/examples/*.glb" "${SOURCE_DIR}/examples/*.slime" "${SOURCE_DIR}/examples/*.json"
      "${SOURCE_DIR}/editor/*.slime")
 list(FILTER content EXCLUDE REGEX "(^|/)_[^/]*/")

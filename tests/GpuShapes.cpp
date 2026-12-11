@@ -3,6 +3,7 @@
 #include "DescriptorHeap.h"
 #include "GpuResources.h"
 #include "PipelineCache.h"
+#include "Volume.h"
 #include "common/Shared.h"
 #include "core/SceneModule.h"
 
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <stdexcept>
 
 namespace {
@@ -87,13 +89,14 @@ void csMain(uint3 id : SV_DispatchThreadID) {
     MaterialSet slots;
     SurfaceUv uv;
     float3 motion;
-    mapMaterial(g_pass.shape, part, p, pose, slots, uv, motion);
+    float displacement;
+    mapMaterial(g_pass.shape, part, p, pose, slots, uv, motion, displacement);
     uint best = 0;
     for (uint i = 1; i < slots.count; ++i)
         if (slots.weights[i] > slots.weights[best]) best = i;
     value.distanceAndGradient = float4(distance, gradient);
     value.slotWeightUv = float4(float(slots.ids[best]), slots.weights[best], 0, float(uv.mapped));
-    value.motion = float4(motion, 0);
+    value.motion = float4(motion, displacement);
     output[id.x] = value;
 }
 )";
@@ -124,12 +127,15 @@ struct GpuShapes::Impl {
     DescriptorHeap heap, samplers;
     Uploader uploader;
     PipelineCache pipelines;
+    Volumes volumes;
+    std::vector<VolumeBindings> shapeVolumes;  // per shape
 
     Scene scene;  // an Object per shape asked about
     const Skeleton* skeleton = nullptr;
     std::vector<ShapeLayout> layouts;
     std::vector<uint32_t> params;
     std::vector<uint32_t> paramsOffset;
+    uint64_t runs = 0;
 
     ~Impl() { uploader.Shutdown(); }
 
@@ -150,7 +156,7 @@ struct GpuShapes::Impl {
         params.clear();
         paramsOffset.clear();
         for (const Object& object : scene.objects) {
-            std::vector<uint32_t> packed = PackParams(layouts[object.shapeIndex], object.params, object.bones, skeleton);
+            std::vector<uint32_t> packed = PackParams(layouts[object.shapeIndex], object.params, object.bones, skeleton, &shapeVolumes[object.shapeIndex]);
             paramsOffset.push_back((uint32_t)params.size());
             params.insert(params.end(), packed.begin(), packed.end());
         }
@@ -158,6 +164,9 @@ struct GpuShapes::Impl {
     }
 
     std::vector<ProbeValue> Run(uint32_t index, uint32_t part, const std::vector<float3>& points, bool bounds, Pose pose, Pose previous) {
+        // Each run waits for the GPU, so the views the run before freed can be used again.
+        heap.BeginFrame(runs + 1, runs);
+        ++runs;
         std::vector<float4> padded;
         for (float3 p : points) padded.push_back({p.x, p.y, p.z, 0});
         if (padded.empty()) padded.push_back({});
@@ -220,6 +229,7 @@ GpuShapes::GpuShapes(std::vector<Object> objects, const Skeleton* skeleton) : m_
     impl.samplers.Init(impl.device.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, kSamplerCount, true);
     impl.uploader.Init(impl.device.Get(), impl.queue.Get());
     impl.pipelines.Init(impl.device.Get(), ENGINE_SHADER_DIR, {});
+    impl.volumes.Init(impl.device.Get(), impl.heap, impl.uploader);
 
     // What a shape is needs no materials: a Slime shape's slots find theirs by name, a Slang shape's take material 0.
     for (Object& object : objects) {
@@ -233,6 +243,8 @@ GpuShapes::GpuShapes(std::vector<Object> objects, const Skeleton* skeleton) : m_
     for (const Shape& shape : impl.scene.shapes) impl.layouts.push_back(compiler.ReflectShape(shape.Module(), shape.Type()));
     compiler.AddSourceModule("scene", GenerateSceneModule(impl.layouts));
     compiler.AddSourceModule("probe", kProbeShader);
+    for (size_t i = 0; i < impl.layouts.size(); ++i)
+        impl.shapeVolumes.push_back(impl.volumes.Bind(impl.layouts[i], std::filesystem::path(impl.scene.shapes[i].Path()).parent_path().string(), ""));
     impl.Pack();
 }
 
@@ -253,6 +265,7 @@ std::vector<ShapeValue> GpuShapes::EvalPart(uint32_t index, uint32_t part, const
         value.slotWeight = v.slotWeightUv.y;
         value.hasUv = v.slotWeightUv.w != 0;
         value.motion = {v.motion.x, v.motion.y, v.motion.z};
+        value.displacement = v.motion.w;
         values.push_back(value);
     }
     return values;

@@ -1444,6 +1444,31 @@ private:
             if (point.node.Head() != "surface-position") args.push_back(point.ToForm());
             return input("surface-noise", Type::Float, std::move(args));
         }
+        if (name == "volume") {
+            SurfaceArgs a = SurfaceArguments(form, scope, spec,
+                                             {{"coverage", "0.5"}, {"softness", "0.1"}, {"scale", "0.25"}, {"seed", "0"}, {"at", "(position)"}}, 1);
+            const auto& [volume, vf] = a.values[0];
+            if (volume.type != Type::String || volume.text.empty())
+                Throw(ErrorKind::Type, *vf, std::format("volume takes a volume's name, a string: {}", spec.usage));
+            if (!std::all_of(volume.text.begin(), volume.text.end(), [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '-'; }))
+                Throw(ErrorKind::Argument, *vf, std::format("a volume's name is letters, digits, '_' and '-': \"{}\"", volume.text));
+            std::vector<Form> args = {Form::String(volume.text, form.at)};
+            for (const char* key : {"coverage", "softness"}) {
+                const auto& [v, f] = a.keys.at(key);
+                if (v.type != Type::Float && v.type != Type::Int) Throw(ErrorKind::Type, *f, std::format(":{} takes a number, got {}", key, TypeName(v.type)));
+                Value out = v;
+                if (out.type == Type::Int) out.type = Type::Float;
+                args.push_back(out.ToForm());
+            }
+            args.push_back(SurfaceNumber(a, "scale", false).ToForm());
+            args.push_back(SurfaceNumber(a, "seed", false).ToForm());
+            point(a.keys.at("at"), args, false);
+            return input("surface-volume", Type::Float, std::move(args));
+        }
+        if (name == "displacement") {
+            SurfaceArguments(form, scope, spec, {}, 0);
+            return input("surface-displacement", Type::Float);
+        }
         if (name == "cavity" || name == "edge") {
             SurfaceArgs a = SurfaceArguments(form, scope, spec, {{"radius", name == "cavity" ? "0.1" : "0.02"}}, 0);
             return input("surface-" + name, Type::Float, {SurfaceNumber(a, "radius", true).ToForm()});
@@ -1964,6 +1989,10 @@ private:
             if (auto o = std::find_if(spec->options.begin(), spec->options.end(), match); o != spec->options.end()) found = &*o;
             if (found && found->required)
                 Throw(ErrorKind::Argument, form, std::format("`{}` is required, so it has no keyword: {}", key, spec->usage));
+            if (!found && name == "displace" && key == "frequency")
+                Throw(ErrorKind::Argument, form,
+                      "displace moves the surface by a volume now, (displace :volume \"rust_spread\" :amplitude -0.001 ...); "
+                      "its sine waves are ripple: (ripple :amplitude 0.01 :frequency 10 ...)");
             if (!found) {
                 std::string known;
                 for (const ArgSpec& a : spec->args)
@@ -1996,6 +2025,14 @@ private:
             named[arg.name] = arg.type == ArgType::Slot ? SlotArgument(v, *f) : Argument(arg, std::move(v), *f);
         }
         if (hasFrom != hasTo) Throw(ErrorKind::Argument, form, ":from and :to go together");
+        if (name == "displace") {
+            const std::string volume = named.contains("volume") ? named.at("volume").text : "";
+            if (volume.empty())
+                Throw(ErrorKind::Argument, form,
+                      "displace takes :volume, a volume's name: (displace :volume \"rust_spread\" :amplitude -0.001 ...)");
+            if (!std::all_of(volume.begin(), volume.end(), [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '-'; }))
+                Throw(ErrorKind::Argument, form, std::format("a volume's name is letters, digits, '_' and '-': \"{}\"", volume));
+        }
         if (hasFrom && named.contains(spec->args.back().name))
             Throw(ErrorKind::Argument, form, std::format(":from and :to replace :{}", spec->args.back().name));
         if (hasFrom && named.contains("axis")) Throw(ErrorKind::Argument, form, ":from and :to place it: no :axis with them");

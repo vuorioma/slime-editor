@@ -48,7 +48,7 @@ public float3 sampleTexture(uint textureIndex, float3 localMeters, float3 localN
 // Three values from 0 to 1 for a whole-numbered lattice point and a seed, the same each time. A hash of all three
 // coordinates together (PCG3D, Jarzynski and Olano), so neighbouring points are unrelated: read at the cells of a grid,
 // each cell's values show no pattern across them.
-float3 latticeValues(int3 cell, uint seed) {
+public float3 latticeValues(int3 cell, uint seed) {
     uint3 v = uint3(cell) * 1664525u + 1013904223u + seed * uint3(2654435761u, 2246822519u, 3266489917u);
     v.x += v.y * v.z;
     v.y += v.z * v.x;
@@ -186,7 +186,8 @@ public struct SurfaceInput {
     public SurfaceUv uv;      // the primitive's UV, in meters
     public float jitter;      // from 0 to 1, different each pixel and frame: what turns the samples of a blur or grow
     public uint textures;     // descriptor heap index of the StructuredBuffer<uint> of the materials' textures
-    public uint texturesOffset;  // where the material's own are in it, in the order its code numbers them
+    public uint texturesOffset;  // where the material's own are in it, in the order its code numbers them, its volumes after
+    public float displacement;   // (displacement): how much of its amplitude the shape's displace moved the surface, 0 to 1
 
     // The material's texture k, repeating every scale meters.
     public float3 textureColor(uint k, float scale) {

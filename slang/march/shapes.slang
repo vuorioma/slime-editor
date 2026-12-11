@@ -10,7 +10,7 @@
 import sdf;
 
 public static const uint kCallDistance = 0;  // d
-public static const uint kCallMaterial = 1;  // d, m, uv, motion
+public static const uint kCallMaterial = 1;  // d, m, uv, motion, displacement
 public static const uint kCallBounds = 2;    // the box from p to motion
 public static const uint kCallGradient = 3;  // the gradient in motion and the distance in d; analytic normals only
 // The values of a procedural material at the surface (slang/sdf/surface.slang): a material's callable answers it, its
@@ -25,6 +25,7 @@ public struct ShapeCall {
     public float3 motion;
     public MaterialSet m;
     public SurfaceUv uv;
+    public float displacement;
     public SurfaceInput surface;
     public SurfaceValues values;
 };
@@ -38,6 +39,7 @@ ShapeCall shapeCall(uint kind, float3 p, Pose pose) {
     call.motion = 0;
     call.m = MaterialSet.empty();
     call.uv = SurfaceUv.none();
+    call.displacement = 0;
     call.surface = (SurfaceInput)0;
     call.values = (SurfaceValues)0;
     return call;
@@ -50,13 +52,14 @@ public float mapDist(uint slot, float3 p, Pose pose) {
     return call.d;
 }
 
-// The distance with the material slots, UV and motion.
-public float mapMaterial(uint slot, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion) {
+// The distance with the material slots, UV, motion and displacement (SdfSample's).
+public float mapMaterial(uint slot, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion, out float displacement) {
     ShapeCall call = shapeCall(kCallMaterial, p, pose);
     CallShader(slot, call);
     m = call.m;
     uv = call.uv;
     motion = call.motion;
+    displacement = call.displacement;
     return call.d;
 }
 

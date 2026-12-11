@@ -37,6 +37,7 @@ configure time. In VS Code, F5 builds and runs the editor. `scripts\build.cmd re
 | `slang/` | Shaders | `sdf/` (the shape library: primitives, operations, modifiers), `march/`, `accel/`, `shade/`, `post/`; `common/Shared.h` is shared with C++ |
 | `content/shapes/` | The shape library: `.slime` files any scene places, any Slang shape imports by name | Their own materials in `content/shapes/materials/`. How to add one: `content/GUIDELINE.md` |
 | `content/materials/` | The material library: a `.slime` file per material, which slots find by name | `textures/` beside them. The skill's Part 5 lists them |
+| `content/volumes/` | The volume library: tileable 3D fields (`.dds`, R16) that `displace` and `(volume)` read by name | Loaded as they are, no build step (`src/Volume.h`). A shape's or scene's own go in its `volumes/` |
 | `content/_objects/`, `content/__objects/` | ~340 older objects (materials in C++ builders, paints of dictionaries), kept out of the build | Not migrated to named slots |
 | `examples/` | Scenes for the editor: `hall/`, `lookdev/`, `supermarket/` | A folder with a `.json` scene, its `shapes/`, `materials/` and `textures/`. `supermarket/` is not migrated to named slots yet and does not load. `_viewer/` is out of the build |
 | `tests/` | Engine tests (doctest) | `GpuShapes.h` runs shapes on the GPU |
@@ -56,7 +57,9 @@ configure time. In VS Code, F5 builds and runs the editor. `scripts\build.cmd re
 - **A folder whose name starts with `_` is not built** (`content/_objects/`, `examples/_viewer/`).
 - **Textures are compressed by the build.** Put `.jpg`/`.png` in a `textures/` folder; the build makes BC7 DDS files.
   A new texture needs a build (Ninja reruns CMake for new files in globbed folders).
-- **A distance must be exact or an underestimate**, or the sphere tracer steps through surfaces.
+- **A distance must be exact or an underestimate**, or the sphere tracer steps through surfaces. A displace by a volume
+  keeps it so with a slope bound per block of the volume, which near steep relief is far below the true distance: its
+  Objects have `GpuObject.refineHits`, and the march and the shadows take their hits by the distance's sign.
 - **`Params` are set by name from C++**; a missing or unknown name is an error.
 - **Changing a shape's `kParts` while running needs a restart**; the reload says so.
 - **The editor reloads files changed on disk within a second**, so a user may be watching the file you are editing.
@@ -256,6 +259,11 @@ which follows the editor's clock, still animates a shape.
   Objects), a GPU-built BVH over the static Objects' part boxes, per-tile Object lists and start depths, sphere
   tracing, PBR shading with soft shadows and ambient occlusion, mirror reflections (`csReflect`), transparency
   (`csTransmit`), DLSS or FSR 3.1, and a present pass (tone mapping, haze, grading).
+- **Volumes** (`src/Volume.cpp`, `slang/sdf/volume.slang`): a volume is evened out when it loads (so `:coverage` is
+  the share covered), given mips and an 8³-texel block buffer of its range and steepest slope. A shape reads it through
+  a `Volume` field of its Params, `volume_<name>`, which C++ binds by name like a `Bone`, so a new volume compiles
+  nothing. `displace` reads the finest level by a cubic B-spline; a part that displaces has analytic normals in dev runs
+  too, as its distance has creases. The plan and its changes: `volume.md`.
 - **Compile cost** is nearly all DXC, and grows with the scene's code times its call sites: each `mapDist` or
   `mapGradient` call in a kernel compiles every shape again. So the kernels call them from loops (all shadows through
   one `softShadow`), and dev runs skip the gradient. Shaders are cached in `build/<preset>/cache` by their inputs, so a

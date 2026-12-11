@@ -112,7 +112,7 @@
     (paint :region (union (translate :offset [0 (- h 0.012) 0] (box :size [2 0.025 2]))
                           (translate :offset [0 (* 0.4 h) 0] (repeat :spacing [1 0.04 1] :counts [1 2 1] (box :size [2 0.008 2]))))
       wicker-dark
-      (displace :amplitude 0.002 :frequency 70
+      (ripple :amplitude 0.002 :frequency 70
         (subtract (box :size [w h d] :align [0 -1 0] :round 0.012)
                   (translate :offset [0 0.02 0] (box :size [(- w 0.03) h (- d 0.03)] :align [0 -1 0])))))))
 
@@ -178,7 +178,7 @@
   "A tall wicker basket on the floor, filled with baguettes standing upright."
   (paint wicker
     (paint :region (for [y [0.1 0.2 0.3]] (translate :offset [0 y 0] (box :size [2 0.02 2]))) wicker-dark
-      (displace :amplitude 0.002 :frequency 70
+      (ripple :amplitude 0.002 :frequency 70
         (subtract (box :size [0.52 0.36 0.42] :align [0 -1 0] :round 0.02)
                   (translate :offset [0 0.03 0] (box :size [0.48 0.5 0.38] :align [0 -1 0]))))))
   (translate :offset [0 0.04 -0.12] (baguette-row 5 -0.03))

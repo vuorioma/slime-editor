@@ -340,6 +340,12 @@ struct Hit {
 // From tStart to tEnd through source's Objects (the tile's rays are free of surfaces before s_tileStart,
 // rgTileDepth). travelled is how far the ray came before origin, which the hit tolerance grows with. With
 // skipTransparent, the transparent Objects are not seen.
+//
+// A distance below the tolerance (about a pixel) is a hit, but on an Object with refineHits, whose distance can be much
+// less than the true distance near its surface: there the ray steps on by the tolerance, and once a step lands inside
+// (the distance below 0), the hit is where the sign changes, found by halving the step until it is a sixteenth of the
+// tolerance. One distance call, at the top of the loop, serves every step, so the scene's code is called from one place.
+static const float kRefinedHit = 1.0 / 16.0;
 Hit march(float3 origin, float3 direction, float tStart, float tEnd, uint source, float travelled, bool skipTransparent = false) {
     float2 range = sceneRange(origin, direction);
     float t = max(max(range.x, 0.0), tStart);
@@ -349,15 +355,44 @@ Hit march(float3 origin, float3 direction, float tStart, float tEnd, uint source
     result.hit = false;
     result.steps = 0;
     result.object = kInvalidIndex;
+    float outside = t;    // the farthest the ray is known to be outside
+    float inside = -1.0;  // once a step landed inside a refined Object: the nearest it is known to be inside
     for (uint i = 0; i < g_pass.maxSteps && t < tEnd; ++i) {
         result.steps = i + 1;
         uint nearest, unusedTint;
         float d = objectsDistance(origin + direction * t, source, emptyRayList(), nearest, unusedTint, kSdfFar, kInvalidIndex, skipTransparent);
-        if (d < max(g_pass.hitEpsilon * (travelled + t), 1e-4)) {
-            result.hit = true;
-            result.object = nearest;
-            break;
+        float tolerance = max(g_pass.hitEpsilon * (travelled + t), 1e-4);
+        if (inside >= 0.0) {
+            if (d > 0.0) outside = t;
+            else {
+                inside = t;
+                result.object = nearest;
+            }
+            if (inside - outside <= tolerance * kRefinedHit) {
+                result.hit = true;
+                t = inside;
+                break;
+            }
+            t = 0.5 * (outside + inside);
+            continue;
         }
+        if (d < tolerance) {
+            if (loadObject(nearest).refineHits == 0 || (d <= 0.0 && t <= outside)) {
+                result.hit = true;
+                result.object = nearest;
+                break;
+            }
+            if (d <= 0.0) {
+                inside = t;
+                result.object = nearest;
+                t = 0.5 * (outside + inside);
+                continue;
+            }
+            outside = t;
+            t += tolerance;
+            continue;
+        }
+        outside = t;
         t += d;
     }
     result.t = t;
@@ -372,9 +407,13 @@ float3 tetrahedronCorner(uint i) {
 // The gradient of one Object's distance at local in its own space (xyz), and the distance there (w), for one of its
 // poses: by automatic differentiation (mapGradient), or with NORMALS_TETRAHEDRAL by the tetrahedral finite difference
 // over the step h, which compiles in a fraction of the time (kNormals* in common/Shared.h). The tetrahedral one takes one
-// tap per pass of a loop, so the shape code is compiled once rather than four times.
+// tap per pass of a loop, so the shape code is compiled once rather than four times. Even then a part that displaces by
+// a volume has its analytic gradient (ShapeCalls), whose distance has creases a finite difference would see: a part
+// without one answers mapGradient with a distance of kSdfFar.
 float4 shapeGradient(GpuObject o, float3 local, float h, Pose pose) {
 #if NORMALS_TETRAHEDRAL
+    float4 analytic = mapGradient(o.callable, local, pose);
+    if (analytic.w < kSdfFar) return analytic;
     // The corners sum to zero and their outer products to 4 I, so the taps weighted by the corners sum to 4 h times the
     // gradient, and their mean is the distance at local, both up to h squared.
     float4 sum = 0;
@@ -477,7 +516,11 @@ float softShadow(float3 origin, float3 direction, float tEnd, float k, uint maxS
         float d = sqrt(max(h * h - y * y, 0.0));
         float spread = travelled - y;
         if (lightRadius >= 0.0) spread = min(spread, k * lightRadius + max(lightDistance - t, 0.0));
-        result = min(result, k * d / max(spread, 1e-4));
+        float penumbra = k * d / max(spread, 1e-4);
+        // An Object with refineHits can give a distance far less than the true one near its surface: only its sign is
+        // taken, inside it blocking the light, so its relief casts hard shadows and does not darken what passes near it.
+        if (penumbra < result && loadObject(nearest).refineHits != 0) penumbra = h <= 0.0 ? 0.0 : result;
+        result = min(result, penumbra);
         if (result < 0.001) break;
         previousH = h;
         // Capped so the penumbra of thin shapes (beams, legs) is sampled.
@@ -731,11 +774,12 @@ float3 shade(float3 p, float3 geometric, float3 n, float3 v, Surface s, uint sel
 
 // --- Materials -----------------------------------------------------------------------
 
-// The hit's material slots (MaterialSet of the shape's slots, not yet the Object's material IDs), its UV, and its
-// motion: where a bone had the surface last frame, relative to local (zero off a rig).
-MaterialSet surfaceMaterials(GpuObject o, float3 local, out SurfaceUv uv, out float3 motion) {
+// The hit's material slots (MaterialSet of the shape's slots, not yet the Object's material IDs), its UV, its
+// motion: where a bone had the surface last frame, relative to local (zero off a rig), and how much of its amplitude
+// the shape's displace moved the surface there.
+MaterialSet surfaceMaterials(GpuObject o, float3 local, out SurfaceUv uv, out float3 motion, out float displacement) {
     MaterialSet slots;
-    mapMaterial(o.callable, local, objectPose(o), slots, uv, motion);
+    mapMaterial(o.callable, local, objectPose(o), slots, uv, motion, displacement);
     return slots;
 }
 
@@ -799,7 +843,8 @@ float surfaceEdge(GpuObject o, float3 p, float3 n, float radius, float slope) {
 // A material's surface at a hit: p in the world, local in the shape's units, localNormal the shape's normal. A
 // procedural material's color, roughness, metalness, emission and normal are its code's, which its own callable runs
 // (mapSurface) with the slot's values of its Params, reading the cavity and edge only if the material does.
-Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localMeters, float3 localNormal, float footprint, SurfaceUv uv) {
+Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localMeters, float3 localNormal, float footprint, SurfaceUv uv,
+                        float displacement) {
     StructuredBuffer<GpuMaterial> materials = ResourceDescriptorHeap[g_frame.materialsIndex];
     GpuMaterial m = materials[id];
     Surface s;
@@ -828,6 +873,7 @@ Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localM
             input.edge = 0.0;
         }
         input.uv = uv;
+        input.displacement = displacement;
         input.jitter = shadowDither(p);
         input.textures = g_frame.materialTexturesIndex;
         input.texturesOffset = m.texturesOffset;
@@ -858,15 +904,16 @@ Surface materialSurface(uint id, uint slot, GpuObject o, float3 p, float3 localM
 // The surfaces of the hit's material slots blended by weight: each material is sampled (textures included) and the
 // sampled values blended, so textured materials blend correctly. A single material takes the fast path. p is the hit
 // in the world, local in the shape's units.
-Surface blendedSurface(MaterialSet slots, GpuObject o, float3 p, float3 local, float3 localNormal, float footprint, SurfaceUv uv) {
+Surface blendedSurface(MaterialSet slots, GpuObject o, float3 p, float3 local, float3 localNormal, float footprint, SurfaceUv uv,
+                       float displacement) {
     float3 localMeters = local * o.scale;
-    if (slots.count == 1) return materialSurface(slotMaterial(o, slots.ids.x), slots.ids.x, o, p, localMeters, localNormal, footprint, uv);
+    if (slots.count == 1) return materialSurface(slotMaterial(o, slots.ids.x), slots.ids.x, o, p, localMeters, localNormal, footprint, uv, displacement);
     Surface s = Surface.zero();
     float total = 0.0;
     for (uint i = 0; i < slots.count; ++i) {
         if (slots.weights[i] <= 1.0 / 256.0) continue;
         uint slot = slots.ids[i];
-        s.addWeighted(materialSurface(slotMaterial(o, slot), slot, o, p, localMeters, localNormal, footprint, uv), slots.weights[i]);
+        s.addWeighted(materialSurface(slotMaterial(o, slot), slot, o, p, localMeters, localNormal, footprint, uv, displacement), slots.weights[i]);
         total += slots.weights[i];
     }
     s.baseColor /= total;
@@ -1031,7 +1078,8 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         float3 localNormal = rotateInverse(o.rotation, n);
         SurfaceUv uv;
         float3 localMotion;
-        MaterialSet materials = surfaceMaterials(o, local, uv, localMotion);
+        float displacement;
+        MaterialSet materials = surfaceMaterials(o, local, uv, localMotion, displacement);
         // The UV is in the shape's meters; the Object's scale makes them world meters, as triplanar uses.
         uv.uv *= o.scale;
         uv.wrap *= o.scale;
@@ -1043,7 +1091,7 @@ void shadePixel(uint2 pixel, float3 direction, float t, uint nearest) {
         float3 v = -direction;
         // The pixel's footprint grows with distance and with how obliquely the ray meets the surface.
         float footprint = t * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(n, v)), 0.05));
-        Surface s = blendedSurface(materials, o, p, local, localNormal, footprint, uv);
+        Surface s = blendedSurface(materials, o, p, local, localNormal, footprint, uv, displacement);
         // The shading normal, bent by any :height: what the normals view shows.
         float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
 
@@ -1141,13 +1189,14 @@ float3 mirrorLight(float3 from, float3 r, float travelled, float skyWeight) {
     float3 localNormal = rotateInverse(o.rotation, hitNormal);
     SurfaceUv uv;
     float3 localMotion;
-    MaterialSet materials = surfaceMaterials(o, local, uv, localMotion);
+    float displacement;
+    MaterialSet materials = surfaceMaterials(o, local, uv, localMotion, displacement);
     uv.uv *= o.scale;
     uv.wrap *= o.scale;
     float3 v = -r;
     // The pixel's footprint spreads over the whole way, as if the mirror were flat.
     float footprint = (travelled + hit.t) * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(hitNormal, v)), 0.05));
-    Surface s = blendedSurface(materials, o, p, local, localNormal, footprint, uv);
+    Surface s = blendedSurface(materials, o, p, local, localNormal, footprint, uv, displacement);
     float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
     float4 unusedReflection;
     float3 light = shade(p, hitNormal, shadingNormal, v, s, o.object, false, unusedReflection);
@@ -1216,12 +1265,13 @@ void rgTransmit() {
     float3 localNormal = rotateInverse(o.rotation, n);
     SurfaceUv uv;
     float3 localMotion;
-    MaterialSet materials = surfaceMaterials(o, local, uv, localMotion);
+    float displacement;
+    MaterialSet materials = surfaceMaterials(o, local, uv, localMotion, displacement);
     uv.uv *= o.scale;
     uv.wrap *= o.scale;
     float3 v = -direction;
     float footprint = t * g_frame.pixelSpreadAngle / sqrt(max(abs(dot(n, v)), 0.05));
-    Surface s = blendedSurface(materials, o, p, local, localNormal, footprint, uv);
+    Surface s = blendedSurface(materials, o, p, local, localNormal, footprint, uv, displacement);
     float3 shadingNormal = normalize(rotate(o.rotation, s.normal));
 
     // Mirror-smooth glass reflects the scene, as rgReflect does for an opaque mirror; other glass the sky alone.

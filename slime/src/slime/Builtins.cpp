@@ -75,6 +75,16 @@ const std::vector<SurfaceFunctionSpec>& SurfaceFunctions() {
         {"grow", "(grow :radius 0.002 :samples 12 value)",
          "`value` at its greatest over the same disc: a mask grown by `radius` all round. `(- (grow m) m)` is a band "
          "`radius` wide just outside `m`: rust round a chip, a paint edge's lip. Read as blur reads it."},
+        {"volume", "(volume name :coverage 0.5 :softness 0.1 :scale 0.25 :seed 0 :at (position))",
+         "A volume, a tileable 3D field named `name` (a file in a volumes/ folder), as a mask from 0 to 1: the field "
+         "thresholded so that `coverage` of the surface is in it, rising over `softness` at its edges, repeating every "
+         "`scale` meters; `:seed` turns and moves it. `coverage` and `softness` may depend on the surface: "
+         "`:coverage (* 0.8 (cavity))` gathers it in corners. The volumes `displace` reads, read where nothing is "
+         "displaced. It reads at `(position)`, so on a moving part it swims, as `noise` does."},
+        {"displacement", "(displacement)",
+         "How much of its amplitude the shape's `displace` moved the surface at this point, 0 to 1: 0 where nothing "
+         "is displaced. The paint follows the relief, on moving parts too: `(mix :factor (displacement) steel rust)`. "
+         "With nested displaces, the innermost one's."},
         {"random", "(random :seed 0 point)",
          "A value from 0 to 1 for the unit cell `point` is in, the same all over it and unrelated to its neighbours': "
          "`(random (floor (/ (position) 0.2)))` is one value per 20 cm block."},
@@ -704,9 +714,24 @@ std::vector<NodeSpec> MakeNodes() {
                  "Hollowed into a shell `thickness` thick: inside the surface, so the size stays, unless `:side` says "
                  "otherwise. A solid's shell is closed: cut it open to see in. A profile's is its outline, a frame."));
     add(SingleOperation("displace",
+                        {Constant("volume", ArgType::String, Limit::Any, "\"\"", "the volume's name: a file in a volumes/ folder"),
+                         Arg("amplitude", ArgType::Float, Limit::Any, "0.001",
+                             "how far, in meters, where the mask is whole: out above 0, carved in below"),
+                         Arg("coverage", ArgType::Float, Limit::Any, "0.5", "how much of the surface the mask covers, 0 to 1"),
+                         Arg("softness", ArgType::Float, Limit::Positive, "0.1",
+                             "how gradually the mask rises at its edges, as a share of the field's values: 0.02 sharp, 0.3 soft"),
+                         Arg("scale", ArgType::Float, Limit::Positive, "0.25", "meters per repeat of the volume"),
+                         Arg("seed", ArgType::Float, Limit::Any, "0", "another seed turns and moves the pattern")},
+                        Children::Shapes, "(displace volume amplitude coverage softness scale seed ...)",
+                        "The surface moved along its normal by a volume, a tileable 3D field: by `amplitude` where the "
+                        "mask is whole, the mask the field thresholded so that `coverage` of the surface is in it. Rust "
+                        "eating into metal, dents, pits, worn stone. The material at a hit reads how much it moved there, "
+                        "`(displacement)`, so the paint follows the relief. It reads the point as it stands: put it inside "
+                        "what moves, a `rotate`, `bend` or `twist`, and the relief sticks to the part. Nested ones add."));
+    add(SingleOperation("ripple",
                  {Arg("amplitude", ArgType::Float, Limit::Any, "0.01", "how far in and out"),
                   Arg("frequency", ArgType::Float, Limit::Positive, "10", "waves per meter")},
-                 Children::Shapes, "(displace amplitude frequency ...)", "Sine waves on the surface."));
+                 Children::Shapes, "(ripple amplitude frequency ...)", "Sine waves on the surface."));
     add(SingleOperation("displace-noise",
                  {Arg("amplitude", ArgType::Float, Limit::Any, "0.01", "how far in and out"),
                   Arg("frequency", ArgType::Float, Limit::Positive, "10", "noise cells per meter"),
@@ -732,7 +757,7 @@ std::vector<NodeSpec> MakeNodes() {
         if (n.name == "translate" || n.name == "rotate" || n.name == "scale") n.curves = true;
     kind(Kind::MovesSpace, {"align", "translate", "rotate", "scale", "mirror", "repeat", "scatter", "repeat-polar", "repeat-along", "elongate", "taper",
                             "shear", "twist", "bend"});
-    kind(Kind::ChangesSurface, {"inflate", "shrink", "skin", "displace", "displace-noise"});
+    kind(Kind::ChangesSurface, {"inflate", "shrink", "skin", "displace", "ripple", "displace-noise"});
     kind(Kind::Paints, {"materialize", "paint"});
 
     // :axis on the nodes built along a direction of their own, which is its default.

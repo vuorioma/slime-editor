@@ -66,6 +66,16 @@ NodeArgs Split(const Form& node) {
     return out;
 }
 
+// The volumes the displaces in f read, by name ('-' as '_'), each once, in the order f first names them.
+void CollectVolumes(const Form& f, std::vector<std::string>& volumes) {
+    if (!f.IsList()) return;
+    if (f.Head() == "displace" && f.items.size() > 1 && f.items[1].kind == FormKind::String) {
+        std::string name = FieldName(f.items[1].text);
+        if (std::find(volumes.begin(), volumes.end(), name) == volumes.end()) volumes.push_back(name);
+    }
+    for (const Form& item : f.items) CollectVolumes(item, volumes);
+}
+
 // Whether a curve closes on itself, so that what is swept along it has no ends: a closed polyline, spline or bezier,
 // a whole circle, or one of these moved. A join is taken as open.
 bool Closed(const Form& curve) {
@@ -285,6 +295,8 @@ public:
         s += "import sdf;\n\npublic struct MaterialSurface {\n    public struct Params {\n";
         for (const std::string& name : m_order) s += std::format("        public {} {};\n", m_params.at(name).type, FieldName(name));
         s += "    }\n";
+        // Its volumes are in its list of textures after its textures.
+        if (!d.volumes.empty()) s += std::format("\n    static const uint kVolumeBase = {};\n", d.textures.size());
         std::string bump;
         if (!height.empty()) {
             s += "\n    static float height(SurfaceInput s, Params prm) {\n" + height + "    }\n";
@@ -314,8 +326,11 @@ public:
         std::vector<Form> parts = Parts(m_body);
         shape.parts = parts.size() > 1 ? (uint32_t)parts.size() : 0;
         s += std::format("public struct {} : {} {{\n", shape.type, shape.parts ? "IShapeParts" : "IShape");
+        // The volumes the displaces read: fields after the parameters, which C++ binds by name, as it binds a Bone.
+        CollectVolumes(m_body, shape.volumes);
         std::string params = "    public struct Params {\n";
         for (const std::string& name : m_order) params += std::format("        public {} {};\n", m_params.at(name).type, FieldName(name));
+        for (const std::string& name : shape.volumes) params += std::format("        public Volume volume_{};\n", name);
         params += "    }\n\n";
         s += params;
         // Each part on its own, which the renderer compiles apart: the text depends on the part and the Params alone,
@@ -579,6 +594,16 @@ private:
                 blur ? std::format("acc / {}.0", samples) : "acc");
             return std::format("{}(s, prm, {})", name, Expr(f.items[1], code));
         }
+        if (h == "surface-volume") {
+            std::vector<std::string>& volumes = m_surface->volumes;
+            std::string name = FieldName(f.items[1].text);
+            size_t k = std::find(volumes.begin(), volumes.end(), name) - volumes.begin();
+            if (k == volumes.size()) volumes.push_back(name);
+            std::string at = f.items.size() > 6 ? Expr(f.items[6], code) : "s.p";
+            return std::format("surfaceVolume(s, kVolumeBase + {}u, {}, {}, {}, {}, {})", k, at, Expr(f.items[4], code), Expr(f.items[5], code),
+                               Expr(f.items[2], code), Expr(f.items[3], code));
+        }
+        if (h == "surface-displacement") return "s.displacement";
         if (h == "surface-random") return std::format("randomValue({}, {})", Expr(f.items[1], code), Expr(f.items[2], code));
         if (h == "surface-cavity") {
             radius(m_surface->cavity, "cavity");
@@ -990,7 +1015,10 @@ std::string Code::Shape(const Form& node, const std::string& p, const std::strin
     if (h == "inflate") return leaf(std::format("rounded({}, {})", Shape(child, p, value, slot), arg(0)));
     if (h == "shrink") return leaf(std::format("rounded({}, -({}))", Shape(child, p, value, slot), arg(0)));
     if (h == "skin") return leaf(std::format("skinned({}, {}, {}.0)", Shape(child, p, value, slot), H(*a.args[0]), arg(1)));
-    if (h == "displace") return leaf(std::format("displaced({}, {}, {}, {})", Shape(child, p, value, slot), p, arg(0), arg(1)));
+    if (h == "displace")
+        return leaf(std::format("displacedByVolume({}, {}, prm.volume_{}, {}, {}, {}, {}, {})", Shape(child, p, value, slot), p,
+                                FieldName(a.args[0]->text), arg(1), arg(2), arg(3), arg(4), arg(5)));
+    if (h == "ripple") return leaf(std::format("displaced({}, {}, {}, {})", Shape(child, p, value, slot), p, arg(0), arg(1)));
     if (h == "displace-noise")
         return leaf(std::format("withNoise3({0}, {1}, {2}, {3}, {4}, noise3Factor({2}, {3}, {4}))", Shape(child, p, value, slot), p, arg(0),
                                 arg(1), arg(2)));
@@ -1446,7 +1474,8 @@ std::string Code::Box(const Form& node) {
     if (h == "shrink") return b;
     // Outside the surface by half the thickness per side past -1.
     if (h == "skin") return box(std::format("{}.grown(float3({} * {}.0))", b, H(*a.args[0]), a.args[1]->number + 1.0));
-    if (h == "displace" || h == "displace-noise") return box(std::format("{}.grown(float3(abs({})))", b, arg(0)));
+    if (h == "ripple" || h == "displace-noise") return box(std::format("{}.grown(float3(abs({})))", b, arg(0)));
+    if (h == "displace") return box(std::format("{}.grown(float3(max({}, 0.0)))", b, arg(1)));
     g.Fail(node, std::format("no bounds for `{}`", h));
 }
 

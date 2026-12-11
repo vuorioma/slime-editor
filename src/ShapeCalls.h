@@ -35,8 +35,9 @@ public:
     enum class Pass : uint32_t { TileDepth, March, Reflect, Transmit, Bounds, Count };
 
     // Compiles the passes (or reads them from the compiler's cache) and makes the state object, with no shapes yet.
-    // gradients: whether each part's analytic gradient is compiled too, for analytic normals. Throws ShaderError, and
-    // when the device has no ray tracing tier 1.1.
+    // gradients: whether each part's analytic gradient is compiled too, for analytic normals; without, only the parts
+    // that displace by a volume have theirs, as their distance has creases. Throws ShaderError, and when the device has
+    // no ray tracing tier 1.1.
     void Init(ID3D12Device* device, ID3D12RootSignature* root, ShaderCompiler& compiler, bool gradients);
 
     // A unit: the modules its code needs, and the module of its callable, named by hash.

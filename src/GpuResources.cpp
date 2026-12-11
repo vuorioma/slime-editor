@@ -42,7 +42,8 @@ ComPtr<ID3D12Resource> CreateTexture2D(ID3D12Device* device, uint32_t width, uin
 }
 
 ComPtr<ID3D12Resource> CreateTexture3D(ID3D12Device* device, uint32_t width, uint32_t height, uint32_t depth, DXGI_FORMAT format,
-                                       D3D12_RESOURCE_STATES initialState, D3D12_RESOURCE_FLAGS flags) {
+                                       D3D12_RESOURCE_STATES initialState, D3D12_RESOURCE_FLAGS flags,
+                                       uint16_t mipLevels) {
     D3D12_HEAP_PROPERTIES heap = {D3D12_HEAP_TYPE_DEFAULT};
 
     D3D12_RESOURCE_DESC desc = {};
@@ -50,7 +51,7 @@ ComPtr<ID3D12Resource> CreateTexture3D(ID3D12Device* device, uint32_t width, uin
     desc.Width = width;
     desc.Height = height;
     desc.DepthOrArraySize = (UINT16)depth;
-    desc.MipLevels = 1;
+    desc.MipLevels = mipLevels;
     desc.Format = format;
     desc.SampleDesc.Count = 1;
     desc.Flags = flags;

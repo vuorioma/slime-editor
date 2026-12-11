@@ -22,6 +22,20 @@ struct uint3 {
 static const uint kInvalidIndex = 0xFFFFFFFF;
 static const uint kShadowPart = 0xFFFFFFFE;  // GpuObject.part of an Object's shadow entry
 
+// A volume's blocks (src/Volume.h, slang/sdf/volume.slang): kVolumeBlock texels a side, each with the least and the most
+// the field is, and its steepest slope, over the block and the blocks about it: what holds for any point a step of up
+// to kVolumeReach texels from the block, the cubic B-spline reading two texels about it besides.
+static const uint kVolumeBlock = 8;
+static const uint kVolumeReach = 6;
+
+struct GpuVolumeBlock {
+    float lo;     // the field's least, 0 to 1
+    float hi;     // and most
+    float slope;  // its steepest slope, per repeat
+    float pad0;
+};
+SHARED_CHECK_SIZE(GpuVolumeBlock, 16);
+
 // --- Root signature ---------------------------------------------------------
 // One root signature for every pass:
 //   b0: root constants (up to kRootConstantCount dwords), the pass's own struct
@@ -132,8 +146,15 @@ struct GpuObject {
     // opaque Object, and for a shadow entry, which casts its shadow whole. The camera sees a transparent Object in
     // rgTransmit.
     uint shadowTint;
+    // Nonzero when the shape's distance, an underestimate, can be much less than the true distance near its surface (a
+    // displace by a volume: slang/sdf/volume.slang): a distance below a pixel's size is not yet a hit, and the march finds
+    // the surface where the distance's sign changes (march in slang/march/march.slang).
+    uint refineHits;
+    uint pad0;
+    uint pad1;
+    uint pad2;
 };
-SHARED_CHECK_SIZE(GpuObject, 96);
+SHARED_CHECK_SIZE(GpuObject, 112);
 
 // One bone of a rigged Object, as the rows of a 3x4 matrix in the Object's space. This frame's is the joint's
 // displacement from the rest pose, which moves the bone's parts (bonePoint in slang/sdf/modifiers.slang).

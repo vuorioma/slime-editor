@@ -1,11 +1,15 @@
 ; shader_ball.slime: a lookdev ball, a sphere with a raised cap, a lip and a stepped face toward -Z, for showing a
 ; material. It paints nothing: its surface is the slot default, which the object binds to the material it shows
-; ("materials": {"default": {"material": "rusty-metal"}}). Its surface undulates a little (displace-noise).
+; ("materials": {"default": {"material": "rusty-metal"}}). Its surface undulates a little, by the dents volume. With
+; rust above 0, a crust of rust stands rust-depth proud of it over that share of its surface, in the rust_spread
+; volume's patches: a material reads where, and how high, as (displacement), and rusty-metal paints its rust there.
 
-(defn shader-ball []
-  "A ball 0.6 m across standing on the floor, its stepped face toward -Z, painted only with the slot default."
+(defn shader-ball [(rust 0.0) (rust-depth 0.0006) (rust-scale 0.25) (seed 0)]
+  "A ball 0.6 m across standing on the floor, its stepped face toward -Z, painted only with the slot default. rust, 0 to 1, crusts it over."
+  ; The dents outside the rust, so that (displacement) is the rust's: the innermost displace's stands.
+  (displace :volume "dents" :amplitude 0.0005 :coverage 0.5 :softness 1 :scale 0.08
   (translate :offset [0 0.3 0]
-    (displace-noise :amplitude 0.0005 :frequency 30 :octaves 2
+    (displace :volume "rust_spread" :amplitude rust-depth :coverage rust :softness 0.25 :scale rust-scale :seed seed
       (sphere :r 0.3)
       ; Three flat bands round the face, each standing proud of the one behind, their edges chamfered; the outer
       ; one notched twice.
@@ -19,4 +23,4 @@
                 (cylinder :r 0.18 :height 1 :axis [0 0 1]))
       ; The face, domed.
       (intersect (translate :offset [0 0 -0.2] (cylinder :r 0.174 :height 0.2 :axis [0 0 1] :chamfer 0.004))
-                 (translate :offset [0 0 0.08] (sphere :r 0.36))))))
+                 (translate :offset [0 0 0.08] (sphere :r 0.36)))))))

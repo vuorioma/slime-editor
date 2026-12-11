@@ -10,6 +10,7 @@ constexpr uint32_t kMagic = 0x20534444;  // "DDS "
 constexpr uint32_t kFourCCDx10 = 0x30315844;  // "DX10"
 constexpr uint32_t kPixelFormatFourCC = 0x4;
 constexpr uint32_t kDimensionTexture2D = 3;
+constexpr uint32_t kDimensionTexture3D = 4;
 
 struct PixelFormat {
     uint32_t size, flags, fourCC, rgbBitCount, rMask, gMask, bMask, aMask;
@@ -55,7 +56,56 @@ bool Is32Bit(DXGI_FORMAT format) {
            format == DXGI_FORMAT_B8G8R8A8_UNORM || format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
 }
 
+// The file's bytes and its headers, checked to be a DDS file with a DX10 header; false with error set otherwise.
+bool ReadHeaders(const std::string& path, std::vector<uint8_t>& bytes, Header& header, HeaderDx10& dx10, std::string& error) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        error = "cannot open " + path;
+        return false;
+    }
+    bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    uint32_t magic = 0;
+    if (bytes.size() >= 4 + sizeof(Header)) {
+        memcpy(&magic, bytes.data(), 4);
+        memcpy(&header, bytes.data() + 4, sizeof(Header));
+    }
+    if (magic != kMagic || header.size != sizeof(Header)) {
+        error = path + " is not a DDS file";
+        return false;
+    }
+    if (!(header.pixelFormat.flags & kPixelFormatFourCC) || header.pixelFormat.fourCC != kFourCCDx10 ||
+        bytes.size() < 4 + sizeof(Header) + sizeof(HeaderDx10)) {
+        error = path + " has no DX10 header (write it with texconv -dx10)";
+        return false;
+    }
+    memcpy(&dx10, bytes.data() + 4 + sizeof(Header), sizeof(HeaderDx10));
+    return true;
+}
+
 }  // namespace
+
+bool LoadDdsVolume(const std::string& path, DdsVolume& volume, std::string& error) {
+    std::vector<uint8_t> bytes;
+    Header header = {};
+    HeaderDx10 dx10 = {};
+    if (!ReadHeaders(path, bytes, header, dx10, error)) return false;
+    if (dx10.resourceDimension != kDimensionTexture3D || dx10.dxgiFormat != DXGI_FORMAT_R16_UNORM) {
+        error = path + " is not a 3D texture of one 16-bit channel (R16_UNORM)";
+        return false;
+    }
+    volume.width = header.width;
+    volume.height = header.height;
+    volume.depth = std::max(header.depth, 1u);
+    size_t count = (size_t)volume.width * volume.height * volume.depth;
+    size_t start = 4 + sizeof(Header) + sizeof(HeaderDx10);
+    if (bytes.size() < start + count * 2) {
+        error = path + " is truncated";
+        return false;
+    }
+    volume.texels.resize(count);
+    memcpy(volume.texels.data(), bytes.data() + start, count * 2);
+    return true;
+}
 
 bool LoadDds(const std::string& path, DdsImage& image, std::string& error) {
     std::ifstream file(path, std::ios::binary);

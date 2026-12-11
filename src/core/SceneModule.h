@@ -3,7 +3,7 @@
 // The scene module, `scene`: the glue between the march and the scene's shape files. For each file it holds an
 // import and a function that reads the Params from the Object's span of the params buffer, and for all of them
 //   float mapDist(uint shape, uint part, float3 p, Pose pose);
-//   float mapMaterial(uint shape, uint part, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion);  // m holds material slots
+//   float mapMaterial(uint shape, uint part, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion, out float displacement);  // m holds material slots
 //   float4 mapGradient(uint shape, uint part, float3 p, Pose pose);  // the distance's gradient (xyz) by fwd_diff of eval<float>, and the distance (w)
 //   Aabb mapBounds(uint shape, uint part, Pose pose);  // the part's box in the shape's space, from its bounds function
 // which pick the shape with a switch and call it: a shape in parts (IShapeParts in slang/sdf/core.slang) with the

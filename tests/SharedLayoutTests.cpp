@@ -92,6 +92,7 @@ TEST_CASE("scene buffer elements match their shader layout") {
     CHECK(offsetof(GpuObject, part) == 80);
     CHECK(offsetof(GpuObject, object) == 84);
     CHECK(offsetof(GpuObject, paramsChanged) == 88);
+    CHECK(offsetof(GpuObject, refineHits) == 96);
     CHECK(offsetof(GpuBoneMatrix, row2) == 32);
     CHECK(offsetof(GpuMaterial, emissive) == 16);
     CHECK(offsetof(GpuMaterial, roughness) == 36);

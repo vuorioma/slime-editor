@@ -55,7 +55,8 @@ std::string CallableSource(const PartCode& code, const ShapeLayout& layout, bool
     s += "[shader(\"callable\")]\nvoid c_@(inout ShapeCall c) {\n    bindPose(c.pose);\n    let prm = loadParams();\n";
     s += std::format("    if (c.kind == kCallDistance) {{\n        c.d = {};\n        return;\n    }}\n", distance);
     s += std::format("    if (c.kind == kCallMaterial) {{\n        SdfSample s = {};\n"
-                     "        c.d = s.d;\n        c.m = s.m;\n        c.uv = s.uv;\n        c.motion = s.motion;\n        return;\n    }}\n",
+                     "        c.d = s.d;\n        c.m = s.m;\n        c.uv = s.uv;\n        c.motion = s.motion;\n        c.displacement = s.displacement;\n"
+                     "        return;\n    }}\n",
                      sample);
 
     s += std::format("    if (c.kind == kCallBounds) {{\n        Aabb box = {};\n        c.p = box.lo;\n        c.motion = box.hi;\n        return;\n    }}\n",
@@ -136,8 +137,10 @@ ShapeCalls::Plan ShapeCalls::MakePlan(const Scene& scene, const std::vector<Shap
         }
         plan.slotUnits.push_back(found->second);
     };
-    auto add = [&](const PartCode& code, const ShapeLayout& layout, ShaderCompiler::Modules modules, const std::string& origin) {
-        addSource(CallableSource(code, layout, m_gradients), code.shadow, std::move(modules), origin);
+    // A part that displaces by a volume has its analytic gradient whatever m_gradients says: its distance has creases
+    // (displacedByVolume in slang/sdf/volume.slang) that the march's finite differences would see.
+    auto add = [&](const PartCode& code, const ShapeLayout& layout, ShaderCompiler::Modules modules, const std::string& origin, bool volume) {
+        addSource(CallableSource(code, layout, m_gradients || volume), code.shadow, std::move(modules), origin);
     };
 
     for (size_t i = 0; i < scene.shapes.size(); ++i) {
@@ -150,7 +153,8 @@ ShapeCalls::Plan ShapeCalls::MakePlan(const Scene& scene, const std::vector<Shap
             for (size_t k = 0; k < parts.size(); ++k) {
                 std::string module = std::format("part_{:016x}", Fnv1a(parts[k]));
                 PartCode code = {{module}, "PartShape", "eval", "", "PartShape.bounds(loadParams())", false};
-                add(code, layout, {{module, parts[k], std::format("{} (part {}, {})", shape.Path(), k, module)}}, std::format("{} (part {})", shape.Path(), k));
+                add(code, layout, {{module, parts[k], std::format("{} (part {}, {})", shape.Path(), k, module)}}, std::format("{} (part {})", shape.Path(), k),
+                    parts[k].find("displacedByVolume") != std::string::npos);
             }
             continue;
         }
@@ -173,7 +177,7 @@ ShapeCalls::Plan ShapeCalls::MakePlan(const Scene& scene, const std::vector<Shap
                 code.eval = "eval";
                 code.bounds = std::format("{}.bounds(loadParams())", layout.type);
             }
-            add(code, layout, modules, shape.Path());
+            add(code, layout, modules, shape.Path(), !layout.Volumes().empty());
         }
         if (layout.shadow) {
             PartCode code;
@@ -181,7 +185,7 @@ ShapeCalls::Plan ShapeCalls::MakePlan(const Scene& scene, const std::vector<Shap
             code.type = layout.type;
             code.bounds = std::format("{}.shadowBounds(loadParams())", layout.type);
             code.shadow = true;
-            add(code, layout, modules, shape.Path());
+            add(code, layout, modules, shape.Path(), false);
         }
     }
     // A procedural material: its module, named by its text, which nothing else imports, so that a shape's edit leaves it

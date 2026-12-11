@@ -17,6 +17,8 @@ std::string GenerateLoadParams(const ShapeLayout& layout, const std::string& par
         };
         if (field.type == ParamField::Type::Bone) {
             source += std::format("    prm.{}.index = {};\n", field.name, value(0));
+        } else if (field.type == ParamField::Type::Volume) {
+            source += std::format("    prm.{0}.texture = {1};\n    prm.{0}.blocks = {2};\n", field.name, value(0), value(1));
         } else if (field.components == 1) {
             source += std::format("    prm.{} = {};\n", field.name, value(0));
         } else {
@@ -68,11 +70,11 @@ std::string GenerateSceneModule(const std::vector<ShapeLayout>& shapes) {
     source += "    }\n    return kSdfFar;\n}\n";
 
     source +=
-        "\npublic float mapMaterial(uint shape, uint part, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion) {\n"
+        "\npublic float mapMaterial(uint shape, uint part, float3 p, Pose pose, out MaterialSet m, out SurfaceUv uv, out float3 motion, out float displacement) {\n"
         "    SdfSample s = SdfSample.leaf(kSdfFar, 0);\n"
         "    switch (shape) {\n";
     source += cases("s = ", "eval<SdfSample>", "evalPart<SdfSample>", "p, ", "; break;");
-    source += "    }\n    m = s.m;\n    uv = s.uv;\n    motion = s.motion;\n    return s.d;\n}\n";
+    source += "    }\n    m = s.m;\n    uv = s.uv;\n    motion = s.motion;\n    displacement = s.displacement;\n    return s.d;\n}\n";
 
     // The gradient is the derivative of the distance with respect to p, by forward differentiation along one axis per
     // pass of a loop, so the shape code is compiled once. It measured as fast as one backward pass (bwd_diff), which

@@ -19,6 +19,7 @@ struct ShapeValue {
     float slotWeight = 0;
     float3 motion;                 // where the surface was last frame, relative to the point
     bool hasUv = false;
+    float displacement = 0;        // how much of its amplitude the shape's displace moved the surface (SdfSample's)
 };
 
 class GpuShapes {

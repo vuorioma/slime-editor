@@ -6,6 +6,7 @@
 #include "GpuResources.h"
 #include "PipelineCache.h"
 #include "ShaderCompiler.h"
+#include "Volume.h"
 #include "common/Shared.h"
 #include "core/Scene.h"
 #include "core/SkyMap.h"
@@ -119,6 +120,9 @@ private:
     void RecordBvhBuild(ID3D12GraphicsCommandList* cmd, PipelineCache& pipelines, BvhTree& tree);
 
     uint32_t LoadTexture(const std::string& path);
+    // Each shape's volumes, found from its folder and the scene's, loading the new ones. Throws ShapeError for a name
+    // no folder has.
+    void BindVolumes(const Scene& scene);
     // Loads the sky texture with mips, and sets the sun and sky irradiance from it.
     void LoadSky(const std::string& path);
 
@@ -137,6 +141,8 @@ private:
     uint32_t m_directionalLightCount = 0;
     std::vector<ComPtr<ID3D12Resource>> m_textures;
     std::vector<uint32_t> m_textureSrvs;  // per texture, the sky's among them
+    Volumes m_volumes;  // the shapes' and the materials'
+    std::vector<VolumeBindings> m_shapeVolumes;  // per shape of the Scene, what its Volume fields read
 
     uint32_t m_objectsSrv = 0;
     uint32_t m_previousObjectsSrv = 0;

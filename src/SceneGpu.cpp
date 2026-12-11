@@ -75,6 +75,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_validateBvh = validateBvh;
     m_heap = &heap;
     m_uploader = &uploader;
+    m_volumes.Init(device, heap, uploader);
     m_environment = scene.environment;
     m_shapeCount = (uint32_t)scene.shapes.size();
     m_layouts = layouts;
@@ -127,6 +128,14 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
             gpu.transmission = float3{1, 1, 1} * transmission;
             gpu.texturesOffset = (uint32_t)materialTextures.size();
             for (const std::string& stem : material.textures) materialTextures.push_back(textureIndex(stem));
+            // Its volumes after its textures, as its code numbers them.
+            for (const std::string& path : material.volumes) {
+                try {
+                    materialTextures.push_back(m_volumes.Load(path).texture);
+                } catch (const ShapeError& error) {
+                    Fatal("Volume: %s", error.what());
+                }
+            }
             gpu.cavityRadius = material.cavityRadius;
             gpu.edgeRadius = material.edgeRadius;
             gpu.callable = materialSlots[materials.size()];
@@ -231,6 +240,7 @@ void SceneGpu::Init(ID3D12Device* device, DescriptorHeap& heap, DescriptorHeap& 
     m_objectsCpu = objects;
     m_objectMaterialsCpu = objectMaterials;
     try {
+        BindVolumes(scene);
         LayOutParams(scene);
     } catch (const ShapeError& error) {
         Fatal("Invalid scene: %s", error.what());
@@ -323,7 +333,8 @@ void SceneGpu::PoseObject(uint32_t sceneObject, const Transform& world, Pose pos
 
 std::vector<uint32_t> SceneGpu::PackObject(const Object& object, std::vector<uint32_t>& slotOffsets) const {
     std::vector<uint32_t> packed = PackParams(m_layouts[object.shapeIndex], object.params, object.bones,
-                                              object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr);
+                                              object.rig && object.rig->asset ? &object.rig->asset->skeleton : nullptr,
+                                              &m_shapeVolumes[object.shapeIndex]);
     std::vector<uint32_t> slots = PackSlotParams(m_sceneMaterials, object, slotOffsets);
     for (uint32_t& offset : slotOffsets)
         if (offset != kNoMaterial) offset += (uint32_t)packed.size();
@@ -363,6 +374,7 @@ bool SceneGpu::LayOutParams(const Scene& scene) {
             GpuObject& gpu = m_objectsCpu[m_gpuIndex[i] + part];
             gpu.callable = Slot(object.shapeIndex, gpu.part);
             gpu.paramsOffset = m_paramsOffset[i];
+            gpu.refineHits = gpu.part != kShadowPart && !m_layouts[object.shapeIndex].Volumes().empty() ? 1 : 0;
         }
     }
     return m_paramsOffset != before;
@@ -382,8 +394,16 @@ void SceneGpu::SetParams(uint32_t sceneObject, const Object& object) {
         for (uint32_t entry = index; entry < index + m_partCount[sceneObject]; ++entry) m_paramsChangedObjects.push_back(entry);
 }
 
+void SceneGpu::BindVolumes(const Scene& scene) {
+    m_shapeVolumes.assign(m_layouts.size(), {});
+    for (size_t i = 0; i < m_layouts.size() && i < scene.shapes.size(); ++i)
+        if (!m_layouts[i].Volumes().empty())
+            m_shapeVolumes[i] = m_volumes.Bind(m_layouts[i], std::filesystem::path(scene.shapes[i].Path()).parent_path().string(), scene.folder);
+}
+
 void SceneGpu::UpdateShapes(const Scene& scene, const std::vector<ShapeLayout>& layouts, PipelineCache& pipelines) {
     m_layouts = layouts;
+    BindVolumes(scene);
     m_shapeSlots = pipelines.Calls().ShapeSlots();
     // The materials' callables follow the shapes' in the new plan.
     const std::vector<uint32_t>& materialSlots = pipelines.Calls().MaterialSlots();

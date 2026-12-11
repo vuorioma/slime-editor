@@ -51,6 +51,7 @@ const char* TypeName(ParamField::Type type) {
         case ParamField::Type::Int: return "int";
         case ParamField::Type::Uint: return "uint";
         case ParamField::Type::Bone: return "Bone";
+        case ParamField::Type::Volume: return "Volume";
     }
     return "";
 }
@@ -123,7 +124,7 @@ Shape Shape::FromSlimeText(const std::string& path, const std::string& text, std
     Shape shape;
     shape.m_file = std::make_shared<const File>(File{Canonical(path), std::move(generated.source), {}, std::move(generated.materials),
                                                      generated.fallback, DefaultsOf(generated), generated.types,
-                                                     std::move(generated.partSources)});
+                                                     std::move(generated.partSources), std::move(generated.volumes)});
     return shape;
 }
 
@@ -148,7 +149,7 @@ Shape Shape::Load(const std::string& path) {
     Shape shape;
     shape.m_file = std::make_shared<const File>(File{Canonical(slimePath), std::move(generated.source), {}, std::move(generated.materials),
                                                      generated.fallback, DefaultsOf(generated), generated.types,
-                                                     std::move(generated.partSources)});
+                                                     std::move(generated.partSources), std::move(generated.volumes)});
     return shape;
 }
 
@@ -215,8 +216,13 @@ ShapeLayout LayoutOf(const std::vector<std::pair<std::string, std::string>>& typ
     for (const auto& [name, slangType] : types) {
         ParamField field;
         field.name = name;
-        field.type = slangType == "int" ? ParamField::Type::Int : slangType == "uint" ? ParamField::Type::Uint : ParamField::Type::Float;
-        field.components = slangType.size() == 6 && slangType.starts_with("float") ? (uint32_t)(slangType[5] - '0') : 1;
+        field.type = slangType == "int"      ? ParamField::Type::Int
+                     : slangType == "uint"   ? ParamField::Type::Uint
+                     : slangType == "Volume" ? ParamField::Type::Volume
+                                             : ParamField::Type::Float;
+        field.components = slangType.size() == 6 && slangType.starts_with("float") ? (uint32_t)(slangType[5] - '0')
+                           : field.type == ParamField::Type::Volume                ? 2
+                                                                                   : 1;
         field.offset = layout.Size();
         layout.fields.push_back(std::move(field));
     }
@@ -227,18 +233,57 @@ bool ShapeLayout::Rigged() const {
     return std::any_of(fields.begin(), fields.end(), [](const ParamField& field) { return field.type == ParamField::Type::Bone; });
 }
 
+ShapeLayout SlimeLayout(const Shape& shape) {
+    std::vector<std::pair<std::string, std::string>> types = shape.ParamTypes();
+    for (const std::string& name : shape.Volumes()) types.emplace_back("volume_" + name, "Volume");
+    ShapeLayout layout = LayoutOf(types, shape.Module(), "PartShape");
+    size_t parts = shape.PartSources().size();
+    layout.parts = parts > 1 ? (uint32_t)parts : 0;
+    return layout;
+}
+
+std::vector<std::string> ShapeLayout::Volumes() const {
+    std::vector<std::string> names;
+    for (const ParamField& field : fields)
+        if (field.type == ParamField::Type::Volume) names.push_back(VolumeOfField(field.name));
+    return names;
+}
+
+std::string VolumeOfField(const std::string& field) { return field.starts_with("volume_") ? field.substr(7) : field; }
+
+std::string FindVolume(const std::string& name, const std::string& shapeFolder, const std::string& sceneFolder) {
+    auto normalized = [](std::string s) {
+        std::replace(s.begin(), s.end(), '-', '_');
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+        return s;
+    };
+    std::string wanted = normalized(name);
+    std::error_code error;
+    for (const std::string& base : {shapeFolder, sceneFolder, ContentPath("content")}) {
+        if (base.empty()) continue;
+        std::filesystem::path folder = std::filesystem::path(base) / "volumes";
+        if (!std::filesystem::is_directory(folder, error)) continue;
+        for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+            if (entry.path().extension() == ".dds" && normalized(entry.path().stem().string()) == wanted) return Canonical(entry.path().string());
+    }
+    return {};
+}
+
 const ParamField* ShapeLayout::Find(std::string_view name) const {
     for (const ParamField& field : fields)
         if (field.name == name) return &field;
     return nullptr;
 }
 
-std::vector<uint32_t> PackParams(const ShapeLayout& layout, const ShapeParams& params, const BoneBindings& bones, const Skeleton* skeleton) {
+std::vector<uint32_t> PackParams(const ShapeLayout& layout, const ShapeParams& params, const BoneBindings& bones, const Skeleton* skeleton,
+                                 const VolumeBindings* volumes) {
     for (const auto& [name, value] : params) {
         const ParamField* field = layout.Find(name);
         if (!field) throw ShapeError(std::format("{}.Params has no field '{}'", layout.type, name));
         if (field->type == ParamField::Type::Bone)
             throw ShapeError(std::format("'{}' of {}.Params is a Bone: bind it to a joint instead of giving it a value", name, layout.type));
+        if (field->type == ParamField::Type::Volume)
+            throw ShapeError(std::format("'{}' of {}.Params is a Volume, which reads the volume of its name: it takes no value", name, layout.type));
     }
     for (const auto& [name, joint] : bones) {
         const ParamField* field = layout.Find(name);
@@ -254,6 +299,15 @@ std::vector<uint32_t> PackParams(const ShapeLayout& layout, const ShapeParams& p
             std::optional<uint32_t> joint = skeleton->Find(bound->second);
             if (!joint) throw ShapeError(std::format("the rig has no joint '{}', which '{}' of {}.Params is bound to", bound->second, field.name, layout.type));
             values[field.offset] = *joint;
+            continue;
+        }
+        if (field.type == ParamField::Type::Volume) {
+            if (!volumes) continue;
+            std::string name = VolumeOfField(field.name);
+            auto bound = volumes->find(name);
+            if (bound == volumes->end()) throw ShapeError(std::format("no volume '{}' for '{}' of {}.Params", name, field.name, layout.type));
+            values[field.offset] = bound->second.texture;
+            values[field.offset + 1] = bound->second.blocks;
             continue;
         }
         auto given = params.find(field.name);

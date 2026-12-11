@@ -16,7 +16,8 @@ ComPtr<ID3D12Resource> CreateTexture2D(ID3D12Device* device, uint32_t width, uin
                                        D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES initialState, uint16_t mipLevels = 1);
 
 ComPtr<ID3D12Resource> CreateTexture3D(ID3D12Device* device, uint32_t width, uint32_t height, uint32_t depth, DXGI_FORMAT format,
-                                       D3D12_RESOURCE_STATES initialState, D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE);
+                                       D3D12_RESOURCE_STATES initialState, D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE,
+                                       uint16_t mipLevels = 1);
 
 void CreateStructuredSrv(ID3D12Device* device, ID3D12Resource* buffer, uint32_t elementCount, uint32_t stride,
                          D3D12_CPU_DESCRIPTOR_HANDLE descriptor);

@@ -1,66 +1,54 @@
 ; rusty_metal.slime: steel rusting. Every look decision is a Param, so it can be tuned as it runs.
 ;
-; Metal: bare steel, pale and lightly rough, tarnished darker in blotches: the same metal, darker. The blotches come
-; from a stains mask, broken up by noise.
-; Rust: orange, rough and raised, laid over the metal: thin and brown at its borders, orange where thick. Where the
-; metal shows through comes from a wear mask, read twice at different scales, whose eaten, crumbly edges noise cannot
-; make; noise whose finer octaves stay strong (:gain) breaks it up, and rust gathers on the creases and edges,
-; (cavity) and (edge), and in pits over the metal, from a clumped grit mask.
-; The masks are read at a warped point, projected along each axis, so they show no UV seams.
+; Where the rust is comes from the shape: a shape that raises a crust by a volume, (displace :volume "rust_spread" ...),
+; as the shader ball does with its rust Param, has rust where the crust stands, (displacement), so the paint and the
+; relief agree; on any shape, rust also gathers in creases, (cavity), and in specks over the metal, from a grit mask.
+; Rust: orange-brown, rough and granular, darker in blotches and lighter in flecks, thin and brown at its borders.
+; Metal: pale steel where the rust has flaked away, tarnished bluish-dark in streaky blotches.
+; The masks are read at a warped point, projected along each axis, so they show no UV seams. No Param shares a name with
+; the shader ball's (rust, rust-depth, rust-scale), which would set it, but seed.
 
-(def wear-mask "textures/Wear_Mask.png")
 (def grit-mask "textures/Grit_Mask.png")
 (def stains-mask "textures/Stains_Mask.png")
-(def wear-scale 0.25)    ; meters per repeat of the wear mask; it is read again at two thirds of this
-(def grit-scale 0.12)
-(def stains-scale 0.35)
 
 (defn rusty-metal [(seed 0)
                    ; metal
-                   (metal [0.76 0.76 0.74])          ; bare steel
-                   (dark-metal [0.3 0.31 0.3])       ; the tarnished steel
-                   (tarnish 0.45)                    ; how much of the metal is tarnished, 0 to 1
-                   (metal-roughness 0.7)
+                   (metal [0.66 0.67 0.66])          ; bare steel, chalky with oxide
+                   (dark-metal [0.09 0.1 0.11])      ; tarnished steel, bluish
+                   (tarnish 0.35)                    ; how much of the metal is tarnished, 0 to 1
+                   (metal-roughness 0.8)
                    (dark-roughness 0.75)
+                   (specks 0.8)                      ; how much the grit mask's specks rust the bare metal, 0 to 1
+                   (crease-amount 0.4)               ; how much the creases rust, 0 to 1
                    ; rust
-                   (rust-amount 0.38)                ; how much of the surface is rust, 0 to 1
-                   (wear-weight 0.5)                 ; how much the wear mask decides, against the noise
-                   (rust-scale 0.05)                 ; the size of the noise's largest patches, meters
-                   (sharpness 3.0)                   ; how sharply rust and metal part: higher, less thin rust
-                   (grain 0.8)                       ; how strong the noise's finer octaves stay: 0.5 clouds, 0.9 grit
-                   (crease-amount 0.6)               ; how much the creases and edges rust, 0 to 1
-                   (pits 0.6)                        ; how strongly the grit mask's pits rust the bare metal, 0 to 1
-                   (thin-rust [0.17 0.085 0.05])     ; at its borders
-                   (rust [0.3 0.1 0.035])            ; where thick
-                   (light-rust [0.45 0.2 0.08])      ; the orange it shifts toward in places
-                   (rust-roughness 0.9)
-                   ; surface
-                   (rust-height 0.0007)              ; meters: how far thick rust stands proud of the metal
-                   (crust 0.0006)]                   ; meters: the rust's fine crust
-  "Steel rusting: pale bare metal, darker tarnished metal, and orange rust over them, eaten away in crumbly patches."
+                   (orange [0.34 0.13 0.055])        ; the rust's color
+                   (light-rust [0.42 0.3 0.24])      ; the greyish tan of its flecks
+                   (dark-rust [0.11 0.05 0.03])      ; the brown of its blotches
+                   (blotches 0.4)                    ; how much of the rust is dark, 0 to 1
+                   (mottle 0.25)                     ; how much of the rust is flecked with bare grey, 0 to 1
+                   (rust-roughness 0.92)
+                   (grain 0.00025)]                  ; meters: how high the rust's granular crust stands
+  "Steel rusting: rust, orange-brown and granular, where the shape's displace raises a crust (the shader ball's rust), in creases and in specks; pale steel tarnished bluish-dark between."
   (let [p (position)
-        q (warp :amount 0.004 :scale 0.03 :seed (+ seed 1) p)
-        crease (saturate (* crease-amount (max (* 1.5 (cavity :radius 0.015)) (edge :radius 0.008))))
-        ; Where the metal shows: the wear mask, twice, the second smaller and moved so their repeats do not line up.
-        exposed (max (x (texture wear-mask :scale wear-scale :at q))
-                     (x (texture wear-mask :scale (* 0.67 wear-scale) :at (+ (* q [1 -1 1]) [0.31 0.17 0.53]))))
-        pitting (* pits (remap (x (texture grit-mask :scale grit-scale :at q)) 0.1 0.4))
-        ; Rust: how thick, 0 none to 1 thick.
-        n (noise :at q :scale rust-scale :octaves 6 :gain grain :seed (+ seed 10))
-        r-field (+ (* wear-weight (- 1 exposed)) (* (- 1 wear-weight) n) (- rust-amount 0.5) crease pitting)
-        r (saturate (+ 0.5 (* sharpness (- r-field 0.5))))
-        ; Metal: bare or tarnished, in the stains' blotches broken up by noise.
-        stains (x (texture stains-mask :scale stains-scale :at q))
-        t (remap (+ (* 0.7 stains) (* 0.3 (noise :at q :scale 0.03 :octaves 5 :gain grain :seed (+ seed 20))) (- tarnish 0.5))
-                 0.4 0.6)
-        crumb (noise :at q :scale 0.006 :octaves 3 :seed (+ seed 30))
-        ; The metal's own fine grain, in its color and roughness.
-        steel {:color (* (mix :factor t metal dark-metal) (+ 0.8 (* 0.4 crumb))) :metallic 1
-               :roughness (+ (mix :factor t metal-roughness dark-roughness) (* 0.15 (- crumb 0.5)))}
-        hue (remap (noise :scale 0.12 :octaves 2 :seed (+ seed 31)) 0.3 0.7)
-        rust-color (mix :factor (remap r 0.3 0.8) thin-rust (mix :factor hue rust light-rust))
-        ; Fine flecks in the rust, darker and lighter.
-        flecks (noise :at q :scale 0.003 :octaves 2 :seed (+ seed 32))
-        rusted {:color (* rust-color (+ 0.55 (* 0.5 crumb) (* 0.5 (remap flecks 0.3 0.7)))) :roughness rust-roughness}]
-    (merge (mix :factor (remap r 0.0 0.5) steel rusted)
-           {:height (+ (* rust-height r) (* crust r crumb))})))
+        q (warp :amount 0.003 :scale 0.03 :seed (+ seed 1) p)
+        crease (* crease-amount (cavity :radius 0.015))
+        speck (* specks (remap (x (texture grit-mask :scale 0.06 :at q)) 0.3 0.55))
+        ; Rust: 0 none to 1 thick.
+        r (saturate (+ (displacement) crease speck))
+        ; Metal: bare or tarnished, in the stains' blotches stretched into streaks and broken up by noise.
+        stains (x (texture stains-mask :scale 0.35 :at (* q [1 0.4 1])))
+        t (remap (+ (* 0.7 stains) (* 0.3 (noise :at q :scale 0.03 :octaves 5 :gain 0.8 :seed (+ seed 20))) (- tarnish 0.5)) 0.4 0.6)
+        fine (noise :at q :scale 0.003 :octaves 3 :seed (+ seed 30))
+        steel {:color (* (mix :factor t metal dark-metal) (+ 0.85 (* 0.3 fine))) :metallic 1
+               :roughness (+ (mix :factor t metal-roughness dark-roughness) (* 0.15 (- fine 0.5)))}
+        ; Rust: orange, darker in blotches, lighter in flecks, thin and brown at its borders.
+        dark (remap (noise :at q :scale 0.04 :octaves 4 :gain 0.7 :seed (+ seed 31)) (- 0.85 blotches) (- 1.05 blotches))
+        flecks (remap (noise :at q :scale 0.0025 :octaves 2 :seed (+ seed 32)) 0.62 0.8)
+        ; Bare grey showing through the rust in fine flecks.
+        bare (* mottle (remap (noise :at q :scale 0.004 :octaves 3 :gain 0.8 :seed (+ seed 34)) 0.55 0.7))
+        granules (noise :at q :scale 0.0012 :octaves 2 :seed (+ seed 33))
+        rust-color (* (mix :factor flecks (mix :factor dark orange dark-rust) light-rust) (+ 0.7 (* 0.6 granules)))
+        rusted {:color (mix :factor bare (mix :factor (remap r 0.3 0.8) (* 0.6 dark-rust) rust-color) (* 0.8 metal))
+                :roughness rust-roughness}]
+    (merge (mix :factor (remap r 0.05 0.6) steel rusted)
+           {:height (* grain r granules)})))

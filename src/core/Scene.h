@@ -39,9 +39,11 @@ struct Material {
     // A material file's whose values depend on the point or on its Params (procedural): code is its Slang module
     // (slime::SlangMaterial::source), compiled to a callable of its own, which gives the color, roughness, metalness,
     // emission and normal, and the values above but alpha are unused. textures are the stems of the textures it reads,
-    // in the order it numbers them; and the radii, in meters, those its (cavity) and (edge) read at, 0 for none.
+    // in the order it numbers them; volumes the files of the volumes it reads, numbered after them; and the radii, in
+    // meters, those its (cavity) and (edge) read at, 0 for none.
     std::string code;
     std::vector<std::string> textures;
+    std::vector<std::string> volumes;
     float cavityRadius = 0.0f;
     float edgeRadius = 0.0f;
     // A material file's: its path, its Params' Slang types by field name, in the order its Params lists them (float,

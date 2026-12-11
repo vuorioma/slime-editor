@@ -1,0 +1,17 @@
+; displaced_ball.slime: a test of displacing by a volume. A ball carved by a volume where its mask is, painted with
+; displacement-colors, whose color is how far the surface was moved there: (displacement). The volume is rust_spread
+; (the library's), or with smooth the smooth noise beside this file, or with checker the 3D checkerboard beside it
+; (volumes/: Perlin noise from grunge, and cubes 8 texels across, 8 to a repeat).
+
+(defn displaced-ball [(coverage 0.5) (depth 0.002) (scale 0.2) (softness 0.1) (seed 0) (smooth false) (checker false)]
+  "A ball 0.6 m across standing on the floor, carved depth meters deep over coverage of its surface."
+  (paint @displacement-colors
+    (translate :offset [0 0.3 0]
+      (if checker
+        (displace :volume "checker" :amplitude (- depth) :coverage coverage :softness softness :scale scale :seed seed
+          (sphere :r 0.3))
+        (if smooth
+          (displace :volume "smooth" :amplitude (- depth) :coverage coverage :softness softness :scale scale :seed seed
+            (sphere :r 0.3))
+          (displace :volume "rust_spread" :amplitude (- depth) :coverage coverage :softness softness :scale scale :seed seed
+            (sphere :r 0.3)))))))

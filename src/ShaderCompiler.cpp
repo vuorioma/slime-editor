@@ -324,6 +324,9 @@ ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::st
         }
         if (fieldType->getKind() == slang::TypeReflection::Kind::Struct && std::string(fieldType->getName()) == "Bone") {
             field.type = ParamField::Type::Bone;
+        } else if (fieldType->getKind() == slang::TypeReflection::Kind::Struct && std::string(fieldType->getName()) == "Volume") {
+            field.type = ParamField::Type::Volume;
+            field.components = 2;
         } else if (scalar->getKind() == slang::TypeReflection::Kind::Scalar) {
             switch (scalar->getScalarType()) {
                 case slang::TypeReflection::ScalarType::Float32: field.type = ParamField::Type::Float; break;
@@ -335,7 +338,7 @@ ShapeLayout ShaderCompiler::ReflectShape(slang::ISession* session, const std::st
             known = false;
         }
         if (!known)
-            throw ShaderError(std::format("{}: '{}' of {}.Params is a {}: a field is a float, int, uint, float2, float3, float4 or Bone", file,
+            throw ShaderError(std::format("{}: '{}' of {}.Params is a {}: a field is a float, int, uint, float2, float3, float4, Bone or Volume", file,
                                           field.name, layout.type, fieldType->getName() ? fieldType->getName() : "type that cannot be set"));
         offset += field.components;
         layout.fields.push_back(std::move(field));

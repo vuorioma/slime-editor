@@ -97,6 +97,9 @@ public:
     // A .slime file's shape's parts, each a module of its own (slime::SlangShape::partSources), which the renderer
     // compiles apart; one for a shape that is one. Empty for a Slang shape.
     const std::vector<std::string>& PartSources() const { return m_file->partSources; }
+    // The volumes a .slime file's shape reads (its displaces'), by name ('-' as '_'): fields of its Params after its
+    // parameters, a Volume named volume_<name> each. Empty for a Slang shape, whose Volume fields reflection finds.
+    const std::vector<std::string>& Volumes() const { return m_file->volumes; }
 
 private:
     struct File {
@@ -108,6 +111,7 @@ private:
         ShapeParams paramDefaults;
         std::vector<std::pair<std::string, std::string>> paramTypes;
         std::vector<std::string> partSources;
+        std::vector<std::string> volumes;
     };
     std::shared_ptr<const File> m_file;
 };
@@ -131,10 +135,10 @@ const std::vector<std::string>& ShapeLibraryFolders();
 
 // One field of a shape's Params.
 struct ParamField {
-    enum class Type { Float, Int, Uint, Bone };
+    enum class Type { Float, Int, Uint, Bone, Volume };
     std::string name;
     Type type = Type::Float;
-    uint32_t components = 1;  // 1 for a scalar or a Bone, 2 to 4 for a vector
+    uint32_t components = 1;  // 1 for a scalar or a Bone, 2 to 4 for a vector, 2 for a Volume (its texture and blocks)
     uint32_t offset = 0;      // of its first value in the Object's span of the params buffer
 };
 
@@ -153,14 +157,40 @@ struct ShapeLayout {
     uint32_t PartCount() const { return parts == 0 ? 1 : parts; }
     uint32_t Size() const { return fields.empty() ? 0 : fields.back().offset + fields.back().components; }
     bool Rigged() const;  // has a Bone field
+    // The names of the volumes its Volume fields read (VolumeOfField), in the order Params lists them.
+    std::vector<std::string> Volumes() const;
     const ParamField* Find(std::string_view name) const;
 };
 
-// The layout of Params of these Slang types, by field name, in order (float, int, float2 to float4, or uint for a bool): a
+// The layout of Params of these Slang types, by field name, in order (float, int, float2 to float4, uint for a bool, or
+// Volume): a
 // .slime file's shape's (Shape::ParamTypes) or a material file's (Material::paramTypes), as reflection would find it.
 ShapeLayout LayoutOf(const std::vector<std::pair<std::string, std::string>>& types, const std::string& module, const std::string& type);
 
+// A volume (slang/sdf/volume.slang) as the GPU has it: the descriptors of its texture and of its blocks' buffer.
+struct VolumeRef {
+    uint32_t texture = 0;
+    uint32_t blocks = 0;
+};
+// The volume of each Volume field of a shape's Params, by the volume's name (VolumeOfField).
+using VolumeBindings = std::map<std::string, VolumeRef, std::less<>>;
+
+// The volume a Volume field reads: its name without volume_ (volume_rust_spread reads rust_spread).
+std::string VolumeOfField(const std::string& field);
+
+// The volume file named name (rust_spread.dds; '-' and '_' alike) in the first of the shape's folder's volumes/ (when
+// shapeFolder is given), the scene's folder's volumes/ (when sceneFolder is) and the library's, content/volumes/; empty
+// when none has it.
+std::string FindVolume(const std::string& name, const std::string& shapeFolder, const std::string& sceneFolder);
+
+// What a .slime file's shape declares, from its parameters and volumes: no compile needed. The callables call its parts
+// as PartShape (ShapeCalls).
+ShapeLayout SlimeLayout(const Shape& shape);
+
 // An Object's values as they go into the params buffer: floats as their bits, a Bone as its joint's index in
-// skeleton. Throws ShapeError for a field without a value, a value for a field Params does not have, a value with
-// the wrong number of components, a Bone field that is not bound, or a joint the skeleton does not have.
-std::vector<uint32_t> PackParams(const ShapeLayout& layout, const ShapeParams& params, const BoneBindings& bones, const Skeleton* skeleton);
+// skeleton, a Volume as the volume volumes binds its name to. Throws ShapeError for a field without a value, a value for
+// a field Params does not have, a value with the wrong number of components, a Bone field that is not bound, a joint
+// the skeleton does not have, or a volume volumes does not have. Without volumes, Volume fields are left 0: for checking
+// the values alone.
+std::vector<uint32_t> PackParams(const ShapeLayout& layout, const ShapeParams& params, const BoneBindings& bones, const Skeleton* skeleton,
+                                 const VolumeBindings* volumes = nullptr);

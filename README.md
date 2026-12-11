@@ -28,7 +28,7 @@ configure time. In VS Code, F5 builds and runs the editor. `scripts\build.cmd re
 
 | Path | What | Notes |
 |---|---|---|
-| `editor/` | The editor program | `main.cpp` (UI, command line, preview; its header comment is the editor's manual), `SceneFile.*` (scene JSON), `Export.*` (glTF export by marching cubes) |
+| `editor/` | The editor program | Its manual and code map: `editor/README.md`. A file per window (`Outline`, `Properties`, `Viewport`, `Code`), `Menu`, `Saving`, `Headless` (`--info`, `--export`, `--preview`), `SceneFile` (scene JSON), `Export` (glTF by marching cubes) |
 | `slime/src/slime/` | The Slime language | `Reader` → `Evaluator` (with `Builtins`) → `SlangShape` (Slang generation). `Docs.cpp` is the source of the language docs. Builds alone with `cmake -S slime`, no GPU SDKs |
 | `slime/docs/` | `SKILL.md`, `slime.html` | **Generated** from `Docs.cpp`; the `slime_docs` test fails when they are stale |
 | `slime/cli/`, `slime/tests/` | `slime.exe`; the language's tests | |
